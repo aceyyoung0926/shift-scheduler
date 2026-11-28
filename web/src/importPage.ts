@@ -43,6 +43,7 @@ export function showImportPage(app: HTMLElement, callImport: ImportCall, onDone:
           <li>期間：${preview.startDate} ～ ${preview.endDate}</li>
           <li>排班：${preview.rosterCount} 格</li>
           <li>休假：${preview.leaveCount} 天</li>
+          <li>不排此班：${preview.unavailableCount} 格</li>
         </ul>
         ${list('請確認', preview.warnings)}
         ${list('讀檔備註', notes)}
@@ -61,7 +62,7 @@ export function showImportPage(app: HTMLElement, callImport: ImportCall, onDone:
       t.setAttribute('disabled', '');
       try {
         const done = await callImport(pending, false);
-        show(`<p class="ok">已匯入 ${done.startDate} ～ ${done.endDate}：排班 ${done.rosterCount} 格、休假 ${done.leaveCount} 天。</p>
+        show(`<p class="ok">已匯入 ${done.startDate} ～ ${done.endDate}：排班 ${done.rosterCount} 格、休假 ${done.leaveCount} 天、不排此班 ${done.unavailableCount} 格。</p>
           <button class="primary" data-back>查看班表</button>`);
         pending = null;
       } catch (err) {

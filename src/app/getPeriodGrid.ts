@@ -8,7 +8,9 @@ export type GridCell =
   | { kind: 'on' }
   | { kind: 'off' }
   /** On leave. `leaveType` is null when the viewer may not see which kind ("休" only). */
-  | { kind: 'leave'; leaveType: LeaveType | null };
+  | { kind: 'leave'; leaveType: LeaveType | null }
+  /** Not available for this shift on this day (not leave). */
+  | { kind: 'unavailable' };
 
 export interface GridRow {
   staffId: string;
@@ -84,6 +86,9 @@ export function getPeriodGrid(deps: Deps, viewer: Viewer, input: { periodId?: st
   const leaves = deps.repo
     .listLeaves(period.startDate, period.endDate)
     .filter((l) => l.periodId === period.id && SHOWN_LEAVE.includes(l.status));
+  const unavailable = deps.repo
+    .listUnavailability(period.startDate, period.endDate)
+    .filter((u) => u.periodId === period.id);
 
   const employedDuring = (s: Staff) =>
     (!s.startDate || s.startDate <= period.endDate) && (!s.endDate || s.endDate >= period.startDate);
@@ -105,6 +110,9 @@ export function getPeriodGrid(deps: Deps, viewer: Viewer, input: { periodId?: st
         if (l.staffId !== s.id) continue;
         const i = dateIndex.get(l.date)!;
         cells[i] = { kind: 'leave', leaveType: viewer.isAdmin || isMe ? l.type : null };
+      }
+      for (const u of unavailable) {
+        if (u.staffId === s.id && u.shift === shift) cells[dateIndex.get(u.date)!] = { kind: 'unavailable' };
       }
       for (const e of onShift) {
         if (e.staffId === s.id) cells[dateIndex.get(e.date)!] = { kind: 'on' };

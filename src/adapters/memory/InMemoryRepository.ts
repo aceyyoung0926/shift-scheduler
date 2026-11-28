@@ -1,11 +1,12 @@
 import type { Clock, IdentityVerifier, Repository, SessionClaims, TokenService } from '../../app/ports';
-import type { IsoDate, LeaveRequest, Period, RosterEntry, Staff } from '../../domain/types';
+import type { IsoDate, LeaveRequest, Period, RosterEntry, ShiftUnavailability, Staff } from '../../domain/types';
 
 export interface MemoryData {
   staff: Staff[];
   periods: Period[];
   roster: RosterEntry[];
   leaves?: LeaveRequest[];
+  unavailability?: ShiftUnavailability[];
   rules?: Record<string, string>;
 }
 
@@ -29,6 +30,10 @@ export class InMemoryRepository implements Repository {
     return (this.data.leaves ?? []).filter((l) => l.date >= from && l.date <= to);
   }
 
+  listUnavailability(from: IsoDate, to: IsoDate): ShiftUnavailability[] {
+    return (this.data.unavailability ?? []).filter((u) => u.date >= from && u.date <= to);
+  }
+
   getRules(): Record<string, string> {
     return { ...(this.data.rules ?? {}) };
   }
@@ -43,6 +48,13 @@ export class InMemoryRepository implements Repository {
 
   replacePeriodLeaves(periodId: string, leaves: LeaveRequest[]): void {
     this.data.leaves = [...(this.data.leaves ?? []).filter((l) => l.periodId !== periodId), ...leaves];
+  }
+
+  replacePeriodUnavailability(periodId: string, items: ShiftUnavailability[]): void {
+    this.data.unavailability = [
+      ...(this.data.unavailability ?? []).filter((u) => u.periodId !== periodId),
+      ...items,
+    ];
   }
 
   runExclusive<T>(fn: () => T): T {

@@ -66,10 +66,10 @@ describe('parseRosterSheet', () => {
       }),
     );
     expect(payload.leaves).toEqual([
-      { date: '2026-11-30', who: 'Alice', type: 'designated' },
-      { date: '2026-12-01', who: 'Alice', type: 'annual' },
-      { date: '2026-12-02', who: 'Alice', type: 'special' },
-      { date: '2026-12-03', who: 'Alice', type: 'designated' },
+      { date: '2026-11-30', who: 'Alice', type: 'designated', shift: 'early' },
+      { date: '2026-12-01', who: 'Alice', type: 'annual', shift: 'early' },
+      { date: '2026-12-02', who: 'Alice', type: 'special', shift: 'early' },
+      { date: '2026-12-03', who: 'Alice', type: 'designated', shift: 'early' },
     ]);
     expect(notes.some((n) => n.startsWith('O4') && n.includes('無法辨識'))).toBe(true);
   });

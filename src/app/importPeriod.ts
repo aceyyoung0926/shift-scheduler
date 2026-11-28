@@ -1,5 +1,13 @@
 import { addDays, isIsoDate, weekdayIndex } from '../domain/dates';
-import type { IsoDate, LeaveRequest, LeaveType, RosterEntry, ShiftCode, Staff } from '../domain/types';
+import type {
+  IsoDate,
+  LeaveRequest,
+  LeaveType,
+  RosterEntry,
+  ShiftCode,
+  ShiftUnavailability,
+  Staff,
+} from '../domain/types';
 import { AppError } from './errors';
 import type { Deps } from './ports';
 
@@ -13,7 +21,12 @@ export interface ImportPayload {
   /** Period length in days (default 42 = six weeks). */
   days?: number;
   shifts: { date: IsoDate; shift: ShiftCode; who: string }[];
-  leaves: { date: IsoDate; who: string; type: LeaveType }[];
+  /**
+   * Marked days off. `shift` says which shift's table the mark was on: if the
+   * person works the other shift that day, the mark means "not this shift"
+   * rather than leave.
+   */
+  leaves: { date: IsoDate; who: string; type: LeaveType; shift?: ShiftCode }[];
 }
 
 export interface ImportResult {
@@ -22,6 +35,8 @@ export interface ImportResult {
   endDate: IsoDate;
   rosterCount: number;
   leaveCount: number;
+  /** "Not this shift" marks on days the person works the other shift. */
+  unavailableCount: number;
   /** Suspicious but importable data, e.g. someone on two shifts in one day. */
   warnings: string[];
   /** False for a dry run: nothing was written. */
@@ -88,6 +103,8 @@ export function importPeriod(deps: Deps, payload: ImportPayload, dryRun: boolean
   const now = new Date(deps.clock.now()).toISOString();
   const leaves: LeaveRequest[] = [];
   const leaveSeen = new Set<string>();
+  const unavailability: ShiftUnavailability[] = [];
+  const unavailableSeen = new Set<string>();
   for (const row of payload.leaves) {
     const where = `${row.date} 休假`;
     if (!inPeriod(row.date)) {
@@ -101,9 +118,18 @@ export function importPeriod(deps: Deps, payload: ImportPayload, dryRun: boolean
     const s = resolve(row.who, where);
     if (!s) continue;
     const key = `${row.date}/${s.id}`;
+    const worked = seen.get(key);
+    if (worked && row.shift && worked !== row.shift) {
+      // Marked on one shift's table while working the other: "not this shift".
+      if (!unavailableSeen.has(`${key}/${row.shift}`)) {
+        unavailableSeen.add(`${key}/${row.shift}`);
+        unavailability.push({ periodId, staffId: s.id, date: row.date, shift: row.shift });
+      }
+      continue;
+    }
     if (leaveSeen.has(key)) continue;
     leaveSeen.add(key);
-    if (seen.has(key)) warnings.push(`${row.date}：${s.name} 同一天有排班也有休假`);
+    if (worked) warnings.push(`${row.date}：${s.name} 同一天有排班也有休假`);
     leaves.push({
       id: `${periodId}-import-${leaves.length + 1}`,
       periodId,
@@ -123,6 +149,7 @@ export function importPeriod(deps: Deps, payload: ImportPayload, dryRun: boolean
       deps.repo.savePeriod({ id: periodId, startDate, endDate, status: 'published' });
       deps.repo.replacePeriodRoster(periodId, roster);
       deps.repo.replacePeriodLeaves(periodId, leaves);
+      deps.repo.replacePeriodUnavailability(periodId, unavailability);
     });
   }
 
@@ -132,6 +159,7 @@ export function importPeriod(deps: Deps, payload: ImportPayload, dryRun: boolean
     endDate,
     rosterCount: roster.length,
     leaveCount: leaves.length,
+    unavailableCount: unavailability.length,
     warnings,
     written: !dryRun,
   };

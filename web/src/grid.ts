@@ -18,6 +18,7 @@ function cellHtml(c: GridCell, shift: 'early' | 'late', colClass: string): strin
     const title = c.leaveType ? { designated: '指定休假', special: '特休', annual: '年假' }[c.leaveType] : '休';
     return `<td class="${colClass} leave" title="${title}">${label}</td>`;
   }
+  if (c.kind === 'unavailable') return `<td class="${colClass} unavailable" title="不排此班">×</td>`;
   return `<td class="${colClass}"></td>`;
 }
 
@@ -62,5 +63,5 @@ export function gridHtml(grid: PeriodGrid): string {
       <button class="nav" ${next ? `data-period="${next.id}"` : 'disabled'} aria-label="下一期">▶</button>
     </header>
     <div class="grid-wrap"><table class="grid">${sections}</table></div>
-    <p class="legend">● 上班　休 休假　特 特休　年 年假　人數＝藥師+助理</p>`;
+    <p class="legend">● 上班　休 休假　特 特休　年 年假　× 不排此班　人數＝藥師+助理</p>`;
 }

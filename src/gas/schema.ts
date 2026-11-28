@@ -15,6 +15,7 @@ export const SHEETS = {
     name: 'LeaveRequests',
     headers: ['id', '期別', '人員', '日期', '假別', '狀態', '送出時間', '取消時間'],
   },
+  unavailability: { name: 'Unavailable', headers: ['期別', '人員', '日期', '班別'] },
   rules: { name: 'Rules', headers: ['名稱', '數值', '說明'] },
 } as const;
 

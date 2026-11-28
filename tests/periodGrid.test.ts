@@ -195,6 +195,30 @@ describe('importPeriod', () => {
     expect(deps.repo.listPeriods()).toEqual([]);
   });
 
+  it('reads a mark on one shift\'s table as "not this shift" when the person works the other shift', () => {
+    const deps = fresh();
+    const res = importPeriod(
+      deps,
+      {
+        startDate: '2027-01-11',
+        shifts: [{ date: '2027-01-11', shift: 'late', who: 'A' }],
+        leaves: [
+          { date: '2027-01-11', who: 'Ada', type: 'designated', shift: 'early' }, // works late: not leave
+          { date: '2027-01-12', who: 'Ada', type: 'designated', shift: 'early' }, // off all day: leave
+          { date: '2027-01-12', who: 'Ada', type: 'designated', shift: 'late' },
+        ],
+      },
+      false,
+    );
+
+    expect(res).toMatchObject({ rosterCount: 1, leaveCount: 1, unavailableCount: 1, warnings: [] });
+    const grid = getPeriodGrid(deps, manager);
+    expect(cell(grid, 'early', 'a1', '2027-01-11')).toEqual({ kind: 'unavailable' });
+    expect(cell(grid, 'late', 'a1', '2027-01-11')).toEqual({ kind: 'on' });
+    expect(cell(grid, 'early', 'a1', '2027-01-12')).toEqual({ kind: 'leave', leaveType: 'designated' });
+    expect(deps.repo.listLeaves('2027-01-11', '2027-01-11')).toEqual([]);
+  });
+
   it('rejects a start date that is not a Monday', () => {
     expect(() => importPeriod(fresh(), { ...payload, startDate: '2027-01-12' }, true)).toThrow('星期一');
   });

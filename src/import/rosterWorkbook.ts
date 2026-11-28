@@ -107,7 +107,7 @@ export function parseRosterSheet(cells: SheetCells): ParsedRoster {
           shifts.push({ date, shift, who: c.value });
         } else if (c.fill) {
           const kind = LEAVE_FILLS.find((f) => f.match(c.fill!));
-          if (kind) leaves.push({ date, who: name, type: kind.type });
+          if (kind) leaves.push({ date, who: name, type: kind.type, shift });
           else notes.push(`${ref}（${name} ${date}）：無法辨識的底色 ${c.fill}，略過`);
         }
       });

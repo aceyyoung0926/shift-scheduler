@@ -54,5 +54,16 @@ export interface LeaveRequest {
   cancelledAt: string | null;
 }
 
+/**
+ * "Not this shift on this day" (e.g. 不排早班): a hard constraint for one
+ * shift, not leave, so it uses no leave allowance and leaves the other shift open.
+ */
+export interface ShiftUnavailability {
+  periodId: string;
+  staffId: string;
+  date: IsoDate;
+  shift: ShiftCode;
+}
+
 /** Statuses that keep a person off the roster (and count toward daily caps). */
 export const BLOCKING_LEAVE_STATUSES: readonly LeaveStatus[] = ['active', 'pending', 'approved'];

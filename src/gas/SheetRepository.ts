@@ -1,5 +1,5 @@
 import type { Repository } from '../app/ports';
-import type { IsoDate, LeaveRequest, Period, RosterEntry, Staff } from '../domain/types';
+import type { IsoDate, LeaveRequest, Period, RosterEntry, ShiftUnavailability, Staff } from '../domain/types';
 import {
   LEAVE_STATUS,
   LEAVE_TYPE,
@@ -85,6 +85,24 @@ export class SheetRepository implements Repository {
         },
       ];
     });
+  }
+
+  listUnavailability(from: IsoDate, to: IsoDate): ShiftUnavailability[] {
+    return this.rows(SHEETS.unavailability.name).flatMap((r) => {
+      const date = this.date(r['日期']);
+      const shift = SHIFT.parse(this.text(r['班別']));
+      const staffId = this.text(r['人員']);
+      if (!date || date < from || date > to || !shift || !staffId) return [];
+      return [{ periodId: this.text(r['期別']), staffId, date, shift }];
+    });
+  }
+
+  replacePeriodUnavailability(periodId: string, items: ShiftUnavailability[]): void {
+    this.replaceWhere(
+      SHEETS.unavailability,
+      (r) => this.text(r['期別']) === periodId,
+      items.map((u) => ({ 期別: u.periodId, 人員: u.staffId, 日期: u.date, 班別: SHIFT.label(u.shift) })),
+    );
   }
 
   savePeriod(period: Period): void {
