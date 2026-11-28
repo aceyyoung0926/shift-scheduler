@@ -1,0 +1,54 @@
+import type { Repository } from './ports';
+
+// Business rules live in the Rules tab (名稱 / 數值). These are the defaults
+// used when a row is missing; setupSheets writes them into the tab so the
+// manager can see and change them.
+export const RULE_DEFAULTS = {
+  '期別天數': 42,
+  '登記開放（期別第幾天）': 7,
+  '登記截止（期別第幾天）': 21,
+  '預定公佈（期別第幾天）': 28,
+  '登記開放時間': '12:00',
+  '每期指定休假上限': 6,
+  '每日休假上限：藥師': 1,
+  '每日休假上限：助理平日': 2,
+  '每日休假上限：助理週末': 3,
+  '每週上班目標': 5,
+  '每週上班上限': 6,
+  '連續上班上限': 6,
+} as const;
+
+export type RuleName = keyof typeof RULE_DEFAULTS;
+
+export const RULE_NOTES: Record<RuleName, string> = {
+  '期別天數': '一期幾天（六週 = 42）',
+  '登記開放（期別第幾天）': '本期第幾天開放下一期登記（第 2 週週一 = 7）',
+  '登記截止（期別第幾天）': '本期第幾天截止下一期登記（第 4 週週一 = 21）',
+  '預定公佈（期別第幾天）': '本期第幾天預定公佈下一期班表（第 5 週週一 = 28）',
+  '登記開放時間': '開放、截止、公佈的時刻（台北時間）',
+  '每期指定休假上限': '超過的天數變成「待核准」',
+  '每日休假上限：藥師': '同一天最多幾位藥師休假（含特休、年假）',
+  '每日休假上限：助理平日': '平日同一天最多幾位助理休假',
+  '每日休假上限：助理週末': '週六日同一天最多幾位助理休假',
+  '每週上班目標': '排班時每人每週目標天數（扣特休、年假）',
+  '每週上班上限': '每週最多上幾天',
+  '連續上班上限': '最多連續上幾天（跨期也算）',
+};
+
+export interface Rules {
+  num(name: RuleName): number;
+  text(name: RuleName): string;
+}
+
+export function loadRules(repo: Repository): Rules {
+  const raw = repo.getRules();
+  return {
+    num(name) {
+      const v = Number(raw[name]);
+      return Number.isFinite(v) && raw[name] !== undefined && raw[name] !== '' ? v : Number(RULE_DEFAULTS[name]);
+    },
+    text(name) {
+      return (raw[name] ?? '').trim() || String(RULE_DEFAULTS[name]);
+    },
+  };
+}

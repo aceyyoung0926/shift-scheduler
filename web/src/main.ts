@@ -8,6 +8,7 @@ import {
   fetchPeriodGrid,
   fetchWeekRoster,
   importPeriod,
+  leaveApi,
   isDemo,
   loadSession,
   login,
@@ -16,6 +17,7 @@ import {
 import { consumeRedirect, startGoogleLogin } from './googleLogin';
 import { gridHtml } from './grid';
 import { showImportPage } from './importPage';
+import { showLeavePage } from './leavePage';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const SHIFT_LABEL = { early: '早', late: '晚' } as const;
@@ -113,7 +115,8 @@ function renderRoster(week: WeekRoster): void {
 function footerHtml(): string {
   const v = session!.viewer;
   const admin = v.isAdmin ? ' · <button class="link" data-import>匯入班表</button>' : '';
-  return `<footer>${esc(v.name)}${v.isAdmin && v.name !== '主管' ? '（主管）' : ''}${admin} · <button class="link" data-logout>登出</button></footer>`;
+  const leave = v.staffId ? '<button class="primary small" data-leave>休假登記</button>' : '';
+  return `<footer>${leave}<div>${esc(v.name)}${v.isAdmin && v.name !== '主管' ? '（主管）' : ''}${admin} · <button class="link" data-logout>登出</button></div></footer>`;
 }
 
 // ---- flows ----
@@ -212,7 +215,13 @@ app.addEventListener('click', (e) => {
   else if (t.dataset.period) void loadGrid(t.dataset.period);
   else if (t.hasAttribute('data-retry')) void (isWide() ? loadGrid(gridPeriod) : loadWeek(requested));
   else if (t.hasAttribute('data-login')) startGoogleLogin();
-  else if (t.hasAttribute('data-import') && session) {
+  else if (t.hasAttribute('data-leave') && session) {
+    importing = true;
+    showLeavePage(app, leaveApi(session), () => {
+      importing = false;
+      void loadView();
+    });
+  } else if (t.hasAttribute('data-import') && session) {
     const s = session;
     importing = true;
     showImportPage(app, (payload, dryRun) => importPeriod(s, payload, dryRun), () => {

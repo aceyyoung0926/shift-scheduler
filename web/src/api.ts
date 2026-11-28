@@ -9,8 +9,10 @@ import type { LoginResult, Viewer } from '../../src/app/auth';
 import type { ErrorCode } from '../../src/app/errors';
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
 import type { ImportPayload, ImportResult } from '../../src/app/importPeriod';
+import type { DayEntry, RegistrationView } from '../../src/app/leave';
 import type { WeekRoster } from '../../src/app/getWeekRoster';
 import type { Deps } from '../../src/app/ports';
+import { addDays } from '../../src/domain/dates';
 import { buildDemoData } from '../../src/demo/seed';
 
 const GAS_URL: string = import.meta.env.VITE_GAS_URL ?? '';
@@ -64,8 +66,9 @@ async function call<T>(req: ApiRequest): Promise<T> {
     // Offline demo: the same application service runs in the browser.
     const today = taipeiToday();
     demoDeps ??= {
+      // Demo period started 10 days ago, so next period's registration is open.
       repo: new InMemoryRepository({
-        ...buildDemoData(today),
+        ...buildDemoData(addDays(today, -10)),
         rules: { '主管 email': 'manager@example.com' },
       }),
       clock: new FixedClock(today),
@@ -120,6 +123,13 @@ export function importPeriod(session: Session, payload: ImportPayload, dryRun: b
     dryRun: String(dryRun),
   });
 }
+
+export const leaveApi = (session: Session) => ({
+  registration: () => call<RegistrationView>({ action: 'registration', token: session.token }),
+  dayList: (date: string) => call<DayEntry[]>({ action: 'dayRegistrations', token: session.token, date }),
+  register: (date: string) => call<unknown>({ action: 'registerLeave', token: session.token, date }),
+  cancel: (leaveId: string) => call<unknown>({ action: 'cancelLeave', token: session.token, leaveId }),
+});
 
 /** Demo only: which fictional colleague to "sign in" as (?me=a2, default a1). */
 export function demoEmail(): string {

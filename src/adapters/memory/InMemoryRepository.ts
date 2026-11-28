@@ -1,4 +1,4 @@
-import type { Clock, IdentityVerifier, Repository, SessionClaims, TokenService } from '../../app/ports';
+import type { AuditEntry, Clock, IdentityVerifier, Repository, SessionClaims, TokenService } from '../../app/ports';
 import type { IsoDate, LeaveRequest, Period, RosterEntry, ShiftUnavailability, Staff } from '../../domain/types';
 
 export interface MemoryData {
@@ -8,6 +8,7 @@ export interface MemoryData {
   leaves?: LeaveRequest[];
   unavailability?: ShiftUnavailability[];
   rules?: Record<string, string>;
+  audit?: AuditEntry[];
 }
 
 /** Repository backed by plain arrays: used by tests and the offline demo. */
@@ -57,6 +58,22 @@ export class InMemoryRepository implements Repository {
     ];
   }
 
+  addLeave(leave: LeaveRequest): void {
+    this.data.leaves = [...(this.data.leaves ?? []), { ...leave }];
+  }
+
+  updateLeave(leave: LeaveRequest): void {
+    this.data.leaves = (this.data.leaves ?? []).map((l) => (l.id === leave.id ? { ...leave } : l));
+  }
+
+  appendAudit(entry: AuditEntry): void {
+    this.data.audit = [...(this.data.audit ?? []), entry];
+  }
+
+  listAudit(): AuditEntry[] {
+    return [...(this.data.audit ?? [])];
+  }
+
   runExclusive<T>(fn: () => T): T {
     return fn();
   }
@@ -83,6 +100,11 @@ export class FixedClock implements Clock {
 
   advanceDays(days: number): void {
     this.ms += days * DAY_MS;
+  }
+
+  /** Sets the instant, e.g. "2026-12-07T12:00:00+08:00". */
+  at(iso: string): void {
+    this.ms = Date.parse(iso);
   }
 }
 

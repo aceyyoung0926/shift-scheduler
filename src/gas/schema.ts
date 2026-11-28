@@ -16,6 +16,7 @@ export const SHEETS = {
     headers: ['id', '期別', '人員', '日期', '假別', '狀態', '送出時間', '取消時間'],
   },
   unavailability: { name: 'Unavailable', headers: ['期別', '人員', '日期', '班別'] },
+  audit: { name: 'AuditLog', headers: ['時間', '操作者', '動作', '對象', '內容'] },
   rules: { name: 'Rules', headers: ['名稱', '數值', '說明'] },
 } as const;
 

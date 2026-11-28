@@ -1,4 +1,4 @@
-import type { Repository } from '../app/ports';
+import type { AuditEntry, Repository } from '../app/ports';
 import type { IsoDate, LeaveRequest, Period, RosterEntry, ShiftUnavailability, Staff } from '../domain/types';
 import {
   LEAVE_STATUS,
@@ -131,20 +131,59 @@ export class SheetRepository implements Repository {
     );
   }
 
+  addLeave(leave: LeaveRequest): void {
+    this.appendRow(SHEETS.leaves, this.leaveRow(leave));
+  }
+
+  updateLeave(leave: LeaveRequest): void {
+    const sheet = this.ensureSheet(SHEETS.leaves);
+    const header = this.header(sheet);
+    const ids = sheet.getLastRow() > 1 ? sheet.getRange(2, header.indexOf('id') + 1, sheet.getLastRow() - 1, 1).getValues() : [];
+    const i = ids.findIndex((r) => String(r[0]).trim() === leave.id);
+    if (i < 0) throw new Error(`leave ${leave.id} not found`);
+    const row = this.leaveRow(leave);
+    const range = sheet.getRange(i + 2, 1, 1, header.length);
+    range.setNumberFormat('@');
+    range.setValues([header.map((h) => this.cell(row[h]))]);
+  }
+
+  appendAudit(entry: AuditEntry): void {
+    this.appendRow(SHEETS.audit, { 時間: entry.at, 操作者: entry.actor, 動作: entry.action, 對象: entry.target, 內容: entry.detail });
+  }
+
+  private leaveRow(l: LeaveRequest): Row {
+    return {
+      id: l.id,
+      期別: l.periodId,
+      人員: l.staffId,
+      日期: l.date,
+      假別: LEAVE_TYPE.label(l.type),
+      狀態: LEAVE_STATUS.label(l.status),
+      送出時間: l.submittedAt,
+      取消時間: l.cancelledAt ?? '',
+    };
+  }
+
+  private header(sheet: GoogleAppsScript.Spreadsheet.Sheet): string[] {
+    return sheet
+      .getRange(1, 1, 1, sheet.getLastColumn())
+      .getValues()[0]
+      .map((h) => String(h).trim());
+  }
+
+  private appendRow(def: SheetDef, row: Row): void {
+    const sheet = this.ensureSheet(def);
+    const header = this.header(sheet);
+    const range = sheet.getRange(sheet.getLastRow() + 1, 1, 1, header.length);
+    range.setNumberFormat('@');
+    range.setValues([header.map((h) => this.cell(row[h]))]);
+  }
+
   replacePeriodLeaves(periodId: string, leaves: LeaveRequest[]): void {
     this.replaceWhere(
       SHEETS.leaves,
       (r) => this.text(r['期別']) === periodId,
-      leaves.map((l) => ({
-        id: l.id,
-        期別: l.periodId,
-        人員: l.staffId,
-        日期: l.date,
-        假別: LEAVE_TYPE.label(l.type),
-        狀態: LEAVE_STATUS.label(l.status),
-        送出時間: l.submittedAt,
-        取消時間: l.cancelledAt ?? '',
-      })),
+      leaves.map((l) => this.leaveRow(l)),
     );
   }
 
@@ -182,10 +221,7 @@ export class SheetRepository implements Repository {
    */
   private replaceWhere(def: SheetDef, drop: (r: Row) => boolean, add: Row[]): void {
     const sheet = this.ensureSheet(def);
-    const header = sheet
-      .getRange(1, 1, 1, sheet.getLastColumn())
-      .getValues()[0]
-      .map((h) => String(h).trim());
+    const header = this.header(sheet);
     const kept = this.rows(def.name).filter((r) => !drop(r));
     const body = [...kept, ...add].map((r) => header.map((h) => this.cell(r[h])));
 

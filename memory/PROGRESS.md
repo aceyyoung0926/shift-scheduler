@@ -39,3 +39,7 @@
 - Perf: 12×42 run ~1.5–2.5 s locally (60k iterations); timeLimitMs guards Apps Script.
 - Comparison on the real 2026-11-30 period (local only): auto vs manual — same gap (12/6 pharmacist), late-then-early 1 vs 2, week deviation 4 vs 7, ideal shortfall 18 vs 15, weekend spread 410 vs 1756, early/late balance 48 vs 556. Weekly day counts nearly identical (driven by leave).
 - Next by deadline: T4 leave registration (live by 2027-01-18), T5, T6; then T11 preview/adjust/publish.
+
+## 2026-11-29 (T4 leave registration, #6)
+- Done: rules module (Rules tab with defaults, seeded by setupSheets), registration window from the period cycle (anchor = earliest period; opens day 7 12:00, closes day 21 12:00 Taipei), registerLeave/cancelLeave under the write lock with daily caps by role (weekend cap for assistants), 7th designated day pending, day list in time order, AuditLog tab. PWA leave page (calendar, remaining slots, full cells, day queue, register/cancel). 91 tests.
+- Real window for the 2027-01-11 period opens 2026-12-07 12:00. For the two-phone race test before then, the opening day rule must be moved temporarily (ask the user).

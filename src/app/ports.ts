@@ -21,8 +21,23 @@ export interface Repository {
   replacePeriodLeaves(periodId: string, leaves: LeaveRequest[]): void;
   /** Replaces every "not this shift" constraint of the period. */
   replacePeriodUnavailability(periodId: string, items: ShiftUnavailability[]): void;
+  addLeave(leave: LeaveRequest): void;
+  /** Overwrites the leave request with the same id. */
+  updateLeave(leave: LeaveRequest): void;
+  appendAudit(entry: AuditEntry): void;
   /** Runs `fn` while holding the store-wide write lock. */
   runExclusive<T>(fn: () => T): T;
+}
+
+/** One row of the audit trail: who did what, when. */
+export interface AuditEntry {
+  /** ISO 8601 time. */
+  at: string;
+  /** Email of the person who acted. */
+  actor: string;
+  action: string;
+  target: string;
+  detail: string;
 }
 
 export interface Clock {

@@ -26,3 +26,5 @@
 - 2026-11-28: Local search keeps equal-score moves with p=0.5 to cross plateaus; count-preserving trade moves were needed for weekend/shift fairness because single-shift staff make plain moves infeasible. Results are reproducible per seed unless the time limit cuts a run short.
 - 2026-11-28: `addDays`/`weekdayIndex` are memoized: date math dominated the inner loop (30 s → ~1.5 s).
 - 2026-11-29: Manager confirmed: the early/late skew in the manual roster was not a preference; even early/late split (soft rule 6) is wanted. Also confirmed: 5 days a week (rule 3) outranks filling to the ideal headcount (rule 4); reaching each day's minimum is enough.
+- 2026-11-29: Periods form a fixed 42-day cycle anchored at the earliest Periods row; registration targets the period after the current one. Times are Taipei 12:00 (rule 登記開放時間). Leave ids = period-staff-date-epochms; timestamps are UTC ISO to the second (shown in Taipei on screen).
+- 2026-11-29: Daily caps count active + pending + approved leave of the same role. Cancelling a pending 7th day does not auto-promote anything.

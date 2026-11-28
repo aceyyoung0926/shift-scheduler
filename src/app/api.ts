@@ -3,6 +3,7 @@ import { AppError, type ErrorCode } from './errors';
 import { getPeriodGrid } from './getPeriodGrid';
 import { getWeekRoster } from './getWeekRoster';
 import { importPeriod, type ImportPayload } from './importPeriod';
+import { cancelLeave, getDayRegistrations, getRegistration, registerLeave } from './leave';
 import type { Deps } from './ports';
 
 export type ApiResponse<T = unknown> =
@@ -24,6 +25,10 @@ const staffActions: Record<string, Handler> = {
   weekRoster: (deps, viewer, req) =>
     getWeekRoster(deps, { week: req.week || undefined, me: viewer.staffId ?? undefined }),
   periodGrid: (deps, viewer, req) => getPeriodGrid(deps, viewer, { periodId: req.periodId || undefined }),
+  registration: (deps, viewer) => getRegistration(deps, viewer),
+  dayRegistrations: (deps, viewer, req) => getDayRegistrations(deps, viewer, req.date),
+  registerLeave: (deps, viewer, req) => registerLeave(deps, viewer, req.date),
+  cancelLeave: (deps, viewer, req) => cancelLeave(deps, viewer, req.leaveId),
 };
 
 /** Actions only the manager may call. */

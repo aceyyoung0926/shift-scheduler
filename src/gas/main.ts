@@ -1,5 +1,6 @@
 import { handleRequest, type ApiRequest, type ApiResponse } from '../app/api';
 import { ADMIN_EMAIL_RULE } from '../app/auth';
+import { RULE_DEFAULTS, RULE_NOTES, type RuleName } from '../app/rules';
 import type { Clock, Deps } from '../app/ports';
 import { buildDemoData } from '../demo/seed';
 import {
@@ -102,6 +103,7 @@ export function setupSheets(): string {
   const rulesSheet = ensure(SHEETS.rules);
   ensure(SHEETS.leaves);
   ensure(SHEETS.unavailability);
+  ensure(SHEETS.audit);
 
   const ruleNames = rulesSheet.getLastRow() > 1
     ? rulesSheet.getRange(2, 1, rulesSheet.getLastRow() - 1, 1).getValues().map((r) => String(r[0]).trim())
@@ -109,6 +111,11 @@ export function setupSheets(): string {
   if (!ruleNames.includes(ADMIN_EMAIL_RULE)) {
     append(rulesSheet, [[ADMIN_EMAIL_RULE, ADMIN_EMAIL_SEED, '這個 Google 帳號登入後有主管權限']]);
     log.push('added admin email rule');
+  }
+  const missingRules = (Object.keys(RULE_DEFAULTS) as RuleName[]).filter((n) => !ruleNames.includes(n));
+  if (missingRules.length) {
+    append(rulesSheet, missingRules.map((n) => [n, String(RULE_DEFAULTS[n]), RULE_NOTES[n]]));
+    log.push(`added rules: ${missingRules.join(', ')}`);
   }
 
   if (shiftsSheet.getLastRow() === 1) append(shiftsSheet, SHIFT_ROWS);

@@ -12,6 +12,12 @@ export type ErrorCode =
   | 'NOT_ON_LIST'
   /** Signed in, but this action needs the manager. */
   | 'FORBIDDEN'
+  /** Outside the registration window. */
+  | 'CLOSED'
+  /** The daily leave cap for the role is reached. */
+  | 'FULL'
+  /** The same thing was already done (e.g. leave already registered that day). */
+  | 'ALREADY'
   | 'INTERNAL';
 
 /** An expected failure that is safe to show to the caller. */
