@@ -24,6 +24,6 @@
 ## 2026-11-28 (T3 import + grid, #5)
 - T2 closed after Android + iOS checks.
 - Done: period grid (wide screens), importPeriod service, in-browser xlsx reader + roster workbook parser, manager import page. Deployed.
-- Private Sheet: demo data cleared; real staff list (12) entered by Claude via Sheets connector (names/aliases/roles/allowed shifts inferred from the workbook; emails blank except the test account). Period 2026-11-30..2027-01-10 imported from the manager's workbook (337 shifts, 74 leave days).
-- Open question to user: 8 cells are grey in one shift table while the person works the other shift that day (shift-specific "not this shift"?). Imported as day leave for now.
+- Private Sheet: demo data cleared; real staff list (12) entered by Claude via Sheets connector (names/aliases/roles/allowed shifts inferred from the workbook; emails blank except the test account). Period 2026-11-30..2027-01-10 imported from the manager's workbook (see re-import below).
+- Resolved: a mark on one shift's table while working the other shift that day = "not this shift" (user answer A). Re-imported: 337 shifts, 66 leave days, 8 not-this-shift marks, no warnings.
 - Next: manager compares grid with paper (T3 acceptance), then scheduling core T8/T9 and a comparison run on this period.
