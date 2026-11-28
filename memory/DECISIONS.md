@@ -30,3 +30,4 @@
 - 2026-11-29: Daily caps count active + pending + approved leave of the same role. Cancelling a pending 7th day does not auto-promote anything.
 - 2026-11-29: Leave writes go through one LeaveTx per request (read once, in-memory checks, batched addLeaves/updateLeaves/appendAudits). Per-row reads/writes made a 6-day batch ~20 s on Apps Script.
 - 2026-11-29: Manager-registered leave is approved immediately and may exceed the daily cap; the manager may cancel any status at any time. Colleague cancels use the most recently opened window so post-deadline cancels say CLOSED.
+- 2026-11-29: Leave calendar palette chosen by the manager (CSS variables in web/src/style.css): picks per type, cancel pick, own leave by type × status (registered / pending / approved). Pending uses the same colour as that type's pick; the label tells them apart. Over-quota picks red, full days #4b4b4b.

@@ -55,7 +55,8 @@ function cellHtml(d: DayStatus, viewing: boolean, picked: boolean, over: boolean
     cls = 'mine cancelling';
   } else if (d.mine) {
     label = mineLabel(d.mine.type, d.mine.status);
-    cls = d.mine.status === 'pending' ? 'mine pending' : 'mine';
+    // Colour by kind and stage (manager's palette): t-<type> st-<status>.
+    cls = `mine t-${d.mine.type} st-${d.mine.status}`;
   } else if (d.full) {
     label = '已額滿';
     cls = 'full';

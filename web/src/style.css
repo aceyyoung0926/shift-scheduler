@@ -195,9 +195,7 @@ footer { display: flex; flex-direction: column; align-items: center; gap: 12px; 
 .cal-day .d { font-weight: 600; font-size: 0.85rem; }
 .cal-day .s { font-size: 0.7rem; color: var(--muted); }
 .cal-day.we .d { color: #c0392b; }
-.cal-day.mine { background: var(--accent); color: #fff; border-color: var(--accent); }
 .cal-day.mine .s, .cal-day.mine .d { color: #fff; }
-.cal-day.pending { background: var(--early); border-color: var(--early); }
 .cal-day.sel { outline: 2px solid var(--late); }
 .queue { padding-left: 20px; margin: 8px 0 16px; }
 .queue li { padding: 4px 0; }
@@ -227,8 +225,6 @@ html, body { overscroll-behavior-y: contain; }
 body.subpage #app { padding-bottom: 24px; }
 
 /* multi-day picking */
-.cal-day.picked { background: var(--late); border-color: var(--late); }
-.cal-day.picked .d, .cal-day.picked .s { color: #fff; }
 .pick-bar {
   position: sticky;
   bottom: 0;
@@ -251,7 +247,6 @@ body.subpage #app { padding-bottom: 24px; }
 .cal-day.full { background: #4b4b4b; border-color: #4b4b4b; }
 .cal-day.full .d, .cal-day.full .s { color: #fff; }
 /* Own day chosen to cancel. */
-.cal-day.mine.cancelling { background: #e67e22; border-color: #e67e22; }
 .pick-actions { display: flex; flex-direction: column; gap: 6px; }
 
 /* leave type chips */
@@ -298,11 +293,43 @@ body.subpage #app { padding-bottom: 24px; }
 .status-row .chips { flex-direction: row; flex-wrap: nowrap; margin: 0; flex: none; }
 .status-row .chip { padding: 6px 12px; }
 
-/* Leave type colours: the selected chip and the days picked for it match. */
-:root { --type-designated: var(--late); --type-special: #ffd600; --type-annual: var(--accent); }
-.chip.type-designated.on { background: var(--type-designated); border-color: var(--type-designated); color: #fff; }
-.chip.type-special.on { background: var(--type-special); border-color: var(--type-special); color: #111; }
-.chip.type-annual.on { background: var(--type-annual); border-color: var(--type-annual); color: #fff; }
-.pick-special .cal-day.picked:not(.over) { background: var(--type-special); border-color: var(--type-special); }
-.pick-special .cal-day.picked:not(.over) .d, .pick-special .cal-day.picked:not(.over) .s { color: #111; }
-.pick-annual .cal-day.picked:not(.over) { background: var(--type-annual); border-color: var(--type-annual); }
+/*
+ * Leave colours, chosen by the manager (2026-11-29) from a 40-colour card.
+ * Picking (S1–S3, chip = picked days), cancel pick (S5), own leave by kind
+ * and stage: registered / pending (S6–S9), approved (S10–S12). Over-quota
+ * picks stay red; full days are #4b4b4b.
+ */
+:root {
+  --pick-designated: #90caf9; /* S1 #24 */
+  --pick-special: #fff176;    /* S2 #15 */
+  --pick-annual: #a5d6a7;     /* S3 #28 */
+  --cancel-pick: #78909c;     /* S5 #34 */
+  --mine-designated: #4a5fc1; /* S6 #3 */
+  --pending-designated: #90caf9; /* S7 #24 */
+  --pending-special: #fff176; /* S8 #15 */
+  --pending-annual: #a5d6a7;  /* S9 #28 */
+  --approved-designated: #3949ab; /* S10 #2 */
+  --approved-special: #e9a23b; /* S11 #12 */
+  --approved-annual: #7cb342; /* S12 #17 */
+}
+.chip.type-designated.on { background: var(--pick-designated); border-color: var(--pick-designated); color: #111; }
+.chip.type-special.on { background: var(--pick-special); border-color: var(--pick-special); color: #111; }
+.chip.type-annual.on { background: var(--pick-annual); border-color: var(--pick-annual); color: #111; }
+.cal-day.picked:not(.over) { background: var(--pick-designated); border-color: var(--pick-designated); }
+.pick-special .cal-day.picked:not(.over) { background: var(--pick-special); border-color: var(--pick-special); }
+.pick-annual .cal-day.picked:not(.over) { background: var(--pick-annual); border-color: var(--pick-annual); }
+.cal-day.picked:not(.over) .d, .cal-day.picked:not(.over) .s { color: #111; }
+
+.cal-day.mine { border-color: transparent; }
+.cal-day.mine.t-designated.st-active { background: var(--mine-designated); }
+.cal-day.mine.t-designated.st-pending { background: var(--pending-designated); }
+.cal-day.mine.t-special.st-pending { background: var(--pending-special); }
+.cal-day.mine.t-annual.st-pending { background: var(--pending-annual); }
+.cal-day.mine.t-designated.st-approved { background: var(--approved-designated); }
+.cal-day.mine.t-special.st-approved { background: var(--approved-special); }
+.cal-day.mine.t-annual.st-approved { background: var(--approved-annual); }
+/* Light backgrounds take dark text. */
+.cal-day.mine.st-pending .d, .cal-day.mine.st-pending .s,
+.cal-day.mine.t-special.st-approved .d, .cal-day.mine.t-special.st-approved .s { color: #111; }
+.cal-day.mine.cancelling { background: var(--cancel-pick); }
+.cal-day.picked.over .d, .cal-day.picked.over .s { color: #fff; }
