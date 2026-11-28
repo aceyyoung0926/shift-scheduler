@@ -44,6 +44,7 @@ export function installPullToRefresh(onRefresh: () => Promise<unknown>): void {
       if (startY === null) return;
       const dx = Math.abs(e.touches[0].clientX - startX);
       const dy = e.touches[0].clientY - startY;
+      if (dx < 10 && Math.abs(dy) < 10) return; // too small to tell the direction yet
       // Mostly sideways (week swipe, scrolling the 6-week grid): not a pull.
       if (dx > Math.abs(dy)) {
         startY = null;
