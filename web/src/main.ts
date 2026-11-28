@@ -1,17 +1,23 @@
 import './style.css';
 import { addDays } from '../../src/domain/dates';
 import type { RosterPerson, WeekRoster } from '../../src/app/getWeekRoster';
-import { fetchWeekRoster, isDemo } from './api';
+import {
+  ApiError,
+  clearSession,
+  demoEmail,
+  fetchWeekRoster,
+  isDemo,
+  loadSession,
+  login,
+  type Session,
+} from './api';
+import { consumeRedirect, startGoogleLogin } from './googleLogin';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const SHIFT_LABEL = { early: '早', late: '晚' } as const;
 
-// T1 has no login yet: "me" comes from ?me=<staff id> and is remembered.
-const params = new URLSearchParams(location.search);
-if (params.has('me')) localStorage.setItem('me', params.get('me') ?? '');
-const me = localStorage.getItem('me') || undefined;
-
 const app = document.querySelector<HTMLDivElement>('#app')!;
+let session: Session | null = null;
 let current: WeekRoster | null = null;
 let requested: string | undefined; // undefined = "this week" (server decides)
 let firstRender = true;
@@ -22,6 +28,30 @@ function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
+// ---- screens ----
+
+function showMessage(html: string): void {
+  app.innerHTML = `<div class="center">${html}</div>`;
+}
+
+function showLogin(notice = ''): void {
+  current = null;
+  showMessage(`
+    <h1 class="brand">藥局排班</h1>
+    ${notice ? `<p class="notice">${esc(notice)}</p>` : ''}
+    <button class="primary" data-login>用 Google 帳號登入</button>
+    <p class="fine">只會取得你的 email，用來確認你在同事名單上。<br>
+    <a href="${import.meta.env.BASE_URL}privacy.html">隱私權政策</a></p>`);
+}
+
+function showNotOnList(email: string): void {
+  current = null;
+  showMessage(`
+    <h1 class="brand">藥局排班</h1>
+    <p class="notice">${email ? `<strong>${esc(email)}</strong> ` : ''}不在同事名單上。<br>請找主管把這個 Google 帳號加進名單。</p>
+    <button class="primary" data-login>換一個帳號登入</button>`);
+}
+
 function people(list: RosterPerson[]): string {
   if (!list.length) return '<span class="empty">—</span>';
   return list
@@ -29,7 +59,7 @@ function people(list: RosterPerson[]): string {
     .join('');
 }
 
-function render(week: WeekRoster): void {
+function renderRoster(week: WeekRoster): void {
   const summary = week.me
     ? `<p class="summary">你本週：${
         week.me.shifts.map((s) => WEEKDAYS[s.weekday] + SHIFT_LABEL[s.shift]).join(' ') || '沒有排班'
@@ -47,6 +77,7 @@ function render(week: WeekRoster): void {
     )
     .join('');
 
+  const viewer = session!.viewer;
   const isThisWeek = week.days.some((d) => d.isToday);
   app.innerHTML = `
     <header>
@@ -59,7 +90,8 @@ function render(week: WeekRoster): void {
     </header>
     ${isDemo ? '<p class="demo">示範資料（假名）</p>' : ''}
     ${summary}
-    <main>${days}</main>`;
+    <main>${days}</main>
+    <footer>${esc(viewer.name)}${viewer.isAdmin ? '（主管）' : ''} · <button class="link" data-logout>登出</button></footer>`;
 
   if (firstRender && isThisWeek) {
     app.querySelector('.day.today')?.scrollIntoView({ block: 'start' });
@@ -69,30 +101,77 @@ function render(week: WeekRoster): void {
   firstRender = false;
 }
 
-async function load(week: string | undefined): Promise<void> {
+// ---- flows ----
+
+function handleAuthError(err: unknown, email = ''): boolean {
+  if (!(err instanceof ApiError)) return false;
+  if (err.code === 'UNAUTHENTICATED') showLogin('登入已過期，請重新登入');
+  else if (err.code === 'NOT_ON_LIST') showNotOnList(email || session?.viewer.email || '');
+  else if (err.code === 'INVALID_ID_TOKEN') showLogin(err.message);
+  else return false;
+  session = null;
+  return true;
+}
+
+async function loadWeek(week: string | undefined): Promise<void> {
+  if (!session) return;
   requested = week;
   app.classList.add('loading');
   try {
-    const result = await fetchWeekRoster(week, me);
+    const result = await fetchWeekRoster(session, week);
     if (requested !== week) return; // a newer request superseded this one
     current = result;
-    render(result);
+    renderRoster(result);
   } catch (err) {
-    app.innerHTML = `<p class="error">載入失敗：${esc(String((err as Error).message ?? err))}<br><button data-retry>重試</button></p>`;
+    if (handleAuthError(err)) return;
+    showMessage(`<p class="error">載入失敗：${esc((err as Error).message)}</p><button class="primary" data-retry>重試</button>`);
   } finally {
     app.classList.remove('loading');
   }
 }
 
+async function boot(): Promise<void> {
+  if (isDemo) {
+    // No Google in the demo: "sign in" as the fictional colleague from ?me=.
+    session = await login(demoEmail());
+    return loadWeek(undefined);
+  }
+
+  const redirect = consumeRedirect();
+  if (redirect.kind === 'error') return showLogin(redirect.message);
+  if (redirect.kind === 'token') {
+    showMessage('<p>登入中…</p>');
+    try {
+      session = await login(redirect.idToken);
+    } catch (err) {
+      if (handleAuthError(err, redirect.email)) return;
+      return showLogin(`登入失敗：${(err as Error).message}`);
+    }
+  } else {
+    session = loadSession();
+  }
+
+  if (!session) return showLogin();
+  return loadWeek(undefined);
+}
+
+// ---- events ----
+
 function step(days: number): void {
-  if (current) void load(addDays(current.weekStart, days));
+  if (current) void loadWeek(addDays(current.weekStart, days));
 }
 
 app.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   if (t.dataset.step) step(Number(t.dataset.step));
-  else if (t.hasAttribute('data-today')) void load(undefined);
-  else if (t.hasAttribute('data-retry')) void load(requested);
+  else if (t.hasAttribute('data-today')) void loadWeek(undefined);
+  else if (t.hasAttribute('data-retry')) void loadWeek(requested);
+  else if (t.hasAttribute('data-login')) startGoogleLogin();
+  else if (t.hasAttribute('data-logout')) {
+    clearSession();
+    session = null;
+    showLogin();
+  }
 });
 
 // Horizontal swipe switches week; vertical scrolling is left alone.
@@ -117,4 +196,4 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
 }
 
-void load(undefined);
+void boot();

@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { FixedClock, InMemoryRepository, type MemoryData } from '../src/adapters/memory/InMemoryRepository';
+import {
+  FakeIdentityVerifier,
+  FixedClock,
+  InMemoryRepository,
+  MemoryTokenService,
+  type MemoryData,
+} from '../src/adapters/memory/InMemoryRepository';
 import { handleRequest } from '../src/app/api';
+import type { LoginResult } from '../src/app/auth';
 import { getWeekRoster } from '../src/app/getWeekRoster';
+import type { Deps } from '../src/app/ports';
 import type { RosterEntry, ShiftCode, Staff } from '../src/domain/types';
 
 const person = (id: string, name: string, role: Staff['role']): Staff => ({
@@ -32,7 +40,7 @@ const entry = (date: string, shift: ShiftCode, staffId: string, periodId = 'P1')
 });
 
 // 2027-01-11 is a Monday.
-function setup(roster: RosterEntry[], today = '2027-01-13') {
+function setup(roster: RosterEntry[], today = '2027-01-13'): Deps {
   const data: MemoryData = {
     staff: STAFF,
     periods: [
@@ -41,7 +49,12 @@ function setup(roster: RosterEntry[], today = '2027-01-13') {
     ],
     roster,
   };
-  return { repo: new InMemoryRepository(data), clock: new FixedClock(today) };
+  return {
+    repo: new InMemoryRepository(data),
+    clock: new FixedClock(today),
+    identity: new FakeIdentityVerifier(),
+    tokens: new MemoryTokenService(),
+  };
 }
 
 const names = (people: { name: string }[]) => people.map((p) => p.name);
@@ -149,19 +162,26 @@ describe('getWeekRoster', () => {
   });
 });
 
-describe('handleRequest', () => {
-  it('dispatches weekRoster', () => {
-    const res = handleRequest(setup([]), 'weekRoster', { week: '2027-01-12' });
+describe('handleRequest weekRoster', () => {
+  const signedIn = (deps: Deps) => {
+    const res = handleRequest(deps, { action: 'login', idToken: 'a1@example.com' });
+    return res.ok ? (res.data as LoginResult).token : '';
+  };
+
+  it('returns the week for a signed-in colleague', () => {
+    const deps = setup([]);
+    const res = handleRequest(deps, { action: 'weekRoster', token: signedIn(deps), week: '2027-01-12' });
     expect(res.ok && (res.data as { weekStart: string }).weekStart).toBe('2027-01-11');
   });
 
   it('rejects a malformed date', () => {
-    const res = handleRequest(setup([]), 'weekRoster', { week: '2027-02-30' });
+    const deps = setup([]);
+    const res = handleRequest(deps, { action: 'weekRoster', token: signedIn(deps), week: '2027-02-30' });
     expect(res).toEqual({ ok: false, error: expect.objectContaining({ code: 'INVALID_DATE' }) });
   });
 
   it('rejects an unknown action', () => {
-    const res = handleRequest(setup([]), 'dropTables', {});
+    const res = handleRequest(setup([]), { action: 'dropTables' });
     expect(res).toEqual({ ok: false, error: expect.objectContaining({ code: 'UNKNOWN_ACTION' }) });
   });
 });

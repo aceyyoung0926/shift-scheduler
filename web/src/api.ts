@@ -1,6 +1,14 @@
-import { FixedClock, InMemoryRepository } from '../../src/adapters/memory/InMemoryRepository';
-import { handleRequest, type ApiResponse } from '../../src/app/api';
+import {
+  FakeIdentityVerifier,
+  FixedClock,
+  InMemoryRepository,
+  MemoryTokenService,
+} from '../../src/adapters/memory/InMemoryRepository';
+import { handleRequest, type ApiRequest, type ApiResponse } from '../../src/app/api';
+import type { LoginResult, Viewer } from '../../src/app/auth';
+import type { ErrorCode } from '../../src/app/errors';
 import type { WeekRoster } from '../../src/app/getWeekRoster';
+import type { Deps } from '../../src/app/ports';
 import { buildDemoData } from '../../src/demo/seed';
 
 const GAS_URL: string = import.meta.env.VITE_GAS_URL ?? '';
@@ -8,33 +16,99 @@ const GAS_URL: string = import.meta.env.VITE_GAS_URL ?? '';
 /** True when no Apps Script URL was configured at build time. */
 export const isDemo = !GAS_URL;
 
+export class ApiError extends Error {
+  constructor(
+    readonly code: ErrorCode | 'NETWORK',
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 export function taipeiToday(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date());
 }
 
-let demoDeps: Parameters<typeof handleRequest>[0] | undefined;
+// ---- session (kept on this device for 30 days) ----
 
-async function call<T>(action: string, params: Record<string, string>): Promise<T> {
+const SESSION_KEY = 'session';
+
+export interface Session {
+  token: string;
+  expiresAt: number;
+  viewer: Viewer;
+}
+
+export function loadSession(): Session | null {
+  try {
+    const s = JSON.parse(localStorage.getItem(SESSION_KEY) ?? 'null') as Session | null;
+    return s && s.expiresAt > Date.now() ? s : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearSession(): void {
+  localStorage.removeItem(SESSION_KEY);
+}
+
+// ---- transport ----
+
+let demoDeps: Deps | undefined;
+
+async function call<T>(req: ApiRequest): Promise<T> {
   let res: ApiResponse;
   if (isDemo) {
-    // Offline demo: run the same application service in the browser.
+    // Offline demo: the same application service runs in the browser.
     const today = taipeiToday();
-    demoDeps ??= { repo: new InMemoryRepository(buildDemoData(today)), clock: new FixedClock(today) };
-    res = handleRequest(demoDeps, action, params);
+    demoDeps ??= {
+      repo: new InMemoryRepository({
+        ...buildDemoData(today),
+        rules: { '主管 email': 'manager@example.com' },
+      }),
+      clock: new FixedClock(today),
+      identity: new FakeIdentityVerifier(),
+      tokens: new MemoryTokenService(),
+    };
+    res = handleRequest(demoDeps, req);
   } else {
-    const url = new URL(GAS_URL);
-    url.search = new URLSearchParams({ action, ...params }).toString();
-    const r = await fetch(url, { redirect: 'follow' });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    let r: Response;
+    try {
+      // text/plain keeps this a "simple" request: no CORS preflight, which
+      // Apps Script cannot answer.
+      r = await fetch(GAS_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(req),
+        redirect: 'follow',
+      });
+    } catch {
+      throw new ApiError('NETWORK', '連不上伺服器，請檢查網路');
+    }
+    if (!r.ok) throw new ApiError('NETWORK', `伺服器錯誤（HTTP ${r.status}）`);
     res = await r.json();
   }
-  if (!res.ok) throw new Error(res.error.message);
+  if (!res.ok) {
+    if (res.error.code === 'UNAUTHENTICATED' || res.error.code === 'NOT_ON_LIST') clearSession();
+    throw new ApiError(res.error.code, res.error.message);
+  }
   return res.data as T;
 }
 
-export function fetchWeekRoster(week: string | undefined, me: string | undefined): Promise<WeekRoster> {
-  const params: Record<string, string> = {};
-  if (week) params.week = week;
-  if (me) params.me = me;
-  return call<WeekRoster>('weekRoster', params);
+export async function login(idToken: string): Promise<Session> {
+  const result = await call<LoginResult>({ action: 'login', idToken });
+  const session: Session = { token: result.token, expiresAt: result.expiresAt, viewer: result.viewer };
+  localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  return session;
+}
+
+export function fetchWeekRoster(session: Session, week: string | undefined): Promise<WeekRoster> {
+  return call<WeekRoster>({ action: 'weekRoster', token: session.token, week });
+}
+
+/** Demo only: which fictional colleague to "sign in" as (?me=a2, default a1). */
+export function demoEmail(): string {
+  const me = new URLSearchParams(location.search).get('me') ?? 'a1';
+  const staff = buildDemoData(taipeiToday()).staff.find((s) => s.id === me);
+  return staff?.email ?? 'manager@example.com';
 }

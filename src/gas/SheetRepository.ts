@@ -54,6 +54,15 @@ export class SheetRepository implements Repository {
     });
   }
 
+  getRules(): Record<string, string> {
+    const rules: Record<string, string> = {};
+    for (const r of this.rows(SHEETS.rules.name)) {
+      const name = this.text(r['名稱']);
+      if (name) rules[name] = this.text(r['數值']);
+    }
+    return rules;
+  }
+
   private rows(sheetName: string): Row[] {
     const sheet = this.ss.getSheetByName(sheetName);
     if (!sheet || sheet.getLastRow() < 2) return [];

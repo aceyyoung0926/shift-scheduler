@@ -11,6 +11,7 @@ export const SHEETS = {
     headers: ['id', '開始日', '結束日', '登記開放', '登記截止', '預定公佈', '狀態', '發佈時間'],
   },
   roster: { name: 'Roster', headers: ['期別', '日期', '班別', '人員', '來源', '修改時間', '原人員'] },
+  rules: { name: 'Rules', headers: ['名稱', '數值', '說明'] },
 } as const;
 
 export const SHIFT_ROWS: [string, string, string, string][] = [

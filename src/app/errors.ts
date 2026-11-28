@@ -1,4 +1,15 @@
-export type ErrorCode = 'INVALID_DATE' | 'UNKNOWN_ACTION' | 'INTERNAL';
+export type ErrorCode =
+  | 'INVALID_DATE'
+  | 'UNKNOWN_ACTION'
+  /** The Google ID token could not be verified. */
+  | 'INVALID_ID_TOKEN'
+  /** No session, or it is forged or expired: sign in again. */
+  | 'UNAUTHENTICATED'
+  /** Signed in with Google, but not (or no longer) on the staff list. */
+  | 'NOT_ON_LIST'
+  /** Signed in, but this action needs the manager. */
+  | 'FORBIDDEN'
+  | 'INTERNAL';
 
 /** An expected failure that is safe to show to the caller. */
 export class AppError extends Error {

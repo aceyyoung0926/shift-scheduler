@@ -30,6 +30,7 @@ jobs:
         env:
           # Apps Script web app URL; empty = offline demo with fictional data.
           VITE_GAS_URL: ${{ vars.GAS_URL }}
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/web

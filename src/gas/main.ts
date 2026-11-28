@@ -1,4 +1,5 @@
-import { handleRequest, type ApiResponse } from '../app/api';
+import { handleRequest, type ApiRequest, type ApiResponse } from '../app/api';
+import { ADMIN_EMAIL_RULE } from '../app/auth';
 import type { Clock, Deps } from '../app/ports';
 import { buildDemoData } from '../demo/seed';
 import {
@@ -10,6 +11,8 @@ import {
   SHIFT_ROWS,
   formatAllowedShifts,
 } from './schema';
+import { ADMIN_EMAIL_SEED, GOOGLE_CLIENT_ID } from './config';
+import { GoogleIdentityVerifier, HmacTokenService } from './googleAuth';
 import { SheetRepository } from './SheetRepository';
 
 // Apps Script entry points. scripts/build-gas.mjs bundles this module and
@@ -27,30 +30,41 @@ function timeZone(): string {
 
 const gasClock: Clock = {
   today: () => Utilities.formatDate(new Date(), timeZone(), 'yyyy-MM-dd'),
+  now: () => Date.now(),
 };
 
 function deps(): Deps {
-  return { repo: new SheetRepository(spreadsheet(), timeZone()), clock: gasClock };
+  return {
+    repo: new SheetRepository(spreadsheet(), timeZone()),
+    clock: gasClock,
+    identity: new GoogleIdentityVerifier(GOOGLE_CLIENT_ID),
+    tokens: new HmacTokenService(),
+  };
 }
 
 function json(res: ApiResponse): GoogleAppsScript.Content.TextOutput {
   return ContentService.createTextOutput(JSON.stringify(res)).setMimeType(ContentService.MimeType.JSON);
 }
 
-export function doGet(e: GoogleAppsScript.Events.DoGet): GoogleAppsScript.Content.TextOutput {
-  const params = { ...(e?.parameter ?? {}) };
-  return json(handleRequest(deps(), params.action, params));
+/** Health check only: data is served via doPost so session tokens never sit in URLs. */
+export function doGet(): GoogleAppsScript.Content.TextOutput {
+  return json({ ok: true, data: 'shift-scheduler api' });
 }
 
-/** Body is JSON sent as text/plain (avoids a CORS preflight): { action, ...params }. */
+/** Body is JSON sent as text/plain (avoids a CORS preflight): { action, token, ...params }. */
 export function doPost(e: GoogleAppsScript.Events.DoPost): GoogleAppsScript.Content.TextOutput {
-  let body: Record<string, string> = {};
+  let body: ApiRequest = {};
   try {
-    body = JSON.parse(e?.postData?.contents || '{}');
+    const parsed = JSON.parse(e?.postData?.contents || '{}');
+    if (parsed && typeof parsed === 'object') {
+      body = Object.fromEntries(
+        Object.entries(parsed).filter(([, v]) => typeof v === 'string'),
+      ) as ApiRequest;
+    }
   } catch {
     // fall through: handleRequest rejects the missing action
   }
-  return json(handleRequest(deps(), body.action, body));
+  return json(handleRequest(deps(), body));
 }
 
 /**
@@ -85,6 +99,15 @@ export function setupSheets(): string {
   const shiftsSheet = ensure(SHEETS.shifts);
   const periodsSheet = ensure(SHEETS.periods);
   const rosterSheet = ensure(SHEETS.roster);
+  const rulesSheet = ensure(SHEETS.rules);
+
+  const ruleNames = rulesSheet.getLastRow() > 1
+    ? rulesSheet.getRange(2, 1, rulesSheet.getLastRow() - 1, 1).getValues().map((r) => String(r[0]).trim())
+    : [];
+  if (!ruleNames.includes(ADMIN_EMAIL_RULE)) {
+    append(rulesSheet, [[ADMIN_EMAIL_RULE, ADMIN_EMAIL_SEED, '這個 Google 帳號登入後有主管權限']]);
+    log.push('added admin email rule');
+  }
 
   if (shiftsSheet.getLastRow() === 1) append(shiftsSheet, SHIFT_ROWS);
 

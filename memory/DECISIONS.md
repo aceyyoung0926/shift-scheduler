@@ -10,3 +10,8 @@
 - 2026-11-28: Sheet headers are Chinese (manager edits the Sheet); code reads columns by header name and maps labels<->codes in `src/gas/schema.ts`. Data cells formatted as plain text so dates stay `YYYY-MM-DD`.
 - 2026-11-28: Without `VITE_GAS_URL` the PWA runs the same app service in-browser over fictional demo data (useful for local dev).
 - 2026-11-28: Don't `pkill -f` with a pattern that also appears in the same bash command line: it kills the tool's own shell (exit 144).
+- 2026-11-28: Login uses OIDC implicit flow (`response_type=id_token`, scope `openid email`, full-page redirect, state+nonce checked client-side) on every platform instead of the GIS popup/button: one code path, works in iOS home-screen mode. Redirect URI = origin + BASE_URL, registered in the OAuth client.
+- 2026-11-28: Sessions are stateless HMAC tokens; the allowlist (Rules 主管 email / Staff email + 離職日) is re-checked on every call, so removing someone revokes access immediately without a session store.
+- 2026-11-28: All data actions go through doPost with a text/plain JSON body (simple CORS request, token never in a URL). doGet is a health check only.
+- 2026-11-28: Adding an oauthScope to appsscript.json breaks the deployed web app until the owner re-authorizes by running any function in the editor. Plan scope changes with the user.
+- 2026-11-28: GOOGLE_CLIENT_ID / ADMIN_EMAIL reach the GAS bundle via esbuild `define` from .env at build time; the PWA gets VITE_* from repo variables in CI (local dev falls back to .env; VITE_DEMO=1 forces demo).

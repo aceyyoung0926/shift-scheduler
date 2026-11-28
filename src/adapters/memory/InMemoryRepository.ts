@@ -1,10 +1,11 @@
-import type { Clock, Repository } from '../../app/ports';
+import type { Clock, IdentityVerifier, Repository, SessionClaims, TokenService } from '../../app/ports';
 import type { IsoDate, Period, RosterEntry, Staff } from '../../domain/types';
 
 export interface MemoryData {
   staff: Staff[];
   periods: Period[];
   roster: RosterEntry[];
+  rules?: Record<string, string>;
 }
 
 /** Repository backed by plain arrays: used by tests and the offline demo. */
@@ -22,14 +23,60 @@ export class InMemoryRepository implements Repository {
   listRoster(from: IsoDate, to: IsoDate): RosterEntry[] {
     return this.data.roster.filter((e) => e.date >= from && e.date <= to);
   }
+
+  getRules(): Record<string, string> {
+    return { ...(this.data.rules ?? {}) };
+  }
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Controllable clock. `now` starts at noon Taipei time on `today`. */
 export class FixedClock implements Clock {
-  constructor(private date: IsoDate) {}
-  today(): IsoDate {
-    return this.date;
+  private ms: number;
+
+  constructor(today: IsoDate) {
+    this.ms = Date.parse(`${today}T04:00:00Z`);
   }
-  set(date: IsoDate): void {
-    this.date = date;
+
+  today(): IsoDate {
+    // Taipei is UTC+8 with no DST.
+    return new Date(this.ms + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  }
+
+  now(): number {
+    return this.ms;
+  }
+
+  advanceDays(days: number): void {
+    this.ms += days * DAY_MS;
+  }
+}
+
+/**
+ * Test double for Google: an "ID token" is the email itself, optionally
+ * prefixed with "unverified:". The token "bad" fails verification.
+ */
+export class FakeIdentityVerifier implements IdentityVerifier {
+  verify(idToken: string): { email: string; emailVerified: boolean } {
+    if (idToken === 'bad') throw new Error('invalid token');
+    const unverified = idToken.startsWith('unverified:');
+    return { email: unverified ? idToken.slice('unverified:'.length) : idToken, emailVerified: !unverified };
+  }
+}
+
+/** Test double for signed sessions: only tokens it issued can be read back. */
+export class MemoryTokenService implements TokenService {
+  private readonly issued = new Map<string, SessionClaims>();
+  private seq = 0;
+
+  issue(claims: SessionClaims): string {
+    const token = `session-${++this.seq}`;
+    this.issued.set(token, { ...claims });
+    return token;
+  }
+
+  read(token: string): SessionClaims | null {
+    return this.issued.get(token) ?? null;
   }
 }

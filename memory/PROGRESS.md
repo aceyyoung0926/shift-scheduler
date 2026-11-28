@@ -15,3 +15,8 @@
 - Built: domain dates/types, Repository+Clock ports, `getWeekRoster` service + `handleRequest` dispatcher, InMemoryRepository, SheetRepository, GAS entry (`doGet`/`doPost`/`setupSheets`), PWA (week view, swipe/◀▶, today-to-top, me highlight, manifest, SW, privacy.html), Pages workflow.
 - Sheet seeded with fictional demo data via `setupSheets` (Staff/Shifts/Periods/Roster). Web app deployed (`GAS_DEPLOYMENT_ID`/`GAS_URL` in `.env`; repo variable `GAS_URL`). Verified browser → GAS → Sheet end to end.
 - Next: confirm Pages deploy on phone + add to home screen, then close #3. Frontier after: T2 (Google login) and #10 (scheduling core).
+
+## 2026-11-28 (T2 Google login, #4)
+- Done: T1 closed after phone check. T2 built: `login`/`authenticate`/`requireAdmin` (allowlist re-checked every call, 30-day HMAC session), GoogleIdentityVerifier (tokeninfo + aud check), HmacTokenService (secret in Script Properties), Rules tab with 主管 email (seeded by setupSheets from .env ADMIN_EMAIL), PWA login screen + redirect flow, all API calls via POST.
+- Done: OAuth client redirect URIs added (Pages + localhost:5173 /shift-scheduler/). Apps Script re-authorized with `script.external_request`. API probes OK (no token → UNAUTHENTICATED; GET no longer serves data).
+- Next: real-device login test (Android, iOS incl. home-screen), then close #4. Until then: no real staff data in the Sheet.

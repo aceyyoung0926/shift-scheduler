@@ -1,3 +1,4 @@
+import { authenticate, login, requireAdmin, type Viewer } from './auth';
 import { AppError, type ErrorCode } from './errors';
 import { getWeekRoster } from './getWeekRoster';
 import type { Deps } from './ports';
@@ -6,18 +7,46 @@ export type ApiResponse<T = unknown> =
   | { ok: true; data: T }
   | { ok: false; error: { code: ErrorCode; message: string } };
 
-type Params = Record<string, string | undefined>;
+/** A request as sent by the PWA: action name, session token, and parameters. */
+export interface ApiRequest {
+  action?: string;
+  token?: string;
+  [param: string]: string | undefined;
+}
 
-const actions: Record<string, (deps: Deps, p: Params) => unknown> = {
-  weekRoster: (deps, p) => getWeekRoster(deps, { week: p.week || undefined, me: p.me || undefined }),
+type Handler = (deps: Deps, viewer: Viewer, req: ApiRequest) => unknown;
+
+/** Actions any signed-in person may call. */
+const staffActions: Record<string, Handler> = {
+  me: (_deps, viewer) => viewer,
+  weekRoster: (deps, viewer, req) =>
+    getWeekRoster(deps, { week: req.week || undefined, me: viewer.staffId ?? undefined }),
 };
 
-/** Single entry point that doGet/doPost (and the offline demo) dispatch to. */
-export function handleRequest(deps: Deps, action: string | undefined, params: Params): ApiResponse {
+/** Actions only the manager may call. */
+const adminActions: Record<string, Handler> = {
+  // Full staff list including emails: manager only.
+  adminListStaff: (deps) => deps.repo.listStaff(),
+};
+
+/** Single entry point that doPost (and the offline demo) dispatch to. */
+export function handleRequest(deps: Deps, req: ApiRequest): ApiResponse {
   try {
-    const run = action ? actions[action] : undefined;
-    if (!run) throw new AppError('UNKNOWN_ACTION', `Unknown action: ${action ?? '(none)'}`);
-    return { ok: true, data: run(deps, params) };
+    const { action } = req;
+    if (action === 'login') return { ok: true, data: login(deps, req.idToken) };
+
+    const staffHandler = action ? staffActions[action] : undefined;
+    const adminHandler = action ? adminActions[action] : undefined;
+    if (!staffHandler && !adminHandler) {
+      throw new AppError('UNKNOWN_ACTION', `Unknown action: ${action ?? '(none)'}`);
+    }
+
+    const viewer = authenticate(deps, req.token);
+    if (adminHandler) {
+      requireAdmin(viewer);
+      return { ok: true, data: adminHandler(deps, viewer, req) };
+    }
+    return { ok: true, data: staffHandler!(deps, viewer, req) };
   } catch (err) {
     if (err instanceof AppError) return { ok: false, error: { code: err.code, message: err.message } };
     return { ok: false, error: { code: 'INTERNAL', message: 'Internal error' } };
