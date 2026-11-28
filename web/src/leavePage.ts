@@ -1,4 +1,4 @@
-import type { DayEntry, DayStatus, RegistrationView } from '../../src/app/leave';
+import type { BatchResult, DayEntry, DayStatus, RegistrationView } from '../../src/app/leave';
 import type { LeaveStatus, LeaveType } from '../../src/domain/types';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
@@ -8,7 +8,7 @@ const STATUS_LABEL: Partial<Record<LeaveStatus, string>> = { active: '已登記'
 export interface LeaveApi {
   registration(): Promise<RegistrationView>;
   dayList(date: string): Promise<DayEntry[]>;
-  register(date: string): Promise<unknown>;
+  registerMany(dates: string[]): Promise<BatchResult[]>;
   cancel(leaveId: string): Promise<unknown>;
 }
 
@@ -34,7 +34,7 @@ function taipeiTime(ms: number | string, seconds = false): string {
   return `${get('month')}/${get('day')} ${get('hour')}:${get('minute')}${seconds ? ':' + get('second') : ''}`;
 }
 
-function cellHtml(d: DayStatus, selected: boolean): string {
+function cellHtml(d: DayStatus, viewing: boolean, picked: boolean): string {
   let label: string;
   let cls = '';
   if (d.mine) {
@@ -43,47 +43,68 @@ function cellHtml(d: DayStatus, selected: boolean): string {
   } else if (d.full) {
     label = '已額滿';
     cls = 'full';
+  } else if (picked) {
+    label = '✓ 已選';
+    cls = 'picked';
   } else {
     label = `剩 ${d.cap - d.taken}`;
   }
-  return `<button class="cal-day ${cls}${d.weekday >= 5 ? ' we' : ''}${selected ? ' sel' : ''}" data-day="${d.date}">
+  return `<button class="cal-day ${cls}${d.weekday >= 5 ? ' we' : ''}${viewing ? ' sel' : ''}" data-day="${d.date}">
     <span class="d">${mmdd(d.date)}</span><span class="s">${label}</span></button>`;
 }
 
 /**
- * Leave registration: calendar of the next period for the colleague's role,
- * day details with who registered first, register / cancel.
+ * Leave registration: calendar of the next period for the colleague's role.
+ * Tap free days to pick several, then register them in one go; tapping a day
+ * also shows who registered it first. Own days can be cancelled from there.
  */
 export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => void): { refresh: () => Promise<void> } {
   let view: RegistrationView | null = null;
-  let selected: string | null = null;
+  let viewing: string | null = null;
+  const picked = new Set<string>();
+  /** Result or error of the last action; stays until the next action. */
+  let notice = '';
   let detail = '';
   let busy = false;
+
+  const pickable = (d: DayStatus) => view?.window.state === 'open' && !d.mine && !d.full;
 
   const render = () => {
     if (!view) return;
     const w = view.window;
     const open = w.state === 'open';
+    const left = Math.max(0, view.designatedCap - view.designatedUsed);
     const status = open
       ? `<p class="notice">登記中，<strong>${taipeiTime(w.closesAt)}</strong> 截止</p>
-         <p class="fine">指定休假已登記 ${view.designatedUsed} / ${view.designatedCap} 天，超過的天數需主管核准。</p>`
+         <p class="fine">指定休假已登記 ${view.designatedUsed} / ${view.designatedCap} 天。點空的日子可以一次選好幾天再登記。</p>`
       : `<p class="notice">下期登記將於 <strong>${taipeiTime(w.opensAt)}</strong> 開放</p>`;
     const firstPad = view.days[0]?.weekday ?? 0;
     const cells =
-      '<span></span>'.repeat(firstPad) + view.days.map((d) => cellHtml(d, d.date === selected)).join('');
+      '<span></span>'.repeat(firstPad) +
+      view.days.map((d) => cellHtml(d, d.date === viewing, picked.has(d.date))).join('');
+    const over = picked.size > left;
+    const bar = picked.size
+      ? `<div class="pick-bar">
+           <div><strong>已選 ${picked.size} 天</strong>${over ? `<br><span class="fine">超過剩下的 ${left} 天，第 7 天起需主管核准</span>` : ''}</div>
+           <button class="link" data-clear>清除</button>
+           <button class="primary small" data-submit ${busy ? 'disabled' : ''}>${busy ? '登記中…' : '一次登記'}</button>
+         </div>`
+      : '';
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>休假登記</h1><small>${mmdd(w.startDate)} – ${mmdd(w.endDate)}</small></div>
         <span class="nav-space"></span></header>
       <section class="panel">${status}</section>
+      ${notice ? `<section class="panel">${notice}</section>` : ''}
       <section class="panel">
         <div class="cal">${WEEKDAYS.map((x) => `<span class="cal-head">${x}</span>`).join('')}${cells}</div>
       </section>
-      <section class="panel" data-detail>${detail || '<p class="fine">點一天查看誰已登記，或登記、取消。</p>'}</section>`;
+      <section class="panel" data-detail>${detail || '<p class="fine">點一天查看誰已登記。</p>'}</section>
+      ${bar}`;
   };
 
   const showDay = async (date: string) => {
-    selected = date;
+    viewing = date;
     detail = '<p>讀取中…</p>';
     render();
     try {
@@ -103,9 +124,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
         action = `<button class="primary danger" data-cancel="${d.mine.id}">取消這天</button>`;
       } else if (open && d.mine) {
         action = '<p class="fine">已核准的休假要取消，請找主管。</p>';
-      } else if (open && !d.full) {
-        action = `<button class="primary" data-register="${date}">登記這天休假</button>`;
-      } else if (open) {
+      } else if (open && d.full) {
         action = '<p class="fine">這天你的職務已額滿，需要請主管處理。</p>';
       }
       detail = `<h2>${mmdd(date)}（${WEEKDAYS[d.weekday]}）　已休 ${d.taken} / ${d.cap}</h2>${rows}${action}`;
@@ -117,34 +136,67 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
 
   const reload = async () => {
     view = await api.registration();
+    for (const date of [...picked]) {
+      const d = view.days.find((x) => x.date === date);
+      if (!d || !pickable(d)) picked.delete(date);
+    }
     render();
-    if (selected) await showDay(selected);
+    if (viewing) await showDay(viewing);
   };
 
-  const act = async (fn: () => Promise<unknown>) => {
+  const act = async (fn: () => Promise<string>) => {
     if (busy) return;
     busy = true;
+    notice = '';
+    render();
     try {
-      await fn();
-      await reload();
+      notice = await fn();
     } catch (err) {
-      detail = `<p class="error">${esc((err as Error).message)}</p>` + detail;
-      render();
-      await reload().catch(() => undefined);
+      notice = `<p class="error">${esc((err as Error).message)}</p>`;
     } finally {
       busy = false;
     }
+    await reload().catch(() => render());
   };
+
+  const submit = () =>
+    act(async () => {
+      const results = await api.registerMany([...picked].sort());
+      picked.clear();
+      const ok = results.filter((r) => r.ok);
+      const pending = ok.filter((r) => r.status === 'pending');
+      const failed = results.filter((r) => !r.ok);
+      return `<p class="ok">登記成功 ${ok.length} 天${pending.length ? `（其中 ${pending.length} 天待主管核准）` : ''}</p>${
+        failed.length
+          ? `<p class="error">沒登記到 ${failed.length} 天：${failed.map((r) => `${mmdd(r.date)} ${esc(r.message ?? '')}`).join('、')}</p>`
+          : ''
+      }`;
+    });
 
   app.addEventListener('click', function onClick(e) {
     const t = (e.target as HTMLElement).closest<HTMLElement>('button');
-    if (!t) return;
+    if (!t || !view) return;
     if (t.hasAttribute('data-back')) {
       app.removeEventListener('click', onClick);
       onDone();
-    } else if (t.dataset.day) void showDay(t.dataset.day);
-    else if (t.dataset.register) void act(() => api.register(t.dataset.register!));
-    else if (t.dataset.cancel) void act(() => api.cancel(t.dataset.cancel!));
+    } else if (t.dataset.day) {
+      const d = view.days.find((x) => x.date === t.dataset.day)!;
+      if (pickable(d)) {
+        if (picked.has(d.date)) picked.delete(d.date);
+        else picked.add(d.date);
+      }
+      void showDay(d.date);
+    } else if (t.hasAttribute('data-clear')) {
+      picked.clear();
+      render();
+    } else if (t.hasAttribute('data-submit')) void submit();
+    else if (t.dataset.cancel) {
+      const date = viewing;
+      void act(async () => {
+        await api.cancel(t.dataset.cancel!);
+        return `<p class="ok">已取消 ${date ? mmdd(date) : ''} 的休假</p>`;
+      });
+    }
   });
 
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';

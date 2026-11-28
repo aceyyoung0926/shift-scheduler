@@ -7,7 +7,7 @@ import {
 } from '../src/adapters/memory/InMemoryRepository';
 import { handleRequest, type ApiResponse } from '../src/app/api';
 import { ADMIN_EMAIL_RULE, type LoginResult } from '../src/app/auth';
-import type { DayEntry, RegistrationView } from '../src/app/leave';
+import type { BatchResult, DayEntry, RegistrationView } from '../src/app/leave';
 import type { Deps } from '../src/app/ports';
 import type { LeaveRequest, Staff } from '../src/domain/types';
 
@@ -175,6 +175,44 @@ describe('registration calendar and day list', () => {
       { name: 'P1', role: 'pharmacist', submittedAt: '2026-12-08T01:00:00Z', status: 'active', type: null, isMe: false },
       { name: 'A1', role: 'assistant', submittedAt: '2026-12-08T01:00:05Z', status: 'active', type: 'designated', isMe: true },
     ]);
+  });
+});
+
+describe('registering several days at once', () => {
+  const batch = (res: ApiResponse) => (res as { data: BatchResult[] }).data;
+
+  it('registers all selected days in date order, the 7th and later pending', () => {
+    const { call } = setup();
+    const dates = ['2027-01-19', '2027-01-11', '2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15', '2027-01-18'];
+    const res = batch(call('a1', 'registerLeaves', { dates: dates.join(',') }));
+    expect(res.map((r) => [r.date, r.ok, r.status])).toEqual([
+      ['2027-01-11', true, 'active'],
+      ['2027-01-12', true, 'active'],
+      ['2027-01-13', true, 'active'],
+      ['2027-01-14', true, 'active'],
+      ['2027-01-15', true, 'active'],
+      ['2027-01-18', true, 'active'],
+      ['2027-01-19', true, 'pending'],
+    ]);
+  });
+
+  it('fails only the days that are full; the rest go through', () => {
+    const { call, register } = setup();
+    register('p1', WED);
+    const res = batch(call('p2', 'registerLeaves', { dates: `2027-01-12,${WED},2027-01-14` }));
+    expect(res.map((r) => [r.date, r.ok, r.code])).toEqual([
+      ['2027-01-12', true, undefined],
+      [WED, false, 'FULL'],
+      ['2027-01-14', true, undefined],
+    ]);
+  });
+
+  it('ignores duplicates and rejects an empty selection or a closed window', () => {
+    const { call, clock } = setup();
+    expect(batch(call('a1', 'registerLeaves', { dates: `${WED},${WED}` }))).toHaveLength(1);
+    expect(code(call('a1', 'registerLeaves', { dates: '' }))).toBe('INVALID_INPUT');
+    clock.at(CLOSE);
+    expect(batch(call('a2', 'registerLeaves', { dates: SAT }))[0]).toMatchObject({ ok: false, code: 'CLOSED' });
   });
 });
 

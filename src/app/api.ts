@@ -3,7 +3,7 @@ import { AppError, type ErrorCode } from './errors';
 import { getPeriodGrid } from './getPeriodGrid';
 import { getWeekRoster } from './getWeekRoster';
 import { importPeriod, type ImportPayload } from './importPeriod';
-import { cancelLeave, getDayRegistrations, getRegistration, registerLeave } from './leave';
+import { cancelLeave, getDayRegistrations, getRegistration, registerLeave, registerLeaves } from './leave';
 import type { Deps } from './ports';
 
 export type ApiResponse<T = unknown> =
@@ -28,6 +28,9 @@ const staffActions: Record<string, Handler> = {
   registration: (deps, viewer) => getRegistration(deps, viewer),
   dayRegistrations: (deps, viewer, req) => getDayRegistrations(deps, viewer, req.date),
   registerLeave: (deps, viewer, req) => registerLeave(deps, viewer, req.date),
+  // dates: comma-separated YYYY-MM-DD list.
+  registerLeaves: (deps, viewer, req) =>
+    registerLeaves(deps, viewer, (req.dates ?? '').split(',').map((d) => d.trim()).filter(Boolean)),
   cancelLeave: (deps, viewer, req) => cancelLeave(deps, viewer, req.leaveId),
 };
 

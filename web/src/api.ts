@@ -9,7 +9,7 @@ import type { LoginResult, Viewer } from '../../src/app/auth';
 import type { ErrorCode } from '../../src/app/errors';
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
 import type { ImportPayload, ImportResult } from '../../src/app/importPeriod';
-import type { DayEntry, RegistrationView } from '../../src/app/leave';
+import type { BatchResult, DayEntry, RegistrationView } from '../../src/app/leave';
 import type { WeekRoster } from '../../src/app/getWeekRoster';
 import type { Deps } from '../../src/app/ports';
 import { addDays } from '../../src/domain/dates';
@@ -127,7 +127,8 @@ export function importPeriod(session: Session, payload: ImportPayload, dryRun: b
 export const leaveApi = (session: Session) => ({
   registration: () => call<RegistrationView>({ action: 'registration', token: session.token }),
   dayList: (date: string) => call<DayEntry[]>({ action: 'dayRegistrations', token: session.token, date }),
-  register: (date: string) => call<unknown>({ action: 'registerLeave', token: session.token, date }),
+  registerMany: (dates: string[]) =>
+    call<BatchResult[]>({ action: 'registerLeaves', token: session.token, dates: dates.join(',') }),
   cancel: (leaveId: string) => call<unknown>({ action: 'cancelLeave', token: session.token, leaveId }),
 });
 
