@@ -131,24 +131,30 @@ export class SheetRepository implements Repository {
     );
   }
 
-  addLeave(leave: LeaveRequest): void {
-    this.appendRow(SHEETS.leaves, this.leaveRow(leave));
+  addLeaves(leaves: LeaveRequest[]): void {
+    this.appendRows(SHEETS.leaves, leaves.map((l) => this.leaveRow(l)));
   }
 
-  updateLeave(leave: LeaveRequest): void {
+  updateLeaves(leaves: LeaveRequest[]): void {
     const sheet = this.ensureSheet(SHEETS.leaves);
     const header = this.header(sheet);
     const ids = sheet.getLastRow() > 1 ? sheet.getRange(2, header.indexOf('id') + 1, sheet.getLastRow() - 1, 1).getValues() : [];
-    const i = ids.findIndex((r) => String(r[0]).trim() === leave.id);
-    if (i < 0) throw new Error(`leave ${leave.id} not found`);
-    const row = this.leaveRow(leave);
-    const range = sheet.getRange(i + 2, 1, 1, header.length);
-    range.setNumberFormat('@');
-    range.setValues([header.map((h) => this.cell(row[h]))]);
+    const rowOf = new Map(ids.map((r, i) => [String(r[0]).trim(), i + 2]));
+    for (const leave of leaves) {
+      const rowNum = rowOf.get(leave.id);
+      if (!rowNum) throw new Error(`leave ${leave.id} not found`);
+      const row = this.leaveRow(leave);
+      const range = sheet.getRange(rowNum, 1, 1, header.length);
+      range.setNumberFormat('@');
+      range.setValues([header.map((h) => this.cell(row[h]))]);
+    }
   }
 
-  appendAudit(entry: AuditEntry): void {
-    this.appendRow(SHEETS.audit, { 時間: entry.at, 操作者: entry.actor, 動作: entry.action, 對象: entry.target, 內容: entry.detail });
+  appendAudits(entries: AuditEntry[]): void {
+    this.appendRows(
+      SHEETS.audit,
+      entries.map((e) => ({ 時間: e.at, 操作者: e.actor, 動作: e.action, 對象: e.target, 內容: e.detail })),
+    );
   }
 
   private leaveRow(l: LeaveRequest): Row {
@@ -171,12 +177,13 @@ export class SheetRepository implements Repository {
       .map((h) => String(h).trim());
   }
 
-  private appendRow(def: SheetDef, row: Row): void {
+  private appendRows(def: SheetDef, rows: Row[]): void {
+    if (!rows.length) return;
     const sheet = this.ensureSheet(def);
     const header = this.header(sheet);
-    const range = sheet.getRange(sheet.getLastRow() + 1, 1, 1, header.length);
+    const range = sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, header.length);
     range.setNumberFormat('@');
-    range.setValues([header.map((h) => this.cell(row[h]))]);
+    range.setValues(rows.map((row) => header.map((h) => this.cell(row[h]))));
   }
 
   replacePeriodLeaves(periodId: string, leaves: LeaveRequest[]): void {

@@ -236,7 +236,7 @@ describe('cancelling several days at once', () => {
     const mine = leaveOf(register('a1', WED));
     const theirs = leaveOf(register('a2', SAT));
     const approved = leaveOf(register('a1', SAT));
-    repo.updateLeave({ ...approved, status: 'approved' });
+    repo.updateLeaves([{ ...approved, status: 'approved' }]);
     const res = batch(call('a1', 'cancelLeaves', { leaveIds: [mine.id, theirs.id, approved.id].join(',') }));
     expect(res.filter((r) => r.ok).map((r) => r.date)).toEqual([WED]);
     expect(res.filter((r) => !r.ok).map((r) => r.code).sort()).toEqual(['FORBIDDEN', 'NOT_FOUND']);

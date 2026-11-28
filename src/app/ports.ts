@@ -21,10 +21,10 @@ export interface Repository {
   replacePeriodLeaves(periodId: string, leaves: LeaveRequest[]): void;
   /** Replaces every "not this shift" constraint of the period. */
   replacePeriodUnavailability(periodId: string, items: ShiftUnavailability[]): void;
-  addLeave(leave: LeaveRequest): void;
-  /** Overwrites the leave request with the same id. */
-  updateLeave(leave: LeaveRequest): void;
-  appendAudit(entry: AuditEntry): void;
+  addLeaves(leaves: LeaveRequest[]): void;
+  /** Overwrites the leave requests with the same ids. */
+  updateLeaves(leaves: LeaveRequest[]): void;
+  appendAudits(entries: AuditEntry[]): void;
   /** Runs `fn` while holding the store-wide write lock. */
   runExclusive<T>(fn: () => T): T;
 }

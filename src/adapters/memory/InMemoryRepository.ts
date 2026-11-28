@@ -58,16 +58,17 @@ export class InMemoryRepository implements Repository {
     ];
   }
 
-  addLeave(leave: LeaveRequest): void {
-    this.data.leaves = [...(this.data.leaves ?? []), { ...leave }];
+  addLeaves(leaves: LeaveRequest[]): void {
+    this.data.leaves = [...(this.data.leaves ?? []), ...leaves.map((l) => ({ ...l }))];
   }
 
-  updateLeave(leave: LeaveRequest): void {
-    this.data.leaves = (this.data.leaves ?? []).map((l) => (l.id === leave.id ? { ...leave } : l));
+  updateLeaves(leaves: LeaveRequest[]): void {
+    const byId = new Map(leaves.map((l) => [l.id, l]));
+    this.data.leaves = (this.data.leaves ?? []).map((l) => (byId.has(l.id) ? { ...byId.get(l.id)! } : l));
   }
 
-  appendAudit(entry: AuditEntry): void {
-    this.data.audit = [...(this.data.audit ?? []), entry];
+  appendAudits(entries: AuditEntry[]): void {
+    this.data.audit = [...(this.data.audit ?? []), ...entries];
   }
 
   listAudit(): AuditEntry[] {
