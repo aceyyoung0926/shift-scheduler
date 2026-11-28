@@ -195,8 +195,6 @@ footer { display: flex; flex-direction: column; align-items: center; gap: 12px; 
 .cal-day .d { font-weight: 600; font-size: 0.85rem; }
 .cal-day .s { font-size: 0.7rem; color: var(--muted); }
 .cal-day.we .d { color: #c0392b; }
-.cal-day.full { background: rgb(127 127 127 / 0.2); }
-.cal-day.full .s { color: inherit; }
 .cal-day.mine { background: var(--accent); color: #fff; border-color: var(--accent); }
 .cal-day.mine .s, .cal-day.mine .d { color: #fff; }
 .cal-day.pending { background: var(--early); border-color: var(--early); }
