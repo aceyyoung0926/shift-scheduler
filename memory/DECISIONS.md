@@ -25,3 +25,4 @@
 - 2026-11-28: Week target = targetDaysPerWeek − 特休/年假 days that week, capped by available days and maxDaysPerWeek; 指定休假 does not lower the target. Whole weeks only.
 - 2026-11-28: Local search keeps equal-score moves with p=0.5 to cross plateaus; count-preserving trade moves were needed for weekend/shift fairness because single-shift staff make plain moves infeasible. Results are reproducible per seed unless the time limit cuts a run short.
 - 2026-11-28: `addDays`/`weekdayIndex` are memoized: date math dominated the inner loop (30 s → ~1.5 s).
+- 2026-11-29: Manager confirmed: the early/late skew in the manual roster was not a preference; even early/late split (soft rule 6) is wanted. Also confirmed: 5 days a week (rule 3) outranks filling to the ideal headcount (rule 4); reaching each day's minimum is enough.
