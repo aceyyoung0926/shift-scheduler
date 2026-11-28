@@ -145,6 +145,11 @@ async function loadGrid(periodId: string | undefined): Promise<void> {
     app.querySelector('.grid .today')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   } catch (err) {
     if (handleAuthError(err)) return;
+    if (err instanceof ApiError && err.code === 'NOT_FOUND') {
+      // No published period yet: keep the footer so the manager can import one.
+      app.innerHTML = `<div class="center"><p>目前還沒有公佈的班表。</p></div>${footerHtml()}`;
+      return;
+    }
     showMessage(`<p class="error">載入失敗：${esc((err as Error).message)}</p><button class="primary" data-retry>重試</button>`);
   } finally {
     app.classList.remove('loading');
