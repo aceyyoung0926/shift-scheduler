@@ -20,3 +20,10 @@
 - Done: T1 closed after phone check. T2 built: `login`/`authenticate`/`requireAdmin` (allowlist re-checked every call, 30-day HMAC session), GoogleIdentityVerifier (tokeninfo + aud check), HmacTokenService (secret in Script Properties), Rules tab with 主管 email (seeded by setupSheets from .env ADMIN_EMAIL), PWA login screen + redirect flow, all API calls via POST.
 - Done: OAuth client redirect URIs added (Pages + localhost:5173 /shift-scheduler/). Apps Script re-authorized with `script.external_request`. API probes OK (no token → UNAUTHENTICATED; GET no longer serves data).
 - Next: real-device login test (Android, iOS incl. home-screen), then close #4. Until then: no real staff data in the Sheet.
+
+## 2026-11-28 (T3 import + grid, #5)
+- T2 closed after Android + iOS checks.
+- Done: period grid (wide screens), importPeriod service, in-browser xlsx reader + roster workbook parser, manager import page. Deployed.
+- Private Sheet: demo data cleared; real staff list (12) entered by Claude via Sheets connector (names/aliases/roles/allowed shifts inferred from the workbook; emails blank except the test account). Period 2026-11-30..2027-01-10 imported from the manager's workbook (337 shifts, 74 leave days).
+- Open question to user: 8 cells are grey in one shift table while the person works the other shift that day (shift-specific "not this shift"?). Imported as day leave for now.
+- Next: manager compares grid with paper (T3 acceptance), then scheduling core T8/T9 and a comparison run on this period.

@@ -15,3 +15,6 @@
 - 2026-11-28: All data actions go through doPost with a text/plain JSON body (simple CORS request, token never in a URL). doGet is a health check only.
 - 2026-11-28: Adding an oauthScope to appsscript.json breaks the deployed web app until the owner re-authorizes by running any function in the editor. Plan scope changes with the user.
 - 2026-11-28: GOOGLE_CLIENT_ID / ADMIN_EMAIL reach the GAS bundle via esbuild `define` from .env at build time; the PWA gets VITE_* from repo variables in CI (local dev falls back to .env; VITE_DEMO=1 forces demo).
+- 2026-11-28: Manager's roster workbook layout: two blocks (early, late), each = date row of Excel serials (42 cols from K), weekday row, one row per person (name in column J), cells hold the one-char alias; block ends at "班別人數". Empty coloured cells = leave: grey (theme 0 darkened) = 指定休假, green (theme 7) = 年假, yellow (theme 8) = 特休 (confirmed by user). Right-hand BB..BP block and rows 43+ (next period's leave sheet) are ignored.
+- 2026-11-28: Import runs in the browser (manager page): the workbook never leaves the device except as the parsed payload; server dry run is the preview. Excel files go to the session scratchpad, never into the repo.
+- 2026-11-28: Allowed shifts per person were inferred from one period's roster; the manager should correct them in the Staff tab.
