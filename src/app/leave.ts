@@ -1,5 +1,13 @@
 import { addDays, datesFrom, isIsoDate, weekdayIndex } from '../domain/dates';
-import { BLOCKING_LEAVE_STATUSES, type IsoDate, type LeaveRequest, type LeaveStatus, type LeaveType, type Role } from '../domain/types';
+import {
+  BLOCKING_LEAVE_STATUSES,
+  type IsoDate,
+  type LeaveRequest,
+  type LeaveStatus,
+  type LeaveType,
+  type Role,
+  type Staff,
+} from '../domain/types';
 import type { Viewer } from './auth';
 import { AppError } from './errors';
 import type { AuditEntry, Deps } from './ports';
@@ -19,34 +27,53 @@ export interface RegistrationWindow {
   endDate: IsoDate;
   opensAt: number;
   closesAt: number;
-  state: 'before' | 'open';
+  state: 'before' | 'open' | 'closed';
 }
 
-/**
- * The registration window that matters now: the one for the next period if it
- * has not closed yet, otherwise the one after it (not open yet). Periods are a
- * fixed cycle anchored at the earliest period in the Periods tab.
- */
-export function currentWindow(deps: Deps, rules: Rules = loadRules(deps.repo)): RegistrationWindow {
+/** Registration windows of the fixed period cycle around today, oldest first. */
+function windowsAround(deps: Deps, rules: Rules): RegistrationWindow[] {
   const starts = deps.repo.listPeriods().map((p) => p.startDate).sort();
   if (!starts.length) throw new AppError('NOT_FOUND', '尚未設定任何期別');
   const anchor = starts[0];
   const len = rules.num('期別天數');
   const time = rules.text('登記開放時間');
   const now = deps.clock.now();
-  const today = deps.clock.today();
-
-  const k = Math.floor((Date.parse(today) - Date.parse(anchor)) / DAY_MS / len);
-  for (let i = 0; i < 3; i++) {
+  const k = Math.floor((Date.parse(deps.clock.today()) - Date.parse(anchor)) / DAY_MS / len);
+  const out: RegistrationWindow[] = [];
+  for (let i = -1; i < 3; i++) {
     const current = addDays(anchor, (k + i) * len);
     const target = addDays(current, len);
     const opensAt = taipeiInstant(addDays(current, rules.num('登記開放（期別第幾天）')), time);
     const closesAt = taipeiInstant(addDays(current, rules.num('登記截止（期別第幾天）')), time);
-    if (now < closesAt) {
-      return { periodId: target, startDate: target, endDate: addDays(target, len - 1), opensAt, closesAt, state: now >= opensAt ? 'open' : 'before' };
-    }
+    const state = now < opensAt ? 'before' : now < closesAt ? 'open' : 'closed';
+    out.push({ periodId: target, startDate: target, endDate: addDays(target, len - 1), opensAt, closesAt, state });
   }
-  throw new AppError('INTERNAL', 'Registration window not found');
+  return out;
+}
+
+/**
+ * The window that matters to colleagues now: the next period's if it has not
+ * closed yet, otherwise the following one (not open yet).
+ */
+export function currentWindow(deps: Deps, rules: Rules = loadRules(deps.repo)): RegistrationWindow {
+  const w = windowsAround(deps, rules).find((x) => x.state !== 'closed');
+  if (!w) throw new AppError('INTERNAL', 'Registration window not found');
+  return w;
+}
+
+/**
+ * The window the manager works on: the most recently opened one (open, or
+ * closed and awaiting scheduling) until the next one opens; or a given period.
+ */
+export function managedWindow(deps: Deps, periodId?: string, rules: Rules = loadRules(deps.repo)): RegistrationWindow {
+  const all = windowsAround(deps, rules);
+  if (periodId) {
+    const w = all.find((x) => x.periodId === periodId);
+    if (!w) throw new AppError('NOT_FOUND', '找不到這一期');
+    return w;
+  }
+  const opened = all.filter((x) => x.state !== 'before');
+  return opened[opened.length - 1] ?? all.find((x) => x.state === 'before')!;
 }
 
 const ACTIVE: readonly LeaveStatus[] = BLOCKING_LEAVE_STATUSES; // active, pending, approved
@@ -160,20 +187,35 @@ export interface BatchResult {
   message?: string;
 }
 
+const LEAVE_TYPES: readonly LeaveType[] = ['designated', 'special', 'annual'];
+const TYPE_NAME: Record<LeaveType, string> = { designated: '指定休假', special: '特休', annual: '年假' };
+const STATUS_NAME: Record<LeaveStatus, string> = {
+  active: '有效',
+  pending: '待核准',
+  approved: '已核准',
+  rejected: '已退回',
+  cancelled: '已取消',
+};
+
+export function parseLeaveType(raw: string | undefined): LeaveType {
+  const t = (raw || 'designated') as LeaveType;
+  if (!LEAVE_TYPES.includes(t)) throw new AppError('INVALID_INPUT', `不明的假別：${raw}`);
+  return t;
+}
+
 const isoSeconds = (ms: number) => new Date(ms).toISOString().slice(0, 19) + 'Z';
+const md = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
 
 /**
- * One locked unit of work on the colleague's leave: reads the Sheet once,
- * applies any number of registrations/cancellations in memory (each judged
- * against the ones before it), then writes everything in one go. Reading and
- * writing per day made a 6-day batch take ~20 s on Apps Script.
+ * One locked unit of work on a period's leave: reads the Sheet once, applies
+ * any number of changes in memory (each judged against the ones before it),
+ * then writes everything in one go. Reading and writing per day made a 6-day
+ * batch take ~20 s on Apps Script.
  */
-class LeaveTx {
+export class LeaveTx {
   private readonly rules: Rules;
-  private readonly window: RegistrationWindow;
-  private readonly roleIds: Set<string>;
-  private readonly role: Role;
-  /** Effective leave in the period, kept current as the batch proceeds. */
+  private readonly staff: Map<string, Staff>;
+  /** Effective leave (active / pending / approved) in the period, kept current. */
   private readonly active: LeaveRequest[];
   private readonly now: number;
   private readonly added: LeaveRequest[] = [];
@@ -182,77 +224,118 @@ class LeaveTx {
 
   constructor(
     private readonly deps: Deps,
-    private readonly viewer: Viewer,
-    private readonly staffId: string,
+    private readonly actor: Viewer,
+    readonly window: RegistrationWindow,
   ) {
     this.rules = loadRules(deps.repo);
-    this.window = currentWindow(deps, this.rules);
-    const staff = deps.repo.listStaff();
-    this.role = staff.find((s) => s.id === staffId)?.role ?? 'assistant';
-    this.roleIds = new Set(staff.filter((s) => s.role === this.role).map((s) => s.id));
+    this.staff = new Map(deps.repo.listStaff().map((s) => [s.id, s]));
     this.active = deps.repo
-      .listLeaves(this.window.startDate, this.window.endDate)
-      .filter((l) => l.periodId === this.window.periodId && ACTIVE.includes(l.status));
+      .listLeaves(window.startDate, window.endDate)
+      .filter((l) => l.periodId === window.periodId && ACTIVE.includes(l.status));
     this.now = deps.clock.now();
   }
 
-  register(date: string | undefined): LeaveRequest {
-    const w = this.window;
-    if (w.state !== 'open') throw new AppError('CLOSED', '現在不是登記期間');
-    if (!date || !isIsoDate(date) || date < w.startDate || date > w.endDate) {
-      throw new AppError('INVALID_DATE', `${date ?? ''} 不在下一期`);
-    }
-    const label = `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
-    if (this.active.some((l) => l.staffId === this.staffId && l.date === date)) {
-      throw new AppError('ALREADY', `${label} 已經登記過了`);
-    }
-    const taken = this.active.filter((l) => l.date === date && this.roleIds.has(l.staffId)).length;
-    if (taken >= dailyCap(this.rules, this.role, date)) throw new AppError('FULL', `${label} 已額滿，請找主管`);
+  private person(staffId: string): Staff {
+    const s = this.staff.get(staffId);
+    if (!s) throw new AppError('NOT_FOUND', '名單上沒有這個人');
+    return s;
+  }
 
-    const used = this.active.filter((l) => l.staffId === this.staffId && l.type === 'designated').length;
+  private audit(action: string, l: LeaveRequest, detail: string): void {
+    this.audits.push({
+      at: isoSeconds(this.now),
+      actor: this.actor.email,
+      action,
+      target: `${l.staffId} ${l.date}`,
+      detail,
+    });
+  }
+
+  private replace(leave: LeaveRequest, next: LeaveRequest): void {
+    const i = this.active.findIndex((l) => l.id === leave.id);
+    if (ACTIVE.includes(next.status)) this.active[i] = next;
+    else this.active.splice(i, 1);
+    const fresh = this.added.findIndex((l) => l.id === leave.id);
+    if (fresh >= 0) this.added[fresh] = next;
+    else {
+      const j = this.updated.findIndex((l) => l.id === leave.id);
+      if (j >= 0) this.updated[j] = next;
+      else this.updated.push(next);
+    }
+  }
+
+  /**
+   * Registers a day of leave. A colleague needs the window open and a free
+   * slot; 特休/年假 and designated days past the period cap are pending. The
+   * manager (`byManager`) may register at any time, past full days, approved.
+   */
+  register(staffId: string, date: string | undefined, type: LeaveType, byManager = false): LeaveRequest {
+    const w = this.window;
+    if (!byManager && w.state !== 'open') throw new AppError('CLOSED', '現在不是登記期間');
+    if (!date || !isIsoDate(date) || date < w.startDate || date > w.endDate) {
+      throw new AppError('INVALID_DATE', `${date ?? ''} 不在這一期`);
+    }
+    const person = this.person(staffId);
+    if (this.active.some((l) => l.staffId === staffId && l.date === date)) {
+      throw new AppError('ALREADY', `${md(date)} ${person.name} 已經登記過了`);
+    }
+    if (!byManager) {
+      const taken = this.active.filter((l) => l.date === date && this.staff.get(l.staffId)?.role === person.role).length;
+      if (taken >= dailyCap(this.rules, person.role, date)) throw new AppError('FULL', `${md(date)} 已額滿，請找主管`);
+    }
+    const used = this.active.filter((l) => l.staffId === staffId && l.type === 'designated').length;
+    const status: LeaveStatus = byManager
+      ? 'approved'
+      : type !== 'designated' || used >= this.rules.num('每期指定休假上限')
+        ? 'pending'
+        : 'active';
     const leave: LeaveRequest = {
-      id: `${w.periodId}-${this.staffId}-${date}-${this.now}`,
+      id: `${w.periodId}-${staffId}-${date}-${this.now}`,
       periodId: w.periodId,
-      staffId: this.staffId,
+      staffId,
       date,
-      type: 'designated',
-      status: used >= this.rules.num('每期指定休假上限') ? 'pending' : 'active',
+      type,
+      status,
       submittedAt: isoSeconds(this.now),
       cancelledAt: null,
     };
     this.active.push(leave);
     this.added.push(leave);
-    this.audits.push({
-      at: leave.submittedAt,
-      actor: this.viewer.email,
-      action: '登記休假',
-      target: `${this.staffId} ${date}`,
-      detail: `指定休假（${leave.status === 'pending' ? '待核准' : '有效'}）`,
-    });
+    this.audit(byManager ? '主管代登記' : '登記休假', leave, `${TYPE_NAME[type]}（${STATUS_NAME[status]}）`);
     return leave;
   }
 
-  cancel(leaveId: string | undefined): LeaveRequest {
-    if (this.window.state !== 'open') throw new AppError('CLOSED', '現在不是登記期間');
-    const i = this.active.findIndex((l) => l.id === leaveId && l.staffId === this.staffId);
-    if (i < 0) throw new AppError('NOT_FOUND', '找不到這筆休假');
-    const leave = this.active[i];
-    if (leave.status === 'approved') {
-      throw new AppError('FORBIDDEN', `${Number(leave.date.slice(5, 7))}/${Number(leave.date.slice(8, 10))} 已核准，要取消請找主管`);
+  /**
+   * Cancels a day of leave. A colleague may cancel only their own, not yet
+   * approved, while the window is open; the manager may cancel any at any time.
+   */
+  cancel(leaveId: string | undefined, byManager = false): LeaveRequest {
+    const leave = this.active.find((l) => l.id === leaveId && (byManager || l.staffId === this.actor.staffId));
+    if (!leave) throw new AppError('NOT_FOUND', '找不到這筆休假');
+    if (!byManager) {
+      if (this.window.state !== 'open') throw new AppError('CLOSED', '現在不是登記期間');
+      if (leave.status === 'approved') throw new AppError('FORBIDDEN', `${md(leave.date)} 已核准，要取消請找主管`);
     }
-    const cancelled: LeaveRequest = { ...leave, status: 'cancelled', cancelledAt: isoSeconds(this.now) };
-    this.active.splice(i, 1);
-    const pendingAdd = this.added.findIndex((l) => l.id === leave.id);
-    if (pendingAdd >= 0) this.added[pendingAdd] = cancelled;
-    else this.updated.push(cancelled);
-    this.audits.push({
-      at: cancelled.cancelledAt!,
-      actor: this.viewer.email,
-      action: '取消休假',
-      target: `${this.staffId} ${leave.date}`,
-      detail: leave.id,
-    });
-    return cancelled;
+    const next: LeaveRequest = { ...leave, status: 'cancelled', cancelledAt: isoSeconds(this.now) };
+    this.replace(leave, next);
+    this.audit(byManager ? '主管代取消' : '取消休假', leave, leave.id);
+    return next;
+  }
+
+  /** Manager decision on a pending request. */
+  decide(leaveId: string | undefined, approve: boolean): LeaveRequest {
+    const leave = this.active.find((l) => l.id === leaveId);
+    if (!leave) throw new AppError('NOT_FOUND', '找不到這筆休假');
+    if (leave.status !== 'pending') throw new AppError('INVALID_INPUT', `${md(leave.date)} 不是待核准`);
+    const next: LeaveRequest = { ...leave, status: approve ? 'approved' : 'rejected' };
+    this.replace(leave, next);
+    this.audit(approve ? '核准休假' : '退回休假', leave, `${TYPE_NAME[leave.type]} ${leave.id}`);
+    return next;
+  }
+
+  /** Date of a leave id in this period (for reporting a failure), or the id itself. */
+  dateOf(leaveId: string): string {
+    return this.active.find((l) => l.id === leaveId)?.date ?? leaveId;
   }
 
   /** Runs `op` for each item; an expected failure affects only that item. */
@@ -275,10 +358,10 @@ class LeaveTx {
   }
 }
 
-function inTx<T>(deps: Deps, viewer: Viewer, work: (tx: LeaveTx) => T): T {
-  const staffId = requireStaff(viewer);
+/** Runs `work` in one locked transaction on the given window's period. */
+export function inLeaveTx<T>(deps: Deps, actor: Viewer, window: (deps: Deps) => RegistrationWindow, work: (tx: LeaveTx) => T): T {
   return deps.repo.runExclusive(() => {
-    const tx = new LeaveTx(deps, viewer, staffId);
+    const tx = new LeaveTx(deps, actor, window(deps));
     const result = work(tx);
     tx.commit();
     return result;
@@ -286,11 +369,26 @@ function inTx<T>(deps: Deps, viewer: Viewer, work: (tx: LeaveTx) => T): T {
 }
 
 /**
- * Registers a day of 指定休假 for the signed-in colleague. Serialized under
- * the write lock so the daily cap is first come, first served.
+ * A colleague's transaction. Registering targets the window colleagues see;
+ * cancelling targets the most recently opened one, so after the deadline a
+ * cancel is refused as closed rather than "not found".
  */
-export function registerLeave(deps: Deps, viewer: Viewer, date: string | undefined): LeaveRequest {
-  return inTx(deps, viewer, (tx) => tx.register(date));
+const colleagueTx = <T>(
+  deps: Deps,
+  viewer: Viewer,
+  work: (tx: LeaveTx, staffId: string) => T,
+  window: (d: Deps) => RegistrationWindow = (d) => currentWindow(d),
+): T => {
+  const staffId = requireStaff(viewer);
+  return inLeaveTx(deps, viewer, window, (tx) => work(tx, staffId));
+};
+
+/**
+ * Registers a day of leave for the signed-in colleague. Serialized under the
+ * write lock so the daily cap is first come, first served.
+ */
+export function registerLeave(deps: Deps, viewer: Viewer, date: string | undefined, type: LeaveType = 'designated'): LeaveRequest {
+  return colleagueTx(deps, viewer, (tx, me) => tx.register(me, date, type));
 }
 
 /**
@@ -298,23 +396,26 @@ export function registerLeave(deps: Deps, viewer: Viewer, date: string | undefin
  * stands on its own: a day someone else just filled fails alone and the rest
  * still go through.
  */
-export function registerLeaves(deps: Deps, viewer: Viewer, dates: string[]): BatchResult[] {
+export function registerLeaves(deps: Deps, viewer: Viewer, dates: string[], type: LeaveType = 'designated'): BatchResult[] {
   const unique = [...new Set(dates)].sort();
   if (!unique.length) throw new AppError('INVALID_INPUT', '請先選擇日期');
   if (unique.length > 42) throw new AppError('INVALID_INPUT', '一次最多登記 42 天');
-  return inTx(deps, viewer, (tx) => tx.each(unique, (d) => tx.register(d), (d) => d));
+  return colleagueTx(deps, viewer, (tx, me) => tx.each(unique, (d) => tx.register(me, d, type), (d) => d));
 }
 
 /** Cancels the colleague's own leave before the deadline; the slot frees at once. */
 export function cancelLeave(deps: Deps, viewer: Viewer, leaveId: string | undefined): LeaveRequest {
-  return inTx(deps, viewer, (tx) => tx.cancel(leaveId));
+  return colleagueTx(deps, viewer, (tx) => tx.cancel(leaveId), (d) => managedWindow(d));
 }
 
 /** Cancels several of the colleague's own days in one go; each stands on its own. */
 export function cancelLeaves(deps: Deps, viewer: Viewer, leaveIds: string[]): BatchResult[] {
   const unique = [...new Set(leaveIds)];
   if (!unique.length) throw new AppError('INVALID_INPUT', '請先選擇要取消的日期');
-  return inTx(deps, viewer, (tx) =>
-    tx.each(unique, (id) => tx.cancel(id), (id) => id).sort((a, b) => a.date.localeCompare(b.date)),
+  return colleagueTx(
+    deps,
+    viewer,
+    (tx) => tx.each(unique, (id) => tx.cancel(id), (id) => tx.dateOf(id)).sort((a, b) => a.date.localeCompare(b.date)),
+    (d) => managedWindow(d),
   );
 }

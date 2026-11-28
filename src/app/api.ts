@@ -3,7 +3,18 @@ import { AppError, type ErrorCode } from './errors';
 import { getPeriodGrid } from './getPeriodGrid';
 import { getWeekRoster } from './getWeekRoster';
 import { importPeriod, type ImportPayload } from './importPeriod';
-import { cancelLeave, cancelLeaves, getDayRegistrations, getRegistration, registerLeave, registerLeaves } from './leave';
+import {
+  cancelLeave,
+  cancelLeaves,
+  getDayRegistrations,
+  getRegistration,
+  parseLeaveType,
+  registerLeave,
+  registerLeaves,
+} from './leave';
+import { cancelFor, decideLeaves, getLeaveOverview, registerFor } from './leaveAdmin';
+
+const list = (raw: string | undefined) => (raw ?? '').split(',').map((d) => d.trim()).filter(Boolean);
 import type { Deps } from './ports';
 
 export type ApiResponse<T = unknown> =
@@ -27,14 +38,12 @@ const staffActions: Record<string, Handler> = {
   periodGrid: (deps, viewer, req) => getPeriodGrid(deps, viewer, { periodId: req.periodId || undefined }),
   registration: (deps, viewer) => getRegistration(deps, viewer),
   dayRegistrations: (deps, viewer, req) => getDayRegistrations(deps, viewer, req.date),
-  registerLeave: (deps, viewer, req) => registerLeave(deps, viewer, req.date),
-  // dates: comma-separated YYYY-MM-DD list.
-  registerLeaves: (deps, viewer, req) =>
-    registerLeaves(deps, viewer, (req.dates ?? '').split(',').map((d) => d.trim()).filter(Boolean)),
+  registerLeave: (deps, viewer, req) => registerLeave(deps, viewer, req.date, parseLeaveType(req.type)),
+  // dates: comma-separated YYYY-MM-DD list; type: designated | special | annual.
+  registerLeaves: (deps, viewer, req) => registerLeaves(deps, viewer, list(req.dates), parseLeaveType(req.type)),
   cancelLeave: (deps, viewer, req) => cancelLeave(deps, viewer, req.leaveId),
   // leaveIds: comma-separated leave ids.
-  cancelLeaves: (deps, viewer, req) =>
-    cancelLeaves(deps, viewer, (req.leaveIds ?? '').split(',').map((d) => d.trim()).filter(Boolean)),
+  cancelLeaves: (deps, viewer, req) => cancelLeaves(deps, viewer, list(req.leaveIds)),
 };
 
 /** Actions only the manager may call. */
@@ -42,6 +51,12 @@ const adminActions: Record<string, Handler> = {
   // Full staff list including emails: manager only.
   adminListStaff: (deps) => deps.repo.listStaff(),
   // payload: JSON-encoded ImportPayload; dryRun: "false" to write, anything else previews.
+  adminLeaveOverview: (deps, _viewer, req) => getLeaveOverview(deps, req.periodId || undefined),
+  adminApproveLeaves: (deps, viewer, req) => decideLeaves(deps, viewer, list(req.leaveIds), true, req.periodId || undefined),
+  adminRejectLeaves: (deps, viewer, req) => decideLeaves(deps, viewer, list(req.leaveIds), false, req.periodId || undefined),
+  adminRegisterLeaves: (deps, viewer, req) =>
+    registerFor(deps, viewer, req.staffId, list(req.dates), parseLeaveType(req.type), req.periodId || undefined),
+  adminCancelLeaves: (deps, viewer, req) => cancelFor(deps, viewer, list(req.leaveIds), req.periodId || undefined),
   adminImportPeriod: (deps, _viewer, req) =>
     importPeriod(deps, parsePayload<ImportPayload>(req.payload), req.dryRun !== 'false'),
 };

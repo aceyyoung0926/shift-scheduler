@@ -253,3 +253,27 @@ body.subpage #app { padding-bottom: 24px; }
 /* Own day chosen to cancel. */
 .cal-day.mine.cancelling { background: #e67e22; border-color: #e67e22; }
 .pick-actions { display: flex; flex-direction: column; gap: 6px; }
+
+/* leave type chips */
+.chips { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.chip {
+  padding: 6px 14px;
+  border: 1px solid rgb(127 127 127 / 0.4);
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+}
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+/* ---- manager leave page ---- */
+.row { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid rgb(127 127 127 / 0.15); }
+.row input { margin-top: 4px; width: 18px; height: 18px; }
+.actions { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+.tag { display: inline-block; margin: 2px; padding: 2px 10px; border-radius: 999px; background: rgb(127 127 127 / 0.18); }
+.tally { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+.tally th, .tally td { padding: 4px 6px; text-align: center; border-bottom: 1px solid rgb(127 127 127 / 0.15); }
+.tally tr > th:first-child { text-align: left; }
+.tally td.warn { color: #e74c3c; font-weight: 700; }
+.proxy { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
+.proxy select { padding: 6px 8px; border-radius: 8px; font: inherit; }
+.cal-day .s { white-space: nowrap; }

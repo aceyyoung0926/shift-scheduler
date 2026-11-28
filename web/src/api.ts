@@ -10,9 +10,11 @@ import type { ErrorCode } from '../../src/app/errors';
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
 import type { ImportPayload, ImportResult } from '../../src/app/importPeriod';
 import type { BatchResult, DayEntry, RegistrationView } from '../../src/app/leave';
+import type { LeaveOverview } from '../../src/app/leaveAdmin';
 import type { WeekRoster } from '../../src/app/getWeekRoster';
 import type { Deps } from '../../src/app/ports';
 import { addDays } from '../../src/domain/dates';
+import type { LeaveType } from '../../src/domain/types';
 import { buildDemoData } from '../../src/demo/seed';
 
 const GAS_URL: string = import.meta.env.VITE_GAS_URL ?? '';
@@ -127,10 +129,19 @@ export function importPeriod(session: Session, payload: ImportPayload, dryRun: b
 export const leaveApi = (session: Session) => ({
   registration: () => call<RegistrationView>({ action: 'registration', token: session.token }),
   dayList: (date: string) => call<DayEntry[]>({ action: 'dayRegistrations', token: session.token, date }),
-  registerMany: (dates: string[]) =>
-    call<BatchResult[]>({ action: 'registerLeaves', token: session.token, dates: dates.join(',') }),
+  registerMany: (dates: string[], type: LeaveType) =>
+    call<BatchResult[]>({ action: 'registerLeaves', token: session.token, dates: dates.join(','), type }),
   cancelMany: (leaveIds: string[]) =>
     call<BatchResult[]>({ action: 'cancelLeaves', token: session.token, leaveIds: leaveIds.join(',') }),
+});
+
+export const adminLeaveApi = (session: Session) => ({
+  overview: () => call<LeaveOverview>({ action: 'adminLeaveOverview', token: session.token }),
+  approve: (ids: string[]) => call<BatchResult[]>({ action: 'adminApproveLeaves', token: session.token, leaveIds: ids.join(',') }),
+  reject: (ids: string[]) => call<BatchResult[]>({ action: 'adminRejectLeaves', token: session.token, leaveIds: ids.join(',') }),
+  registerFor: (staffId: string, dates: string[], type: LeaveType) =>
+    call<BatchResult[]>({ action: 'adminRegisterLeaves', token: session.token, staffId, dates: dates.join(','), type }),
+  cancelFor: (ids: string[]) => call<BatchResult[]>({ action: 'adminCancelLeaves', token: session.token, leaveIds: ids.join(',') }),
 });
 
 /** Demo only: which fictional colleague to "sign in" as (?me=a2, default a1). */

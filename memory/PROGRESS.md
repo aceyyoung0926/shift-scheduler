@@ -47,3 +47,8 @@
 - Simulation (local only, real staff, period 2027-01-11, leave entered through registerLeave): normal → 0 gaps; New-Year rush → 114 refusals, 1 gap caused by paid leave inserted around the daily cap (T5 will enforce it); one pharmacist off 3 weeks → 6 unavoidable pharmacist gaps (2 per week, 2 pharmacists × 6 days < 14 shifts). 0 hard-rule violations in all runs, ~1.5 s each.
 - Not yet covered: special days (T10, e.g. Lunar New Year 2027-02-05/06), paid leave request/approval (T5), Requirements tab (headcounts still from plan constants).
 - TEMPORARY again (2026-11-29, cancel-then-register retest) — revert after: Rules 登記開放（期別第幾天） -2 (back to 7); 每日休假上限：助理平日 1 (back to 2); Staff s07 email = second test account (clear it).
+
+## 2026-11-29 (T5 paid leave + manager leave page, #7)
+- Done: leave types on registration (特休/年假 always pending, not in the 6-day allowance, count toward daily caps); LeaveTx shared by colleague and manager (one read, batched writes); manager overview (per-day usage by role, full days, pending list oldest first, per-person totals, not registered), approve/reject, register on behalf (past full, approved, any time), cancel on behalf (any status). managedWindow keeps the manager on the just-closed period until the next window opens. PWA: type chips for colleagues; manager 休假管理 page. 108 tests.
+- UI tweaks this session: pull-to-refresh, sub-pages open at top, multi-day register/cancel, over-quota picks red, full days solid #4b4b4b (manager's choice).
+- Race-test settings still TEMPORARY (user asked to keep them for now): opening day -2, assistant weekday cap 1, Staff s07 test email.

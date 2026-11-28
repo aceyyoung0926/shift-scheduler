@@ -5,10 +5,17 @@ const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const TYPE_LABEL: Record<LeaveType, string> = { designated: '指定休假', special: '特休', annual: '年假' };
 const STATUS_LABEL: Partial<Record<LeaveStatus, string>> = { active: '已登記', pending: '待核准', approved: '已核准' };
 
+/** Calendar label for own leave: the kind for 特休/年假, then the status. */
+function mineLabel(type: LeaveType, status: LeaveStatus): string {
+  if (type === 'designated') return STATUS_LABEL[status] ?? '已登記';
+  const kind = type === 'special' ? '特休' : '年假';
+  return status === 'pending' ? `${kind}待核` : kind;
+}
+
 export interface LeaveApi {
   registration(): Promise<RegistrationView>;
   dayList(date: string): Promise<DayEntry[]>;
-  registerMany(dates: string[]): Promise<BatchResult[]>;
+  registerMany(dates: string[], type: LeaveType): Promise<BatchResult[]>;
   cancelMany(leaveIds: string[]): Promise<BatchResult[]>;
 }
 
@@ -45,7 +52,7 @@ function cellHtml(d: DayStatus, viewing: boolean, picked: boolean, over: boolean
     label = '✕ 要取消';
     cls = 'mine cancelling';
   } else if (d.mine) {
-    label = STATUS_LABEL[d.mine.status] ?? '已登記';
+    label = mineLabel(d.mine.type, d.mine.status);
     cls = d.mine.status === 'pending' ? 'mine pending' : 'mine';
   } else if (d.full) {
     label = '已額滿';
@@ -76,6 +83,8 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
   const toCancel = new Map<string, string>();
   /** Result or error of the last action; stays until the next action. */
   let notice = '';
+  /** Kind of leave the next registration is for. */
+  let leaveType: LeaveType = 'designated';
   let detail = '';
   let busy = false;
 
@@ -94,7 +103,14 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
       : `<p class="notice">下期登記將於 <strong>${taipeiTime(w.opensAt)}</strong> 開放</p>`;
     // The server registers the earliest dates first, so the quota goes to them;
     // the later picks beyond it are the ones that would need approval.
-    const overDays = new Set([...picked].sort().slice(left));
+    // 特休/年假 do not use the designated quota (they are always pending).
+    const overDays = new Set(leaveType === 'designated' ? [...picked].sort().slice(left) : []);
+    const typeChips = open
+      ? `<div class="chips">${(['designated', 'special', 'annual'] as const)
+          .map((t) => `<button class="chip${t === leaveType ? ' on' : ''}" data-type="${t}">${TYPE_LABEL[t]}</button>`)
+          .join('')}</div>
+         ${leaveType === 'designated' ? '' : '<p class="fine">特休、年假不佔每期指定休假天數，但佔每日名額，送出後需主管核准。</p>'}`
+      : '';
     const firstPad = view.days[0]?.weekday ?? 0;
     const cells =
       '<span></span>'.repeat(firstPad) +
@@ -103,7 +119,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
         .join('');
     const over = overDays.size > 0;
     const lines = [
-      picked.size ? `<strong>登記 ${picked.size} 天</strong>${over ? `<br><span class="over-note">${overDays.size} 天超過預排天數（剩 ${left} 天），需主管核准</span>` : ''}` : '',
+      picked.size ? `<strong>登記${leaveType === 'designated' ? '' : TYPE_LABEL[leaveType]} ${picked.size} 天</strong>${over ? `<br><span class="over-note">${overDays.size} 天超過預排天數（剩 ${left} 天），需主管核准</span>` : ''}` : '',
       toCancel.size ? `<strong>取消 ${toCancel.size} 天</strong>` : '',
     ].filter(Boolean);
     const bar = lines.length
@@ -122,7 +138,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
         <span class="nav-space"></span></header>
       <section class="panel">${status}</section>
       ${notice ? `<section class="panel">${notice}</section>` : ''}
-      <section class="panel">
+      <section class="panel">${typeChips}
         <div class="cal">${WEEKDAYS.map((x) => `<span class="cal-head">${x}</span>`).join('')}${cells}</div>
       </section>
       <section class="panel" data-detail>${detail || '<p class="fine">點一天查看誰已登記。</p>'}</section>
@@ -204,7 +220,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
 
   const submit = () =>
     act(async () => {
-      const results = await api.registerMany([...picked].sort());
+      const results = await api.registerMany([...picked].sort(), leaveType);
       picked.clear();
       const ok = results.filter((r) => r.ok);
       const pending = ok.filter((r) => r.status === 'pending');
@@ -232,6 +248,9 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
         else toCancel.set(d.date, d.mine!.id);
       }
       void showDay(d.date);
+    } else if (t.dataset.type) {
+      leaveType = t.dataset.type as LeaveType;
+      render();
     } else if (t.hasAttribute('data-clear')) {
       picked.clear();
       toCancel.clear();

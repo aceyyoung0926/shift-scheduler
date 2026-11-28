@@ -28,3 +28,5 @@
 - 2026-11-29: Manager confirmed: the early/late skew in the manual roster was not a preference; even early/late split (soft rule 6) is wanted. Also confirmed: 5 days a week (rule 3) outranks filling to the ideal headcount (rule 4); reaching each day's minimum is enough.
 - 2026-11-29: Periods form a fixed 42-day cycle anchored at the earliest Periods row; registration targets the period after the current one. Times are Taipei 12:00 (rule 登記開放時間). Leave ids = period-staff-date-epochms; timestamps are UTC ISO to the second (shown in Taipei on screen).
 - 2026-11-29: Daily caps count active + pending + approved leave of the same role. Cancelling a pending 7th day does not auto-promote anything.
+- 2026-11-29: Leave writes go through one LeaveTx per request (read once, in-memory checks, batched addLeaves/updateLeaves/appendAudits). Per-row reads/writes made a 6-day batch ~20 s on Apps Script.
+- 2026-11-29: Manager-registered leave is approved immediately and may exceed the daily cap; the manager may cancel any status at any time. Colleague cancels use the most recently opened window so post-deadline cancels say CLOSED.
