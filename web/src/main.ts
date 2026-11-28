@@ -7,6 +7,7 @@ import {
   demoEmail,
   fetchPeriodGrid,
   fetchWeekRoster,
+  importPeriod,
   isDemo,
   loadSession,
   login,
@@ -14,6 +15,7 @@ import {
 } from './api';
 import { consumeRedirect, startGoogleLogin } from './googleLogin';
 import { gridHtml } from './grid';
+import { showImportPage } from './importPage';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const SHIFT_LABEL = { early: '早', late: '晚' } as const;
@@ -24,6 +26,7 @@ let current: WeekRoster | null = null;
 let requested: string | undefined; // undefined = "this week" (server decides)
 let firstRender = true;
 let gridPeriod: string | undefined; // undefined = current period
+let importing = false; // the import page is open: don't re-render views under it
 
 // Landscape phones, tablets and desktops get the six-week grid.
 const wideQuery = matchMedia('(min-width: 900px), (orientation: landscape) and (min-width: 600px)');
@@ -109,7 +112,8 @@ function renderRoster(week: WeekRoster): void {
 
 function footerHtml(): string {
   const v = session!.viewer;
-  return `<footer>${esc(v.name)}${v.isAdmin && v.name !== '主管' ? '（主管）' : ''} · <button class="link" data-logout>登出</button></footer>`;
+  const admin = v.isAdmin ? ' · <button class="link" data-import>匯入班表</button>' : '';
+  return `<footer>${esc(v.name)}${v.isAdmin && v.name !== '主管' ? '（主管）' : ''}${admin} · <button class="link" data-logout>登出</button></footer>`;
 }
 
 // ---- flows ----
@@ -197,12 +201,20 @@ function step(days: number): void {
 
 app.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
+  if (importing) return; // the import page handles its own clicks
   if (t.dataset.step) step(Number(t.dataset.step));
   else if (t.hasAttribute('data-today')) void loadWeek(undefined);
   else if (t.dataset.period) void loadGrid(t.dataset.period);
   else if (t.hasAttribute('data-retry')) void (isWide() ? loadGrid(gridPeriod) : loadWeek(requested));
   else if (t.hasAttribute('data-login')) startGoogleLogin();
-  else if (t.hasAttribute('data-logout')) {
+  else if (t.hasAttribute('data-import') && session) {
+    const s = session;
+    importing = true;
+    showImportPage(app, (payload, dryRun) => importPeriod(s, payload, dryRun), () => {
+      importing = false;
+      void loadView();
+    });
+  } else if (t.hasAttribute('data-logout')) {
     clearSession();
     session = null;
     showLogin();
@@ -223,7 +235,7 @@ app.addEventListener('touchend', (e) => {
 });
 
 wideQuery.addEventListener('change', () => {
-  if (session) void loadView();
+  if (session && !importing) void loadView();
 });
 
 document.addEventListener('keydown', (e) => {

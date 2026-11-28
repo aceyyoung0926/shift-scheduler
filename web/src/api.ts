@@ -8,6 +8,7 @@ import { handleRequest, type ApiRequest, type ApiResponse } from '../../src/app/
 import type { LoginResult, Viewer } from '../../src/app/auth';
 import type { ErrorCode } from '../../src/app/errors';
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
+import type { ImportPayload, ImportResult } from '../../src/app/importPeriod';
 import type { WeekRoster } from '../../src/app/getWeekRoster';
 import type { Deps } from '../../src/app/ports';
 import { buildDemoData } from '../../src/demo/seed';
@@ -109,6 +110,15 @@ export function fetchWeekRoster(session: Session, week: string | undefined): Pro
 
 export function fetchPeriodGrid(session: Session, periodId: string | undefined): Promise<PeriodGrid> {
   return call<PeriodGrid>({ action: 'periodGrid', token: session.token, periodId });
+}
+
+export function importPeriod(session: Session, payload: ImportPayload, dryRun: boolean): Promise<ImportResult> {
+  return call<ImportResult>({
+    action: 'adminImportPeriod',
+    token: session.token,
+    payload: JSON.stringify(payload),
+    dryRun: String(dryRun),
+  });
 }
 
 /** Demo only: which fictional colleague to "sign in" as (?me=a2, default a1). */
