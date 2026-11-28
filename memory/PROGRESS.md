@@ -27,3 +27,9 @@
 - Private Sheet: demo data cleared; real staff list (12) entered by Claude via Sheets connector (names/aliases/roles/allowed shifts inferred from the workbook; emails blank except the test account). Period 2026-11-30..2027-01-10 imported from the manager's workbook (see re-import below).
 - Resolved: a mark on one shift's table while working the other shift that day = "not this shift" (user answer A). Re-imported: 337 shifts, 66 leave days, 8 not-this-shift marks, no warnings.
 - Next: manager compares grid with paper (T3 acceptance), then scheduling core T8/T9 and a comparison run on this period.
+
+## 2026-11-28 (T8 scheduling core, #10)
+- T3 closed (manager verified grid against paper).
+- Done: `src/scheduler/` — RosterState (hard-rule state shared by scheduler and checker), checkRoster (independent hard-rule checker, reusable for manual-edit warnings), schedule (constructive day-by-day, scarcest slot first, cost = week days/streak/totals/late-then-early; repair pass with substitution), seeded PRNG.
+- Trial on the real 2026-11-30 period (local only): 0 violations, 1 unavoidable gap (12/6 pharmacist, manual roster also short that day), 2 late-then-early flags, 66 ms. Manual roster passes the checker with 0 violations.
+- Next: T9 soft rules (fill to ideal, 5 days/week, weekend fairness, early/late balance, local search), then side-by-side comparison with the manual roster.

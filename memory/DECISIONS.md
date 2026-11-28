@@ -19,3 +19,5 @@
 - 2026-11-28: Import runs in the browser (manager page): the workbook never leaves the device except as the parsed payload; server dry run is the preview. Excel files go to the session scratchpad, never into the repo.
 - 2026-11-28: Allowed shifts per person were inferred from one period's roster; the manager should correct them in the Staff tab.
 - 2026-11-28: A coloured cell on one shift's table while the person works the other shift that day = "not this shift" (ShiftUnavailability, Unavailable tab): hard constraint for that shift only, no leave allowance used (user confirmed). A coloured cell when the person is off all day = leave (assumption for the 6 one-table-only cases; revisit if the manager disagrees).
+- 2026-11-28: Scheduler treats leave with status active/approved as blocking (pending does not block; it must be decided before scheduling). ShiftUnavailability blocks only its shift.
+- 2026-11-28: Scheduler input carries Requirements (day type × shift × role × min/ideal) and rules as data; the Requirements/Rules tab adapters are still to be wired (plan numbers live only in test fixtures for now).
