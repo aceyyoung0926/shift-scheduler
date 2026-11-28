@@ -1,4 +1,4 @@
-import type { AuditEntry, Repository } from '../app/ports';
+import type { AuditEntry, NoticeRecord, Repository } from '../app/ports';
 import type { IsoDate, LeaveRequest, Period, RosterEntry, ShiftUnavailability, Staff } from '../domain/types';
 import {
   LEAVE_STATUS,
@@ -155,6 +155,14 @@ export class SheetRepository implements Repository {
       SHEETS.audit,
       entries.map((e) => ({ 時間: e.at, 操作者: e.actor, 動作: e.action, 對象: e.target, 內容: e.detail })),
     );
+  }
+
+  listNoticeKeys(): string[] {
+    return this.rows(SHEETS.notices.name).map((r) => this.text(r['鍵'])).filter(Boolean);
+  }
+
+  appendNotices(entries: NoticeRecord[]): void {
+    this.appendRows(SHEETS.notices, entries.map((n) => ({ 鍵: n.key, 寄出時間: n.at, 主旨: n.subject })));
   }
 
   private leaveRow(l: LeaveRequest): Row {

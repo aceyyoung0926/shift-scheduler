@@ -25,6 +25,9 @@ export interface Repository {
   /** Overwrites the leave requests with the same ids. */
   updateLeaves(leaves: LeaveRequest[]): void;
   appendAudits(entries: AuditEntry[]): void;
+  /** Keys of every notification already sent (Notifications tab). */
+  listNoticeKeys(): string[];
+  appendNotices(entries: NoticeRecord[]): void;
   /** Runs `fn` while holding the store-wide write lock. */
   runExclusive<T>(fn: () => T): T;
 }
@@ -38,6 +41,28 @@ export interface AuditEntry {
   action: string;
   target: string;
   detail: string;
+}
+
+/** One sent email, recorded so a re-run never sends it again. */
+export interface NoticeRecord {
+  /** e.g. "open:2027-01-11:s03"; unique per notice and recipient. */
+  key: string;
+  /** ISO 8601 time. */
+  at: string;
+  subject: string;
+}
+
+export interface Mail {
+  to: string;
+  subject: string;
+  body: string;
+}
+
+/** Sends email. Only the Apps Script adapter touches MailApp. */
+export interface Mailer {
+  send(mail: Mail): void;
+  /** Emails that may still be sent today (Apps Script daily quota). */
+  remainingQuota(): number;
 }
 
 export interface Clock {

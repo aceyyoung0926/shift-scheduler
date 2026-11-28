@@ -6,6 +6,7 @@ import {
 } from '../../src/adapters/memory/InMemoryRepository';
 import { handleRequest, type ApiRequest, type ApiResponse } from '../../src/app/api';
 import type { LoginResult, Viewer } from '../../src/app/auth';
+import type { Banner } from '../../src/app/banners';
 import type { ErrorCode } from '../../src/app/errors';
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
 import type { ImportPayload, ImportResult } from '../../src/app/importPeriod';
@@ -111,6 +112,10 @@ export async function login(idToken: string): Promise<Session> {
 
 export function fetchWeekRoster(session: Session, week: string | undefined): Promise<WeekRoster> {
   return call<WeekRoster>({ action: 'weekRoster', token: session.token, week });
+}
+
+export function fetchBanners(session: Session): Promise<Banner[]> {
+  return call<Banner[]>({ action: 'banners', token: session.token });
 }
 
 export function fetchPeriodGrid(session: Session, periodId: string | undefined): Promise<PeriodGrid> {

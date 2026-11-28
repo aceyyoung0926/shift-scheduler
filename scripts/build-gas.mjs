@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 import { copyFileSync, mkdirSync, appendFileSync, readFileSync, existsSync } from 'node:fs';
 
 const OUT = 'dist/gas';
-const ENTRY_POINTS = ['doGet', 'doPost', 'setupSheets'];
+const ENTRY_POINTS = ['doGet', 'doPost', 'setupSheets', 'runSchedule', 'installTriggers', 'sendTestEmail'];
 
 // Technical config comes from the local, gitignored .env (or the environment).
 const env = { ...readEnvFile('.env'), ...process.env };
@@ -20,6 +20,7 @@ function readEnvFile(path) {
   );
 }
 if (!env.GOOGLE_CLIENT_ID) throw new Error('GOOGLE_CLIENT_ID missing: run scripts/setup-wizard.sh');
+if (!env.PAGES_URL) throw new Error('PAGES_URL missing: run scripts/setup-wizard.sh');
 
 mkdirSync(OUT, { recursive: true });
 await build({
@@ -34,6 +35,7 @@ await build({
   define: {
     __GOOGLE_CLIENT_ID__: JSON.stringify(env.GOOGLE_CLIENT_ID),
     __ADMIN_EMAIL__: JSON.stringify(env.ADMIN_EMAIL ?? ''),
+    __APP_URL__: JSON.stringify(env.PAGES_URL),
   },
 });
 appendFileSync(

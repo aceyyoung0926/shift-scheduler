@@ -12,7 +12,9 @@ import {
   SHIFT_ROWS,
   formatAllowedShifts,
 } from './schema';
-import { ADMIN_EMAIL_SEED, GOOGLE_CLIENT_ID } from './config';
+import { ADMIN_EMAIL_SEED, APP_URL, GOOGLE_CLIENT_ID } from './config';
+import { GasMailer } from './GasMailer';
+import { runSchedule as runScheduleService, sendTestNotice } from '../app/notify';
 import { GoogleIdentityVerifier, HmacTokenService } from './googleAuth';
 import { SheetRepository } from './SheetRepository';
 
@@ -104,6 +106,7 @@ export function setupSheets(): string {
   ensure(SHEETS.leaves);
   ensure(SHEETS.unavailability);
   ensure(SHEETS.audit);
+  ensure(SHEETS.notices);
 
   const ruleNames = rulesSheet.getLastRow() > 1
     ? rulesSheet.getRange(2, 1, rulesSheet.getLastRow() - 1, 1).getValues().map((r) => String(r[0]).trim())
@@ -140,6 +143,44 @@ export function setupSheets(): string {
   }
 
   const message = log.length ? log.join('; ') : 'nothing to do';
+  console.log(message);
+  return message;
+}
+
+/**
+ * Time-driven trigger handler (see installTriggers): moves period statuses
+ * forward and sends due notices. Emails go out only when the Rules row
+ * 寄送 Email 通知 is 是; otherwise this is a dry run that logs them.
+ */
+export function runSchedule(): string {
+  const report = runScheduleService(deps(), new GasMailer(), { appUrl: APP_URL });
+  const message = JSON.stringify(report);
+  console.log(message);
+  return message;
+}
+
+const TRIGGER_MINUTES = 10;
+
+/**
+ * Run once by hand from the editor (it asks for the mail and trigger
+ * permissions). Adds missing tabs and rules, then (re)creates the single
+ * runSchedule trigger. Does not send anything by itself.
+ */
+export function installTriggers(): string {
+  const setup = setupSheets();
+  for (const t of ScriptApp.getProjectTriggers()) {
+    if (t.getHandlerFunction() === 'runSchedule') ScriptApp.deleteTrigger(t);
+  }
+  ScriptApp.newTrigger('runSchedule').timeBased().everyMinutes(TRIGGER_MINUTES).create();
+  const message = `${setup}; runSchedule trigger every ${TRIGGER_MINUTES} min`;
+  console.log(message);
+  return message;
+}
+
+/** Run by hand: sends a sample opening notice to the manager only. */
+export function sendTestEmail(): string {
+  const mail = sendTestNotice(deps(), new GasMailer(), { appUrl: APP_URL });
+  const message = `sent "${mail.subject}" to the manager`;
   console.log(message);
   return message;
 }

@@ -1,10 +1,12 @@
 import './style.css';
 import { addDays } from '../../src/domain/dates';
+import type { Banner } from '../../src/app/banners';
 import type { RosterPerson, WeekRoster } from '../../src/app/getWeekRoster';
 import {
   ApiError,
   clearSession,
   demoEmail,
+  fetchBanners,
   fetchPeriodGrid,
   fetchWeekRoster,
   importPeriod,
@@ -33,6 +35,8 @@ let requested: string | undefined; // undefined = "this week" (server decides)
 let firstRender = true;
 let gridPeriod: string | undefined; // undefined = current period
 let importing = false; // a sub-page is open: don't re-render views under it
+/** Reminder banners for the top of the home page (fetched alongside each view). */
+let banners: Banner[] = [];
 /** Refresh hook of the open sub-page, if it has one. */
 let subPageRefresh: (() => Promise<void>) | null = null;
 
@@ -47,6 +51,32 @@ function esc(s: string): string {
 }
 
 // ---- screens ----
+
+const BANNER_OPENS = { leave: 'data-leave', adminLeave: 'data-admin-leave' } as const;
+
+function bannersHtml(): string {
+  if (!banners.length) return '<div class="banners" data-banners></div>';
+  const items = banners
+    .map((b) =>
+      b.opens
+        ? `<button class="banner ${b.kind}" ${BANNER_OPENS[b.opens]}>${esc(b.text)} ›</button>`
+        : `<p class="banner ${b.kind}">${esc(b.text)}</p>`,
+    )
+    .join('');
+  return `<div class="banners" data-banners>${items}</div>`;
+}
+
+/** Re-fetches the banners and patches them into the current view. */
+async function loadBanners(): Promise<void> {
+  if (!session) return;
+  try {
+    banners = await fetchBanners(session);
+  } catch {
+    return; // a reminder is not worth an error message
+  }
+  const slot = app.querySelector('[data-banners]');
+  if (slot) slot.outerHTML = bannersHtml();
+}
 
 function showMessage(html: string): void {
   app.innerHTML = `<div class="center">${html}</div>`;
@@ -107,6 +137,7 @@ function renderRoster(week: WeekRoster): void {
       ${userBadge()}
     </header>
     ${isDemo ? '<p class="demo">示範資料（假名）</p>' : ''}
+    ${bannersHtml()}
     ${summary}
     <main>${days}</main>
     ${footerHtml()}`;
@@ -164,7 +195,8 @@ function handleAuthError(err: unknown, email = ''): boolean {
 /** Shows whichever view fits the screen. */
 function loadView(): Promise<void> {
   document.body.classList.toggle('wide', isWide());
-  return isWide() ? loadGrid(gridPeriod) : loadWeek(current?.weekStart);
+  const view = isWide() ? loadGrid(gridPeriod) : loadWeek(current?.weekStart);
+  return Promise.all([view, loadBanners()]).then(() => undefined);
 }
 
 async function loadGrid(periodId: string | undefined): Promise<void> {
@@ -175,13 +207,13 @@ async function loadGrid(periodId: string | undefined): Promise<void> {
   try {
     const grid = await fetchPeriodGrid(session, periodId);
     if (gridPeriod !== periodId || !isWide()) return;
-    app.innerHTML = gridHtml(grid) + footerHtml();
+    app.innerHTML = bannersHtml() + gridHtml(grid) + footerHtml();
     app.querySelector('.grid .today')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   } catch (err) {
     if (handleAuthError(err)) return;
     if (err instanceof ApiError && err.code === 'NOT_FOUND') {
       // No published period yet: keep the footer so the manager can import one.
-      app.innerHTML = `<div class="center"><p>目前還沒有公佈的班表。</p></div>${footerHtml()}`;
+      app.innerHTML = `${bannersHtml()}<div class="center"><p>目前還沒有公佈的班表。</p></div>${footerHtml()}`;
       return;
     }
     showMessage(`<p class="error">載入失敗：${esc((err as Error).message)}</p><button class="primary" data-retry>重試</button>`);

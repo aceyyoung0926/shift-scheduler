@@ -1,4 +1,14 @@
-import type { AuditEntry, Clock, IdentityVerifier, Repository, SessionClaims, TokenService } from '../../app/ports';
+import type {
+  AuditEntry,
+  Clock,
+  IdentityVerifier,
+  Mail,
+  Mailer,
+  NoticeRecord,
+  Repository,
+  SessionClaims,
+  TokenService,
+} from '../../app/ports';
 import type { IsoDate, LeaveRequest, Period, RosterEntry, ShiftUnavailability, Staff } from '../../domain/types';
 
 export interface MemoryData {
@@ -9,6 +19,7 @@ export interface MemoryData {
   unavailability?: ShiftUnavailability[];
   rules?: Record<string, string>;
   audit?: AuditEntry[];
+  notices?: NoticeRecord[];
 }
 
 /** Repository backed by plain arrays: used by tests and the offline demo. */
@@ -69,6 +80,14 @@ export class InMemoryRepository implements Repository {
 
   appendAudits(entries: AuditEntry[]): void {
     this.data.audit = [...(this.data.audit ?? []), ...entries];
+  }
+
+  listNoticeKeys(): string[] {
+    return (this.data.notices ?? []).map((n) => n.key);
+  }
+
+  appendNotices(entries: NoticeRecord[]): void {
+    this.data.notices = [...(this.data.notices ?? []), ...entries];
   }
 
   listAudit(): AuditEntry[] {
@@ -134,5 +153,22 @@ export class MemoryTokenService implements TokenService {
 
   read(token: string): SessionClaims | null {
     return this.issued.get(token) ?? null;
+  }
+}
+
+/** Test double for email: keeps every message; `quota` limits how many more may be sent. */
+export class RecordingMailer implements Mailer {
+  readonly sent: Mail[] = [];
+
+  constructor(public quota = 100) {}
+
+  send(mail: Mail): void {
+    if (this.quota <= 0) throw new Error('quota exhausted');
+    this.quota--;
+    this.sent.push({ ...mail });
+  }
+
+  remainingQuota(): number {
+    return this.quota;
   }
 }

@@ -16,7 +16,7 @@ import { loadRules, type Rules } from './rules';
 const DAY_MS = 86_400_000;
 
 /** Epoch ms of `date` at "HH:MM" Taipei time (UTC+8, no DST). */
-function taipeiInstant(date: IsoDate, hhmm: string): number {
+export function taipeiInstant(date: IsoDate, hhmm: string): number {
   return Date.parse(`${date}T${hhmm.padStart(5, '0')}:00+08:00`);
 }
 
@@ -27,6 +27,8 @@ export interface RegistrationWindow {
   endDate: IsoDate;
   opensAt: number;
   closesAt: number;
+  /** When the period's roster is due to be published (the manager still presses publish). */
+  publishesAt: number;
   state: 'before' | 'open' | 'closed';
 }
 
@@ -45,8 +47,9 @@ function windowsAround(deps: Deps, rules: Rules): RegistrationWindow[] {
     const target = addDays(current, len);
     const opensAt = taipeiInstant(addDays(current, rules.num('登記開放（期別第幾天）')), time);
     const closesAt = taipeiInstant(addDays(current, rules.num('登記截止（期別第幾天）')), time);
+    const publishesAt = taipeiInstant(addDays(current, rules.num('預定公佈（期別第幾天）')), time);
     const state = now < opensAt ? 'before' : now < closesAt ? 'open' : 'closed';
-    out.push({ periodId: target, startDate: target, endDate: addDays(target, len - 1), opensAt, closesAt, state });
+    out.push({ periodId: target, startDate: target, endDate: addDays(target, len - 1), opensAt, closesAt, publishesAt, state });
   }
   return out;
 }

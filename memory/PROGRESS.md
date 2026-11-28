@@ -3,7 +3,7 @@
 ## Current status (updated 2026-11-29) — read this first
 - Closed: T0 #2, T1 #3, T2 #4, T3 #5, T8 #10, T9 #11, T4 #6, T5 #7. Live at the Pages URL (see .env) with Google login.
 - Private Sheet holds the real staff list (12) and the imported 2026-11-30 period. Rules tab holds business rules (seeded by setupSheets).
-- **Next ticket: T6 #8** (registration schedule automation + Email notifications). Deadline for leave registration live: 2027-01-18 12:00. After that: T11 #13 (preview/adjust/publish, by 2027-02-08), T10 #12 special days, T7 offline, T12–T14.
+- **T6 #8 in progress**: code + tests done (see 2026-11-29 T6 below); waiting for GAS deploy, owner re-authorization (new mail + trigger scopes), installTriggers, test email. Deadline for leave registration live: 2027-01-18 12:00. After that: T11 #13 (preview/adjust/publish, by 2027-02-08), T10 #12 special days, T7 offline, T12–T14.
 - **TEMPORARY test settings still on** (user asked to keep them for now): Rules 登記開放（期別第幾天）= -2 (normal 7), 每日休假上限：助理平日 = 1 (normal 2), Staff s07 email = a second test account (normally blank). Test leave rows exist for period 2027-01-11 (statuses vary). Revert + clean up when the user says so, before real registration opens.
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
@@ -60,3 +60,9 @@
 - Done: leave types on registration (特休/年假 always pending, not in the 6-day allowance, count toward daily caps); LeaveTx shared by colleague and manager (one read, batched writes); manager overview (per-day usage by role, full days, pending list oldest first, per-person totals, not registered), approve/reject, register on behalf (past full, approved, any time), cancel on behalf (any status). managedWindow keeps the manager on the just-closed period until the next window opens. PWA: type chips for colleagues; manager 休假管理 page. 108 tests.
 - UI tweaks this session: pull-to-refresh, sub-pages open at top, multi-day register/cancel, over-quota picks red, full days solid #4b4b4b (manager's choice).
 - Race-test settings still TEMPORARY (user asked to keep them for now): opening day -2, assistant weekday cap 1, Staff s07 test email.
+
+## 2026-11-29 (T6 timetable automation + email, #8)
+- Done: `src/app/notify.ts` runSchedule (status registering at opening / scheduling at deadline, forward only, never touches published; notices: opening → all active staff with email, 2 days before deadline → not registered yet, deadline → manager summary with not-registered + full days (skipped if >1 day late), pending digest → manager per new request). Notifications tab records one key per notice × recipient, so re-runs never resend; daily quota checked before each send (deferred otherwise). sendTestNotice (manager only, not recorded). `src/app/banners.ts` + `banners` action; PWA shows banners above the week view and grid (tap opens the leave page). Mailer port + GasMailer + RecordingMailer. 121 tests.
+- Rule 寄送 Email 通知 (default 否 = dry run: statuses move, mails only logged). Must be set to 是 by the manager to send for real.
+- GAS: new entry points runSchedule (trigger, every 10 min), installTriggers (runs setupSheets, then recreates the trigger), sendTestEmail. New scopes script.send_mail + script.scriptapp → owner must re-authorize (running installTriggers in the editor does it). APP_URL comes from PAGES_URL at build.
+- Volume: a full 42-day cycle with 12 staff = 25 mails, ≤12 per day (consumer quota 100 recipients/day).

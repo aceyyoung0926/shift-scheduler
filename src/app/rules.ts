@@ -16,6 +16,7 @@ export const RULE_DEFAULTS = {
   '每週上班目標': 5,
   '每週上班上限': 6,
   '連續上班上限': 6,
+  '寄送 Email 通知': '否',
 } as const;
 
 export type RuleName = keyof typeof RULE_DEFAULTS;
@@ -33,6 +34,7 @@ export const RULE_NOTES: Record<RuleName, string> = {
   '每週上班目標': '排班時每人每週目標天數（扣特休、年假）',
   '每週上班上限': '每週最多上幾天',
   '連續上班上限': '最多連續上幾天（跨期也算）',
+  '寄送 Email 通知': '「是」才真的寄信；其他值只記錄會寄什麼（試跑）',
 };
 
 export interface Rules {

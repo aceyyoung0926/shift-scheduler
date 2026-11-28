@@ -333,3 +333,22 @@ body.subpage #app { padding-bottom: 24px; }
 .cal-day.mine.t-special.st-approved .d, .cal-day.mine.t-special.st-approved .s { color: #111; }
 .cal-day.mine.cancelling { background: var(--cancel-pick); }
 .cal-day.picked.over .d, .cal-day.picked.over .s { color: #fff; }
+
+/* reminder banners at the top of the home page */
+.banners { display: flex; flex-direction: column; gap: 6px; margin: 8px 12px 0; }
+.banners:empty { display: none; }
+.banner {
+  margin: 0;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(52 152 219 / 0.14);
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  text-align: left;
+}
+button.banner { cursor: pointer; }
+.banner.registering { background: rgb(39 174 96 / 0.16); }
+.banner.pending { background: rgb(230 126 34 / 0.18); }

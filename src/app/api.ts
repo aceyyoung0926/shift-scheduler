@@ -1,4 +1,5 @@
 import { authenticate, login, requireAdmin, type Viewer } from './auth';
+import { getBanners } from './banners';
 import { AppError, type ErrorCode } from './errors';
 import { getPeriodGrid } from './getPeriodGrid';
 import { getWeekRoster } from './getWeekRoster';
@@ -33,6 +34,7 @@ type Handler = (deps: Deps, viewer: Viewer, req: ApiRequest) => unknown;
 /** Actions any signed-in person may call. */
 const staffActions: Record<string, Handler> = {
   me: (_deps, viewer) => viewer,
+  banners: (deps, viewer) => getBanners(deps, viewer),
   weekRoster: (deps, viewer, req) =>
     getWeekRoster(deps, { week: req.week || undefined, me: viewer.staffId ?? undefined }),
   periodGrid: (deps, viewer, req) => getPeriodGrid(deps, viewer, { periodId: req.periodId || undefined }),

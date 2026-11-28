@@ -1,0 +1,51 @@
+import type { Viewer } from './auth';
+import { currentWindow, managedWindow } from './leave';
+import { getLeaveOverview } from './leaveAdmin';
+import { taipeiDate, when } from './notify';
+import type { Deps } from './ports';
+import { loadRules } from './rules';
+
+export interface Banner {
+  kind: 'registering' | 'confirming' | 'upcoming' | 'pending';
+  text: string;
+  /** Page the banner opens when tapped. */
+  opens: 'leave' | 'adminLeave' | null;
+}
+
+const md = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
+
+/** Reminder banners for the top of the home page. */
+export function getBanners(deps: Deps, viewer: Viewer): Banner[] {
+  const rules = loadRules(deps.repo);
+  const cw = currentWindow(deps, rules);
+  const mw = managedWindow(deps, undefined, rules);
+  const leavePage = viewer.isAdmin ? 'adminLeave' : viewer.staffId ? 'leave' : null;
+  const out: Banner[] = [];
+
+  if (cw.state === 'open') {
+    const days = Math.round((Date.parse(taipeiDate(cw.closesAt)) - Date.parse(deps.clock.today())) / 86_400_000);
+    const left = days <= 0 ? '今天截止' : `剩 ${days} 天截止`;
+    out.push({
+      kind: 'registering',
+      text: `下期（${md(cw.startDate)} 起）休假登記開放中，${left}（${when(cw.closesAt)}）`,
+      opens: leavePage,
+    });
+  }
+
+  if (mw.state === 'closed') {
+    const period = deps.repo.listPeriods().find((p) => p.id === mw.periodId);
+    if (period?.status !== 'published') {
+      out.push({ kind: 'confirming', text: `下期（${md(mw.startDate)} 起）班表確認中，預計 ${when(mw.publishesAt)} 公佈`, opens: null });
+    }
+  }
+
+  if (!out.length && cw.state === 'before') {
+    out.push({ kind: 'upcoming', text: `下期（${md(cw.startDate)} 起）休假登記 ${when(cw.opensAt)} 開放`, opens: null });
+  }
+
+  if (viewer.isAdmin) {
+    const pending = getLeaveOverview(deps, mw.periodId).pending.length;
+    if (pending) out.push({ kind: 'pending', text: `有 ${pending} 筆休假待核准`, opens: 'adminLeave' });
+  }
+  return out;
+}

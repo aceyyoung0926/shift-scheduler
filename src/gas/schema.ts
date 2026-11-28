@@ -18,6 +18,7 @@ export const SHEETS = {
   unavailability: { name: 'Unavailable', headers: ['期別', '人員', '日期', '班別'] },
   audit: { name: 'AuditLog', headers: ['時間', '操作者', '動作', '對象', '內容'] },
   rules: { name: 'Rules', headers: ['名稱', '數值', '說明'] },
+  notices: { name: 'Notifications', headers: ['鍵', '寄出時間', '主旨'] },
 } as const;
 
 export const SHIFT_ROWS: [string, string, string, string][] = [
