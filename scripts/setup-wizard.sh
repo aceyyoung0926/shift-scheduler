@@ -303,16 +303,26 @@ if already_done "建立 Cloud 專案並發布同意畫面"; then
   note "跳過"
 else
   open_url "https://console.cloud.google.com/projectcreate"
-  step "專案名稱填：shift-scheduler → 建立。"
-  step "等建好後，確認畫面最上方的專案選單已切換到 shift-scheduler。"
-  pause "完成後按 Enter"
-  open_url "https://console.cloud.google.com/auth/overview"
+  step "專案名稱填：HuminPharmacy → 建立（已有同名專案就沿用）。"
+  note "若 Console 一直跳到「快速模式」專案：別用上方專案選單，改用帶 ?project=<專案ID> 的網址。"
+  while :; do
+    ask GCP_PROJECT_ID "貼上 Cloud 專案 ID（不是名稱）："
+    [[ "$GCP_PROJECT_ID" =~ ^[a-z][a-z0-9-]{4,}$ ]] && break
+    warn "看起來不像專案 ID，請再貼一次。"
+  done
+  write_env GCP_PROJECT_ID "$GCP_PROJECT_ID"
+  open_url "https://console.cloud.google.com/auth/overview?project=$GCP_PROJECT_ID"
   step "（Google Auth Platform）按「開始使用」。"
   step "應用程式名稱：藥局排班；使用者支援電子郵件：選你的 email → 下一步。"
   step "目標對象：選「外部」→ 下一步。"
   step "聯絡資訊：填你的 email → 下一步 → 勾選同意政策 → 建立。"
   pause "完成後按 Enter"
-  open_url "https://console.cloud.google.com/auth/audience"
+  open_url "https://console.cloud.google.com/auth/branding?project=$GCP_PROJECT_ID"
+  step "（品牌）應用程式首頁：$PAGES_ORIGIN/shift-scheduler/"
+  step "隱私權政策連結：$PAGES_ORIGIN/shift-scheduler/privacy.html"
+  step "授權網域：新增 ${PAGES_ORIGIN#https://} → 儲存。（沒填這些，「發布應用程式」按鈕會是灰的）"
+  pause "完成後按 Enter"
+  open_url "https://console.cloud.google.com/auth/audience?project=$GCP_PROJECT_ID"
   step "在「目標對象」頁，發布狀態若是「測試中」，按「發布應用程式」→ 確認。"
   warn "這步一定要做：停在「測試中」時，只有被加入測試名單的人能登入。"
   note "我們只要求 email 權限，發布不需要送 Google 審核。"
@@ -326,8 +336,8 @@ if [[ -n "$(_existing GOOGLE_CLIENT_ID || true)" ]] && already_done "建立 OAut
   GOOGLE_CLIENT_ID=$(_existing GOOGLE_CLIENT_ID)
   note "沿用既有的 GOOGLE_CLIENT_ID"
 else
-  open_url "https://console.cloud.google.com/auth/clients"
-  step "確認上方專案是 shift-scheduler → 按「建立用戶端」。"
+  open_url "https://console.cloud.google.com/auth/clients/create?project=$(_existing GCP_PROJECT_ID)"
+  step "確認上方專案是 HuminPharmacy。"
   step "應用程式類型：網頁應用程式；名稱：shift-scheduler-web。"
   step "「已授權的 JavaScript 來源」按「新增 URI」兩次，分別填："
   say  "    $PAGES_ORIGIN"
