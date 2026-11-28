@@ -1,4 +1,6 @@
 // Pull-to-refresh for the home-screen app, which has no browser reload button.
+// Plain touch events, so the same code runs on iOS and Android phones and
+// tablets, installed or in the browser (where it replaces the native pull).
 // Pulling down from the very top shows a hint; past the threshold, releasing
 // calls `onRefresh` (the current page reloads its own data).
 
@@ -11,6 +13,7 @@ export function installPullToRefresh(onRefresh: () => Promise<unknown>): void {
   document.body.prepend(hint);
 
   let startY: number | null = null;
+  let startX = 0;
   let pull = 0;
   let busy = false;
 
@@ -29,6 +32,7 @@ export function installPullToRefresh(onRefresh: () => Promise<unknown>): void {
     'touchstart',
     (e) => {
       startY = !busy && window.scrollY <= 0 && e.touches.length === 1 ? e.touches[0].clientY : null;
+      startX = e.touches[0]?.clientX ?? 0;
       pull = 0;
     },
     { passive: true },
@@ -38,7 +42,16 @@ export function installPullToRefresh(onRefresh: () => Promise<unknown>): void {
     'touchmove',
     (e) => {
       if (startY === null) return;
-      pull = (e.touches[0].clientY - startY) * 0.6;
+      const dx = Math.abs(e.touches[0].clientX - startX);
+      const dy = e.touches[0].clientY - startY;
+      // Mostly sideways (week swipe, scrolling the 6-week grid): not a pull.
+      if (dx > Math.abs(dy)) {
+        startY = null;
+        pull = 0;
+        hide();
+        return;
+      }
+      pull = dy * 0.6;
       if (pull <= 0 || window.scrollY > 0) {
         hide();
         return;
