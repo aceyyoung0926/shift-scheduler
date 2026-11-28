@@ -122,6 +122,25 @@ function footerHtml(): string {
   return `<footer>${leave}<div>${esc(v.name)}${v.isAdmin && v.name !== '主管' ? '（主管）' : ''}${admin} · <button class="link" data-logout>登出</button></div></footer>`;
 }
 
+/**
+ * Opens a full-screen sub-page (leave registration, import) at the top. The
+ * roster view leaves the window scrolled down (today pinned to the top), so
+ * without this the new page would open on blank space.
+ */
+function openSubPage(show: (done: () => void) => (() => Promise<void>) | null): void {
+  importing = true;
+  document.body.classList.add('subpage');
+  window.scrollTo(0, 0);
+  subPageRefresh = show(() => {
+    importing = false;
+    subPageRefresh = null;
+    document.body.classList.remove('subpage');
+    window.scrollTo(0, 0);
+    firstRender = true; // back on the roster: pin today again
+    void loadView();
+  });
+}
+
 // ---- flows ----
 
 function handleAuthError(err: unknown, email = ''): boolean {
@@ -219,18 +238,13 @@ app.addEventListener('click', (e) => {
   else if (t.hasAttribute('data-retry')) void (isWide() ? loadGrid(gridPeriod) : loadWeek(requested));
   else if (t.hasAttribute('data-login')) startGoogleLogin();
   else if (t.hasAttribute('data-leave') && session) {
-    importing = true;
-    subPageRefresh = showLeavePage(app, leaveApi(session), () => {
-      importing = false;
-      subPageRefresh = null;
-      void loadView();
-    }).refresh;
+    const s = session;
+    openSubPage((done) => showLeavePage(app, leaveApi(s), done).refresh);
   } else if (t.hasAttribute('data-import') && session) {
     const s = session;
-    importing = true;
-    showImportPage(app, (payload, dryRun) => importPeriod(s, payload, dryRun), () => {
-      importing = false;
-      void loadView();
+    openSubPage((done) => {
+      showImportPage(app, (payload, dryRun) => importPeriod(s, payload, dryRun), done);
+      return null;
     });
   } else if (t.hasAttribute('data-logout')) {
     clearSession();

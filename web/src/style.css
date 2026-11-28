@@ -224,3 +224,6 @@ footer { display: flex; flex-direction: column; align-items: center; gap: 12px; 
 }
 /* Keep the browser's own overscroll (bounce / native reload) from fighting the custom pull. */
 html, body { overscroll-behavior-y: contain; }
+
+/* Sub-pages (leave registration, import) don't need the roster's extra bottom space. */
+body.subpage #app { padding-bottom: 24px; }
