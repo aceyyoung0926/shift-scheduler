@@ -216,6 +216,33 @@ describe('registering several days at once', () => {
   });
 });
 
+describe('cancelling several days at once', () => {
+  const batch = (res: ApiResponse) => (res as { data: BatchResult[] }).data;
+
+  it('cancels the chosen days and frees each slot', () => {
+    const { call, register } = setup();
+    const ids = ['2027-01-12', WED, '2027-01-14'].map((d) => leaveOf(register('p1', d)).id);
+    const res = batch(call('p1', 'cancelLeaves', { leaveIds: ids.slice(0, 2).join(',') }));
+    expect(res.map((r) => [r.date, r.ok, r.status])).toEqual([
+      ['2027-01-12', true, 'cancelled'],
+      [WED, true, 'cancelled'],
+    ]);
+    expect(code(register('p2', WED))).toBe('OK');
+    expect(code(register('p2', '2027-01-14'))).toBe('FULL'); // not cancelled
+  });
+
+  it("fails only days that are not the colleague's own or are already approved", () => {
+    const { call, register, repo } = setup();
+    const mine = leaveOf(register('a1', WED));
+    const theirs = leaveOf(register('a2', SAT));
+    const approved = leaveOf(register('a1', SAT));
+    repo.updateLeave({ ...approved, status: 'approved' });
+    const res = batch(call('a1', 'cancelLeaves', { leaveIds: [mine.id, theirs.id, approved.id].join(',') }));
+    expect(res.filter((r) => r.ok).map((r) => r.date)).toEqual([WED]);
+    expect(res.filter((r) => !r.ok).map((r) => r.code).sort()).toEqual(['FORBIDDEN', 'NOT_FOUND']);
+  });
+});
+
 describe('audit and permissions', () => {
   it('writes every registration and cancellation to the audit log', () => {
     const { call, register, repo } = setup();

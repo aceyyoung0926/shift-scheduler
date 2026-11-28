@@ -9,7 +9,7 @@ export interface LeaveApi {
   registration(): Promise<RegistrationView>;
   dayList(date: string): Promise<DayEntry[]>;
   registerMany(dates: string[]): Promise<BatchResult[]>;
-  cancel(leaveId: string): Promise<unknown>;
+  cancelMany(leaveIds: string[]): Promise<BatchResult[]>;
 }
 
 function esc(s: string): string {
@@ -34,11 +34,17 @@ function taipeiTime(ms: number | string, seconds = false): string {
   return `${get('month')}/${get('day')} ${get('hour')}:${get('minute')}${seconds ? ':' + get('second') : ''}`;
 }
 
-/** `picked`: chosen for the next submit; `over`: chosen but past the designated-leave quota. */
-function cellHtml(d: DayStatus, viewing: boolean, picked: boolean, over: boolean): string {
+/**
+ * `picked`: chosen to register; `over`: chosen but past the designated-leave
+ * quota; `cancelling`: own day chosen to cancel.
+ */
+function cellHtml(d: DayStatus, viewing: boolean, picked: boolean, over: boolean, cancelling: boolean): string {
   let label: string;
   let cls = '';
-  if (d.mine) {
+  if (d.mine && cancelling) {
+    label = '✕ 要取消';
+    cls = 'mine cancelling';
+  } else if (d.mine) {
     label = STATUS_LABEL[d.mine.status] ?? '已登記';
     cls = d.mine.status === 'pending' ? 'mine pending' : 'mine';
   } else if (d.full) {
@@ -66,12 +72,16 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
   let view: RegistrationView | null = null;
   let viewing: string | null = null;
   const picked = new Set<string>();
+  /** Own days chosen to cancel: date -> leave id. */
+  const toCancel = new Map<string, string>();
   /** Result or error of the last action; stays until the next action. */
   let notice = '';
   let detail = '';
   let busy = false;
 
-  const pickable = (d: DayStatus) => view?.window.state === 'open' && !d.mine && !d.full;
+  const open = () => view?.window.state === 'open';
+  const pickable = (d: DayStatus) => open() && !d.mine && !d.full;
+  const cancellable = (d: DayStatus) => open() && !!d.mine && d.mine.status !== 'approved';
 
   const render = () => {
     if (!view) return;
@@ -80,7 +90,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
     const left = Math.max(0, view.designatedCap - view.designatedUsed);
     const status = open
       ? `<p class="notice">登記中，<strong>${taipeiTime(w.closesAt)}</strong> 截止</p>
-         <p class="fine">指定休假已登記 ${view.designatedUsed} / ${view.designatedCap} 天。點空的日子可以一次選好幾天再登記。</p>`
+         <p class="fine">指定休假已登記 ${view.designatedUsed} / ${view.designatedCap} 天。點空的日子可一次選多天登記；點自己已登記的日子可一次選多天取消。</p>`
       : `<p class="notice">下期登記將於 <strong>${taipeiTime(w.opensAt)}</strong> 開放</p>`;
     // The server registers the earliest dates first, so the quota goes to them;
     // the later picks beyond it are the ones that would need approval.
@@ -88,13 +98,22 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
     const firstPad = view.days[0]?.weekday ?? 0;
     const cells =
       '<span></span>'.repeat(firstPad) +
-      view.days.map((d) => cellHtml(d, d.date === viewing, picked.has(d.date), overDays.has(d.date))).join('');
+      view.days
+        .map((d) => cellHtml(d, d.date === viewing, picked.has(d.date), overDays.has(d.date), toCancel.has(d.date)))
+        .join('');
     const over = overDays.size > 0;
-    const bar = picked.size
+    const lines = [
+      picked.size ? `<strong>登記 ${picked.size} 天</strong>${over ? `<br><span class="over-note">${overDays.size} 天超過預排天數（剩 ${left} 天），需主管核准</span>` : ''}` : '',
+      toCancel.size ? `<strong>取消 ${toCancel.size} 天</strong>` : '',
+    ].filter(Boolean);
+    const bar = lines.length
       ? `<div class="pick-bar">
-           <div><strong>已選 ${picked.size} 天</strong>${over ? `<br><span class="over-note">${overDays.size} 天超過預排天數（剩 ${left} 天），需主管核准</span>` : ''}</div>
+           <div>${lines.join('<br>')}</div>
            <button class="link" data-clear>清除</button>
-           <button class="primary small" data-submit ${busy ? 'disabled' : ''}>${busy ? '登記中…' : '一次登記'}</button>
+           <div class="pick-actions">
+             ${picked.size ? `<button class="primary small" data-submit ${busy ? 'disabled' : ''}>${busy ? '處理中…' : '一次登記'}</button>` : ''}
+             ${toCancel.size ? `<button class="primary small danger" data-cancel-many ${busy ? 'disabled' : ''}>${busy ? '處理中…' : '一次取消'}</button>` : ''}
+           </div>
          </div>`
       : '';
     app.innerHTML = `
@@ -127,9 +146,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
             .join('')}</ol>`
         : '<p class="fine">還沒有人登記。</p>';
       let action = '';
-      if (open && d.mine && d.mine.status !== 'approved') {
-        action = `<button class="primary danger" data-cancel="${d.mine.id}">取消這天</button>`;
-      } else if (open && d.mine) {
+      if (open && d.mine && d.mine.status === 'approved') {
         action = '<p class="fine">已核准的休假要取消，請找主管。</p>';
       } else if (open && d.full) {
         action = '<p class="fine">這天你的職務已額滿，需要請主管處理。</p>';
@@ -146,6 +163,10 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
     for (const date of [...picked]) {
       const d = view.days.find((x) => x.date === date);
       if (!d || !pickable(d)) picked.delete(date);
+    }
+    for (const date of [...toCancel.keys()]) {
+      const d = view.days.find((x) => x.date === date);
+      if (!d || !cancellable(d)) toCancel.delete(date);
     }
     render();
     if (viewing) await showDay(viewing);
@@ -165,6 +186,21 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
     }
     await reload().catch(() => render());
   };
+
+  const summarize = (verb: string, results: BatchResult[]) => {
+    const ok = results.filter((r) => r.ok);
+    const failed = results.filter((r) => !r.ok);
+    return `<p class="ok">${verb}成功 ${ok.length} 天</p>${
+      failed.length ? `<p class="error">沒${verb}到 ${failed.length} 天：${failed.map((r) => esc(r.message ?? '')).join('、')}</p>` : ''
+    }`;
+  };
+
+  const cancelMany = () =>
+    act(async () => {
+      const results = await api.cancelMany([...toCancel.values()]);
+      toCancel.clear();
+      return summarize('取消', results);
+    });
 
   const submit = () =>
     act(async () => {
@@ -191,19 +227,17 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
       if (pickable(d)) {
         if (picked.has(d.date)) picked.delete(d.date);
         else picked.add(d.date);
+      } else if (cancellable(d)) {
+        if (toCancel.has(d.date)) toCancel.delete(d.date);
+        else toCancel.set(d.date, d.mine!.id);
       }
       void showDay(d.date);
     } else if (t.hasAttribute('data-clear')) {
       picked.clear();
+      toCancel.clear();
       render();
     } else if (t.hasAttribute('data-submit')) void submit();
-    else if (t.dataset.cancel) {
-      const date = viewing;
-      void act(async () => {
-        await api.cancel(t.dataset.cancel!);
-        return `<p class="ok">已取消 ${date ? mmdd(date) : ''} 的休假</p>`;
-      });
-    }
+    else if (t.hasAttribute('data-cancel-many')) void cancelMany();
   });
 
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';

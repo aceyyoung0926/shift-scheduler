@@ -246,19 +246,42 @@ function registerOne(deps: Deps, viewer: Viewer, staffId: string, date: string |
 /** Cancels the colleague's own leave before the deadline; the slot frees at once. */
 export function cancelLeave(deps: Deps, viewer: Viewer, leaveId: string | undefined): LeaveRequest {
   const staffId = requireStaff(viewer);
-  return deps.repo.runExclusive(() => {
-    const rules = loadRules(deps.repo);
-    const window = requireOpen(deps, rules);
-    const leave = deps.repo
-      .listLeaves(window.startDate, window.endDate)
-      .find((l) => l.id === leaveId && l.staffId === staffId && l.periodId === window.periodId);
-    if (!leave || !ACTIVE.includes(leave.status)) throw new AppError('NOT_FOUND', '找不到這筆休假');
-    if (leave.status === 'approved') throw new AppError('FORBIDDEN', '已核准的休假要取消，請找主管');
+  return deps.repo.runExclusive(() => cancelOne(deps, viewer, staffId, leaveId));
+}
 
-    const now = new Date(deps.clock.now()).toISOString().slice(0, 19) + 'Z';
-    const cancelled: LeaveRequest = { ...leave, status: 'cancelled', cancelledAt: now };
-    deps.repo.updateLeave(cancelled);
-    deps.repo.appendAudit({ at: now, actor: viewer.email, action: '取消休假', target: `${staffId} ${leave.date}`, detail: leave.id });
-    return cancelled;
-  });
+/** Cancels several of the colleague's own days in one go; each stands on its own. */
+export function cancelLeaves(deps: Deps, viewer: Viewer, leaveIds: string[]): BatchResult[] {
+  const staffId = requireStaff(viewer);
+  const unique = [...new Set(leaveIds)];
+  if (!unique.length) throw new AppError('INVALID_INPUT', '請先選擇要取消的日期');
+  return deps.repo.runExclusive(() =>
+    unique
+      .map((id): BatchResult => {
+        try {
+          const leave = cancelOne(deps, viewer, staffId, id);
+          return { date: leave.date, ok: true, status: leave.status };
+        } catch (err) {
+          if (err instanceof AppError) return { date: id, ok: false, code: err.code, message: err.message };
+          throw err;
+        }
+      })
+      .sort((a, b) => a.date.localeCompare(b.date)),
+  );
+}
+
+/** One cancellation; the caller holds the write lock. */
+function cancelOne(deps: Deps, viewer: Viewer, staffId: string, leaveId: string | undefined): LeaveRequest {
+  const rules = loadRules(deps.repo);
+  const window = requireOpen(deps, rules);
+  const leave = deps.repo
+    .listLeaves(window.startDate, window.endDate)
+    .find((l) => l.id === leaveId && l.staffId === staffId && l.periodId === window.periodId);
+  if (!leave || !ACTIVE.includes(leave.status)) throw new AppError('NOT_FOUND', '找不到這筆休假');
+  if (leave.status === 'approved') throw new AppError('FORBIDDEN', '已核准的休假要取消，請找主管');
+
+  const now = new Date(deps.clock.now()).toISOString().slice(0, 19) + 'Z';
+  const cancelled: LeaveRequest = { ...leave, status: 'cancelled', cancelledAt: now };
+  deps.repo.updateLeave(cancelled);
+  deps.repo.appendAudit({ at: now, actor: viewer.email, action: '取消休假', target: `${staffId} ${leave.date}`, detail: leave.id });
+  return cancelled;
 }

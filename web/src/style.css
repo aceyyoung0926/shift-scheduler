@@ -248,3 +248,16 @@ body.subpage #app { padding-bottom: 24px; }
 .cal-day.picked.over { background: #c0392b; border-color: #c0392b; }
 .cal-day.picked.over .s { font-size: 0.6rem; line-height: 1.2; }
 .over-note { font-size: 0.8rem; color: #e74c3c; }
+
+/* Full days: black with a crosshatch, clearly not selectable. */
+.cal-day.full {
+  background-color: #111;
+  background-image:
+    repeating-linear-gradient(45deg, rgb(255 255 255 / 0.18) 0 1px, transparent 1px 7px),
+    repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.18) 0 1px, transparent 1px 7px);
+  border-color: #000;
+}
+.cal-day.full .d, .cal-day.full .s { color: #ddd; }
+/* Own day chosen to cancel. */
+.cal-day.mine.cancelling { background: #e67e22; border-color: #e67e22; }
+.pick-actions { display: flex; flex-direction: column; gap: 6px; }

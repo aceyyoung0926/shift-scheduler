@@ -129,7 +129,8 @@ export const leaveApi = (session: Session) => ({
   dayList: (date: string) => call<DayEntry[]>({ action: 'dayRegistrations', token: session.token, date }),
   registerMany: (dates: string[]) =>
     call<BatchResult[]>({ action: 'registerLeaves', token: session.token, dates: dates.join(',') }),
-  cancel: (leaveId: string) => call<unknown>({ action: 'cancelLeave', token: session.token, leaveId }),
+  cancelMany: (leaveIds: string[]) =>
+    call<BatchResult[]>({ action: 'cancelLeaves', token: session.token, leaveIds: leaveIds.join(',') }),
 });
 
 /** Demo only: which fictional colleague to "sign in" as (?me=a2, default a1). */
