@@ -34,7 +34,8 @@ function taipeiTime(ms: number | string, seconds = false): string {
   return `${get('month')}/${get('day')} ${get('hour')}:${get('minute')}${seconds ? ':' + get('second') : ''}`;
 }
 
-function cellHtml(d: DayStatus, viewing: boolean, picked: boolean): string {
+/** `picked`: chosen for the next submit; `over`: chosen but past the designated-leave quota. */
+function cellHtml(d: DayStatus, viewing: boolean, picked: boolean, over: boolean): string {
   let label: string;
   let cls = '';
   if (d.mine) {
@@ -43,6 +44,9 @@ function cellHtml(d: DayStatus, viewing: boolean, picked: boolean): string {
   } else if (d.full) {
     label = '已額滿';
     cls = 'full';
+  } else if (picked && over) {
+    label = '超過預排天數';
+    cls = 'picked over';
   } else if (picked) {
     label = '✓ 已選';
     cls = 'picked';
@@ -78,14 +82,17 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
       ? `<p class="notice">登記中，<strong>${taipeiTime(w.closesAt)}</strong> 截止</p>
          <p class="fine">指定休假已登記 ${view.designatedUsed} / ${view.designatedCap} 天。點空的日子可以一次選好幾天再登記。</p>`
       : `<p class="notice">下期登記將於 <strong>${taipeiTime(w.opensAt)}</strong> 開放</p>`;
+    // The server registers the earliest dates first, so the quota goes to them;
+    // the later picks beyond it are the ones that would need approval.
+    const overDays = new Set([...picked].sort().slice(left));
     const firstPad = view.days[0]?.weekday ?? 0;
     const cells =
       '<span></span>'.repeat(firstPad) +
-      view.days.map((d) => cellHtml(d, d.date === viewing, picked.has(d.date))).join('');
-    const over = picked.size > left;
+      view.days.map((d) => cellHtml(d, d.date === viewing, picked.has(d.date), overDays.has(d.date))).join('');
+    const over = overDays.size > 0;
     const bar = picked.size
       ? `<div class="pick-bar">
-           <div><strong>已選 ${picked.size} 天</strong>${over ? `<br><span class="fine">超過剩下的 ${left} 天，第 7 天起需主管核准</span>` : ''}</div>
+           <div><strong>已選 ${picked.size} 天</strong>${over ? `<br><span class="over-note">${overDays.size} 天超過預排天數（剩 ${left} 天），需主管核准</span>` : ''}</div>
            <button class="link" data-clear>清除</button>
            <button class="primary small" data-submit ${busy ? 'disabled' : ''}>${busy ? '登記中…' : '一次登記'}</button>
          </div>`
