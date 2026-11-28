@@ -36,3 +36,23 @@ export interface RosterEntry {
   staffId: string;
   source: RosterSource;
 }
+
+/** 指定休假 / 特休 / 年假. */
+export type LeaveType = 'designated' | 'special' | 'annual';
+/** 有效 / 待核准 / 已核准 / 已退回 / 已取消. */
+export type LeaveStatus = 'active' | 'pending' | 'approved' | 'rejected' | 'cancelled';
+
+export interface LeaveRequest {
+  id: string;
+  periodId: string;
+  staffId: string;
+  date: IsoDate;
+  type: LeaveType;
+  status: LeaveStatus;
+  /** Server receipt time, ISO 8601 with seconds. */
+  submittedAt: string;
+  cancelledAt: string | null;
+}
+
+/** Statuses that keep a person off the roster (and count toward daily caps). */
+export const BLOCKING_LEAVE_STATUSES: readonly LeaveStatus[] = ['active', 'pending', 'approved'];

@@ -5,6 +5,7 @@ import {
   ApiError,
   clearSession,
   demoEmail,
+  fetchPeriodGrid,
   fetchWeekRoster,
   isDemo,
   loadSession,
@@ -12,6 +13,7 @@ import {
   type Session,
 } from './api';
 import { consumeRedirect, startGoogleLogin } from './googleLogin';
+import { gridHtml } from './grid';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const SHIFT_LABEL = { early: '早', late: '晚' } as const;
@@ -21,6 +23,11 @@ let session: Session | null = null;
 let current: WeekRoster | null = null;
 let requested: string | undefined; // undefined = "this week" (server decides)
 let firstRender = true;
+let gridPeriod: string | undefined; // undefined = current period
+
+// Landscape phones, tablets and desktops get the six-week grid.
+const wideQuery = matchMedia('(min-width: 900px), (orientation: landscape) and (min-width: 600px)');
+const isWide = () => wideQuery.matches;
 
 const mmdd = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 
@@ -77,7 +84,6 @@ function renderRoster(week: WeekRoster): void {
     )
     .join('');
 
-  const viewer = session!.viewer;
   const isThisWeek = week.days.some((d) => d.isToday);
   app.innerHTML = `
     <header>
@@ -91,7 +97,7 @@ function renderRoster(week: WeekRoster): void {
     ${isDemo ? '<p class="demo">示範資料（假名）</p>' : ''}
     ${summary}
     <main>${days}</main>
-    <footer>${esc(viewer.name)}${viewer.isAdmin ? '（主管）' : ''} · <button class="link" data-logout>登出</button></footer>`;
+    ${footerHtml()}`;
 
   if (firstRender && isThisWeek) {
     app.querySelector('.day.today')?.scrollIntoView({ block: 'start' });
@@ -99,6 +105,11 @@ function renderRoster(week: WeekRoster): void {
     window.scrollTo(0, 0);
   }
   firstRender = false;
+}
+
+function footerHtml(): string {
+  const v = session!.viewer;
+  return `<footer>${esc(v.name)}${v.isAdmin && v.name !== '主管' ? '（主管）' : ''} · <button class="link" data-logout>登出</button></footer>`;
 }
 
 // ---- flows ----
@@ -113,13 +124,36 @@ function handleAuthError(err: unknown, email = ''): boolean {
   return true;
 }
 
+/** Shows whichever view fits the screen. */
+function loadView(): Promise<void> {
+  document.body.classList.toggle('wide', isWide());
+  return isWide() ? loadGrid(gridPeriod) : loadWeek(current?.weekStart);
+}
+
+async function loadGrid(periodId: string | undefined): Promise<void> {
+  if (!session) return;
+  gridPeriod = periodId;
+  app.classList.add('loading');
+  try {
+    const grid = await fetchPeriodGrid(session, periodId);
+    if (gridPeriod !== periodId || !isWide()) return;
+    app.innerHTML = gridHtml(grid) + footerHtml();
+    app.querySelector('.grid .today')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  } catch (err) {
+    if (handleAuthError(err)) return;
+    showMessage(`<p class="error">載入失敗：${esc((err as Error).message)}</p><button class="primary" data-retry>重試</button>`);
+  } finally {
+    app.classList.remove('loading');
+  }
+}
+
 async function loadWeek(week: string | undefined): Promise<void> {
   if (!session) return;
   requested = week;
   app.classList.add('loading');
   try {
     const result = await fetchWeekRoster(session, week);
-    if (requested !== week) return; // a newer request superseded this one
+    if (requested !== week || isWide()) return; // superseded, or the screen turned wide
     current = result;
     renderRoster(result);
   } catch (err) {
@@ -134,7 +168,7 @@ async function boot(): Promise<void> {
   if (isDemo) {
     // No Google in the demo: "sign in" as the fictional colleague from ?me=.
     session = await login(demoEmail());
-    return loadWeek(undefined);
+    return loadView();
   }
 
   const redirect = consumeRedirect();
@@ -152,7 +186,7 @@ async function boot(): Promise<void> {
   }
 
   if (!session) return showLogin();
-  return loadWeek(undefined);
+  return loadView();
 }
 
 // ---- events ----
@@ -165,7 +199,8 @@ app.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   if (t.dataset.step) step(Number(t.dataset.step));
   else if (t.hasAttribute('data-today')) void loadWeek(undefined);
-  else if (t.hasAttribute('data-retry')) void loadWeek(requested);
+  else if (t.dataset.period) void loadGrid(t.dataset.period);
+  else if (t.hasAttribute('data-retry')) void (isWide() ? loadGrid(gridPeriod) : loadWeek(requested));
   else if (t.hasAttribute('data-login')) startGoogleLogin();
   else if (t.hasAttribute('data-logout')) {
     clearSession();
@@ -180,14 +215,19 @@ app.addEventListener('touchstart', (e) => {
   touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
 }, { passive: true });
 app.addEventListener('touchend', (e) => {
-  if (!touchStart) return;
+  if (!touchStart || isWide()) return;
   const dx = e.changedTouches[0].clientX - touchStart.x;
   const dy = e.changedTouches[0].clientY - touchStart.y;
   touchStart = null;
   if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 7 : -7);
 });
 
+wideQuery.addEventListener('change', () => {
+  if (session) void loadView();
+});
+
 document.addEventListener('keydown', (e) => {
+  if (isWide()) return;
   if (e.key === 'ArrowLeft') step(-7);
   if (e.key === 'ArrowRight') step(7);
 });

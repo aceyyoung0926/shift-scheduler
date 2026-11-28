@@ -100,6 +100,7 @@ export function setupSheets(): string {
   const periodsSheet = ensure(SHEETS.periods);
   const rosterSheet = ensure(SHEETS.roster);
   const rulesSheet = ensure(SHEETS.rules);
+  ensure(SHEETS.leaves);
 
   const ruleNames = rulesSheet.getLastRow() > 1
     ? rulesSheet.getRange(2, 1, rulesSheet.getLastRow() - 1, 1).getValues().map((r) => String(r[0]).trim())

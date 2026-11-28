@@ -7,6 +7,7 @@ import {
 import { handleRequest, type ApiRequest, type ApiResponse } from '../../src/app/api';
 import type { LoginResult, Viewer } from '../../src/app/auth';
 import type { ErrorCode } from '../../src/app/errors';
+import type { PeriodGrid } from '../../src/app/getPeriodGrid';
 import type { WeekRoster } from '../../src/app/getWeekRoster';
 import type { Deps } from '../../src/app/ports';
 import { buildDemoData } from '../../src/demo/seed';
@@ -104,6 +105,10 @@ export async function login(idToken: string): Promise<Session> {
 
 export function fetchWeekRoster(session: Session, week: string | undefined): Promise<WeekRoster> {
   return call<WeekRoster>({ action: 'weekRoster', token: session.token, week });
+}
+
+export function fetchPeriodGrid(session: Session, periodId: string | undefined): Promise<PeriodGrid> {
+  return call<PeriodGrid>({ action: 'periodGrid', token: session.token, periodId });
 }
 
 /** Demo only: which fictional colleague to "sign in" as (?me=a2, default a1). */

@@ -1,4 +1,4 @@
-import type { PeriodStatus, Role, RosterSource, ShiftCode } from '../domain/types';
+import type { LeaveStatus, LeaveType, PeriodStatus, Role, RosterSource, ShiftCode } from '../domain/types';
 
 // Sheet tab names and header rows. Headers are in Chinese because the manager
 // edits the Sheet directly; code reads columns by header, not by position.
@@ -11,6 +11,10 @@ export const SHEETS = {
     headers: ['id', '開始日', '結束日', '登記開放', '登記截止', '預定公佈', '狀態', '發佈時間'],
   },
   roster: { name: 'Roster', headers: ['期別', '日期', '班別', '人員', '來源', '修改時間', '原人員'] },
+  leaves: {
+    name: 'LeaveRequests',
+    headers: ['id', '期別', '人員', '日期', '假別', '狀態', '送出時間', '取消時間'],
+  },
   rules: { name: 'Rules', headers: ['名稱', '數值', '說明'] },
 } as const;
 
@@ -38,6 +42,14 @@ export const PERIOD_STATUS = codec<PeriodStatus>({
   published: '已發佈',
 });
 export const ROSTER_SOURCE = codec<RosterSource>({ auto: '自動', manual: '手動', import: '匯入' });
+export const LEAVE_TYPE = codec<LeaveType>({ designated: '指定休假', special: '特休', annual: '年假' });
+export const LEAVE_STATUS = codec<LeaveStatus>({
+  active: '有效',
+  pending: '待核准',
+  approved: '已核准',
+  rejected: '已退回',
+  cancelled: '已取消',
+});
 
 /** 可上班別 cell: "早晚" = both, "早" = early only, "晚" = late only. */
 export function parseAllowedShifts(cell: string): ShiftCode[] {

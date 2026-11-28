@@ -1,6 +1,8 @@
 import { authenticate, login, requireAdmin, type Viewer } from './auth';
 import { AppError, type ErrorCode } from './errors';
+import { getPeriodGrid } from './getPeriodGrid';
 import { getWeekRoster } from './getWeekRoster';
+import { importPeriod, type ImportPayload } from './importPeriod';
 import type { Deps } from './ports';
 
 export type ApiResponse<T = unknown> =
@@ -21,13 +23,27 @@ const staffActions: Record<string, Handler> = {
   me: (_deps, viewer) => viewer,
   weekRoster: (deps, viewer, req) =>
     getWeekRoster(deps, { week: req.week || undefined, me: viewer.staffId ?? undefined }),
+  periodGrid: (deps, viewer, req) => getPeriodGrid(deps, viewer, { periodId: req.periodId || undefined }),
 };
 
 /** Actions only the manager may call. */
 const adminActions: Record<string, Handler> = {
   // Full staff list including emails: manager only.
   adminListStaff: (deps) => deps.repo.listStaff(),
+  // payload: JSON-encoded ImportPayload; dryRun: "false" to write, anything else previews.
+  adminImportPeriod: (deps, _viewer, req) =>
+    importPeriod(deps, parsePayload<ImportPayload>(req.payload), req.dryRun !== 'false'),
 };
+
+function parsePayload<T>(raw: string | undefined): T {
+  try {
+    const value = JSON.parse(raw ?? '');
+    if (value && typeof value === 'object') return value as T;
+  } catch {
+    // fall through
+  }
+  throw new AppError('INVALID_INPUT', 'payload 不是有效的 JSON');
+}
 
 /** Single entry point that doPost (and the offline demo) dispatch to. */
 export function handleRequest(deps: Deps, req: ApiRequest): ApiResponse {

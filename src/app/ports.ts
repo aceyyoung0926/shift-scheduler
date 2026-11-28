@@ -1,4 +1,4 @@
-import type { IsoDate, Period, RosterEntry, Staff } from '../domain/types';
+import type { IsoDate, LeaveRequest, Period, RosterEntry, Staff } from '../domain/types';
 
 /** The only way the application touches stored data. */
 export interface Repository {
@@ -6,8 +6,19 @@ export interface Repository {
   listPeriods(): Period[];
   /** Roster entries with from <= date <= to (inclusive). */
   listRoster(from: IsoDate, to: IsoDate): RosterEntry[];
+  /** Leave requests (any status) with from <= date <= to (inclusive). */
+  listLeaves(from: IsoDate, to: IsoDate): LeaveRequest[];
   /** Rules tab as name -> value (raw text). */
   getRules(): Record<string, string>;
+
+  /** Inserts or replaces the period with the same id. */
+  savePeriod(period: Period): void;
+  /** Replaces every roster entry of the period with `entries`. */
+  replacePeriodRoster(periodId: string, entries: RosterEntry[]): void;
+  /** Replaces every leave request of the period with `leaves`. */
+  replacePeriodLeaves(periodId: string, leaves: LeaveRequest[]): void;
+  /** Runs `fn` while holding the store-wide write lock. */
+  runExclusive<T>(fn: () => T): T;
 }
 
 export interface Clock {

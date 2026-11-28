@@ -1,10 +1,21 @@
 import type { Repository } from '../app/ports';
-import type { IsoDate, Period, RosterEntry, Staff } from '../domain/types';
-import { PERIOD_STATUS, ROLE, ROSTER_SOURCE, SHEETS, SHIFT, parseAllowedShifts } from './schema';
+import type { IsoDate, LeaveRequest, Period, RosterEntry, Staff } from '../domain/types';
+import {
+  LEAVE_STATUS,
+  LEAVE_TYPE,
+  PERIOD_STATUS,
+  ROSTER_SOURCE,
+  ROLE,
+  SHEETS,
+  SHIFT,
+  parseAllowedShifts,
+} from './schema';
 
 type Row = Record<string, unknown>;
 
-/** Repository over the private Spreadsheet. Only this file reads the Sheet. */
+type SheetDef = { name: string; headers: readonly string[] };
+
+/** Repository over the private Spreadsheet. Only this file reads or writes the Sheet. */
 export class SheetRepository implements Repository {
   constructor(
     private readonly ss: GoogleAppsScript.Spreadsheet.Spreadsheet,
@@ -54,6 +65,82 @@ export class SheetRepository implements Repository {
     });
   }
 
+  listLeaves(from: IsoDate, to: IsoDate): LeaveRequest[] {
+    return this.rows(SHEETS.leaves.name).flatMap((r) => {
+      const date = this.date(r['日期']);
+      const type = LEAVE_TYPE.parse(this.text(r['假別']));
+      const status = LEAVE_STATUS.parse(this.text(r['狀態']));
+      const staffId = this.text(r['人員']);
+      if (!date || date < from || date > to || !type || !status || !staffId) return [];
+      return [
+        {
+          id: this.text(r['id']),
+          periodId: this.text(r['期別']),
+          staffId,
+          date,
+          type,
+          status,
+          submittedAt: this.text(r['送出時間']),
+          cancelledAt: this.text(r['取消時間']) || null,
+        },
+      ];
+    });
+  }
+
+  savePeriod(period: Period): void {
+    const existing = this.rows(SHEETS.periods.name).find((r) => this.text(r['id']) === period.id) ?? {};
+    const row: Row = {
+      ...existing,
+      id: period.id,
+      開始日: period.startDate,
+      結束日: period.endDate,
+      狀態: PERIOD_STATUS.label(period.status),
+    };
+    this.replaceWhere(SHEETS.periods, (r) => this.text(r['id']) === period.id, [row]);
+  }
+
+  replacePeriodRoster(periodId: string, entries: RosterEntry[]): void {
+    this.replaceWhere(
+      SHEETS.roster,
+      (r) => this.text(r['期別']) === periodId,
+      entries.map((e) => ({
+        期別: e.periodId,
+        日期: e.date,
+        班別: SHIFT.label(e.shift),
+        人員: e.staffId,
+        來源: ROSTER_SOURCE.label(e.source),
+      })),
+    );
+  }
+
+  replacePeriodLeaves(periodId: string, leaves: LeaveRequest[]): void {
+    this.replaceWhere(
+      SHEETS.leaves,
+      (r) => this.text(r['期別']) === periodId,
+      leaves.map((l) => ({
+        id: l.id,
+        期別: l.periodId,
+        人員: l.staffId,
+        日期: l.date,
+        假別: LEAVE_TYPE.label(l.type),
+        狀態: LEAVE_STATUS.label(l.status),
+        送出時間: l.submittedAt,
+        取消時間: l.cancelledAt ?? '',
+      })),
+    );
+  }
+
+  runExclusive<T>(fn: () => T): T {
+    const lock = LockService.getScriptLock();
+    lock.waitLock(30_000);
+    try {
+      return fn();
+    } finally {
+      SpreadsheetApp.flush();
+      lock.releaseLock();
+    }
+  }
+
   getRules(): Record<string, string> {
     const rules: Record<string, string> = {};
     for (const r of this.rows(SHEETS.rules.name)) {
@@ -69,6 +156,44 @@ export class SheetRepository implements Repository {
     const [header, ...body] = sheet.getDataRange().getValues();
     const keys = header.map((h) => String(h).trim());
     return body.map((cells) => Object.fromEntries(keys.map((k, i) => [k, cells[i]])));
+  }
+
+  /**
+   * Rewrites a tab's body: rows matching `drop` are removed and `add` appended.
+   * Columns are matched by header; unknown columns are left blank.
+   */
+  private replaceWhere(def: SheetDef, drop: (r: Row) => boolean, add: Row[]): void {
+    const sheet = this.ensureSheet(def);
+    const header = sheet
+      .getRange(1, 1, 1, sheet.getLastColumn())
+      .getValues()[0]
+      .map((h) => String(h).trim());
+    const kept = this.rows(def.name).filter((r) => !drop(r));
+    const body = [...kept, ...add].map((r) => header.map((h) => this.cell(r[h])));
+
+    const oldRows = sheet.getLastRow() - 1;
+    if (oldRows > 0) sheet.getRange(2, 1, oldRows, header.length).clearContent();
+    if (body.length) {
+      const range = sheet.getRange(2, 1, body.length, header.length);
+      range.setNumberFormat('@');
+      range.setValues(body);
+    }
+  }
+
+  private ensureSheet(def: SheetDef): GoogleAppsScript.Spreadsheet.Sheet {
+    let sheet = this.ss.getSheetByName(def.name);
+    if (!sheet) {
+      sheet = this.ss.insertSheet(def.name);
+      sheet.getRange(1, 1, 1, def.headers.length).setValues([[...def.headers]]).setFontWeight('bold');
+      sheet.setFrozenRows(1);
+    }
+    return sheet;
+  }
+
+  /** Cell value for writing: dates read back as Date objects become YYYY-MM-DD text. */
+  private cell(v: unknown): string {
+    if (v instanceof Date) return Utilities.formatDate(v, this.timeZone, 'yyyy-MM-dd');
+    return v == null ? '' : String(v);
   }
 
   private text(v: unknown): string {

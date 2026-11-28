@@ -1,0 +1,130 @@
+import { datesFrom, weekdayIndex } from '../domain/dates';
+import type { IsoDate, LeaveStatus, LeaveType, Period, Role, ShiftCode, Staff } from '../domain/types';
+import type { Viewer } from './auth';
+import { AppError } from './errors';
+import type { Deps } from './ports';
+
+export type GridCell =
+  | { kind: 'on' }
+  | { kind: 'off' }
+  /** On leave. `leaveType` is null when the viewer may not see which kind ("休" only). */
+  | { kind: 'leave'; leaveType: LeaveType | null };
+
+export interface GridRow {
+  staffId: string;
+  name: string;
+  shortName: string;
+  role: Role;
+  isMe: boolean;
+  cells: GridCell[];
+}
+
+export interface ShiftGrid {
+  shift: ShiftCode;
+  rows: GridRow[];
+  /** Headcount per date, split by role. */
+  counts: { pharmacist: number; assistant: number }[];
+}
+
+export interface PeriodSummary {
+  id: string;
+  startDate: IsoDate;
+  endDate: IsoDate;
+}
+
+export interface PeriodGrid {
+  period: PeriodSummary;
+  /** Previous / current / next periods the viewer may open. */
+  periods: PeriodSummary[];
+  dates: { date: IsoDate; weekday: number; isToday: boolean }[];
+  /** Early grid on top, late grid below. */
+  shifts: ShiftGrid[];
+}
+
+/** Leave that is in effect and therefore shown on the published roster. */
+const SHOWN_LEAVE: readonly LeaveStatus[] = ['active', 'approved'];
+const ROLE_ORDER: Record<Role, number> = { pharmacist: 0, assistant: 1 };
+
+const summary = (p: Period): PeriodSummary => ({ id: p.id, startDate: p.startDate, endDate: p.endDate });
+
+/** The viewer's visible periods: prev / current / next around today. */
+function visiblePeriods(deps: Deps, viewer: Viewer): { list: Period[]; current: Period | undefined } {
+  const today = deps.clock.today();
+  const all = deps.repo
+    .listPeriods()
+    .filter((p) => viewer.isAdmin || p.status === 'published')
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  let i = all.findIndex((p) => p.startDate <= today && today <= p.endDate);
+  if (i < 0) i = all.reduce((best, p, idx) => (p.startDate <= today ? idx : best), -1);
+  if (i < 0) i = 0;
+  return { list: all.slice(Math.max(0, i - 1), i + 2), current: all[i] };
+}
+
+/**
+ * The whole-period grid shown on wide screens: for each shift, people × dates,
+ * plus daily headcounts. Colleagues see someone else's leave only as "休";
+ * the kind of leave is visible to the person themself and to the manager.
+ */
+export function getPeriodGrid(deps: Deps, viewer: Viewer, input: { periodId?: string } = {}): PeriodGrid {
+  const { list, current } = visiblePeriods(deps, viewer);
+  const period = input.periodId ? list.find((p) => p.id === input.periodId) : current;
+  if (!period) throw new AppError('NOT_FOUND', '找不到這一期班表');
+
+  const today = deps.clock.today();
+  const dayCount =
+    Math.round((Date.parse(period.endDate) - Date.parse(period.startDate)) / 86_400_000) + 1;
+  const dates = datesFrom(period.startDate, dayCount);
+  const dateIndex = new Map(dates.map((d, i) => [d, i]));
+
+  const staff = deps.repo.listStaff();
+  const sheetOrder = new Map(staff.map((s, i) => [s.id, i]));
+  const roster = deps.repo
+    .listRoster(period.startDate, period.endDate)
+    .filter((e) => e.periodId === period.id);
+  const leaves = deps.repo
+    .listLeaves(period.startDate, period.endDate)
+    .filter((l) => l.periodId === period.id && SHOWN_LEAVE.includes(l.status));
+
+  const employedDuring = (s: Staff) =>
+    (!s.startDate || s.startDate <= period.endDate) && (!s.endDate || s.endDate >= period.startDate);
+
+  const shifts: ShiftGrid[] = (['early', 'late'] as const).map((shift) => {
+    const onShift = roster.filter((e) => e.shift === shift);
+    const people = staff
+      .filter(
+        (s) =>
+          onShift.some((e) => e.staffId === s.id) ||
+          (employedDuring(s) && s.allowedShifts.includes(shift)),
+      )
+      .sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || sheetOrder.get(a.id)! - sheetOrder.get(b.id)!);
+
+    const rows: GridRow[] = people.map((s) => {
+      const isMe = s.id === viewer.staffId;
+      const cells: GridCell[] = dates.map(() => ({ kind: 'off' }));
+      for (const l of leaves) {
+        if (l.staffId !== s.id) continue;
+        const i = dateIndex.get(l.date)!;
+        cells[i] = { kind: 'leave', leaveType: viewer.isAdmin || isMe ? l.type : null };
+      }
+      for (const e of onShift) {
+        if (e.staffId === s.id) cells[dateIndex.get(e.date)!] = { kind: 'on' };
+      }
+      return { staffId: s.id, name: s.name, shortName: s.shortName, role: s.role, isMe, cells };
+    });
+
+    const roleOf = new Map(staff.map((s) => [s.id, s.role]));
+    const counts = dates.map(() => ({ pharmacist: 0, assistant: 0 }));
+    for (const e of onShift) {
+      const role = roleOf.get(e.staffId);
+      if (role) counts[dateIndex.get(e.date)!][role]++;
+    }
+    return { shift, rows, counts };
+  });
+
+  return {
+    period: summary(period),
+    periods: list.map(summary),
+    dates: dates.map((date) => ({ date, weekday: weekdayIndex(date), isToday: date === today })),
+    shifts,
+  };
+}

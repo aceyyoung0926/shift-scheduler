@@ -1,5 +1,8 @@
 export type ErrorCode =
   | 'INVALID_DATE'
+  | 'NOT_FOUND'
+  /** Request data failed validation; message says what is wrong. */
+  | 'INVALID_INPUT'
   | 'UNKNOWN_ACTION'
   /** The Google ID token could not be verified. */
   | 'INVALID_ID_TOKEN'

@@ -131,3 +131,39 @@ button { font: inherit; cursor: pointer; }
 }
 footer { margin: 24px 12px; text-align: center; font-size: 0.85rem; color: var(--muted); }
 footer .link { color: inherit; }
+
+/* ---- six-week grid (wide screens) ---- */
+body.wide #app { max-width: none; padding-bottom: 24px; }
+.grid-wrap { overflow-x: auto; margin: 12px; border-radius: 10px; background: var(--card); }
+.grid { border-collapse: separate; border-spacing: 0; font-size: 0.8rem; }
+.grid th, .grid td {
+  min-width: 34px;
+  height: 26px;
+  padding: 0 2px;
+  text-align: center;
+  border-bottom: 1px solid rgb(127 127 127 / 0.15);
+  white-space: nowrap;
+}
+.grid th { font-weight: 600; }
+.grid th small { font-weight: 400; color: var(--muted); }
+.grid .name {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 64px;
+  padding: 0 8px;
+  text-align: left;
+  background: var(--card);
+}
+.grid .section .name { padding-top: 12px; font-size: 0.9rem; color: var(--accent); }
+.grid .we { background: rgb(192 57 43 / 0.07); }
+.grid .wk { border-left: 2px solid rgb(127 127 127 / 0.35); }
+.grid .today { box-shadow: inset 2px 0 var(--accent), inset -2px 0 var(--accent); }
+.grid td.on.early { color: var(--early); }
+.grid td.on.late { color: var(--late); }
+.grid td.leave { color: var(--muted); font-weight: 600; }
+.grid tr.pharmacist .name { font-weight: 700; }
+.grid tr.me .name, .grid tr.me td { background-color: var(--me); }
+.grid tr.count td { color: var(--muted); font-size: 0.72rem; }
+.nav:disabled { opacity: 0.3; }
+.legend { margin: 0 12px; font-size: 0.8rem; color: var(--muted); }
