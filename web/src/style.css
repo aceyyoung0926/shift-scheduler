@@ -297,3 +297,12 @@ body.subpage #app { padding-bottom: 24px; }
 .status-row > div:first-child { flex: 1; min-width: 0; }
 .status-row .chips { flex-direction: column; margin: 0; flex: none; }
 .status-row .chip { padding: 6px 12px; }
+
+/* Leave type colours: the selected chip and the days picked for it match. */
+:root { --type-designated: var(--late); --type-special: #ffd600; --type-annual: var(--accent); }
+.chip.type-designated.on { background: var(--type-designated); border-color: var(--type-designated); color: #fff; }
+.chip.type-special.on { background: var(--type-special); border-color: var(--type-special); color: #111; }
+.chip.type-annual.on { background: var(--type-annual); border-color: var(--type-annual); color: #fff; }
+.pick-special .cal-day.picked:not(.over) { background: var(--type-special); border-color: var(--type-special); }
+.pick-special .cal-day.picked:not(.over) .d, .pick-special .cal-day.picked:not(.over) .s { color: #111; }
+.pick-annual .cal-day.picked:not(.over) { background: var(--type-annual); border-color: var(--type-annual); }

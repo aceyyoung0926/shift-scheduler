@@ -101,7 +101,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
     const left = Math.max(0, view.designatedCap - view.designatedUsed);
     const typeChips = open
       ? `<div class="chips">${(['designated', 'special', 'annual'] as const)
-          .map((t) => `<button class="chip${t === leaveType ? ' on' : ''}" data-type="${t}">${TYPE_LABEL[t]}</button>`)
+          .map((t) => `<button class="chip type-${t}${t === leaveType ? ' on' : ''}" data-type="${t}">${TYPE_LABEL[t]}</button>`)
           .join('')}</div>`
       : '';
     const typeNote =
@@ -144,7 +144,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
         ${userBadge()}</header>
       <section class="panel status-row"><div>${status}</div>${typeChips}</section>
       ${notice ? `<section class="panel">${notice}</section>` : ''}
-      <section class="panel">
+      <section class="panel pick-${leaveType}">
         <div class="cal">${WEEKDAYS.map((x) => `<span class="cal-head">${x}</span>`).join('')}${cells}</div>
       </section>
       <section class="panel" data-detail>${detail || '<p class="fine">點一天查看誰已登記。</p>'}</section>
