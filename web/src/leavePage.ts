@@ -34,25 +34,6 @@ function taipeiTime(ms: number | string, seconds = false): string {
   return `${get('month')}/${get('day')} ${get('hour')}:${get('minute')}${seconds ? ':' + get('second') : ''}`;
 }
 
-// TEMPORARY colour preview for 已額滿: the first 30 days of the calendar each
-// show one candidate so the manager can pick by date. Remove once chosen.
-const FULL_COLOR_CANDIDATES = [
-  '#2c3e50', '#34495e', '#4b4b4b', '#6b6b6b', '#8e8e8e', '#b0b0b0', '#d0d0d0', '#5d4037', '#795548', '#a1887f',
-  '#4a148c', '#6a1b9a', '#8e44ad', '#b39ddb', '#880e4f', '#ad1457', '#f48fb1', '#1a237e', '#283593', '#0d47a1',
-  '#01579b', '#006064', '#00838f', '#80deea', '#33691e', '#827717', '#c0ca33', '#3e2723', '#263238', '#90a4ae',
-];
-
-function readableText(hex: string): string {
-  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-  return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#111' : '#fff';
-}
-
-function previewCell(d: DayStatus, color: string): string {
-  const text = readableText(color);
-  return `<button class="cal-day" data-day="${d.date}" style="background:${color};border-color:${color};color:${text}">
-    <span class="d" style="color:${text}">${mmdd(d.date)}</span><span class="s" style="color:${text}">已額滿</span></button>`;
-}
-
 /**
  * `picked`: chosen to register; `over`: chosen but past the designated-leave
  * quota; `cancelling`: own day chosen to cancel.
@@ -118,11 +99,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
     const cells =
       '<span></span>'.repeat(firstPad) +
       view.days
-        .map((d, i) =>
-          i < FULL_COLOR_CANDIDATES.length
-            ? previewCell(d, FULL_COLOR_CANDIDATES[i])
-            : cellHtml(d, d.date === viewing, picked.has(d.date), overDays.has(d.date), toCancel.has(d.date)),
-        )
+        .map((d) => cellHtml(d, d.date === viewing, picked.has(d.date), overDays.has(d.date), toCancel.has(d.date)))
         .join('');
     const over = overDays.size > 0;
     const lines = [
@@ -143,7 +120,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>休假登記</h1><small>${mmdd(w.startDate)} – ${mmdd(w.endDate)}</small></div>
         <span class="nav-space"></span></header>
-      <section class="panel">${status}<p class="over-note">【配色試看】前 30 格各是一種「已額滿」候選顏色，選好後告訴我日期。</p></section>
+      <section class="panel">${status}</section>
       ${notice ? `<section class="panel">${notice}</section>` : ''}
       <section class="panel">
         <div class="cal">${WEEKDAYS.map((x) => `<span class="cal-head">${x}</span>`).join('')}${cells}</div>
