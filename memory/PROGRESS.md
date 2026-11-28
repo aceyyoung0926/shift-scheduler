@@ -1,5 +1,13 @@
 # Progress
 
+## Current status (updated 2026-11-29) — read this first
+- Closed: T0 #2, T1 #3, T2 #4, T3 #5, T8 #10, T9 #11, T4 #6, T5 #7. Live at the Pages URL (see .env) with Google login.
+- Private Sheet holds the real staff list (12) and the imported 2026-11-30 period. Rules tab holds business rules (seeded by setupSheets).
+- **Next ticket: T6 #8** (registration schedule automation + Email notifications). Deadline for leave registration live: 2027-01-18 12:00. After that: T11 #13 (preview/adjust/publish, by 2027-02-08), T10 #12 special days, T7 offline, T12–T14.
+- **TEMPORARY test settings still on** (user asked to keep them for now): Rules 登記開放（期別第幾天）= -2 (normal 7), 每日休假上限：助理平日 = 1 (normal 2), Staff s07 email = a second test account (normally blank). Test leave rows exist for period 2027-01-11 (statuses vary). Revert + clean up when the user says so, before real registration opens.
+- Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
+- Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
+
 ## 2026-11-28
 - Done: grilling session (36 decisions) → `docs/排班軟體-規劃.md`; repo bootstrapped; spec issue published.
 - Done: 16 tickets published (#2–#17, sub-issues of #1, native blocked-by edges). Frontier: #2 (T0, human) and #10 (T8 scheduling core, no blockers).
