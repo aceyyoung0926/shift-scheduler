@@ -4,3 +4,4 @@ coverage/
 .clasprc.json
 .env
 *.local.*
+.clasp.json

@@ -1,0 +1,89 @@
+import { addDays, datesFrom, mondayOf, weekdayIndex } from '../domain/dates';
+import type { IsoDate, Period, RosterEntry, ShiftCode, Staff } from '../domain/types';
+import type { MemoryData } from '../adapters/memory/InMemoryRepository';
+
+// Obviously fictional staff for demos and the T1 tracer bullet. The repo is
+// public: never replace these with real people.
+const PHARMACISTS = [
+  ['白熊', '熊'],
+  ['灰狼', '狼'],
+  ['紅狐', '狐'],
+] as const;
+const ASSISTANTS = [
+  ['小鹿', '鹿'],
+  ['小兔', '兔'],
+  ['小貓', '貓'],
+  ['小狗', '狗'],
+  ['小羊', '羊'],
+  ['小馬', '馬'],
+  ['小豬', '豬'],
+  ['小雞', '雞'],
+  ['小鴨', '鴨'],
+] as const;
+
+export const DEMO_STAFF: Staff[] = [
+  ...PHARMACISTS.map(([name, shortName], i): Staff => ({
+    id: `p${i + 1}`,
+    name,
+    shortName,
+    role: 'pharmacist',
+    allowedShifts: ['early', 'late'],
+    email: `pharmacist${i + 1}@example.com`,
+    startDate: null,
+    endDate: null,
+  })),
+  ...ASSISTANTS.map(([name, shortName], i): Staff => ({
+    id: `a${i + 1}`,
+    name,
+    shortName,
+    role: 'assistant',
+    // One early-only and one late-only assistant, like the real team.
+    allowedShifts: i === 1 ? ['early'] : i === 8 ? ['late'] : ['early', 'late'],
+    email: `assistant${i + 1}@example.com`,
+    startDate: null,
+    endDate: null,
+  })),
+];
+
+const PERIOD_DAYS = 42;
+
+/**
+ * A published 6-week demo period starting on the Monday of `anchor`'s week,
+ * filled by a simple rotation. It is display data, not a valid schedule.
+ */
+export function buildDemoData(anchor: IsoDate): MemoryData {
+  const start = mondayOf(anchor);
+  const period: Period = {
+    id: start,
+    startDate: start,
+    endDate: addDays(start, PERIOD_DAYS - 1),
+    status: 'published',
+  };
+  const pharmacists = DEMO_STAFF.filter((s) => s.role === 'pharmacist');
+  const assistants = DEMO_STAFF.filter((s) => s.role === 'assistant');
+  const roster: RosterEntry[] = [];
+
+  datesFrom(start, PERIOD_DAYS).forEach((date, i) => {
+    const add = (staffId: string, shift: ShiftCode) =>
+      roster.push({ periodId: period.id, date, shift, staffId, source: 'import' });
+
+    add(pharmacists[i % 3].id, 'early');
+    add(pharmacists[(i + 1) % 3].id, 'late');
+
+    const weekend = weekdayIndex(date) >= 5;
+    const need = { early: weekend ? 2 : 3, late: 2 };
+    const rotated = [...assistants.slice(i % 9), ...assistants.slice(0, i % 9)];
+    const used = new Set<string>();
+    for (const shift of ['early', 'late'] as const) {
+      for (const a of rotated) {
+        if (need[shift] === 0) break;
+        if (used.has(a.id) || !a.allowedShifts.includes(shift)) continue;
+        used.add(a.id);
+        need[shift]--;
+        add(a.id, shift);
+      }
+    }
+  });
+
+  return { staff: DEMO_STAFF, periods: [period], roster };
+}

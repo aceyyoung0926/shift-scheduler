@@ -10,3 +10,8 @@
 - Where values live: `.env` (local, gitignored) holds SHEET_ID, SCRIPT_ID, GCP_PROJECT_ID, GOOGLE_CLIENT_ID, PAGES_URL. GitHub repo variable `GOOGLE_CLIENT_ID` set. Client secret not stored (not needed).
 - Done: ADMIN_EMAIL set in `.env`. T0 (#2) complete.
 - Follow-up for T1: branding page links to `<PAGES_URL>privacy.html`, so T1 must ship a privacy page at that path.
+
+## 2026-11-28 (T1 tracer bullet, #3)
+- Built: domain dates/types, Repository+Clock ports, `getWeekRoster` service + `handleRequest` dispatcher, InMemoryRepository, SheetRepository, GAS entry (`doGet`/`doPost`/`setupSheets`), PWA (week view, swipe/◀▶, today-to-top, me highlight, manifest, SW, privacy.html), Pages workflow.
+- Sheet seeded with fictional demo data via `setupSheets` (Staff/Shifts/Periods/Roster). Web app deployed (`GAS_DEPLOYMENT_ID`/`GAS_URL` in `.env`; repo variable `GAS_URL`). Verified browser → GAS → Sheet end to end.
+- Next: confirm Pages deploy on phone + add to home screen, then close #3. Frontier after: T2 (Google login) and #10 (scheduling core).

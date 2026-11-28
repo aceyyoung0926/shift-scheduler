@@ -1,0 +1,23 @@
+{
+  "name": "shift-scheduler",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:gas": "node scripts/build-gas.mjs",
+    "push:gas": "npm run build:gas && node scripts/clasp-config.mjs && clasp push --force",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm test",
+    "deploy:gas": "npm run push:gas && node scripts/gas-redeploy.mjs"
+  },
+  "devDependencies": {
+    "@google/clasp": "^3.4.1",
+    "@types/google-apps-script": "^2.0.18",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

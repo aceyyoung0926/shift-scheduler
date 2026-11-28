@@ -1,0 +1,107 @@
+import { addDays, datesFrom, isIsoDate, mondayOf, weekdayIndex } from '../domain/dates';
+import type { IsoDate, Role, ShiftCode, Staff } from '../domain/types';
+import { AppError } from './errors';
+import type { Deps } from './ports';
+
+export interface RosterPerson {
+  id: string;
+  name: string;
+  role: Role;
+  isMe: boolean;
+}
+
+export interface DayRoster {
+  date: IsoDate;
+  /** 0 = Monday … 6 = Sunday. */
+  weekday: number;
+  isToday: boolean;
+  early: RosterPerson[];
+  late: RosterPerson[];
+}
+
+export interface MyWeek {
+  staffId: string;
+  name: string;
+  shifts: { date: IsoDate; weekday: number; shift: ShiftCode }[];
+  /** Number of distinct days worked this week. */
+  days: number;
+}
+
+export interface WeekRoster {
+  weekStart: IsoDate;
+  weekEnd: IsoDate;
+  today: IsoDate;
+  days: DayRoster[];
+  me: MyWeek | null;
+}
+
+export interface GetWeekRosterInput {
+  /** Any date inside the wanted week; defaults to today. */
+  week?: IsoDate;
+  /** Staff id of the viewer, used for highlighting and the summary. */
+  me?: string;
+}
+
+const ROLE_ORDER: Record<Role, number> = { pharmacist: 0, assistant: 1 };
+
+/**
+ * Everyone's roster for one Monday–Sunday week, as shown on the portrait home
+ * screen: per day, early and late lists with pharmacists first. Only published
+ * periods are visible.
+ */
+export function getWeekRoster(deps: Deps, input: GetWeekRosterInput = {}): WeekRoster {
+  const today = deps.clock.today();
+  const anchor = input.week ?? today;
+  if (!isIsoDate(anchor)) throw new AppError('INVALID_DATE', `Not a date: ${anchor}`);
+
+  const weekStart = mondayOf(anchor);
+  const weekEnd = addDays(weekStart, 6);
+
+  const staff = deps.repo.listStaff();
+  const staffById = new Map(staff.map((s) => [s.id, s]));
+  const staffOrder = new Map(staff.map((s, i) => [s.id, i]));
+  const published = new Set(
+    deps.repo.listPeriods().filter((p) => p.status === 'published').map((p) => p.id),
+  );
+  const entries = deps.repo
+    .listRoster(weekStart, weekEnd)
+    .filter((e) => published.has(e.periodId) && staffById.has(e.staffId));
+
+  const meStaff = input.me ? staffById.get(input.me) : undefined;
+
+  const byRoleThenSheetOrder = (a: Staff, b: Staff) =>
+    ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || staffOrder.get(a.id)! - staffOrder.get(b.id)!;
+
+  const peopleOn = (date: IsoDate, shift: ShiftCode): RosterPerson[] => {
+    const ids = new Set(entries.filter((e) => e.date === date && e.shift === shift).map((e) => e.staffId));
+    return [...ids]
+      .map((id) => staffById.get(id)!)
+      .sort(byRoleThenSheetOrder)
+      .map((s) => ({ id: s.id, name: s.name, role: s.role, isMe: s.id === meStaff?.id }));
+  };
+
+  const days: DayRoster[] = datesFrom(weekStart, 7).map((date) => ({
+    date,
+    weekday: weekdayIndex(date),
+    isToday: date === today,
+    early: peopleOn(date, 'early'),
+    late: peopleOn(date, 'late'),
+  }));
+
+  let me: MyWeek | null = null;
+  if (meStaff) {
+    const shifts = days.flatMap((d) =>
+      (['early', 'late'] as const)
+        .filter((shift) => d[shift].some((p) => p.isMe))
+        .map((shift) => ({ date: d.date, weekday: d.weekday, shift })),
+    );
+    me = {
+      staffId: meStaff.id,
+      name: meStaff.name,
+      shifts,
+      days: new Set(shifts.map((s) => s.date)).size,
+    };
+  }
+
+  return { weekStart, weekEnd, today, days, me };
+}
