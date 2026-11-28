@@ -18,6 +18,7 @@ import { consumeRedirect, startGoogleLogin } from './googleLogin';
 import { gridHtml } from './grid';
 import { showImportPage } from './importPage';
 import { showLeavePage } from './leavePage';
+import { installPullToRefresh } from './pullRefresh';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const SHIFT_LABEL = { early: '早', late: '晚' } as const;
@@ -28,7 +29,9 @@ let current: WeekRoster | null = null;
 let requested: string | undefined; // undefined = "this week" (server decides)
 let firstRender = true;
 let gridPeriod: string | undefined; // undefined = current period
-let importing = false; // the import page is open: don't re-render views under it
+let importing = false; // a sub-page is open: don't re-render views under it
+/** Refresh hook of the open sub-page, if it has one. */
+let subPageRefresh: (() => Promise<void>) | null = null;
 
 // Landscape phones, tablets and desktops get the six-week grid.
 const wideQuery = matchMedia('(min-width: 900px), (orientation: landscape) and (min-width: 600px)');
@@ -217,10 +220,11 @@ app.addEventListener('click', (e) => {
   else if (t.hasAttribute('data-login')) startGoogleLogin();
   else if (t.hasAttribute('data-leave') && session) {
     importing = true;
-    showLeavePage(app, leaveApi(session), () => {
+    subPageRefresh = showLeavePage(app, leaveApi(session), () => {
       importing = false;
+      subPageRefresh = null;
       void loadView();
-    });
+    }).refresh;
   } else if (t.hasAttribute('data-import') && session) {
     const s = session;
     importing = true;
@@ -256,6 +260,12 @@ document.addEventListener('keydown', (e) => {
   if (isWide()) return;
   if (e.key === 'ArrowLeft') step(-7);
   if (e.key === 'ArrowRight') step(7);
+});
+
+installPullToRefresh(async () => {
+  if (!session) return;
+  if (subPageRefresh) return subPageRefresh();
+  if (!importing) return loadView();
 });
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

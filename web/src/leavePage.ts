@@ -54,7 +54,7 @@ function cellHtml(d: DayStatus, selected: boolean): string {
  * Leave registration: calendar of the next period for the colleague's role,
  * day details with who registered first, register / cancel.
  */
-export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => void): void {
+export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => void): { refresh: () => Promise<void> } {
   let view: RegistrationView | null = null;
   let selected: string | null = null;
   let detail = '';
@@ -151,4 +151,5 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
   reload().catch((err) => {
     app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;
   });
+  return { refresh: reload };
 }

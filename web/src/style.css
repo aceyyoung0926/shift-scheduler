@@ -204,3 +204,23 @@ footer { display: flex; flex-direction: column; align-items: center; gap: 12px; 
 .queue { padding-left: 20px; margin: 8px 0 16px; }
 .queue li { padding: 4px 0; }
 .queue li.me { font-weight: 700; }
+
+/* ---- pull to refresh ---- */
+.ptr {
+  position: fixed;
+  top: env(safe-area-inset-top);
+  left: 50%;
+  z-index: 10;
+  margin-left: -70px;
+  width: 140px;
+  padding: 8px 0;
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+  text-align: center;
+  font-size: 0.85rem;
+  pointer-events: none;
+  transition: transform 0.15s, opacity 0.15s;
+}
+/* Keep the browser's own overscroll (bounce / native reload) from fighting the custom pull. */
+html, body { overscroll-behavior-y: contain; }
