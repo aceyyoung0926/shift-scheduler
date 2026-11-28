@@ -21,6 +21,7 @@ import { showImportPage } from './importPage';
 import { showLeavePage } from './leavePage';
 import { showAdminLeavePage } from './adminLeavePage';
 import { installPullToRefresh } from './pullRefresh';
+import { setUserName, userBadge } from './ui';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const SHIFT_LABEL = { early: '早', late: '晚' } as const;
@@ -103,6 +104,7 @@ function renderRoster(week: WeekRoster): void {
         ${isThisWeek ? '<small>本週</small>' : '<button class="link" data-today>回到本週</button>'}
       </div>
       <button class="nav" data-step="7" aria-label="下一週">▶</button>
+      ${userBadge()}
     </header>
     ${isDemo ? '<p class="demo">示範資料（假名）</p>' : ''}
     ${summary}
@@ -167,6 +169,7 @@ function loadView(): Promise<void> {
 
 async function loadGrid(periodId: string | undefined): Promise<void> {
   if (!session) return;
+  setUserName(session.viewer.name);
   gridPeriod = periodId;
   app.classList.add('loading');
   try {
@@ -189,6 +192,7 @@ async function loadGrid(periodId: string | undefined): Promise<void> {
 
 async function loadWeek(week: string | undefined): Promise<void> {
   if (!session) return;
+  setUserName(session.viewer.name);
   requested = week;
   app.classList.add('loading');
   try {

@@ -3,6 +3,8 @@ import type { LeaveOverview, OverviewDay, OverviewEntry } from '../../src/app/le
 import { weekdayIndex } from '../../src/domain/dates';
 import type { LeaveStatus, LeaveType } from '../../src/domain/types';
 
+import { userBadge } from './ui';
+
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const TYPE_LABEL: Record<LeaveType, string> = { designated: '指定休假', special: '特休', annual: '年假' };
 const STATUS_LABEL: Record<LeaveStatus, string> = {
@@ -128,7 +130,7 @@ export function showAdminLeavePage(app: HTMLElement, api: AdminLeaveApi, onDone:
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>休假管理</h1><small>${mmdd(w.startDate)} – ${mmdd(w.endDate)}</small></div>
-        <span class="nav-space"></span></header>
+        ${userBadge()}</header>
       <section class="panel"><p class="notice">${state}</p></section>
       ${notice ? `<section class="panel">${notice}</section>` : ''}
       <section class="panel"><h2>待核准（${view.pending.length}）</h2>${pending}</section>

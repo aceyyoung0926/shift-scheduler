@@ -1,6 +1,7 @@
 import type { ImportPayload, ImportResult } from '../../src/app/importPeriod';
 import { parseRosterSheet } from '../../src/import/rosterWorkbook';
 import { readFirstSheet } from '../../src/import/xlsx';
+import { userBadge } from './ui';
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -18,7 +19,7 @@ export function showImportPage(app: HTMLElement, callImport: ImportCall, onDone:
 
   app.innerHTML = `
     <header><button class="nav" data-back aria-label="返回">✕</button>
-      <div class="title"><h1>匯入班表</h1><small>主管手排的 Excel（.xlsx / .xlsm）</small></div><span class="nav-space"></span></header>
+      <div class="title"><h1>匯入班表</h1><small>主管手排的 Excel（.xlsx / .xlsm）</small></div>${userBadge()}</header>
     <section class="panel">
       <p>選擇 Excel 檔後會先預覽，<strong>按「確認匯入」才會寫入</strong>。同一期再匯入一次會整期覆蓋。</p>
       <input type="file" accept=".xlsx,.xlsm" data-file />

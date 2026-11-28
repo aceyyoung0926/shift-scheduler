@@ -1,6 +1,8 @@
 import type { GridCell, PeriodGrid } from '../../src/app/getPeriodGrid';
 import type { LeaveType } from '../../src/domain/types';
 
+import { userBadge } from './ui';
+
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const LEAVE_LABEL: Record<LeaveType, string> = { designated: '休', special: '特', annual: '年' };
 const SHIFT_TITLE = { early: '早班 07:30–16:30', late: '晚班 15:00–23:00' } as const;
@@ -61,6 +63,7 @@ export function gridHtml(grid: PeriodGrid): string {
       <button class="nav" ${prev ? `data-period="${prev.id}"` : 'disabled'} aria-label="上一期">◀</button>
       <div class="title"><h1>${mmdd(grid.period.startDate)} – ${mmdd(grid.period.endDate)}</h1><small>六週班表</small></div>
       <button class="nav" ${next ? `data-period="${next.id}"` : 'disabled'} aria-label="下一期">▶</button>
+      ${userBadge()}
     </header>
     <div class="grid-wrap"><table class="grid">${sections}</table></div>
     <p class="legend">● 上班　休 休假　特 特休　年 年假　× 不排此班　人數＝藥師+助理</p>`;

@@ -1,6 +1,8 @@
 import type { BatchResult, DayEntry, DayStatus, RegistrationView } from '../../src/app/leave';
 import type { LeaveStatus, LeaveType } from '../../src/domain/types';
 
+import { userBadge } from './ui';
+
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const TYPE_LABEL: Record<LeaveType, string> = { designated: '指定休假', special: '特休', annual: '年假' };
 const STATUS_LABEL: Partial<Record<LeaveStatus, string>> = { active: '已登記', pending: '待核准', approved: '已核准' };
@@ -97,20 +99,24 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
     const w = view.window;
     const open = w.state === 'open';
     const left = Math.max(0, view.designatedCap - view.designatedUsed);
+    const typeChips = open
+      ? `<div class="chips">${(['designated', 'special', 'annual'] as const)
+          .map((t) => `<button class="chip${t === leaveType ? ' on' : ''}" data-type="${t}">${TYPE_LABEL[t]}</button>`)
+          .join('')}</div>`
+      : '';
+    const typeNote =
+      open && leaveType !== 'designated'
+        ? '<p class="fine">特休、年假不佔每期指定休假天數，但佔每日名額，送出後需主管核准。</p>'
+        : '';
     const status = open
       ? `<p class="notice">登記中，<strong>${taipeiTime(w.closesAt)}</strong> 截止</p>
-         <p class="fine">指定休假已登記 ${view.designatedUsed} / ${view.designatedCap} 天。點空的日子可一次選多天登記；點自己已登記的日子可一次選多天取消。</p>`
+         <p class="fine">指定休假已登記 ${view.designatedUsed} / ${view.designatedCap} 天。點空的日子可一次選多天登記；點自己已登記的日子可一次選多天取消。</p>
+         ${typeNote}`
       : `<p class="notice">下期登記將於 <strong>${taipeiTime(w.opensAt)}</strong> 開放</p>`;
     // The server registers the earliest dates first, so the quota goes to them;
     // the later picks beyond it are the ones that would need approval.
     // 特休/年假 do not use the designated quota (they are always pending).
     const overDays = new Set(leaveType === 'designated' ? [...picked].sort().slice(left) : []);
-    const typeChips = open
-      ? `<div class="chips">${(['designated', 'special', 'annual'] as const)
-          .map((t) => `<button class="chip${t === leaveType ? ' on' : ''}" data-type="${t}">${TYPE_LABEL[t]}</button>`)
-          .join('')}</div>
-         ${leaveType === 'designated' ? '' : '<p class="fine">特休、年假不佔每期指定休假天數，但佔每日名額，送出後需主管核准。</p>'}`
-      : '';
     const firstPad = view.days[0]?.weekday ?? 0;
     const cells =
       '<span></span>'.repeat(firstPad) +
@@ -135,10 +141,10 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>休假登記</h1><small>${mmdd(w.startDate)} – ${mmdd(w.endDate)}</small></div>
-        <span class="nav-space"></span></header>
-      <section class="panel">${status}</section>
+        ${userBadge()}</header>
+      <section class="panel status-row"><div>${status}</div>${typeChips}</section>
       ${notice ? `<section class="panel">${notice}</section>` : ''}
-      <section class="panel">${typeChips}
+      <section class="panel">
         <div class="cal">${WEEKDAYS.map((x) => `<span class="cal-head">${x}</span>`).join('')}${cells}</div>
       </section>
       <section class="panel" data-detail>${detail || '<p class="fine">點一天查看誰已登記。</p>'}</section>
