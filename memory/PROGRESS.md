@@ -43,4 +43,4 @@
 ## 2026-11-29 (T4 leave registration, #6)
 - Done: rules module (Rules tab with defaults, seeded by setupSheets), registration window from the period cycle (anchor = earliest period; opens day 7 12:00, closes day 21 12:00 Taipei), registerLeave/cancelLeave under the write lock with daily caps by role (weekend cap for assistants), 7th designated day pending, day list in time order, AuditLog tab. PWA leave page (calendar, remaining slots, full cells, day queue, register/cancel). 91 tests.
 - Real window for the 2027-01-11 period opens 2026-12-07 12:00. For the two-phone race test before then, the opening day rule must be moved temporarily (ask the user).
-- TEMPORARY (race test, 2026-11-29) — revert after: Rules 登記開放（期別第幾天） 7→-2; Rules 每日休假上限：助理平日 2→1; Staff s07 email set to a second test account (manager email unchanged). Also delete test leave rows for period 2027-01-11 and their AuditLog lines.
+- Race test done on two phones (2026-11-29): one success, one refused as full. Temporary settings reverted (opening day 7, assistant weekday cap 2, test email removed). One cancelled test leave row (period 2027-01-11) and its two AuditLog lines were kept on purpose.
