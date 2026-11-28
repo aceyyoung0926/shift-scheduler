@@ -1,5 +1,5 @@
 import { addDays, datesFrom, mondayOf, weekdayIndex } from '../domain/dates';
-import type { IsoDate, LeaveStatus, ShiftCode, Staff } from '../domain/types';
+import type { IsoDate, LeaveStatus, LeaveType, ShiftCode, Staff } from '../domain/types';
 import type { Assignment, DayType, HardRule, SchedulerInput } from './types';
 
 export function dayTypeOf(date: IsoDate): DayType {
@@ -17,7 +17,7 @@ const EFFECTIVE_LEAVE: readonly LeaveStatus[] = ['active', 'approved'];
 export class RosterState {
   readonly dates: IsoDate[];
   readonly staffById: Map<string, Staff>;
-  private readonly leave = new Set<string>(); // date/staffId
+  private readonly leave = new Map<string, LeaveType>(); // date/staffId -> kind
   private readonly unavailable = new Set<string>(); // date/staffId/shift
   /** staffId -> date -> shift, including history days. */
   private readonly worked = new Map<string, Map<IsoDate, ShiftCode>>();
@@ -26,7 +26,7 @@ export class RosterState {
     this.dates = datesFrom(input.startDate, input.days);
     this.staffById = new Map(input.staff.map((s) => [s.id, s]));
     for (const l of input.leaves) {
-      if (EFFECTIVE_LEAVE.includes(l.status)) this.leave.add(`${l.date}/${l.staffId}`);
+      if (EFFECTIVE_LEAVE.includes(l.status)) this.leave.set(`${l.date}/${l.staffId}`, l.type);
     }
     for (const u of input.unavailability) this.unavailable.add(`${u.date}/${u.staffId}/${u.shift}`);
     for (const h of input.history) {
@@ -37,6 +37,22 @@ export class RosterState {
   private mark(staffId: string, date: IsoDate, shift: ShiftCode): void {
     if (!this.worked.has(staffId)) this.worked.set(staffId, new Map());
     this.worked.get(staffId)!.set(date, shift);
+  }
+
+  leaveOn(staffId: string, date: IsoDate): LeaveType | undefined {
+    return this.leave.get(`${date}/${staffId}`);
+  }
+
+  isEmployed(staffId: string, date: IsoDate): boolean {
+    const s = this.staffById.get(staffId);
+    return !!s && (!s.startDate || date >= s.startDate) && (!s.endDate || date <= s.endDate);
+  }
+
+  /** Could this person work at all on `date` (ignoring week and streak limits)? */
+  isAvailableDay(staffId: string, date: IsoDate): boolean {
+    const s = this.staffById.get(staffId);
+    if (!s || !this.isEmployed(staffId, date) || this.leave.has(`${date}/${staffId}`)) return false;
+    return s.allowedShifts.some((sh) => !this.unavailable.has(`${date}/${staffId}/${sh}`));
   }
 
   shiftOn(staffId: string, date: IsoDate): ShiftCode | undefined {
@@ -84,7 +100,7 @@ export class RosterState {
     const s = this.staffById.get(staffId);
     if (!s) return ['unknownStaff'];
     const out: HardRule[] = [];
-    if ((s.startDate && date < s.startDate) || (s.endDate && date > s.endDate)) out.push('notEmployed');
+    if (!this.isEmployed(staffId, date)) out.push('notEmployed');
     if (!s.allowedShifts.includes(shift)) out.push('shiftNotAllowed');
     if (this.leave.has(`${date}/${staffId}`)) out.push('onLeave');
     if (this.unavailable.has(`${date}/${staffId}/${shift}`)) out.push('shiftUnavailable');

@@ -33,3 +33,9 @@
 - Done: `src/scheduler/` — RosterState (hard-rule state shared by scheduler and checker), checkRoster (independent hard-rule checker, reusable for manual-edit warnings), schedule (constructive day-by-day, scarcest slot first, cost = week days/streak/totals/late-then-early; repair pass with substitution), seeded PRNG.
 - Trial on the real 2026-11-30 period (local only): 0 violations, 1 unavoidable gap (12/6 pharmacist, manual roster also short that day), 2 late-then-early flags, 66 ms. Manual roster passes the checker with 0 violations.
 - Next: T9 soft rules (fill to ideal, 5 days/week, weekend fairness, early/late balance, local search), then side-by-side comparison with the manual roster.
+
+## 2026-11-28 (T9 soft rules, #11)
+- Done: lexicographic Score (missing > lateThenEarly > weekDeviation > idealShortfall > weekendSpread > shiftBalance), scoring context precomputed, local search (`improve.ts`) with add/remove/replace/flip, count-preserving trades (same-day early/late swap, weekend↔weekday, day trade), targeted fill (below ideal + under week target) and targeted weekend balancing. Flags: lateThenEarly, weekDays.
+- Perf: 12×42 run ~1.5–2.5 s locally (60k iterations); timeLimitMs guards Apps Script.
+- Comparison on the real 2026-11-30 period (local only): auto vs manual — same gap (12/6 pharmacist), late-then-early 1 vs 2, week deviation 4 vs 7, ideal shortfall 18 vs 15, weekend spread 410 vs 1756, early/late balance 48 vs 556. Weekly day counts nearly identical (driven by leave).
+- Next by deadline: T4 leave registration (live by 2027-01-18), T5, T6; then T11 preview/adjust/publish.

@@ -15,8 +15,8 @@ describe('schedule: hard rules', () => {
 
     expect(res.gaps).toEqual([]);
     expect(checkRoster(inp, res.assignments)).toEqual([]);
-    expect(res.flags).toEqual([]); // no late-then-early needed with a full team
-    expect(ms).toBeLessThan(5000); // Apps Script allows 6 minutes
+    expect(res.flags.filter((f) => f.kind === 'lateThenEarly')).toEqual([]); // not needed with a full team
+    expect(ms).toBeLessThan(5000); // Apps Script allows 6 minutes; keep a wide margin
   });
 
   it('only gives people shifts they can work', () => {
@@ -84,7 +84,7 @@ describe('schedule: hard rules', () => {
         staff: [person('a1', 'assistant', ['early']), person('a2', 'assistant', ['early'])],
         requirements: requirementsOf([0, 1], [0, 0]),
         leaves: [3, 4, 5].map((d) => leave('a2', day(d))),
-        rules: { maxDaysPerWeek: 3, maxConsecutiveDays: 6 },
+        rules: { maxDaysPerWeek: 3, maxConsecutiveDays: 6, targetDaysPerWeek: 3 },
         seed,
       });
       const res = schedule(inp);
@@ -94,10 +94,11 @@ describe('schedule: hard rules', () => {
   });
 
   it('is reproducible for a seed and can give a different roster for another seed', () => {
-    const a = schedule(input({ seed: 7 }));
-    const b = schedule(input({ seed: 7 }));
+    const quick = { maxIterations: 10_000, patience: 3_000 };
+    const a = schedule(input({ seed: 7 }), quick);
+    const b = schedule(input({ seed: 7 }), quick);
     expect(a).toEqual(b);
-    const others = [8, 9, 10].map((seed) => schedule(input({ seed })).assignments);
+    const others = [8, 9, 10].map((seed) => schedule(input({ seed }), quick).assignments);
     expect(others.some((o) => JSON.stringify(o) !== JSON.stringify(a.assignments))).toBe(true);
   });
 });

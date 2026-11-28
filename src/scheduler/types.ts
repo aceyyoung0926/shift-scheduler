@@ -23,6 +23,8 @@ export interface SchedulerRules {
   maxDaysPerWeek: number;
   /** Max consecutive working days, across periods (hard). */
   maxConsecutiveDays: number;
+  /** Target working days per week, before subtracting 特休/年假 (soft). */
+  targetDaysPerWeek: number;
 }
 
 export interface SchedulerInput {
@@ -56,17 +58,44 @@ export interface Gap {
 }
 
 /** A soft-rule compromise worth showing in the preview. */
-export interface Flag {
-  kind: 'lateThenEarly';
-  date: IsoDate;
-  staffId: string;
+export type Flag =
+  | { kind: 'lateThenEarly'; date: IsoDate; staffId: string }
+  /** Works a different number of days than the week's target. */
+  | { kind: 'weekDays'; weekStart: IsoDate; staffId: string; days: number; target: number };
+
+/**
+ * Soft-rule score, compared in this order (lower is better): an earlier entry
+ * always outweighs every later one.
+ */
+export interface Score {
+  /** 1. People missing below each shift's minimum. */
+  missingTotal: number;
+  /** 2. Late shift followed by an early shift the next day. */
+  lateThenEarly: number;
+  /** 3. Sum over people and weeks of |days worked − target|. */
+  weekDeviation: number;
+  /** 4. People missing below each shift's ideal headcount. */
+  idealShortfall: number;
+  /** 5. Weekend-day spread within each role (sum of squared deviations ×100, rounded). */
+  weekendSpread: number;
+  /** 6. Early/late imbalance of people who can work both (sum of squared differences). */
+  shiftBalance: number;
 }
+
+export const SCORE_ORDER: readonly (keyof Score)[] = [
+  'missingTotal',
+  'lateThenEarly',
+  'weekDeviation',
+  'idealShortfall',
+  'weekendSpread',
+  'shiftBalance',
+];
 
 export interface ScheduleResult {
   assignments: Assignment[];
   gaps: Gap[];
   flags: Flag[];
-  score: { missingTotal: number; lateThenEarly: number };
+  score: Score;
 }
 
 export type HardRule =

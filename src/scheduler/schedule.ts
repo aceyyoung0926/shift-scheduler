@@ -1,10 +1,10 @@
 import { addDays } from '../domain/dates';
-import type { IsoDate, Role, ShiftCode } from '../domain/types';
+import type { IsoDate } from '../domain/types';
+import { Board, ROLES, SHIFTS, type Slot } from './board';
+import { DEFAULT_IMPROVE, improve, type ImproveOptions } from './improve';
+import { evaluate, scoringContext, softFlags } from './score';
 import { dayTypeOf, RosterState } from './state';
-import type { Assignment, Flag, Gap, ScheduleResult, SchedulerInput } from './types';
-
-const SHIFTS: readonly ShiftCode[] = ['early', 'late'];
-const ROLES: readonly Role[] = ['pharmacist', 'assistant'];
+import type { Assignment, Gap, ScheduleResult, SchedulerInput } from './types';
 
 /** Small seeded PRNG (mulberry32): reproducible tie-breaking. */
 export function seededRandom(seed: number): () => number {
@@ -18,64 +18,13 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
-interface Slot {
-  date: IsoDate;
-  shift: ShiftCode;
-  role: Role;
-  min: number;
-}
-
 /**
- * Working roster: who is on each (date, shift), kept in step with the
- * hard-rule state.
+ * Builds a roster that never breaks a hard rule: first reaching each shift's
+ * minimum wherever possible (constructive pass + repair), then improving the
+ * soft rules in priority order by local search. What cannot be filled is
+ * reported as a gap.
  */
-class Board {
-  private readonly bySlot = new Map<string, string[]>();
-  readonly totals = new Map<string, number>();
-
-  constructor(readonly state: RosterState) {}
-
-  private key(date: IsoDate, shift: ShiftCode) {
-    return `${date}/${shift}`;
-  }
-
-  on(date: IsoDate, shift: ShiftCode): string[] {
-    return this.bySlot.get(this.key(date, shift)) ?? [];
-  }
-
-  count(date: IsoDate, shift: ShiftCode, role: Role): number {
-    return this.on(date, shift).filter((id) => this.state.staffById.get(id)!.role === role).length;
-  }
-
-  add(a: Assignment): void {
-    const k = this.key(a.date, a.shift);
-    this.bySlot.set(k, [...this.on(a.date, a.shift), a.staffId]);
-    this.totals.set(a.staffId, (this.totals.get(a.staffId) ?? 0) + 1);
-    this.state.assign(a);
-  }
-
-  remove(a: Assignment): void {
-    const k = this.key(a.date, a.shift);
-    this.bySlot.set(k, this.on(a.date, a.shift).filter((id) => id !== a.staffId));
-    this.totals.set(a.staffId, (this.totals.get(a.staffId) ?? 1) - 1);
-    this.state.unassign(a);
-  }
-
-  assignments(): Assignment[] {
-    const out: Assignment[] = [];
-    for (const date of this.state.dates) {
-      for (const shift of SHIFTS) for (const staffId of this.on(date, shift)) out.push({ date, shift, staffId });
-    }
-    return out;
-  }
-}
-
-/**
- * T8 scheduler: builds a roster that never breaks a hard rule and reaches each
- * shift's minimum headcount wherever possible; whatever cannot be filled is
- * reported as a gap. Structured so T9 can add soft-rule local search on top.
- */
-export function schedule(input: SchedulerInput): ScheduleResult {
+export function schedule(input: SchedulerInput, options: Partial<ImproveOptions> = {}): ScheduleResult {
   const state = new RosterState(input);
   const board = new Board(state);
   const random = seededRandom(input.seed ?? 1);
@@ -169,21 +118,16 @@ export function schedule(input: SchedulerInput): ScheduleResult {
     return false;
   }
 
-  // 3. Report.
+  // 3. Soft rules.
+  const ctx = scoringContext(state);
+  improve(state, board, ctx, random, { ...DEFAULT_IMPROVE, ...options });
+
+  // 4. Report.
   const assignments = board.assignments();
   const gaps: Gap[] = state.dates.flatMap((date) =>
     slotsOf(date)
       .map((s) => ({ date, shift: s.shift, role: s.role, missing: s.min - board.count(date, s.shift, s.role) }))
       .filter((g) => g.missing > 0),
   );
-  const flags: Flag[] = assignments
-    .filter((a) => a.shift === 'early' && state.shiftOn(a.staffId, addDays(a.date, -1)) === 'late')
-    .map((a) => ({ kind: 'lateThenEarly', date: a.date, staffId: a.staffId }));
-
-  return {
-    assignments,
-    gaps,
-    flags,
-    score: { missingTotal: gaps.reduce((n, g) => n + g.missing, 0), lateThenEarly: flags.length },
-  };
+  return { assignments, gaps, flags: softFlags(state, ctx.targets), score: evaluate(state, board, ctx) };
 }

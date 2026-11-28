@@ -19,15 +19,34 @@ function toIso(d: Date): IsoDate {
   return d.toISOString().slice(0, 10);
 }
 
+// Calendar arithmetic is hot in the scheduler's inner loop; results are
+// memoized (pure function, small domain).
+const addDaysMemo = new Map<string, IsoDate>();
+
 export function addDays(date: IsoDate, days: number): IsoDate {
-  const d = parse(date);
-  d.setUTCDate(d.getUTCDate() + days);
-  return toIso(d);
+  const key = `${date}|${days}`;
+  let out = addDaysMemo.get(key);
+  if (out === undefined) {
+    const d = parse(date);
+    d.setUTCDate(d.getUTCDate() + days);
+    out = toIso(d);
+    if (addDaysMemo.size > 50_000) addDaysMemo.clear();
+    addDaysMemo.set(key, out);
+  }
+  return out;
 }
 
 /** 0 = Monday … 6 = Sunday. */
+const weekdayMemo = new Map<IsoDate, number>();
+
 export function weekdayIndex(date: IsoDate): number {
-  return (parse(date).getUTCDay() + 6) % 7;
+  let wd = weekdayMemo.get(date);
+  if (wd === undefined) {
+    wd = (parse(date).getUTCDay() + 6) % 7;
+    if (weekdayMemo.size > 50_000) weekdayMemo.clear();
+    weekdayMemo.set(date, wd);
+  }
+  return wd;
 }
 
 /** Monday of the week containing `date` (weeks run Monday–Sunday). */

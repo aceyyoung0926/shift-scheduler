@@ -37,7 +37,7 @@ describe('checkRoster (independent hard-rule checker)', () => {
 
   it('flags a 7th day in a Monday–Sunday week', () => {
     const week = [0, 1, 2, 3, 4, 5, 6].map((d) => on('p1', d));
-    const v = checkRoster(input({ rules: { maxDaysPerWeek: 6, maxConsecutiveDays: 99 } }), week);
+    const v = checkRoster(input({ rules: { maxDaysPerWeek: 6, maxConsecutiveDays: 99, targetDaysPerWeek: 5 } }), week);
     expect(rules(v)).toEqual(['tooManyDaysInWeek']);
     expect(v[0].date).toBe(addDays(MONDAY, 6));
   });

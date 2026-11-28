@@ -66,7 +66,7 @@ export function input(over: Partial<SchedulerInput> = {}): SchedulerInput {
     requirements: PLAN_REQUIREMENTS,
     leaves: [],
     unavailability: [],
-    rules: { maxDaysPerWeek: 6, maxConsecutiveDays: 6 },
+    rules: { maxDaysPerWeek: 6, maxConsecutiveDays: 6, targetDaysPerWeek: 5 },
     history: [],
     seed: 1,
     ...over,
