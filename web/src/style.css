@@ -400,3 +400,14 @@ button.banner.confirming { background: var(--late); }
 .grid th .sp { display: inline-block; font-size: 0.65rem; padding: 0 3px; border-radius: 4px; color: #fff; background: #c0392b; }
 .grid th .sp-overtime { background: #8e44ad; }
 .grid th .sp-earlyOnly { background: var(--early); }
+
+/* ---- offline (T7) ---- */
+.sync { margin: 6px 12px 0; font-size: 0.78rem; color: var(--muted); text-align: center; }
+.sync.off { color: #b4461e; font-weight: 600; }
+.offline-note { margin: 6px 12px 0; padding: 8px 12px; border-radius: 10px; background: #b4461e; color: #fff; font-size: 0.9rem; text-align: center; }
+body.offline footer .primary { opacity: 0.45; }
+body.offline.subpage #app::before {
+  content: '離線中：登記、報名與修改都送不出去，連上網路後再試。';
+  display: block; margin: 8px 12px 0; padding: 8px 12px; border-radius: 10px;
+  background: #b4461e; color: #fff; font-size: 0.9rem; text-align: center;
+}
