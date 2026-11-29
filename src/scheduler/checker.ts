@@ -10,7 +10,7 @@ const MESSAGES: Record<HardRule, string> = {
   twoShiftsInADay: '同一天排了兩個班',
   tooManyDaysInWeek: '這週上班超過上限',
   tooManyConsecutiveDays: '連續上班超過上限',
-  shiftClosed: '這天不開晚班',
+  shiftClosed: '這天不開這個班',
   notSignedUp: '加班日沒有報名這一班',
 };
 

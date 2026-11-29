@@ -69,6 +69,24 @@ describe('early-only day (只開早班)', () => {
   });
 });
 
+describe('late-only day (只開晚班)', () => {
+  it('schedules no early shift and the late shift at its minimum', () => {
+    const res = schedule(input({ days: 7, specialDays: [special(3, 'lateOnly')] }), QUICK);
+    expect(on(res.assignments, day(3), 'early')).toEqual([]);
+    expect(roleCount(on(res.assignments, day(3), 'late'), 'p')).toBe(1);
+    expect(roleCount(on(res.assignments, day(3), 'late'), 'a')).toBe(2);
+    expect(res.gaps).toEqual([]);
+  });
+
+  it('warns about anyone put on its early shift by hand', () => {
+    const v = checkRoster(input({ days: 7, specialDays: [special(3, 'lateOnly')] }), [
+      { date: day(3), shift: 'early', staffId: 'p1' },
+      { date: day(3), shift: 'late', staffId: 'p2' },
+    ]);
+    expect(v.map((x) => `${x.rule}/${x.staffId}`)).toEqual(['shiftClosed/p1']);
+  });
+});
+
 describe('overtime day (加班日)', () => {
   it('places only the people who signed up; a short sign-up is a gap', () => {
     const overtime: Assignment[] = [

@@ -1,6 +1,6 @@
 import { addDays, datesFrom, mondayOf } from '../domain/dates';
 import type { IsoDate, LeaveStatus, LeaveType, Role, ShiftCode, SpecialDay, Staff } from '../domain/types';
-import { needOn, type SlotNeed } from './days';
+import { needOn, openShift, type SlotNeed } from './days';
 import type { Assignment, HardRule, SchedulerInput } from './types';
 
 export { dayTypeOf } from './days';
@@ -128,7 +128,7 @@ export class RosterState {
     if (this.leave.has(`${date}/${staffId}`)) out.push('onLeave');
     if (this.unavailable.has(`${date}/${staffId}/${shift}`)) out.push('shiftUnavailable');
     const special = this.specialByDate.get(date)?.kind;
-    if (special === 'earlyOnly' && shift === 'late') out.push('shiftClosed');
+    if ((special === 'earlyOnly' || special === 'lateOnly') && shift !== openShift(special)) out.push('shiftClosed');
     if (special === 'overtime' && !this.signedUp.has(`${date}/${staffId}/${shift}`)) out.push('notSignedUp');
     const already = this.shiftOn(staffId, date);
     if (already) out.push('twoShiftsInADay');

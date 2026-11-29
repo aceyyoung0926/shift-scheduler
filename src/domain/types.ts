@@ -74,13 +74,14 @@ export interface ShiftUnavailability {
 /** Statuses that keep a person off the roster (and count toward daily caps). */
 export const BLOCKING_LEAVE_STATUSES: readonly LeaveStatus[] = ['active', 'pending', 'approved'];
 
-/** 國定假日 / 只開早班 / 加班日. */
-export type SpecialDayKind = 'holiday' | 'earlyOnly' | 'overtime';
+/** 國定假日 / 只開早班 / 只開晚班 / 加班日. */
+export type SpecialDayKind = 'holiday' | 'earlyOnly' | 'lateOnly' | 'overtime';
 
 /**
  * A day with its own staffing rule (SpecialDays tab, kept by the manager):
  * a holiday gets only the minimum headcount of its weekday/weekend type; an
- * early-only day (除夕) has no late shift; an overtime day (初一、初二) is not
+ * early-only day (除夕) has no late shift and a late-only
+ * day no early shift; an overtime day (初一、初二) is not
  * scheduled automatically and is staffed only by people who signed up.
  */
 export interface SpecialDay {

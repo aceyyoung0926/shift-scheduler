@@ -112,7 +112,7 @@ export type HardRule =
   | 'twoShiftsInADay'
   | 'tooManyDaysInWeek'
   | 'tooManyConsecutiveDays'
-  /** The late shift of an early-only day. */
+  /** The closed shift of an early-only or late-only day. */
   | 'shiftClosed'
   /** An overtime-day shift the person did not sign up for. */
   | 'notSignedUp';

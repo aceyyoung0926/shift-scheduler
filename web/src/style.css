@@ -400,3 +400,4 @@ button.banner.confirming { background: var(--late); }
 .grid th .sp { display: inline-block; font-size: 0.65rem; padding: 0 3px; border-radius: 4px; color: #fff; background: #c0392b; }
 .grid th .sp-overtime { background: #8e44ad; }
 .grid th .sp-earlyOnly { background: var(--early); }
+.grid th .sp-lateOnly { background: var(--late); }

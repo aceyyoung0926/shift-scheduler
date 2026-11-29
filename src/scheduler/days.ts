@@ -7,6 +7,11 @@ export function dayTypeOf(date: IsoDate): DayType {
   return wd === 5 ? 'saturday' : wd === 6 ? 'sunday' : 'weekday';
 }
 
+/** The only shift open on an early-only / late-only day. */
+export function openShift(kind: 'earlyOnly' | 'lateOnly'): ShiftCode {
+  return kind === 'earlyOnly' ? 'early' : 'late';
+}
+
 export interface SlotNeed extends Headcount {
   /** Most people of the role the scheduler may put on the shift. */
   cap: number;
@@ -15,7 +20,7 @@ export interface SlotNeed extends Headcount {
 /**
  * Headcount for one shift and role on a date, special days applied (plan §3.4):
  * - holiday: the minimum of its weekday/weekend type, and no more;
- * - early only: the early shift at its minimum, no late shift;
+ * - early / late only: the open shift at its minimum, the other shift closed;
  * - overtime: the sign-up quota (anyone short of it is a gap).
  */
 export function needOn(
@@ -30,7 +35,8 @@ export function needOn(
     case 'holiday':
       return { min: base.min, ideal: base.min, cap: base.min };
     case 'earlyOnly':
-      return shift === 'early' ? { min: base.min, ideal: base.min, cap: base.min } : { min: 0, ideal: 0, cap: 0 };
+    case 'lateOnly':
+      return shift === openShift(special.kind) ? { min: base.min, ideal: base.min, cap: base.min } : { min: 0, ideal: 0, cap: 0 };
     case 'overtime': {
       const quota = special.overtimeQuota[role];
       return { min: quota, ideal: quota, cap: quota };

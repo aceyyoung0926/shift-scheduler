@@ -7,7 +7,7 @@ import { toTop, userBadge } from './ui';
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const TYPE_LABEL: Record<LeaveType, string> = { designated: '指定休假', special: '特休', annual: '年假' };
 const SHIFT_LABEL: Record<ShiftCode, string> = { early: '早班', late: '晚班' };
-const SPECIAL_LABEL: Record<SpecialDayKind, string> = { holiday: '國定假日', earlyOnly: '只開早班', overtime: '加班日' };
+const SPECIAL_LABEL: Record<SpecialDayKind, string> = { holiday: '國定假日', earlyOnly: '只開早班', lateOnly: '只開晚班', overtime: '加班日' };
 const STATUS_LABEL: Partial<Record<LeaveStatus, string>> = { active: '已登記', pending: '待核准', approved: '已核准' };
 
 /** Calendar label for own leave: the kind for 特休/年假, then the status. */
@@ -239,7 +239,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
       } else if (open && d.full) {
         action = '<p class="fine">這天你的職務已額滿，需要請主管處理。</p>';
       }
-      const sp = d.special ? `<p class="fine">${SPECIAL_LABEL[d.special.kind]}${d.special.note ? `：${esc(d.special.note)}` : ''}${d.special.kind === 'earlyOnly' ? '，晚班不排' : '，只排最少人數'}</p>` : '';
+      const sp = d.special ? `<p class="fine">${SPECIAL_LABEL[d.special.kind]}${d.special.note ? `：${esc(d.special.note)}` : ''}${d.special.kind === 'earlyOnly' ? '，晚班不排' : d.special.kind === 'lateOnly' ? '，早班不排' : '，只排最少人數'}</p>` : '';
       detail = `<h2>${mmdd(date)}（${WEEKDAYS[d.weekday]}）　已休 ${d.taken} / ${d.cap}</h2>${sp}${rows}${action}`;
     } catch (err) {
       detail = `<p class="error">${esc((err as Error).message)}</p>`;

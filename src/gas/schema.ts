@@ -71,7 +71,7 @@ export const LEAVE_STATUS = codec<LeaveStatus>({
   cancelled: '已取消',
 });
 
-export const SPECIAL_KIND = codec<SpecialDayKind>({ holiday: '國定假日', earlyOnly: '只開早班', overtime: '加班日' });
+export const SPECIAL_KIND = codec<SpecialDayKind>({ holiday: '國定假日', earlyOnly: '只開早班', lateOnly: '只開晚班', overtime: '加班日' });
 export const OVERTIME_STATUS = codec<OvertimeStatus>({ active: '有效', cancelled: '已取消' });
 
 /** 可上班別 cell: "早晚" = both, "早" = early only, "晚" = late only. */
