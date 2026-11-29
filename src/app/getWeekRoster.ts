@@ -1,5 +1,7 @@
 import { addDays, datesFrom, isIsoDate, mondayOf, weekdayIndex } from '../domain/dates';
-import type { IsoDate, Role, ShiftCode, Staff } from '../domain/types';
+import type { IsoDate, Period, Role, ShiftCode, Staff } from '../domain/types';
+import { managedWindow } from './leave';
+import { when } from './notify';
 import { AppError } from './errors';
 import type { Deps } from './ports';
 
@@ -33,6 +35,8 @@ export interface WeekRoster {
   today: IsoDate;
   days: DayRoster[];
   me: MyWeek | null;
+  /** Set when part of the week belongs to a period not published yet. */
+  notice: string | null;
 }
 
 export interface GetWeekRosterInput {
@@ -60,9 +64,8 @@ export function getWeekRoster(deps: Deps, input: GetWeekRosterInput = {}): WeekR
   const staff = deps.repo.listStaff();
   const staffById = new Map(staff.map((s) => [s.id, s]));
   const staffOrder = new Map(staff.map((s, i) => [s.id, i]));
-  const published = new Set(
-    deps.repo.listPeriods().filter((p) => p.status === 'published').map((p) => p.id),
-  );
+  const periods = deps.repo.listPeriods();
+  const published = new Set(periods.filter((p) => p.status === 'published').map((p) => p.id));
   const entries = deps.repo
     .listRoster(weekStart, weekEnd)
     .filter((e) => published.has(e.periodId) && staffById.has(e.staffId));
@@ -103,5 +106,25 @@ export function getWeekRoster(deps: Deps, input: GetWeekRosterInput = {}): WeekR
     };
   }
 
-  return { weekStart, weekEnd, today, days, me };
+  return { weekStart, weekEnd, today, days, me, notice: confirmingNotice(deps, periods, weekStart, weekEnd) };
+}
+
+const md = (date: IsoDate) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
+
+/** "1/11 起的班表確認中，預計 12/28（一）12:00 公佈" when the week reaches into an unpublished period. */
+function confirmingNotice(deps: Deps, periods: Period[], weekStart: IsoDate, weekEnd: IsoDate): string | null {
+  const covered = (date: IsoDate) =>
+    periods.some((p) => p.status === 'published' && p.startDate <= date && date <= p.endDate);
+  if (datesFrom(weekStart, 7).every(covered)) return null;
+  const draft = periods
+    .filter((p) => p.status !== 'published' && p.startDate <= weekEnd && weekStart <= p.endDate)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+  if (!draft) return null;
+  let due = '';
+  try {
+    due = `，預計 ${when(managedWindow(deps, draft.id).publishesAt)} 公佈`;
+  } catch {
+    // period outside the cycle around today: no due time to show
+  }
+  return `${md(draft.startDate)} 起的班表確認中${due}`;
 }

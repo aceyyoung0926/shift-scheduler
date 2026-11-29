@@ -3,6 +3,7 @@ import {
   FixedClock,
   InMemoryRepository,
   MemoryTokenService,
+  RecordingMailer,
 } from '../../src/adapters/memory/InMemoryRepository';
 import { handleRequest, type ApiRequest, type ApiResponse } from '../../src/app/api';
 import type { LoginResult, Viewer } from '../../src/app/auth';
@@ -12,10 +13,11 @@ import type { PeriodGrid } from '../../src/app/getPeriodGrid';
 import type { ImportPayload, ImportResult } from '../../src/app/importPeriod';
 import type { BatchResult, DayEntry, RegistrationView } from '../../src/app/leave';
 import type { LeaveOverview } from '../../src/app/leaveAdmin';
+import type { DraftView, EditResult, PublishResult } from '../../src/app/rosterAdmin';
 import type { WeekRoster } from '../../src/app/getWeekRoster';
 import type { Deps } from '../../src/app/ports';
 import { addDays } from '../../src/domain/dates';
-import type { LeaveType } from '../../src/domain/types';
+import type { LeaveType, ShiftCode } from '../../src/domain/types';
 import { buildDemoData } from '../../src/demo/seed';
 
 const GAS_URL: string = import.meta.env.VITE_GAS_URL ?? '';
@@ -77,6 +79,8 @@ async function call<T>(req: ApiRequest): Promise<T> {
       clock: new FixedClock(today),
       identity: new FakeIdentityVerifier(),
       tokens: new MemoryTokenService(),
+      mailer: new RecordingMailer(),
+      appUrl: location.href,
     };
     res = handleRequest(demoDeps, req);
   } else {
@@ -147,6 +151,14 @@ export const adminLeaveApi = (session: Session) => ({
   registerFor: (staffId: string, dates: string[], type: LeaveType) =>
     call<BatchResult[]>({ action: 'adminRegisterLeaves', token: session.token, staffId, dates: dates.join(','), type }),
   cancelFor: (ids: string[]) => call<BatchResult[]>({ action: 'adminCancelLeaves', token: session.token, leaveIds: ids.join(',') }),
+});
+
+export const adminRosterApi = (session: Session) => ({
+  draft: (periodId?: string) => call<DraftView>({ action: 'adminDraft', token: session.token, periodId }),
+  autoSchedule: (periodId: string) => call<DraftView>({ action: 'adminAutoSchedule', token: session.token, periodId }),
+  edit: (p: { periodId: string; date: string; shift: ShiftCode; from?: string; to?: string }) =>
+    call<EditResult>({ action: 'adminEditRoster', token: session.token, ...p }),
+  publish: (periodId: string) => call<PublishResult>({ action: 'adminPublishRoster', token: session.token, periodId }),
 });
 
 /** Demo only: which fictional colleague to "sign in" as (?me=a2, default a1). */

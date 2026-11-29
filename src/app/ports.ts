@@ -1,4 +1,5 @@
-import type { IsoDate, LeaveRequest, Period, RosterEntry, ShiftUnavailability, Staff } from '../domain/types';
+import type { IsoDate, LeaveRequest, Period, Role, RosterEntry, ShiftCode, ShiftUnavailability, Staff } from '../domain/types';
+import type { DayType } from '../scheduler/types';
 
 /** The only way the application touches stored data. */
 export interface Repository {
@@ -12,6 +13,8 @@ export interface Repository {
   listUnavailability(from: IsoDate, to: IsoDate): ShiftUnavailability[];
   /** Rules tab as name -> value (raw text). */
   getRules(): Record<string, string>;
+  /** Requirements tab rows (headcount per day type × shift × role). */
+  listRequirements(): RequirementRow[];
 
   /** Inserts or replaces the period with the same id. */
   savePeriod(period: Period): void;
@@ -30,6 +33,15 @@ export interface Repository {
   appendNotices(entries: NoticeRecord[]): void;
   /** Runs `fn` while holding the store-wide write lock. */
   runExclusive<T>(fn: () => T): T;
+}
+
+/** One row of the Requirements tab. */
+export interface RequirementRow {
+  dayType: DayType;
+  shift: ShiftCode;
+  role: Role;
+  min: number;
+  ideal: number;
 }
 
 /** One row of the audit trail: who did what, when. */
@@ -95,4 +107,8 @@ export interface Deps {
   clock: Clock;
   identity: IdentityVerifier;
   tokens: TokenService;
+  /** Needed only by actions that send email (publishing a roster). */
+  mailer?: Mailer;
+  /** The PWA's address, linked from emails. */
+  appUrl?: string;
 }

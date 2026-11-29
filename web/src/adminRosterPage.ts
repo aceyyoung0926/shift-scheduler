@@ -1,0 +1,287 @@
+import type { DraftView, EditResult, PublishResult } from '../../src/app/rosterAdmin';
+import { weekdayIndex } from '../../src/domain/dates';
+import type { PeriodStatus, ShiftCode } from '../../src/domain/types';
+import type { Flag, Violation } from '../../src/scheduler/types';
+
+import { gridTableHtml } from './grid';
+import { userBadge } from './ui';
+
+const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
+const SHIFT_NAME: Record<ShiftCode, string> = { early: '早班', late: '晚班' };
+const ROLE_NAME = { pharmacist: '藥師', assistant: '助理' } as const;
+const STATUS_NAME: Record<PeriodStatus, string> = { notOpen: '未開放', registering: '登記中', scheduling: '排班中', published: '已發佈' };
+
+export interface AdminRosterApi {
+  draft(periodId?: string): Promise<DraftView>;
+  autoSchedule(periodId: string): Promise<DraftView>;
+  edit(p: { periodId: string; date: string; shift: ShiftCode; from?: string; to?: string }): Promise<EditResult>;
+  publish(periodId: string): Promise<PublishResult>;
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const mmdd = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+const mdw = (iso: string) => `${mmdd(iso)}（${WEEKDAYS[weekdayIndex(iso)]}）`;
+
+function taipei(ms: number | string): string {
+  const t = new Date((typeof ms === 'string' ? Date.parse(ms) : ms) + 8 * 3_600_000).toISOString();
+  return `${mdw(t.slice(0, 10))}${t.slice(11, 16)}`;
+}
+
+type Selected = { shift: ShiftCode; staffId: string; date: string };
+
+/**
+ * Manager's roster page: auto-schedule, preview (gaps, warnings, soft-rule
+ * flags on the six-week grid), tap a cell to add / remove / replace someone,
+ * then publish.
+ */
+export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDone: () => void): { refresh: () => Promise<void> } {
+  let view: DraftView | null = null;
+  let periodId: string | undefined;
+  let notice = '';
+  let busy = '';
+  let selected: Selected | null = null;
+  /** Two-step buttons: which one is waiting for the second tap. */
+  let confirming: 'auto' | 'publish' | null = null;
+
+  const nameOf = (id: string) => view?.staff.find((s) => s.id === id)?.name ?? id;
+
+  const flagLines = (flags: Flag[]) => {
+    const lte = flags.filter((f) => f.kind === 'lateThenEarly');
+    const weeks = flags.filter((f): f is Extract<Flag, { kind: 'weekDays' }> => f.kind === 'weekDays');
+    const byPerson = new Map<string, string[]>();
+    for (const w of weeks) {
+      byPerson.set(w.staffId, [...(byPerson.get(w.staffId) ?? []), `${mmdd(w.weekStart)} 週 ${w.days} 天（目標 ${w.target}）`]);
+    }
+    return [
+      ...lte.map((f) => `<li>${esc(nameOf(f.staffId))}：${mdw(f.date)} 晚班隔天接早班</li>`),
+      ...[...byPerson].map(([id, list]) => `<li>${esc(nameOf(id))}：${list.join('、')}</li>`),
+    ].join('');
+  };
+
+  const violationLines = (vs: Violation[]) => vs.map((v) => `<li>${esc(v.message)}${v.shift ? `（${SHIFT_NAME[v.shift]}）` : ''}</li>`).join('');
+
+  /** The bottom bar for the tapped cell. */
+  const editBar = () => {
+    if (!view || !selected) return '';
+    const s = selected;
+    const grid = view.grid;
+    const i = grid.dates.findIndex((d) => d.date === s.date);
+    const row = grid.shifts.find((x) => x.shift === s.shift)?.rows.find((r) => r.staffId === s.staffId);
+    if (!row || i < 0) return '';
+    const cell = row.cells[i];
+    const other = grid.shifts.find((x) => x.shift !== s.shift)!;
+    const onSlot = (id: string) => grid.shifts.find((x) => x.shift === s.shift)!.rows.find((r) => r.staffId === id)?.cells[i].kind === 'on';
+    const hint = (id: string) => {
+      const here = grid.shifts.find((x) => x.shift === s.shift)!.rows.find((r) => r.staffId === id)?.cells[i];
+      const there = other.rows.find((r) => r.staffId === id)?.cells[i];
+      if (here?.kind === 'leave' || there?.kind === 'leave') return '（休假）';
+      if (there?.kind === 'on') return `（當天已排${SHIFT_NAME[other.shift]}）`;
+      if (!here || here.kind === 'unavailable') return '（不排此班）';
+      return '';
+    };
+    const title = `${mdw(s.date)} ${SHIFT_NAME[s.shift]}・${esc(row.name)}`;
+    const manual = cell.kind === 'on' && cell.manual
+      ? `<br><span class="fine">手動調整 ${taipei(cell.manual.at)}${cell.manual.originalName ? `，原本：${esc(cell.manual.originalName)}` : ''}</span>`
+      : '';
+    const dis = busy ? 'disabled' : '';
+
+    if (cell.kind === 'on') {
+      const subs = view.staff
+        .filter((p) => p.role === row.role && p.id !== s.staffId && !onSlot(p.id))
+        .sort((a, b) => Number(!!hint(a.id)) - Number(!!hint(b.id)))
+        .map((p) => `<option value="${p.id}">${esc(p.name)}${hint(p.id)}</option>`)
+        .join('');
+      return `<div class="pick-bar edit-bar"><div><strong>${title}</strong>${manual}</div>
+        <div class="edit-actions">
+          <select data-sub><option value="">換成…</option>${subs}</select>
+          <button class="primary small" data-replace ${dis}>換人</button>
+          <button class="primary small danger" data-remove ${dis}>移除</button>
+          <button class="link" data-unselect>取消</button>
+        </div></div>`;
+    }
+    const why = cell.kind === 'leave' ? '這天休假，排上會有警告。' : cell.kind === 'unavailable' ? '這天不排此班，排上會有警告。' : '';
+    return `<div class="pick-bar edit-bar"><div><strong>${title}</strong>${why ? `<br><span class="over-note">${why}</span>` : ''}</div>
+      <div class="edit-actions">
+        <button class="primary small" data-add ${dis}>排上</button>
+        <button class="link" data-unselect>取消</button>
+      </div></div>`;
+  };
+
+  const render = () => {
+    if (!view) return;
+    const p = view.period;
+    const published = p.status === 'published';
+    const idx = view.periods.findIndex((x) => x.id === p.id);
+    const prev = view.periods[idx - 1];
+    const next = view.periods[idx + 1];
+
+    const w = view.window;
+    const reg = w.state === 'open' && !published ? `休假登記中（${taipei(w.closesAt)} 截止），現在排的班可能還會變。` : '';
+    const status = published
+      ? `已發佈（${p.publishedAt ? taipei(p.publishedAt) : ''}）。同事已看得到；修改會直接生效並留紀錄。`
+      : `${view.exists ? STATUS_NAME[p.status] : '尚未排班'}・預定公佈 ${taipei(w.publishesAt)}。發佈前同事看到「班表確認中」。`;
+    const hasRoster = view.grid.shifts.some((s) => s.rows.some((r) => r.cells.some((c) => c.kind === 'on')));
+
+    const autoLabel = confirming === 'auto' ? '確定重排？手動調整會被覆蓋' : hasRoster ? '重新自動排班' : '自動排班';
+    const publishLabel =
+      confirming === 'publish'
+        ? `確定發佈？${view.gaps.length || view.violations.length ? `（仍有 ${view.gaps.length} 個缺口、${view.violations.length} 個違規）` : '會寄信給全體'}`
+        : '發佈';
+    const actions = published
+      ? ''
+      : `<div class="actions">
+          <button class="primary small${confirming === 'auto' ? ' danger' : ''}" data-auto ${busy ? 'disabled' : ''}>${autoLabel}</button>
+          ${hasRoster ? `<button class="primary small${confirming === 'publish' ? ' danger' : ''}" data-publish ${busy ? 'disabled' : ''}>${publishLabel}</button>` : ''}
+        </div>`;
+
+    const gaps = view.gaps.length
+      ? `<ul class="issues">${view.gaps.map((g) => `<li>${mdw(g.date)} ${SHIFT_NAME[g.shift]} ${ROLE_NAME[g.role]} 差 ${g.missing} 人</li>`).join('')}</ul>`
+      : '<p class="fine">沒有缺口。</p>';
+    const violations = view.violations.length
+      ? `<ul class="issues bad">${violationLines(view.violations)}</ul>`
+      : '<p class="fine">沒有違反硬規則。</p>';
+    const flags = view.flags.length ? `<ul class="issues soft">${flagLines(view.flags)}</ul>` : '<p class="fine">沒有。</p>';
+
+    app.innerHTML = `
+      <header><button class="nav" data-back aria-label="返回">✕</button>
+        <button class="nav" ${prev ? `data-goto="${prev.id}"` : 'disabled'} aria-label="上一期">◀</button>
+        <div class="title"><h1>排班 ${mmdd(p.startDate)} – ${mmdd(p.endDate)}</h1><small>${STATUS_NAME[p.status]}</small></div>
+        <button class="nav" ${next ? `data-goto="${next.id}"` : 'disabled'} aria-label="下一期">▶</button>
+        ${userBadge()}</header>
+      <section class="panel"><p class="notice">${status}</p>
+        ${reg ? `<p class="over-note">${reg}</p>` : ''}
+        ${view.pendingLeaves ? `<p class="over-note">還有 ${view.pendingLeaves} 筆休假待核准：排班不會把它當成休假，請先到休假管理處理。</p>` : ''}
+        ${busy ? `<p class="ok">${esc(busy)}</p>` : ''}
+        ${actions}</section>
+      ${notice ? `<section class="panel">${notice}</section>` : ''}
+      ${hasRoster ? `
+        <section class="panel"><h2>缺口（${view.gaps.length}）</h2>${gaps}
+          <h2>違反規則（${view.violations.length}）</h2>${violations}
+          <h2>軟規則標記（${view.flags.length}）</h2>${flags}</section>
+        ${gridTableHtml(view.grid, { editable: true, selected })}
+        <p class="legend">點格子可排上、移除或換人。● 上班　<span class="manual-key">●</span> 手動調整　休 特 年 休假　× 不排此班　紅字人數＝低於最少</p>`
+        : '<section class="panel"><p class="fine">這一期還沒有班表。按「自動排班」產生草稿。</p></section>'}
+      ${editBar()}`;
+  };
+
+  const reload = async () => {
+    view = await api.draft(periodId);
+    periodId = view.period.id;
+    render();
+  };
+
+  const run = async (label: string, fn: () => Promise<string>) => {
+    if (busy) return;
+    busy = label;
+    notice = '';
+    confirming = null;
+    render();
+    try {
+      notice = await fn();
+    } catch (err) {
+      notice = `<p class="error">${esc((err as Error).message)}</p>`;
+      busy = '';
+      await reload().catch(() => render());
+      return;
+    }
+    busy = '';
+    render();
+  };
+
+  const edit = (from?: string, to?: string) => {
+    if (!view || !selected) return;
+    const s = selected;
+    const pid = view.period.id;
+    void run('儲存中…', async () => {
+      const res = await api.edit({ periodId: pid, date: s.date, shift: s.shift, from, to });
+      view = res.draft;
+      selected = null;
+      const what = from && to ? `${esc(nameOf(from))} → ${esc(nameOf(to))}` : to ? `排上 ${esc(nameOf(to))}` : `移除 ${esc(nameOf(from!))}`;
+      return `<p class="ok">已儲存：${mdw(s.date)} ${SHIFT_NAME[s.shift]} ${what}</p>${
+        res.warnings.length ? `<p class="error">注意，這個調整違反規則（已儲存）：</p><ul class="issues bad">${violationLines(res.warnings)}</ul>` : ''
+      }`;
+    });
+  };
+
+  app.addEventListener('click', function onClick(e) {
+    const target = e.target as HTMLElement;
+    const td = target.closest<HTMLElement>('td[data-cell]');
+    if (td && view && !busy) {
+      const [shift, staffId, date] = td.dataset.cell!.split('|');
+      selected = { shift: shift as ShiftCode, staffId, date };
+      confirming = null;
+      render();
+      return;
+    }
+    const t = target.closest<HTMLElement>('button');
+    if (!t) return;
+    if (t.hasAttribute('data-back')) {
+      app.removeEventListener('click', onClick);
+      document.body.classList.remove('roster');
+      onDone();
+      return;
+    }
+    if (!view) return;
+    if (t.dataset.goto) {
+      periodId = t.dataset.goto;
+      selected = null;
+      notice = '';
+      confirming = null;
+      void reload().catch((err) => {
+        notice = `<p class="error">${esc((err as Error).message)}</p>`;
+        render();
+      });
+    } else if (t.hasAttribute('data-auto')) {
+      const hasRoster = view.grid.shifts.some((s) => s.rows.some((r) => r.cells.some((c) => c.kind === 'on')));
+      if (hasRoster && confirming !== 'auto') {
+        confirming = 'auto';
+        render();
+        return;
+      }
+      const pid = view.period.id;
+      selected = null;
+      void run('自動排班中…（最多約 1 分鐘）', async () => {
+        view = await api.autoSchedule(pid);
+        return `<p class="ok">已產生草稿：缺口 ${view.gaps.length} 個、違規 ${view.violations.length} 個。</p>`;
+      });
+    } else if (t.hasAttribute('data-publish')) {
+      if (confirming !== 'publish') {
+        confirming = 'publish';
+        render();
+        return;
+      }
+      const pid = view.period.id;
+      selected = null;
+      void run('發佈中…', async () => {
+        const res = await api.publish(pid);
+        view = await api.draft(pid);
+        const mail = res.dryRun
+          ? `試跑模式（規則「寄送 Email 通知」不是「是」）：沒有寄信，原本會寄 ${res.sent.length} 封。`
+          : `已寄出 ${res.sent.length} 封通知${res.deferred.length ? `，${res.deferred.length} 封因今日額度用完沒寄` : ''}。`;
+        return `<p class="ok">已發佈，同事現在看得到這一期班表。</p><p class="fine">${mail}</p>`;
+      });
+    } else if (t.hasAttribute('data-unselect')) {
+      selected = null;
+      render();
+    } else if (t.hasAttribute('data-add') && selected) {
+      edit(undefined, selected.staffId);
+    } else if (t.hasAttribute('data-remove') && selected) {
+      edit(selected.staffId, undefined);
+    } else if (t.hasAttribute('data-replace') && selected) {
+      const to = app.querySelector<HTMLSelectElement>('[data-sub]')?.value;
+      if (!to) {
+        notice = '<p class="error">請先在「換成…」選一位同事。</p>';
+        render();
+        return;
+      }
+      edit(selected.staffId, to);
+    }
+  });
+
+  document.body.classList.add('roster'); // the grid needs the full width
+  app.innerHTML = '<div class="center"><p>讀取中…</p></div>';
+  reload().catch((err) => {
+    app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;
+  });
+  return { refresh: reload };
+}

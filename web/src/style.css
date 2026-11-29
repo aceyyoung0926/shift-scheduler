@@ -352,3 +352,19 @@ body.subpage #app { padding-bottom: 24px; }
 button.banner { cursor: pointer; }
 .banner.registering { background: rgb(39 174 96 / 0.16); }
 .banner.pending { background: rgb(230 126 34 / 0.18); }
+
+/* manager roster page */
+.week-notice { margin: 8px 12px 0; padding: 8px 12px; border-radius: 10px; background: rgb(74 95 193 / 0.14); font-size: 0.9rem; }
+.grid.editable td[data-cell] { cursor: pointer; }
+.grid.editable td[data-cell]:hover { outline: 1px solid var(--accent); outline-offset: -1px; }
+.grid td.sel { outline: 2px solid var(--late); outline-offset: -2px; }
+.grid td.on.manual, .manual-key { color: #c0392b; font-weight: 700; }
+.grid tr.count td.short { color: #e74c3c; font-weight: 700; }
+.issues { margin: 4px 0 8px; padding-left: 20px; font-size: 0.85rem; line-height: 1.5; max-height: 12em; overflow-y: auto; }
+.issues.bad li { color: #e74c3c; }
+.issues.soft li { color: var(--muted); }
+.edit-bar { flex-wrap: wrap; }
+.edit-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.edit-actions select { padding: 6px 8px; border-radius: 8px; font: inherit; max-width: 60vw; }
+.edit-actions .primary.small { min-width: 0; }
+body.subpage.roster #app { max-width: none; }

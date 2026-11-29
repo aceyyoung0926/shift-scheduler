@@ -3,7 +3,9 @@ import { ADMIN_EMAIL_RULE } from '../app/auth';
 import { RULE_DEFAULTS, RULE_NOTES, type RuleName } from '../app/rules';
 import type { Clock, Deps } from '../app/ports';
 import { buildDemoData } from '../demo/seed';
+import { defaultRequirementRows } from '../app/requirements';
 import {
+  DAY_TYPE,
   PERIOD_STATUS,
   ROLE,
   ROSTER_SOURCE,
@@ -42,6 +44,8 @@ function deps(): Deps {
     clock: gasClock,
     identity: new GoogleIdentityVerifier(GOOGLE_CLIENT_ID),
     tokens: new HmacTokenService(),
+    mailer: new GasMailer(),
+    appUrl: APP_URL,
   };
 }
 
@@ -103,6 +107,7 @@ export function setupSheets(): string {
   const periodsSheet = ensure(SHEETS.periods);
   const rosterSheet = ensure(SHEETS.roster);
   const rulesSheet = ensure(SHEETS.rules);
+  const requirementsSheet = ensure(SHEETS.requirements);
   ensure(SHEETS.leaves);
   ensure(SHEETS.unavailability);
   ensure(SHEETS.audit);
@@ -122,6 +127,13 @@ export function setupSheets(): string {
   }
 
   if (shiftsSheet.getLastRow() === 1) append(shiftsSheet, SHIFT_ROWS);
+  if (requirementsSheet.getLastRow() === 1) {
+    append(
+      requirementsSheet,
+      defaultRequirementRows().map((r) => [DAY_TYPE.label(r.dayType), SHIFT.label(r.shift), ROLE.label(r.role), String(r.min), String(r.ideal)]),
+    );
+    log.push('seeded Requirements');
+  }
 
   if (staffSheet.getLastRow() === 1) {
     const demo = buildDemoData(gasClock.today());

@@ -269,6 +269,11 @@ describe('home page banners', () => {
     expect(banners('a1')).toEqual([
       { kind: 'confirming', text: '下期（1/11 起）班表確認中，預計 12/28（一）12:00 公佈', opens: null },
     ]);
+    expect(banners('boss')[0]).toEqual({
+      kind: 'confirming',
+      text: '下期（1/11 起）班表尚未發佈，預定 12/28（一）12:00 公佈',
+      opens: 'adminRoster',
+    });
     repo.savePeriod({ id: NEXT, startDate: NEXT, endDate: '2027-02-21', status: 'published' });
     expect(banners('a1')).toEqual([
       { kind: 'upcoming', text: '下期（2/22 起）休假登記 1/18（一）12:00 開放', opens: null },

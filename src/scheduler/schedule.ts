@@ -4,7 +4,8 @@ import { Board, ROLES, SHIFTS, type Slot } from './board';
 import { DEFAULT_IMPROVE, improve, type ImproveOptions } from './improve';
 import { evaluate, scoringContext, softFlags } from './score';
 import { dayTypeOf, RosterState } from './state';
-import type { Assignment, Gap, ScheduleResult, SchedulerInput } from './types';
+import { gapsOf } from './review';
+import type { Assignment, ScheduleResult, SchedulerInput } from './types';
 
 /** Small seeded PRNG (mulberry32): reproducible tie-breaking. */
 export function seededRandom(seed: number): () => number {
@@ -123,11 +124,5 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
   improve(state, board, ctx, random, { ...DEFAULT_IMPROVE, ...options });
 
   // 4. Report.
-  const assignments = board.assignments();
-  const gaps: Gap[] = state.dates.flatMap((date) =>
-    slotsOf(date)
-      .map((s) => ({ date, shift: s.shift, role: s.role, missing: s.min - board.count(date, s.shift, s.role) }))
-      .filter((g) => g.missing > 0),
-  );
-  return { assignments, gaps, flags: softFlags(state, ctx.targets), score: evaluate(state, board, ctx) };
+  return { assignments: board.assignments(), gaps: gapsOf(input, board), flags: softFlags(state, ctx.targets), score: evaluate(state, board, ctx) };
 }

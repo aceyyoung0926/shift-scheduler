@@ -23,7 +23,7 @@ const mdw = (date: IsoDate) => `${md(date)}（${WEEKDAYS[weekdayIndex(date)]}）
 const hhmm = (ms: number) => new Date(ms + 8 * HOUR_MS).toISOString().slice(11, 16);
 /** "12/21（一）12:00" in Taipei time. */
 export const when = (ms: number) => `${mdw(taipeiDate(ms))}${hhmm(ms)}`;
-const span = (w: RegistrationWindow) => `${md(w.startDate)}–${md(w.endDate)}`;
+const span = (w: { startDate: IsoDate; endDate: IsoDate }) => `${md(w.startDate)}–${md(w.endDate)}`;
 const isoSeconds = (ms: number) => new Date(ms).toISOString().slice(0, 19) + 'Z';
 
 const STATUS_RANK: Record<PeriodStatus, number> = { notOpen: 0, registering: 1, scheduling: 2, published: 3 };
@@ -48,7 +48,7 @@ export interface ScheduleReport {
 }
 
 /** One email and the notice keys it settles (one per recipient; a pending digest settles each new request). */
-interface Outgoing {
+export interface Outgoing {
   keys: string[];
   mail: Mail;
 }
@@ -61,7 +61,7 @@ function liveWindows(deps: Deps): RegistrationWindow[] {
 }
 
 /** Staff who work in the window's period, are still on the list today, and have an email. */
-function recipients(deps: Deps, w: RegistrationWindow): Staff[] {
+function recipients(deps: Deps, w: { startDate: IsoDate; endDate: IsoDate }): Staff[] {
   const today = deps.clock.today();
   return deps.repo
     .listStaff()
@@ -212,7 +212,7 @@ function pendingNotice(deps: Deps, windows: RegistrationWindow[], sent: Set<stri
  */
 export function runSchedule(deps: Deps, mailer: Mailer, opts: ScheduleOptions): ScheduleReport {
   return deps.repo.runExclusive(() => {
-    const dryRun = loadRules(deps.repo).text('寄送 Email 通知') !== '是';
+    const dryRun = isDryRun(deps);
     const windows = liveWindows(deps);
     const statusChanges = advanceStatuses(deps, windows);
     const sent = new Set(deps.repo.listNoticeKeys());
@@ -220,30 +220,68 @@ export function runSchedule(deps: Deps, mailer: Mailer, opts: ScheduleOptions): 
     const due = [
       ...windows.flatMap((w) => [...openNotices(deps, w, opts), ...reminderNotices(deps, w, opts), ...closeNotice(deps, w, opts)]),
       ...pendingNotice(deps, windows, sent, opts),
-    ].filter((o) => o.keys.some((k) => !sent.has(k)));
+    ];
 
-    const report: ScheduleReport = { dryRun, statusChanges, sent: [], deferred: [] };
-    const records: NoticeRecord[] = [];
-    const at = isoSeconds(deps.clock.now());
-    try {
-      for (const o of due) {
-        const line = `${o.keys[0]} ${o.mail.subject}`;
-        if (dryRun) {
-          report.sent.push(line);
-        } else if (mailer.remainingQuota() < 1) {
-          report.deferred.push(line);
-        } else {
-          mailer.send(o.mail);
-          report.sent.push(line);
-          records.push(...o.keys.map((key) => ({ key, at, subject: o.mail.subject })));
-        }
-      }
-    } finally {
-      // Record what went out even if a later send failed, so it is not resent.
-      if (records.length) deps.repo.appendNotices(records);
-    }
-    return report;
+    return { dryRun, statusChanges, ...deliver(deps, mailer, due, dryRun, sent) };
   });
+}
+
+/** Whether the 寄送 Email 通知 rule allows real sending. */
+export const isDryRun = (deps: Deps) => loadRules(deps.repo).text('寄送 Email 通知') !== '是';
+
+/**
+ * Sends each outgoing mail whose keys are not all recorded yet, and records
+ * the keys. Call inside runExclusive. A dry run sends and records nothing.
+ */
+export function deliver(
+  deps: Deps,
+  mailer: Mailer,
+  outgoing: Outgoing[],
+  dryRun: boolean,
+  already: Set<string> = new Set(deps.repo.listNoticeKeys()),
+): { sent: string[]; deferred: string[] } {
+  const due = outgoing.filter((o) => o.keys.some((k) => !already.has(k)));
+  const report = { sent: [] as string[], deferred: [] as string[] };
+  const records: NoticeRecord[] = [];
+  const at = isoSeconds(deps.clock.now());
+  try {
+    for (const o of due) {
+      const line = `${o.keys[0]} ${o.mail.subject}`;
+      if (dryRun) {
+        report.sent.push(line);
+      } else if (mailer.remainingQuota() < 1) {
+        report.deferred.push(line);
+      } else {
+        mailer.send(o.mail);
+        report.sent.push(line);
+        records.push(...o.keys.map((key) => ({ key, at, subject: o.mail.subject })));
+      }
+    }
+  } finally {
+    // Record what went out even if a later send failed, so it is not resent.
+    if (records.length) deps.repo.appendNotices(records);
+  }
+  return report;
+}
+
+
+/** "The roster is out" for everyone working in the period (sent when the manager publishes). */
+export function publishNotices(deps: Deps, period: Period, appUrl: string): Outgoing[] {
+  const subject = `【藥局排班】${span(period)} 班表已公佈`;
+  return recipients(deps, period).map((s) => ({
+    keys: [`publish:${period.id}:${s.id}`],
+    mail: {
+      to: s.email,
+      subject,
+      body: [
+        `${s.name} 你好：`,
+        '',
+        `${mdw(period.startDate)}–${mdw(period.endDate)} 的班表已經公佈。`,
+        '',
+        `到 App 查看：${appUrl}`,
+      ].join('\n'),
+    },
+  }));
 }
 
 /** The manager's test: the opening notice of the current window, to the manager only. Not recorded. */

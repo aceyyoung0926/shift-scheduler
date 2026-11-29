@@ -14,6 +14,7 @@ import {
   registerLeaves,
 } from './leave';
 import { cancelFor, decideLeaves, getLeaveOverview, registerFor } from './leaveAdmin';
+import { autoSchedule, editRoster, getDraft, publishRoster } from './rosterAdmin';
 
 const list = (raw: string | undefined) => (raw ?? '').split(',').map((d) => d.trim()).filter(Boolean);
 import type { Deps } from './ports';
@@ -59,6 +60,13 @@ const adminActions: Record<string, Handler> = {
   adminRegisterLeaves: (deps, viewer, req) =>
     registerFor(deps, viewer, req.staffId, list(req.dates), parseLeaveType(req.type), req.periodId || undefined),
   adminCancelLeaves: (deps, viewer, req) => cancelFor(deps, viewer, list(req.leaveIds), req.periodId || undefined),
+  // Roster flow. periodId defaults to the period being registered for / scheduled.
+  adminDraft: (deps, viewer, req) => getDraft(deps, viewer, req.periodId || undefined),
+  adminAutoSchedule: (deps, viewer, req) => autoSchedule(deps, viewer, req.periodId || undefined),
+  // from / to: staff ids; replace (both), add (to only) or remove (from only).
+  adminEditRoster: (deps, viewer, req) =>
+    editRoster(deps, viewer, { periodId: req.periodId, date: req.date, shift: req.shift, from: req.from, to: req.to }),
+  adminPublishRoster: (deps, viewer, req) => publishRoster(deps, viewer, req.periodId || undefined),
   adminImportPeriod: (deps, _viewer, req) =>
     importPeriod(deps, parsePayload<ImportPayload>(req.payload), req.dryRun !== 'false'),
 };

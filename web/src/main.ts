@@ -12,6 +12,7 @@ import {
   importPeriod,
   leaveApi,
   adminLeaveApi,
+  adminRosterApi,
   isDemo,
   loadSession,
   login,
@@ -22,6 +23,7 @@ import { gridHtml } from './grid';
 import { showImportPage } from './importPage';
 import { showLeavePage } from './leavePage';
 import { showAdminLeavePage } from './adminLeavePage';
+import { showAdminRosterPage } from './adminRosterPage';
 import { installPullToRefresh } from './pullRefresh';
 import { setUserName, userBadge } from './ui';
 
@@ -52,7 +54,7 @@ function esc(s: string): string {
 
 // ---- screens ----
 
-const BANNER_OPENS = { leave: 'data-leave', adminLeave: 'data-admin-leave' } as const;
+const BANNER_OPENS = { leave: 'data-leave', adminLeave: 'data-admin-leave', adminRoster: 'data-admin-roster' } as const;
 
 function bannersHtml(): string {
   if (!banners.length) return '<div class="banners" data-banners></div>';
@@ -138,6 +140,7 @@ function renderRoster(week: WeekRoster): void {
     </header>
     ${isDemo ? '<p class="demo">示範資料（假名）</p>' : ''}
     ${bannersHtml()}
+    ${week.notice ? `<p class="week-notice">${esc(week.notice)}</p>` : ''}
     ${summary}
     <main>${days}</main>
     ${footerHtml()}`;
@@ -156,7 +159,7 @@ function footerHtml(): string {
   const leave = v.staffId
     ? '<button class="primary small" data-leave>休假登記</button>'
     : v.isAdmin
-      ? '<button class="primary small" data-admin-leave>休假管理</button>'
+      ? '<button class="primary small" data-admin-roster>排班</button><button class="primary small" data-admin-leave>休假管理</button>'
       : '';
   return `<footer>${leave}<div>${esc(v.name)}${v.isAdmin && v.name !== '主管' ? '（主管）' : ''}${admin} · <button class="link" data-logout>登出</button></div></footer>`;
 }
@@ -285,6 +288,9 @@ app.addEventListener('click', (e) => {
   } else if (t.hasAttribute('data-admin-leave') && session) {
     const s = session;
     openSubPage((done) => showAdminLeavePage(app, adminLeaveApi(s), done).refresh);
+  } else if (t.hasAttribute('data-admin-roster') && session) {
+    const s = session;
+    openSubPage((done) => showAdminRosterPage(app, adminRosterApi(s), done).refresh);
   } else if (t.hasAttribute('data-import') && session) {
     const s = session;
     openSubPage((done) => {

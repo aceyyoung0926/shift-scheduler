@@ -1,0 +1,320 @@
+import { describe, expect, it } from 'vitest';
+import {
+  FakeIdentityVerifier,
+  FixedClock,
+  InMemoryRepository,
+  MemoryTokenService,
+  RecordingMailer,
+} from '../src/adapters/memory/InMemoryRepository';
+import { handleRequest, type ApiResponse } from '../src/app/api';
+import { ADMIN_EMAIL_RULE, type LoginResult, type Viewer } from '../src/app/auth';
+import type { PeriodGrid } from '../src/app/getPeriodGrid';
+import type { WeekRoster } from '../src/app/getWeekRoster';
+import type { Deps, RequirementRow } from '../src/app/ports';
+import { defaultRequirementRows, loadRequirements } from '../src/app/requirements';
+import {
+  autoSchedule,
+  buildSchedulerInput,
+  editRoster,
+  getDraft,
+  publishRoster,
+  type DraftView,
+  type PublishResult,
+} from '../src/app/rosterAdmin';
+import { addDays } from '../src/domain/dates';
+import type { LeaveRequest, RosterEntry, Staff } from '../src/domain/types';
+
+// Current period 2026-11-30 .. 2027-01-10 (published). Registration for the
+// next one (2027-01-11 .. 2027-02-21) closed Mon 12/21 12:00; roster due
+// Mon 12/28 12:00. Today: Tue 12/22, the manager is scheduling.
+const CUR = '2026-11-30';
+const NEXT = '2027-01-11';
+const APP = 'https://example.github.io/shift-scheduler/';
+const FAST = { maxIterations: 3000, patience: 1000 };
+
+const person = (id: string, role: Staff['role'], extra: Partial<Staff> = {}): Staff => ({
+  id,
+  name: id.toUpperCase(),
+  shortName: id[0],
+  role,
+  allowedShifts: ['early', 'late'],
+  email: `${id}@example.com`,
+  startDate: null,
+  endDate: null,
+  ...extra,
+});
+
+const STAFF = [
+  person('p1', 'pharmacist'),
+  person('p2', 'pharmacist'),
+  person('p3', 'pharmacist'),
+  person('a1', 'assistant'),
+  person('a2', 'assistant'),
+  person('a3', 'assistant'),
+  person('a4', 'assistant', { email: '' }), // no email: never mailed
+];
+
+/** 1 pharmacist + 1 assistant on every shift: small enough to schedule fast. */
+const SMALL: RequirementRow[] = defaultRequirementRows().map((r) => ({
+  ...r,
+  min: 1,
+  ideal: r.role === 'assistant' ? 2 : 1,
+}));
+
+const leave = (staffId: string, date: string, status: LeaveRequest['status'] = 'approved'): LeaveRequest => ({
+  id: `${NEXT}-${staffId}-${date}`,
+  periodId: NEXT,
+  staffId,
+  date,
+  type: 'designated',
+  status,
+  submittedAt: '2026-12-08T04:00:00Z',
+  cancelledAt: null,
+});
+
+const manager: Viewer = { email: 'boss@example.com', staffId: null, name: '主管', isAdmin: true };
+
+function setup(opts: { rules?: Record<string, string>; roster?: RosterEntry[]; leaves?: LeaveRequest[] } = {}) {
+  const clock = new FixedClock('2026-12-22');
+  const repo = new InMemoryRepository({
+    staff: STAFF,
+    periods: [{ id: CUR, startDate: CUR, endDate: '2027-01-10', status: 'published' }],
+    roster: opts.roster ?? [],
+    leaves: opts.leaves ?? [],
+    requirements: SMALL,
+    rules: { [ADMIN_EMAIL_RULE]: manager.email, '寄送 Email 通知': '是', ...opts.rules },
+  });
+  const mailer = new RecordingMailer();
+  const deps: Deps = { repo, clock, identity: new FakeIdentityVerifier(), tokens: new MemoryTokenService(), mailer, appUrl: APP };
+  const tokenOf = (email: string) => (handleRequest(deps, { action: 'login', idToken: email }) as { data: LoginResult }).data.token;
+  const call = <T>(email: string, action: string, params: Record<string, string> = {}) =>
+    handleRequest(deps, { action, token: tokenOf(email), ...params }) as ApiResponse<T>;
+  return { deps, repo, clock, mailer, call };
+}
+
+const data = <T>(res: ApiResponse<T>): T => {
+  if (!res.ok) throw new Error(`${res.error.code}: ${res.error.message}`);
+  return res.data;
+};
+
+/** First auto-scheduled slot of a role, to edit in tests. */
+function slotOf(d: DraftView, role: Staff['role']) {
+  for (const s of d.grid.shifts) {
+    for (const r of s.rows) {
+      if (r.role !== role) continue;
+      const i = r.cells.findIndex((c) => c.kind === 'on');
+      if (i >= 0) return { date: d.grid.dates[i].date, shift: s.shift, staffId: r.staffId };
+    }
+  }
+  throw new Error('no slot');
+}
+
+/** A scheduled slot of `role` plus a same-role colleague who is off that whole day. */
+function swapOf(repo: InMemoryRepository, role: Staff['role']) {
+  const roster = repo.listRoster(NEXT, '2027-02-21');
+  for (const e of roster) {
+    if (STAFF.find((s) => s.id === e.staffId)!.role !== role) continue;
+    const sub = STAFF.find((s) => s.role === role && !roster.some((x) => x.date === e.date && x.staffId === s.id));
+    if (sub) return { slot: { date: e.date, shift: e.shift, staffId: e.staffId }, sub: sub.id };
+  }
+  throw new Error('no free colleague on any day');
+}
+
+describe('auto-schedule → preview', () => {
+  it('saves a draft for the period being scheduled, with no hard-rule violations and leave respected', () => {
+    const { deps, repo } = setup({ leaves: [leave('p1', '2027-01-12'), leave('a1', '2027-01-13')] });
+    const d = autoSchedule(deps, manager, undefined, FAST);
+    expect(d.period.id).toBe(NEXT);
+    expect(d.exists).toBe(true);
+    expect(repo.listPeriods().find((p) => p.id === NEXT)?.status).toBe('scheduling');
+
+    const roster = repo.listRoster(NEXT, '2027-02-21');
+    expect(roster.length).toBeGreaterThan(42 * 4 - 1);
+    expect(roster.every((e) => e.periodId === NEXT && e.source === 'auto')).toBe(true);
+    expect(roster.some((e) => e.staffId === 'p1' && e.date === '2027-01-12')).toBe(false);
+    expect(d.violations).toEqual([]);
+    expect(d.gaps).toEqual([]);
+    expect(repo.listAudit().at(-1)).toMatchObject({ actor: manager.email, action: '自動排班', target: NEXT });
+  });
+
+  it('counts pending leave in the preview (the scheduler does not treat it as leave)', () => {
+    const { deps } = setup({ leaves: [leave('a2', '2027-01-20', 'pending')] });
+    expect(getDraft(deps, manager).pendingLeaves).toBe(1);
+  });
+
+  it('feeds the last days of the previous roster to the scheduler (streaks across periods)', () => {
+    const history = Array.from({ length: 6 }, (_, i): RosterEntry => ({
+      periodId: CUR, date: addDays(NEXT, -6 + i), shift: 'early', staffId: 'p1', source: 'import',
+    }));
+    const { deps } = setup({ roster: history });
+    const d = autoSchedule(deps, manager, undefined, FAST);
+    expect(d.violations).toEqual([]);
+    const p1First = deps.repo.listRoster(NEXT, NEXT).filter((e) => e.staffId === 'p1');
+    expect(p1First).toEqual([]); // a 7th day in a row would break the streak limit
+    expect(buildSchedulerInput(deps, d.period).history).toHaveLength(6);
+  });
+
+  it('reads headcounts from the Requirements tab, defaults for missing rows', () => {
+    const { repo } = setup();
+    const req = loadRequirements(repo);
+    expect(req.weekday.early.assistant).toEqual({ min: 1, ideal: 2 });
+    const empty = new InMemoryRepository({ staff: [], periods: [], roster: [] });
+    expect(loadRequirements(empty).weekday.early.assistant).toEqual({ min: 3, ideal: 4 });
+  });
+
+  it('can run again before publishing, replacing the draft', () => {
+    const { deps, repo, clock } = setup();
+    autoSchedule(deps, manager, undefined, FAST);
+    const d = slotOf(getDraft(deps, manager), 'assistant');
+    editRoster(deps, manager, { date: d.date, shift: d.shift, from: d.staffId });
+    clock.advanceDays(0.01);
+    autoSchedule(deps, manager, undefined, FAST);
+    expect(repo.listRoster(NEXT, '2027-02-21').every((e) => e.source === 'auto')).toBe(true);
+  });
+});
+
+describe('manual edits', () => {
+  it('replaces a person: marks the slot manual with time and original person, and logs it', () => {
+    const { deps, repo, clock } = setup();
+    autoSchedule(deps, manager, undefined, FAST);
+    const { slot, sub } = swapOf(repo, 'assistant');
+    clock.at('2026-12-22T15:30:00+08:00');
+    const res = editRoster(deps, manager, { date: slot.date, shift: slot.shift, from: slot.staffId, to: sub });
+
+    const entry = repo.listRoster(slot.date, slot.date).find((e) => e.shift === slot.shift && e.staffId === sub)!;
+    expect(entry).toMatchObject({ source: 'manual', modifiedAt: '2026-12-22T07:30:00Z', originalStaffId: slot.staffId });
+    expect(repo.listRoster(slot.date, slot.date).some((e) => e.shift === slot.shift && e.staffId === slot.staffId)).toBe(false);
+    expect(repo.listAudit().at(-1)).toMatchObject({
+      action: '手動調整',
+      target: `${NEXT} ${slot.date} ${slot.shift === 'early' ? '早班' : '晚班'}`,
+      detail: expect.stringContaining(`${slot.staffId.toUpperCase()} → ${sub.toUpperCase()}`),
+    });
+
+    const row = res.draft.grid.shifts.find((s) => s.shift === slot.shift)!.rows.find((r) => r.staffId === sub)!;
+    const i = res.draft.grid.dates.findIndex((d) => d.date === slot.date);
+    expect(row.cells[i]).toEqual({ kind: 'on', manual: { at: '2026-12-22T07:30:00Z', originalName: slot.staffId.toUpperCase() } });
+  });
+
+  it('keeps the first original person through later changes', () => {
+    const { deps, repo } = setup();
+    const slot = slotOf(autoSchedule(deps, manager, undefined, FAST), 'pharmacist');
+    const others = ['p1', 'p2', 'p3'].filter((id) => !repo.listRoster(slot.date, slot.date).some((e) => e.staffId === id));
+    editRoster(deps, manager, { date: slot.date, shift: slot.shift, from: slot.staffId, to: others[0] });
+    // Hand it on again (rule breaks are allowed: they only warn).
+    const second = others[1] ?? slot.staffId;
+    editRoster(deps, manager, { date: slot.date, shift: slot.shift, from: others[0], to: second });
+    const entry = repo.listRoster(slot.date, slot.date).find((e) => e.shift === slot.shift && e.staffId === second)!;
+    expect(entry.originalStaffId).toBe(slot.staffId);
+  });
+
+  it('warns about a rule break but saves the change anyway', () => {
+    const { deps, repo } = setup({ leaves: [leave('a3', '2027-01-14')] });
+    autoSchedule(deps, manager, undefined, FAST);
+    const res = editRoster(deps, manager, { date: '2027-01-14', shift: 'early', to: 'a3' });
+    expect(res.warnings.map((w) => w.rule)).toContain('onLeave');
+    expect(res.draft.violations.map((v) => v.rule)).toContain('onLeave');
+    expect(repo.listRoster('2027-01-14', '2027-01-14').some((e) => e.staffId === 'a3' && e.shift === 'early')).toBe(true);
+    expect(repo.listAudit().at(-1)!.detail).toContain('警告');
+  });
+
+  it('removing someone below the minimum shows a gap', () => {
+    const { deps } = setup();
+    const draft = autoSchedule(deps, manager, undefined, FAST);
+    const slot = slotOf(draft, 'pharmacist');
+    const res = editRoster(deps, manager, { date: slot.date, shift: slot.shift, from: slot.staffId });
+    expect(res.warnings).toEqual([]);
+    expect(res.draft.gaps).toContainEqual({ date: slot.date, shift: slot.shift, role: 'pharmacist', missing: 1 });
+  });
+
+  it('refuses stale or meaningless edits', () => {
+    const { deps } = setup();
+    expect(() => editRoster(deps, manager, { date: '2027-01-12', shift: 'early', to: 'a1' })).toThrow(/還沒有班表/);
+    const slot = slotOf(autoSchedule(deps, manager, undefined, FAST), 'assistant');
+    const other = STAFF.find((s) => s.role === 'assistant' && s.id !== slot.staffId)!.id;
+    expect(() => editRoster(deps, manager, { date: slot.date, shift: slot.shift, from: other, to: slot.staffId })).toThrow();
+    expect(() => editRoster(deps, manager, { date: slot.date, shift: slot.shift, to: slot.staffId })).toThrow(/已經在這一班/);
+    expect(() => editRoster(deps, manager, { date: '2027-03-01', shift: 'early', to: 'a1' })).toThrow(/不在這一期/);
+    expect(() => editRoster(deps, manager, { date: slot.date, shift: 'night', to: 'a1' })).toThrow();
+  });
+});
+
+describe('publish', () => {
+  it('drafts are invisible to colleagues until published, then visible', () => {
+    const { deps, call } = setup();
+    autoSchedule(deps, manager, undefined, FAST);
+
+    const before = data(call<WeekRoster>('a1@example.com', 'weekRoster', { week: NEXT }));
+    expect(before.days.every((d) => !d.early.length && !d.late.length)).toBe(true);
+    expect(before.notice).toBe('1/11 起的班表確認中，預計 12/28（一）12:00 公佈');
+    const grid = call<PeriodGrid>('a1@example.com', 'periodGrid', { periodId: NEXT });
+    expect(grid.ok).toBe(false);
+
+    const res = data(call<PublishResult>(manager.email, 'adminPublishRoster'));
+    expect(res.dryRun).toBe(false);
+    const after = data(call<WeekRoster>('a1@example.com', 'weekRoster', { week: NEXT }));
+    expect(after.days.every((d) => d.early.length >= 2 && d.late.length >= 2)).toBe(true);
+    expect(after.notice).toBeNull();
+    expect(data(call<PeriodGrid>('a1@example.com', 'periodGrid', { periodId: NEXT })).period.id).toBe(NEXT);
+  });
+
+  it('emails everyone with an email once, records it, and marks the period published', () => {
+    const { deps, repo, mailer } = setup();
+    autoSchedule(deps, manager, undefined, FAST);
+    const res = publishRoster(deps, manager);
+    expect(mailer.sent.map((m) => m.to).sort()).toEqual(STAFF.filter((s) => s.email).map((s) => s.email).sort());
+    expect(mailer.sent[0].subject).toBe('【藥局排班】1/11–2/21 班表已公佈');
+    expect(mailer.sent[0].body).toContain(APP);
+    expect(repo.listNoticeKeys()).toContain(`publish:${NEXT}:p1`);
+    expect(repo.listPeriods().find((p) => p.id === NEXT)).toMatchObject({ status: 'published', publishedAt: res.publishedAt });
+    expect(repo.listAudit().at(-1)).toMatchObject({ action: '發佈班表', target: NEXT });
+    expect(() => publishRoster(deps, manager)).toThrow(/已經發佈/);
+    expect(mailer.sent).toHaveLength(6);
+  });
+
+  it('sends nothing in a dry run (寄送 Email 通知 ≠ 是) but still publishes', () => {
+    const { deps, repo, mailer } = setup({ rules: { '寄送 Email 通知': '否' } });
+    autoSchedule(deps, manager, undefined, FAST);
+    const res = publishRoster(deps, manager);
+    expect(res.dryRun).toBe(true);
+    expect(res.sent).toHaveLength(6);
+    expect(mailer.sent).toEqual([]);
+    expect(repo.listNoticeKeys()).toEqual([]);
+    expect(repo.listPeriods().find((p) => p.id === NEXT)?.status).toBe('published');
+  });
+
+  it('refuses to publish a period without a roster', () => {
+    const { deps } = setup();
+    expect(() => publishRoster(deps, manager)).toThrow(/還沒有班表/);
+  });
+
+  it('after publishing: no re-run, but direct edits still work and are logged', () => {
+    const { deps, repo } = setup();
+    const slot = slotOf(autoSchedule(deps, manager, undefined, FAST), 'assistant');
+    publishRoster(deps, manager);
+    expect(() => autoSchedule(deps, manager, undefined, FAST)).toThrow(/已發佈/);
+    editRoster(deps, manager, { date: slot.date, shift: slot.shift, from: slot.staffId });
+    expect(repo.listAudit().at(-1)).toMatchObject({ action: '修改已發佈班表' });
+  });
+});
+
+describe('access', () => {
+  it('colleagues cannot call any roster command', () => {
+    const { call } = setup();
+    for (const action of ['adminDraft', 'adminAutoSchedule', 'adminEditRoster', 'adminPublishRoster']) {
+      const res = call('a1@example.com', action, { date: '2027-01-12', shift: 'early', to: 'a1' });
+      expect(res).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    }
+  });
+
+  it('the manager runs the whole flow through the API', () => {
+    const { call } = setup();
+    const d = data(call<DraftView>(manager.email, 'adminDraft'));
+    expect(d.exists).toBe(false);
+    expect(d.periods.map((p) => p.id)).toContain(NEXT);
+    const run = data(call<DraftView>(manager.email, 'adminAutoSchedule'));
+    expect(run.violations).toEqual([]);
+    const slot = slotOf(run, 'assistant');
+    expect(data(call(manager.email, 'adminEditRoster', { date: slot.date, shift: slot.shift, from: slot.staffId }))).toBeTruthy();
+    expect(data(call<PublishResult>(manager.email, 'adminPublishRoster', { periodId: NEXT })).sent.length).toBe(6);
+  });
+});

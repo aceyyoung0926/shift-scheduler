@@ -6,6 +6,7 @@ import type {
   Mailer,
   NoticeRecord,
   Repository,
+  RequirementRow,
   SessionClaims,
   TokenService,
 } from '../../app/ports';
@@ -18,6 +19,7 @@ export interface MemoryData {
   leaves?: LeaveRequest[];
   unavailability?: ShiftUnavailability[];
   rules?: Record<string, string>;
+  requirements?: RequirementRow[];
   audit?: AuditEntry[];
   notices?: NoticeRecord[];
 }
@@ -48,6 +50,10 @@ export class InMemoryRepository implements Repository {
 
   getRules(): Record<string, string> {
     return { ...(this.data.rules ?? {}) };
+  }
+
+  listRequirements(): RequirementRow[] {
+    return [...(this.data.requirements ?? [])];
   }
 
   savePeriod(period: Period): void {
