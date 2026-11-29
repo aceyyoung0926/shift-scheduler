@@ -17,7 +17,8 @@ import type { DraftView, EditResult, PublishResult } from '../../src/app/rosterA
 import type { WeekRoster } from '../../src/app/getWeekRoster';
 import type { Deps } from '../../src/app/ports';
 import { addDays } from '../../src/domain/dates';
-import type { LeaveType, ShiftCode } from '../../src/domain/types';
+import type { LeaveType, OvertimeSignup, ShiftCode } from '../../src/domain/types';
+import type { OvertimeEntry } from '../../src/app/overtime';
 import { buildDemoData } from '../../src/demo/seed';
 
 const GAS_URL: string = import.meta.env.VITE_GAS_URL ?? '';
@@ -142,6 +143,10 @@ export const leaveApi = (session: Session) => ({
     call<BatchResult[]>({ action: 'registerLeaves', token: session.token, dates: dates.join(','), type }),
   cancelMany: (leaveIds: string[]) =>
     call<BatchResult[]>({ action: 'cancelLeaves', token: session.token, leaveIds: leaveIds.join(',') }),
+  overtimeList: (date: string) => call<OvertimeEntry[]>({ action: 'dayOvertime', token: session.token, date }),
+  signupOvertime: (date: string, shift: ShiftCode) =>
+    call<OvertimeSignup>({ action: 'signupOvertime', token: session.token, date, shift }),
+  cancelOvertime: (signupId: string) => call<OvertimeSignup>({ action: 'cancelOvertime', token: session.token, signupId }),
 });
 
 export const adminLeaveApi = (session: Session) => ({

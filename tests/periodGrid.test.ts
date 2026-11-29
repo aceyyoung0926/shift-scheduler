@@ -85,7 +85,7 @@ describe('getPeriodGrid', () => {
 
     expect(grid.period).toEqual({ id: 'P1', startDate: '2027-01-11', endDate: '2027-02-21' });
     expect(grid.dates).toHaveLength(42);
-    expect(grid.dates[2]).toEqual({ date: '2027-01-13', weekday: 2, isToday: true });
+    expect(grid.dates[2]).toEqual({ date: '2027-01-13', weekday: 2, isToday: true, special: null });
     expect(grid.shifts.map((s) => s.shift)).toEqual(['early', 'late']);
     // Only people who can work the shift get a row.
     expect(grid.shifts[0].rows.map((r) => r.staffId)).toEqual(['p1', 'a1', 'a2']);

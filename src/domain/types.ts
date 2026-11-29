@@ -73,3 +73,36 @@ export interface ShiftUnavailability {
 
 /** Statuses that keep a person off the roster (and count toward daily caps). */
 export const BLOCKING_LEAVE_STATUSES: readonly LeaveStatus[] = ['active', 'pending', 'approved'];
+
+/** 國定假日 / 只開早班 / 加班日. */
+export type SpecialDayKind = 'holiday' | 'earlyOnly' | 'overtime';
+
+/**
+ * A day with its own staffing rule (SpecialDays tab, kept by the manager):
+ * a holiday gets only the minimum headcount of its weekday/weekend type; an
+ * early-only day (除夕) has no late shift; an overtime day (初一、初二) is not
+ * scheduled automatically and is staffed only by people who signed up.
+ */
+export interface SpecialDay {
+  date: IsoDate;
+  kind: SpecialDayKind;
+  note: string;
+  /** Overtime days: places per shift for each role. */
+  overtimeQuota: Record<Role, number>;
+}
+
+/** 有效 / 已取消. */
+export type OvertimeStatus = 'active' | 'cancelled';
+
+/** A colleague's sign-up for one shift of an overtime day. */
+export interface OvertimeSignup {
+  id: string;
+  periodId: string;
+  staffId: string;
+  date: IsoDate;
+  shift: ShiftCode;
+  status: OvertimeStatus;
+  /** Server receipt time, ISO 8601 with seconds. */
+  submittedAt: string;
+  cancelledAt: string | null;
+}

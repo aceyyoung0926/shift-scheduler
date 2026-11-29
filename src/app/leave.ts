@@ -6,6 +6,8 @@ import {
   type LeaveStatus,
   type LeaveType,
   type Role,
+  type ShiftCode,
+  type SpecialDayKind,
   type Staff,
 } from '../domain/types';
 import type { Viewer } from './auth';
@@ -96,7 +98,23 @@ export interface DayStatus {
   full: boolean;
   /** The viewer's own leave that day, if any. */
   mine: { id: string; type: LeaveType; status: LeaveStatus } | null;
+  /** Holiday / early-only / overtime day, if it is one. */
+  special: { kind: SpecialDayKind; note: string } | null;
+  /** Overtime days only: sign-up places for the viewer's role, per shift. */
+  overtime: OvertimeDay | null;
 }
+
+export interface OvertimeSlot {
+  /** Places for the viewer's role, and how many are taken. */
+  quota: number;
+  taken: number;
+  /** The viewer may work this shift. */
+  allowed: boolean;
+  /** The viewer's own sign-up id for this shift. */
+  mine: string | null;
+}
+
+export type OvertimeDay = Record<ShiftCode, OvertimeSlot>;
 
 export interface RegistrationView {
   window: RegistrationWindow;
@@ -112,10 +130,15 @@ export function getRegistration(deps: Deps, viewer: Viewer): RegistrationView {
   const window = currentWindow(deps, rules);
   const staff = deps.repo.listStaff();
   const role: Role = staff.find((s) => s.id === viewer.staffId)?.role ?? 'assistant';
+  const me = staff.find((s) => s.id === viewer.staffId);
   const roleIds = new Set(staff.filter((s) => s.role === role).map((s) => s.id));
   const leaves = deps.repo
     .listLeaves(window.startDate, window.endDate)
     .filter((l) => l.periodId === window.periodId && ACTIVE.includes(l.status));
+  const specials = new Map(deps.repo.listSpecialDays(window.startDate, window.endDate).map((d) => [d.date, d]));
+  const signups = deps.repo
+    .listOvertime(window.startDate, window.endDate)
+    .filter((o) => o.periodId === window.periodId && o.status === 'active' && roleIds.has(o.staffId));
 
   const len = Math.round((Date.parse(window.endDate) - Date.parse(window.startDate)) / DAY_MS) + 1;
   const days = datesFrom(window.startDate, len).map((date): DayStatus => {
@@ -123,6 +146,16 @@ export function getRegistration(deps: Deps, viewer: Viewer): RegistrationView {
     const taken = that.filter((l) => roleIds.has(l.staffId)).length;
     const cap = dailyCap(rules, role, date);
     const mine = that.find((l) => l.staffId === viewer.staffId);
+    const special = specials.get(date);
+    const slot = (shift: ShiftCode): OvertimeSlot => {
+      const on = signups.filter((o) => o.date === date && o.shift === shift);
+      return {
+        quota: special!.overtimeQuota[role],
+        taken: on.length,
+        allowed: !!me?.allowedShifts.includes(shift),
+        mine: on.find((o) => o.staffId === viewer.staffId)?.id ?? null,
+      };
+    };
     return {
       date,
       weekday: weekdayIndex(date),
@@ -130,6 +163,8 @@ export function getRegistration(deps: Deps, viewer: Viewer): RegistrationView {
       cap,
       full: taken >= cap,
       mine: mine ? { id: mine.id, type: mine.type, status: mine.status } : null,
+      special: special ? { kind: special.kind, note: special.note } : null,
+      overtime: special?.kind === 'overtime' ? { early: slot('early'), late: slot('late') } : null,
     };
   });
 
@@ -224,6 +259,7 @@ export class LeaveTx {
   private readonly added: LeaveRequest[] = [];
   private readonly updated: LeaveRequest[] = [];
   private readonly audits: AuditEntry[] = [];
+  private readonly overtimeDays: Set<IsoDate>;
 
   constructor(
     private readonly deps: Deps,
@@ -236,6 +272,9 @@ export class LeaveTx {
       .listLeaves(window.startDate, window.endDate)
       .filter((l) => l.periodId === window.periodId && ACTIVE.includes(l.status));
     this.now = deps.clock.now();
+    this.overtimeDays = new Set(
+      deps.repo.listSpecialDays(window.startDate, window.endDate).filter((d) => d.kind === 'overtime').map((d) => d.date),
+    );
   }
 
   private person(staffId: string): Staff {
@@ -278,6 +317,8 @@ export class LeaveTx {
     if (!date || !isIsoDate(date) || date < w.startDate || date > w.endDate) {
       throw new AppError('INVALID_DATE', `${date ?? ''} 不在這一期`);
     }
+    // Nobody is scheduled on an overtime day unless they sign up, so there is nothing to take leave from.
+    if (!byManager && this.overtimeDays.has(date)) throw new AppError('INVALID_DATE', `${md(date)} 是加班日，不用請假`);
     const person = this.person(staffId);
     if (this.active.some((l) => l.staffId === staffId && l.date === date)) {
       throw new AppError('ALREADY', `${md(date)} ${person.name} 已經登記過了`);

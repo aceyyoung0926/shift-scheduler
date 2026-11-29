@@ -112,6 +112,8 @@ export function setupSheets(): string {
   ensure(SHEETS.unavailability);
   ensure(SHEETS.audit);
   ensure(SHEETS.notices);
+  ensure(SHEETS.specialDays);
+  ensure(SHEETS.overtime);
 
   const ruleNames = rulesSheet.getLastRow() > 1
     ? rulesSheet.getRange(2, 1, rulesSheet.getLastRow() - 1, 1).getValues().map((r) => String(r[0]).trim())

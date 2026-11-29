@@ -1,8 +1,7 @@
 import type { Board } from './board';
 import { ROLES, SHIFTS } from './board';
 import { compareScores, evaluate, type ScoringContext } from './score';
-import { weekdayIndex } from '../domain/dates';
-import { dayTypeOf, type RosterState } from './state';
+import type { RosterState } from './state';
 import type { Assignment, Score } from './types';
 
 export interface ImproveOptions {
@@ -17,8 +16,6 @@ export interface ImproveOptions {
 export const DEFAULT_IMPROVE: ImproveOptions = { maxIterations: 60_000, patience: 15_000, timeLimitMs: 90_000 };
 
 type Op = { kind: 'add' | 'remove'; a: Assignment };
-
-const isWeekend = (date: string) => weekdayIndex(date) >= 5;
 
 /**
  * Local search on the soft rules. Every move keeps all hard rules (each add
@@ -36,13 +33,19 @@ export function improve(
   const staff = state.input.staff;
   const dates = state.dates;
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(random() * xs.length)];
+  const weekendSet = new Set(ctx.weekendDates);
+  const isWeekend = (date: string) => weekendSet.has(date);
 
   /** Applies ops in order; on any illegal add, undoes everything. */
   const apply = (ops: Op[]): Op[] | null => {
     const done: Op[] = [];
     for (const op of ops) {
       if (op.kind === 'add') {
-        if (!state.canAssign(op.a.staffId, op.a.date, op.a.shift)) {
+        const role = state.staffById.get(op.a.staffId)!.role;
+        if (
+          !state.canAssign(op.a.staffId, op.a.date, op.a.shift) ||
+          board.count(op.a.date, op.a.shift, role) >= state.need(op.a.date, op.a.shift, role).cap
+        ) {
           undo(done);
           return null;
         }
@@ -72,8 +75,7 @@ export function improve(
   const proposeFill = (): Op[] | null => {
     const date = pick(dates);
     const shift = pick(SHIFTS);
-    const dayType = dayTypeOf(date);
-    const short = ROLES.filter((role) => board.count(date, shift, role) < state.input.requirements[dayType][shift][role].ideal);
+    const short = ROLES.filter((role) => board.count(date, shift, role) < state.need(date, shift, role).ideal);
     if (!short.length) return null;
     const role = pick(short);
     const week = weekOf.get(date);

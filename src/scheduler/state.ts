@@ -1,11 +1,9 @@
-import { addDays, datesFrom, mondayOf, weekdayIndex } from '../domain/dates';
-import type { IsoDate, LeaveStatus, LeaveType, ShiftCode, Staff } from '../domain/types';
-import type { Assignment, DayType, HardRule, SchedulerInput } from './types';
+import { addDays, datesFrom, mondayOf } from '../domain/dates';
+import type { IsoDate, LeaveStatus, LeaveType, Role, ShiftCode, SpecialDay, Staff } from '../domain/types';
+import { needOn, type SlotNeed } from './days';
+import type { Assignment, HardRule, SchedulerInput } from './types';
 
-export function dayTypeOf(date: IsoDate): DayType {
-  const wd = weekdayIndex(date);
-  return wd === 5 ? 'saturday' : wd === 6 ? 'sunday' : 'weekday';
-}
+export { dayTypeOf } from './days';
 
 /** Leave that keeps someone off the roster for the whole day. */
 const EFFECTIVE_LEAVE: readonly LeaveStatus[] = ['active', 'approved'];
@@ -21,6 +19,9 @@ export class RosterState {
   private readonly unavailable = new Set<string>(); // date/staffId/shift
   /** staffId -> date -> shift, including history days. */
   private readonly worked = new Map<string, Map<IsoDate, ShiftCode>>();
+  readonly specialByDate: Map<IsoDate, SpecialDay>;
+  private readonly signedUp = new Set<string>(); // date/staffId/shift
+  private readonly needs = new Map<string, SlotNeed>(); // date/shift/role
 
   constructor(readonly input: SchedulerInput) {
     this.dates = datesFrom(input.startDate, input.days);
@@ -29,6 +30,8 @@ export class RosterState {
       if (EFFECTIVE_LEAVE.includes(l.status)) this.leave.set(`${l.date}/${l.staffId}`, l.type);
     }
     for (const u of input.unavailability) this.unavailable.add(`${u.date}/${u.staffId}/${u.shift}`);
+    this.specialByDate = new Map((input.specialDays ?? []).map((d) => [d.date, d]));
+    for (const o of input.overtime ?? []) this.signedUp.add(`${o.date}/${o.staffId}/${o.shift}`);
     for (const h of input.history) {
       if (h.date < input.startDate) this.mark(h.staffId, h.date, h.shift);
     }
@@ -37,6 +40,26 @@ export class RosterState {
   private mark(staffId: string, date: IsoDate, shift: ShiftCode): void {
     if (!this.worked.has(staffId)) this.worked.set(staffId, new Map());
     this.worked.get(staffId)!.set(date, shift);
+  }
+
+  /** Headcount of a shift and role on a date, special days applied. */
+  need(date: IsoDate, shift: ShiftCode, role: Role): SlotNeed {
+    const k = `${date}/${shift}/${role}`;
+    let n = this.needs.get(k);
+    if (!n) {
+      n = needOn(this.input.requirements, this.specialByDate.get(date), date, shift, role);
+      this.needs.set(k, n);
+    }
+    return n;
+  }
+
+  /** Did the person sign up for either shift of this overtime day? */
+  signedUpOn(staffId: string, date: IsoDate): boolean {
+    return this.signedUp.has(`${date}/${staffId}/early`) || this.signedUp.has(`${date}/${staffId}/late`);
+  }
+
+  isOvertimeDay(date: IsoDate): boolean {
+    return this.specialByDate.get(date)?.kind === 'overtime';
   }
 
   leaveOn(staffId: string, date: IsoDate): LeaveType | undefined {
@@ -104,6 +127,9 @@ export class RosterState {
     if (!s.allowedShifts.includes(shift)) out.push('shiftNotAllowed');
     if (this.leave.has(`${date}/${staffId}`)) out.push('onLeave');
     if (this.unavailable.has(`${date}/${staffId}/${shift}`)) out.push('shiftUnavailable');
+    const special = this.specialByDate.get(date)?.kind;
+    if (special === 'earlyOnly' && shift === 'late') out.push('shiftClosed');
+    if (special === 'overtime' && !this.signedUp.has(`${date}/${staffId}/${shift}`)) out.push('notSignedUp');
     const already = this.shiftOn(staffId, date);
     if (already) out.push('twoShiftsInADay');
     const weekAfter = this.daysInWeek(staffId, date) + (already ? 0 : 1);
