@@ -8,6 +8,7 @@ import {
   demoEmail,
   fetchBanners,
   fetchPeriodGrid,
+  fetchYearStats,
   fetchWeekRoster,
   importPeriod,
   leaveApi,
@@ -25,6 +26,8 @@ import { consumeRedirect, startGoogleLogin } from './googleLogin';
 import { gridHtml } from './grid';
 import { statsTableHtml } from './stats';
 import { showStatsPage, type StatsLoader } from './statsPage';
+import { showYearStatsPage, type YearStatsLoader } from './yearStatsPage';
+import type { YearStats } from '../../src/app/yearStats';
 import { showImportPage } from './importPage';
 import { showLeavePage } from './leavePage';
 import { showAdminLeavePage } from './adminLeavePage';
@@ -200,7 +203,9 @@ function footerHtml(): string {
       ? '<button class="primary small" data-admin-roster>排班</button><button class="primary small" data-admin-leave>休假管理</button>'
       : '';
   // Wide screens show the stats under the grid; portrait phones open them on their own page.
-  const stats = isWide() ? '' : '<button class="primary small" data-stats>統計</button>';
+  const stats =
+    (isWide() ? '' : '<button class="primary small" data-stats>統計</button>') +
+    '<button class="primary small" data-year-stats>年度統計</button>';
   return `<footer>${leave}${stats}<div>${esc(v.name)}${v.isAdmin && v.name !== '主管' ? '（主管）' : ''}${admin} · <button class="link" data-logout>登出</button></div></footer>`;
 }
 
@@ -238,6 +243,27 @@ function statsLoader(s: Session): StatsLoader {
       const hit = cache.load<PeriodGrid>(gridKey(periodId));
       if (!hit) throw new Error('離線中：這一期沒有存在這台裝置上，連上網路後再看。');
       return { grid: hit.data, note: `離線中 · ${lastUpdatedText(hit.savedAt)}` };
+    }
+  };
+}
+
+/** Year stats page data: from the server, or this device's copy when offline. */
+function yearStatsLoader(s: Session): YearStatsLoader {
+  return async (year) => {
+    const cache = rosterCache(s);
+    const key = (y: number | undefined) => `year:${y ?? 'current'}`;
+    try {
+      const stats = await fetchYearStats(s, year);
+      cache.save(key(year), stats, Date.now());
+      if (year === undefined) cache.save(key(stats.year), stats, Date.now());
+      setOffline(false);
+      return { stats, note: '' };
+    } catch (err) {
+      if (!isNetworkError(err)) throw err;
+      setOffline(true);
+      const hit = cache.load<YearStats>(key(year));
+      if (!hit) throw new Error('離線中：這一年的統計沒有存在這台裝置上，連上網路後再看。');
+      return { stats: hit.data, note: `離線中 · ${lastUpdatedText(hit.savedAt)}` };
     }
   };
 }
@@ -439,6 +465,9 @@ app.addEventListener('click', (e) => {
   } else if (t.hasAttribute('data-stats') && session) {
     const s = session;
     openSubPage((done) => showStatsPage(app, statsLoader(s), done).refresh);
+  } else if (t.hasAttribute('data-year-stats') && session) {
+    const s = session;
+    openSubPage((done) => showYearStatsPage(app, yearStatsLoader(s), s.viewer.isAdmin, done).refresh);
   } else if (t.hasAttribute('data-import') && session) {
     const s = session;
     openSubPage((done) => {

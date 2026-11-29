@@ -15,6 +15,7 @@ import type { BatchResult, DayEntry, RegistrationView } from '../../src/app/leav
 import type { LeaveOverview } from '../../src/app/leaveAdmin';
 import type { DraftView, EditResult, PublishResult } from '../../src/app/rosterAdmin';
 import type { WeekRoster } from '../../src/app/getWeekRoster';
+import type { YearStats } from '../../src/app/yearStats';
 import type { Deps } from '../../src/app/ports';
 import { addDays } from '../../src/domain/dates';
 import type { LeaveType, OvertimeSignup, ShiftCode } from '../../src/domain/types';
@@ -137,6 +138,10 @@ export function fetchBanners(session: Session): Promise<Banner[]> {
 
 export function fetchPeriodGrid(session: Session, periodId: string | undefined): Promise<PeriodGrid> {
   return call<PeriodGrid>({ action: 'periodGrid', token: session.token, periodId });
+}
+
+export function fetchYearStats(session: Session, year: number | undefined): Promise<YearStats> {
+  return call<YearStats>({ action: 'yearStats', token: session.token, year: year ? String(year) : undefined });
 }
 
 export function importPeriod(session: Session, payload: ImportPayload, dryRun: boolean): Promise<ImportResult> {
