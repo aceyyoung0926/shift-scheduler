@@ -4,6 +4,7 @@ import type { PeriodStatus, ShiftCode } from '../../src/domain/types';
 import type { Flag, Violation } from '../../src/scheduler/types';
 
 import { gridTableHtml } from './grid';
+import { buildPrintSheet, downloadPng, printSheet, type Paper } from './printSheet';
 import { statsTableHtml } from './stats';
 import { toTop, userBadge } from './ui';
 
@@ -27,6 +28,15 @@ function taipei(ms: number | string): string {
   const t = new Date((typeof ms === 'string' ? Date.parse(ms) : ms) + 8 * 3_600_000).toISOString();
   return `${mdw(t.slice(0, 10))}${t.slice(11, 16)}`;
 }
+
+/** "2027/1/13 10:00" in Taipei time. */
+function taipeiStamp(ms: number): string {
+  const t = new Date(ms + 8 * 3_600_000).toISOString();
+  return `${t.slice(0, 4)}/${Number(t.slice(5, 7))}/${Number(t.slice(8, 10))} ${t.slice(11, 16)}`;
+}
+
+const sheetOf = (view: DraftView) =>
+  buildPrintSheet(view.grid, { draft: view.period.status !== 'published', printedAt: taipeiStamp(Date.now()) });
 
 type Selected = { shift: ShiftCode; staffId: string; date: string };
 
@@ -167,6 +177,13 @@ export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDon
         <section class="panel"><h2>缺口（${view.gaps.length}）</h2>${gaps}
           <h2>違反規則（${view.violations.length}）</h2>${violations}
           <h2>軟規則標記（${view.flags.length}）</h2>${flags}</section>
+        <section class="panel"><h2>列印與分享</h2>
+          <div class="actions">
+            <button class="primary small" data-print="A4">列印 A4</button>
+            <button class="primary small" data-print="A3">列印 A3</button>
+            <button class="primary small" data-png>下載班表圖片（PNG）</button>
+          </div>
+          <p class="fine">一頁六週，上早班、下晚班，附本期統計；休假只印「休」。${published ? '' : '尚未發佈，會印上「草稿」。'}</p></section>
         ${gridTableHtml(view.grid, { editable: true, selected })}
         <p class="legend">點格子可排上、移除或換人。● 上班　<span class="manual-key">●</span> 手動調整　休 特 年 休假　× 不排此班　紅字人數＝低於最少</p>
         ${statsTableHtml(view.grid)}`
@@ -283,6 +300,16 @@ export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDon
           ? `試跑模式（規則「寄送 Email 通知」不是「是」）：沒有寄信，原本會寄 ${res.sent.length} 封。`
           : `已寄出 ${res.sent.length} 封通知${res.deferred.length ? `，${res.deferred.length} 封因今日額度用完沒寄` : ''}。`;
         return `<p class="ok">已發佈，同事現在看得到這一期班表。</p><p class="fine">${mail}</p>`;
+      });
+    } else if (t.dataset.print) {
+      printSheet(sheetOf(view), t.dataset.print as Paper);
+    } else if (t.hasAttribute('data-png')) {
+      const sheet = sheetOf(view);
+      void downloadPng(sheet, `班表_${view.period.startDate}.png`).then((how) => {
+        if (how === 'downloaded') {
+          toast = '<span class="ok">已下載班表圖片。</span>';
+          render();
+        }
       });
     } else if (t.hasAttribute('data-toast-close')) {
       toast = '';
