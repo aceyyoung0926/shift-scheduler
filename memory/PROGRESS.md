@@ -91,3 +91,7 @@
 - 2026-11-29: PR #23 merged, Pages deployed (sw shell-v2 live). First phone try failed only because the PR was not merged yet. Remaining: on a phone: open once online, airplane mode, reopen the app.
 - 2026-11-29: Phone acceptance passed (airplane mode shows cached weeks + 離線中 · 最後更新, leave blocked). #9 closed. Next: T12a #14 per-period stats.
 - 2026-11-29: User asked to make the manual roster the live current period (real data for testing; next period 2027-01-11 is the one to be auto-scheduled and published). Done via the Sheets connector: auto draft kept as tab `Roster備份_1130自動`, Roster rows replaced with the 337 rows of `Roster備份_1130手排` (values only), Periods 2026-11-30 → 已發佈 (發佈時間 left blank as after the original import; no publish mail sent).
+
+## 2026-11-29 (T12a per-period stats, #14)
+- Built: `src/app/periodStats.ts` computePeriodStats (per person: days per Mon–Sun week with target and red/orange mark, total days, early shifts, weekend days, holiday days, overtime days), attached to `getPeriodGrid` as `stats`. PWA: `web/src/stats.ts` table under the grid on wide screens and on the manager roster page; portrait phones get a 統計 footer button → `web/src/statsPage.ts` (period ◀▶, offline falls back to the cached grid). 179 tests (8 new). Verified in the local demo (wide + 390 px iframe).
+- Remaining for acceptance: deploy GAS + merge (Pages), then compare the 2026-11-30 period's stats with the manager's original Excel stats (needs the workbook / the user).

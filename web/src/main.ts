@@ -23,6 +23,8 @@ import {
 } from './api';
 import { consumeRedirect, startGoogleLogin } from './googleLogin';
 import { gridHtml } from './grid';
+import { statsTableHtml } from './stats';
+import { showStatsPage, type StatsLoader } from './statsPage';
 import { showImportPage } from './importPage';
 import { showLeavePage } from './leavePage';
 import { showAdminLeavePage } from './adminLeavePage';
@@ -197,7 +199,9 @@ function footerHtml(): string {
     : v.isAdmin
       ? '<button class="primary small" data-admin-roster>排班</button><button class="primary small" data-admin-leave>休假管理</button>'
       : '';
-  return `<footer>${leave}<div>${esc(v.name)}${v.isAdmin && v.name !== '主管' ? '（主管）' : ''}${admin} · <button class="link" data-logout>登出</button></div></footer>`;
+  // Wide screens show the stats under the grid; portrait phones open them on their own page.
+  const stats = isWide() ? '' : '<button class="primary small" data-stats>統計</button>';
+  return `<footer>${leave}${stats}<div>${esc(v.name)}${v.isAdmin && v.name !== '主管' ? '（主管）' : ''}${admin} · <button class="link" data-logout>登出</button></div></footer>`;
 }
 
 /**
@@ -217,6 +221,25 @@ function openSubPage(show: (done: () => void) => (() => Promise<void>) | null): 
     firstRender = true; // back on the roster: pin today again
     void loadView();
   });
+}
+
+/** Stats page data: the period grid from the server, or this device's copy when offline. */
+function statsLoader(s: Session): StatsLoader {
+  return async (periodId) => {
+    const cache = rosterCache(s);
+    try {
+      const grid = await fetchPeriodGrid(s, periodId);
+      for (const k of gridKeysFor(periodId, grid)) cache.save(k, grid, Date.now());
+      setOffline(false);
+      return { grid, note: '' };
+    } catch (err) {
+      if (!isNetworkError(err)) throw err;
+      setOffline(true);
+      const hit = cache.load<PeriodGrid>(gridKey(periodId));
+      if (!hit) throw new Error('離線中：這一期沒有存在這台裝置上，連上網路後再看。');
+      return { grid: hit.data, note: `離線中 · ${lastUpdatedText(hit.savedAt)}` };
+    }
+  };
 }
 
 // ---- flows ----
@@ -242,7 +265,7 @@ function renderGrid(grid: PeriodGrid, keepScroll: boolean): void {
   const wrap0 = app.querySelector<HTMLElement>('.grid-wrap');
   const left = wrap0?.scrollLeft ?? 0;
   shownGrid = grid;
-  app.innerHTML = syncHtml() + bannersHtml() + gridHtml(grid) + footerHtml();
+  app.innerHTML = syncHtml() + bannersHtml() + gridHtml(grid) + statsTableHtml(grid) + footerHtml();
   const wrap = app.querySelector<HTMLElement>('.grid-wrap');
   if (keepScroll) {
     if (wrap) wrap.scrollLeft = left;
@@ -413,6 +436,9 @@ app.addEventListener('click', (e) => {
   } else if (t.hasAttribute('data-admin-roster') && session) {
     const s = session;
     openSubPage((done) => showAdminRosterPage(app, adminRosterApi(s), done).refresh);
+  } else if (t.hasAttribute('data-stats') && session) {
+    const s = session;
+    openSubPage((done) => showStatsPage(app, statsLoader(s), done).refresh);
   } else if (t.hasAttribute('data-import') && session) {
     const s = session;
     openSubPage((done) => {
