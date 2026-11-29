@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest';
+import {
+  FakeIdentityVerifier,
+  FixedClock,
+  InMemoryRepository,
+  MemoryTokenService,
+} from '../src/adapters/memory/InMemoryRepository';
+import { handleRequest, type ApiResponse } from '../src/app/api';
+import { ADMIN_EMAIL_RULE, type LoginResult } from '../src/app/auth';
+import type { RegistrationView } from '../src/app/leave';
+import type { OvertimeEntry } from '../src/app/overtime';
+import type { Deps } from '../src/app/ports';
+import { buildSchedulerInput } from '../src/app/rosterAdmin';
+import type { OvertimeSignup, ShiftCode, SpecialDay, Staff } from '../src/domain/types';
+
+// Registration for the period 2027-01-11 .. 2027-02-21 is open
+// 2026-12-07 12:00 .. 2026-12-21 12:00 (Taipei). Lunar New Year days in it:
+// 2/5 early only, 2/6 and 2/7 overtime.
+const CLOSE = '2026-12-21T12:00:00+08:00';
+const EVE = '2027-02-05';
+const NY1 = '2027-02-06';
+const NY2 = '2027-02-07';
+
+const person = (id: string, role: Staff['role'], allowedShifts: ShiftCode[] = ['early', 'late']): Staff => ({
+  id,
+  name: id.toUpperCase(),
+  shortName: id[0],
+  role,
+  allowedShifts,
+  email: `${id}@example.com`,
+  startDate: null,
+  endDate: null,
+});
+
+const SPECIAL: SpecialDay[] = [
+  { date: EVE, kind: 'earlyOnly', note: '除夕', overtimeQuota: { pharmacist: 1, assistant: 2 } },
+  { date: NY1, kind: 'overtime', note: '初一', overtimeQuota: { pharmacist: 1, assistant: 2 } },
+  { date: NY2, kind: 'overtime', note: '初二', overtimeQuota: { pharmacist: 0, assistant: 1 } },
+];
+
+function setup(at = '2026-12-08T09:00:00+08:00') {
+  const clock = new FixedClock('2026-12-08');
+  clock.at(at);
+  const repo = new InMemoryRepository({
+    staff: [
+      person('p1', 'pharmacist'),
+      person('p2', 'pharmacist'),
+      person('a1', 'assistant'),
+      person('a2', 'assistant'),
+      person('a3', 'assistant'),
+      person('ae', 'assistant', ['early']),
+    ],
+    periods: [{ id: '2026-11-30', startDate: '2026-11-30', endDate: '2027-01-10', status: 'published' }],
+    roster: [],
+    rules: { [ADMIN_EMAIL_RULE]: 'boss@example.com' },
+    specialDays: SPECIAL,
+  });
+  const deps: Deps = { repo, clock, identity: new FakeIdentityVerifier(), tokens: new MemoryTokenService() };
+  const tokens = new Map<string, string>();
+  const as = (who: string) => {
+    if (!tokens.has(who)) {
+      const email = who === 'boss' ? 'boss@example.com' : `${who}@example.com`;
+      const res = handleRequest(deps, { action: 'login', idToken: email });
+      tokens.set(who, (res as { data: LoginResult }).data.token);
+    }
+    return tokens.get(who)!;
+  };
+  const call = (who: string, action: string, params: Record<string, string> = {}) =>
+    handleRequest(deps, { action, token: as(who), ...params });
+  const signup = (who: string, date: string, shift: ShiftCode) => call(who, 'signupOvertime', { date, shift });
+  return { deps, clock, repo, call, signup };
+}
+
+const code = (res: ApiResponse) => (res.ok ? 'OK' : res.error.code);
+const signupOf = (res: ApiResponse) => (res as { data: OvertimeSignup }).data;
+
+describe('overtime sign-up window', () => {
+  it('opens and closes with leave registration', () => {
+    const before = setup('2026-12-07T11:59:59+08:00');
+    expect(code(before.signup('a1', NY1, 'early'))).toBe('CLOSED');
+
+    const { clock, signup, call } = setup('2026-12-07T12:00:00+08:00');
+    const res = signup('a1', NY1, 'early');
+    expect(code(res)).toBe('OK');
+    expect(signupOf(res)).toMatchObject({ periodId: '2027-01-11', staffId: 'a1', date: NY1, shift: 'early', status: 'active' });
+
+    clock.at(CLOSE);
+    expect(code(call('a1', 'cancelOvertime', { signupId: signupOf(res).id }))).toBe('CLOSED');
+  });
+
+  it('only takes overtime days of the period', () => {
+    const { signup } = setup();
+    expect(code(signup('a1', EVE, 'early'))).toBe('INVALID_DATE');
+    expect(code(signup('a1', '2027-03-01', 'early'))).toBe('INVALID_DATE');
+  });
+});
+
+describe('role and shift limits', () => {
+  it('refuses a shift the person may not work', () => {
+    const { signup } = setup();
+    expect(code(signup('ae', NY1, 'late'))).toBe('FORBIDDEN');
+    expect(code(signup('ae', NY1, 'early'))).toBe('OK');
+  });
+
+  it('refuses a role with no places that day', () => {
+    const { signup } = setup();
+    expect(code(signup('p1', NY2, 'early'))).toBe('FORBIDDEN');
+  });
+
+  it('allows one shift per day', () => {
+    const { signup } = setup();
+    expect(code(signup('a1', NY1, 'early'))).toBe('OK');
+    expect(code(signup('a1', NY1, 'late'))).toBe('ALREADY');
+    expect(code(signup('a1', NY2, 'late'))).toBe('OK');
+  });
+
+  it('refuses someone on leave that day', () => {
+    const { signup, call } = setup();
+    expect(code(call('boss', 'adminRegisterLeaves', { staffId: 'a1', dates: NY1, type: 'annual' }))).toBe('OK');
+    expect(code(signup('a1', NY1, 'early'))).toBe('INVALID_INPUT');
+  });
+
+  it('refuses a colleague registering leave on an overtime day', () => {
+    const { call } = setup();
+    expect(code(call('a1', 'registerLeave', { date: NY1 }))).toBe('INVALID_DATE');
+    expect(code(call('a1', 'registerLeave', { date: EVE }))).toBe('OK');
+  });
+});
+
+describe('places', () => {
+  it('locks a shift once its role quota is reached, per role', () => {
+    const { signup } = setup();
+    expect(code(signup('a1', NY1, 'early'))).toBe('OK');
+    expect(code(signup('a2', NY1, 'early'))).toBe('OK');
+    expect(code(signup('a3', NY1, 'early'))).toBe('FULL');
+    // Pharmacists have their own place; the other shift is separate.
+    expect(code(signup('p1', NY1, 'early'))).toBe('OK');
+    expect(code(signup('p2', NY1, 'early'))).toBe('FULL');
+    expect(code(signup('a3', NY1, 'late'))).toBe('OK');
+  });
+
+  it('frees the place at once on cancel; only own sign-ups can be cancelled', () => {
+    const { signup, call, repo } = setup();
+    const mine = signupOf(signup('a1', NY2, 'early'));
+    expect(code(signup('a2', NY2, 'early'))).toBe('FULL');
+    expect(code(call('a2', 'cancelOvertime', { signupId: mine.id }))).toBe('NOT_FOUND');
+    expect(code(call('a1', 'cancelOvertime', { signupId: mine.id }))).toBe('OK');
+    expect(code(signup('a2', NY2, 'early'))).toBe('OK');
+    expect(repo.listAudit().map((a) => a.action)).toEqual(['報名加班', '取消加班', '報名加班']);
+  });
+});
+
+describe('calendar and day list', () => {
+  it('marks special days and shows the viewer’s places per shift', () => {
+    const { signup, call } = setup();
+    signup('a1', NY1, 'early');
+    const view = (call('ae', 'registration') as { data: RegistrationView }).data;
+    const eve = view.days.find((d) => d.date === EVE)!;
+    expect(eve.special).toEqual({ kind: 'earlyOnly', note: '除夕' });
+    expect(eve.overtime).toBeNull();
+    const ny1 = view.days.find((d) => d.date === NY1)!;
+    expect(ny1.special?.kind).toBe('overtime');
+    expect(ny1.overtime).toEqual({
+      early: { quota: 2, taken: 1, allowed: true, mine: null },
+      late: { quota: 2, taken: 0, allowed: false, mine: null },
+    });
+    expect(view.days.find((d) => d.date === '2027-01-13')!.special).toBeNull();
+  });
+
+  it('lists who signed up, first come first', () => {
+    const { clock, signup, call } = setup();
+    signup('a2', NY1, 'late');
+    clock.at('2026-12-08T09:00:05+08:00');
+    signup('a1', NY1, 'early');
+    const list = (call('a1', 'dayOvertime', { date: NY1 }) as { data: OvertimeEntry[] }).data;
+    expect(list.map((e) => `${e.name}/${e.shift}/${e.isMe}`)).toEqual(['A2/late/false', 'A1/early/true']);
+  });
+});
+
+describe('scheduler input', () => {
+  it('carries the special days and the active sign-ups of the period', () => {
+    const { deps, signup, call } = setup();
+    signup('a1', NY1, 'early');
+    const cancelled = signupOf(signup('a2', NY1, 'late'));
+    call('a2', 'cancelOvertime', { signupId: cancelled.id });
+    const inp = buildSchedulerInput(deps, { id: '2027-01-11', startDate: '2027-01-11', endDate: '2027-02-21', status: 'scheduling' });
+    expect(inp.specialDays?.map((d) => d.date)).toEqual([EVE, NY1, NY2]);
+    expect(inp.overtime).toEqual([{ date: NY1, shift: 'early', staffId: 'a1' }]);
+  });
+});

@@ -3,7 +3,7 @@ import type { IsoDate } from '../domain/types';
 import { Board, ROLES, SHIFTS, type Slot } from './board';
 import { DEFAULT_IMPROVE, improve, type ImproveOptions } from './improve';
 import { evaluate, scoringContext, softFlags } from './score';
-import { dayTypeOf, RosterState } from './state';
+import { RosterState } from './state';
 import { gapsOf } from './review';
 import type { Assignment, ScheduleResult, SchedulerInput } from './types';
 
@@ -33,7 +33,7 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
 
   const slotsOf = (date: IsoDate): Slot[] =>
     SHIFTS.flatMap((shift) =>
-      ROLES.map((role) => ({ date, shift, role, min: input.requirements[dayTypeOf(date)][shift][role].min })),
+      ROLES.map((role) => ({ date, shift, role, min: state.need(date, shift, role).min })),
     ).filter((s) => s.min > 0);
 
   const candidates = (slot: Slot) =>
@@ -51,6 +51,16 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
     if (s.allowedShifts.length > 1) c += 2;
     return c + random();
   };
+
+  // 0. Overtime sign-ups go in first, so regular days are planned around
+  //    them (they count toward the week and streak limits). A sign-up that
+  //    would break a hard rule is left out and shows as a gap.
+  for (const o of [...(input.overtime ?? [])].sort((a, b) => a.date.localeCompare(b.date))) {
+    const role = state.staffById.get(o.staffId)?.role;
+    if (role && board.count(o.date, o.shift, role) < state.need(o.date, o.shift, role).cap && state.canAssign(o.staffId, o.date, o.shift)) {
+      board.add({ date: o.date, shift: o.shift, staffId: o.staffId });
+    }
+  }
 
   // 1. Constructive pass, day by day; within a day, always serve the slot
   //    with the fewest remaining candidates first.
@@ -74,7 +84,7 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
   //    to a substitute who can take it.
   const surplus = (a: Assignment) => {
     const role = state.staffById.get(a.staffId)!.role;
-    return board.count(a.date, a.shift, role) > input.requirements[dayTypeOf(a.date)][a.shift][role].min;
+    return board.count(a.date, a.shift, role) > state.need(a.date, a.shift, role).min;
   };
   const RELIEVABLE = new Set(['tooManyDaysInWeek', 'tooManyConsecutiveDays', 'twoShiftsInADay']);
   for (let round = 0; round < 3; round++) {
@@ -124,5 +134,5 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
   improve(state, board, ctx, random, { ...DEFAULT_IMPROVE, ...options });
 
   // 4. Report.
-  return { assignments: board.assignments(), gaps: gapsOf(input, board), flags: softFlags(state, ctx.targets), score: evaluate(state, board, ctx) };
+  return { assignments: board.assignments(), gaps: gapsOf(board), flags: softFlags(state, ctx), score: evaluate(state, board, ctx) };
 }

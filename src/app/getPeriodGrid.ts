@@ -1,10 +1,10 @@
 import { datesFrom, weekdayIndex } from '../domain/dates';
-import type { IsoDate, LeaveStatus, LeaveType, Period, Role, ShiftCode, Staff } from '../domain/types';
+import type { IsoDate, LeaveStatus, LeaveType, Period, Role, ShiftCode, SpecialDayKind, Staff } from '../domain/types';
 import type { Viewer } from './auth';
 import { AppError } from './errors';
 import type { Deps } from './ports';
 import { loadRequirements } from './requirements';
-import { dayTypeOf } from '../scheduler/state';
+import { needOn } from '../scheduler/days';
 
 export type GridCell =
   /** `manual` (manager only): changed by hand, when, and who was on the slot before. */
@@ -43,7 +43,7 @@ export interface PeriodGrid {
   period: PeriodSummary;
   /** Previous / current / next periods the viewer may open. */
   periods: PeriodSummary[];
-  dates: { date: IsoDate; weekday: number; isToday: boolean }[];
+  dates: { date: IsoDate; weekday: number; isToday: boolean; special: { kind: SpecialDayKind; note: string } | null }[];
   /** Early grid on top, late grid below. */
   shifts: ShiftGrid[];
 }
@@ -104,6 +104,7 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
 
   const nameOf = new Map(staff.map((s) => [s.id, s.name]));
   const requirements = viewer.isAdmin ? loadRequirements(deps.repo) : null;
+  const specials = new Map(deps.repo.listSpecialDays(period.startDate, period.endDate).map((d) => [d.date, d]));
 
   const shifts: ShiftGrid[] = (['early', 'late'] as const).map((shift) => {
     const onShift = roster.filter((e) => e.shift === shift);
@@ -145,8 +146,11 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
     }
     const mins = requirements
       ? dates.map((d) => {
-          const r = requirements[dayTypeOf(d)][shift];
-          return { pharmacist: r.pharmacist.min, assistant: r.assistant.min };
+          const sp = specials.get(d);
+          return {
+            pharmacist: needOn(requirements, sp, d, shift, 'pharmacist').min,
+            assistant: needOn(requirements, sp, d, shift, 'assistant').min,
+          };
         })
       : null;
     return { shift, rows, counts, mins };
@@ -155,7 +159,10 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
   return {
     period: summary(period),
     periods,
-    dates: dates.map((date) => ({ date, weekday: weekdayIndex(date), isToday: date === today })),
+    dates: dates.map((date) => {
+      const sp = specials.get(date);
+      return { date, weekday: weekdayIndex(date), isToday: date === today, special: sp ? { kind: sp.kind, note: sp.note } : null };
+    }),
     shifts,
   };
 }

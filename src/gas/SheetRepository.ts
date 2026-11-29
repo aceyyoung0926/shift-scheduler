@@ -1,14 +1,27 @@
 import type { AuditEntry, NoticeRecord, Repository, RequirementRow } from '../app/ports';
-import type { IsoDate, LeaveRequest, Period, RosterEntry, ShiftUnavailability, Staff } from '../domain/types';
+import { DEFAULT_OVERTIME_QUOTA } from '../app/overtime';
+import type {
+  IsoDate,
+  LeaveRequest,
+  OvertimeSignup,
+  Period,
+  Role,
+  RosterEntry,
+  ShiftUnavailability,
+  SpecialDay,
+  Staff,
+} from '../domain/types';
 import {
   DAY_TYPE,
   LEAVE_STATUS,
   LEAVE_TYPE,
+  OVERTIME_STATUS,
   PERIOD_STATUS,
   ROSTER_SOURCE,
   ROLE,
   SHEETS,
   SHIFT,
+  SPECIAL_KIND,
   parseAllowedShifts,
 } from './schema';
 
@@ -101,6 +114,70 @@ export class SheetRepository implements Repository {
     });
   }
 
+  listSpecialDays(from: IsoDate, to: IsoDate): SpecialDay[] {
+    const quota = (raw: unknown, role: Role) => {
+      const t = this.text(raw);
+      const n = Number(t);
+      return t !== '' && Number.isFinite(n) && n >= 0 ? Math.round(n) : DEFAULT_OVERTIME_QUOTA[role];
+    };
+    return this.rows(SHEETS.specialDays.name).flatMap((r) => {
+      const date = this.date(r['日期']);
+      const kind = SPECIAL_KIND.parse(this.text(r['類型']));
+      if (!date || date < from || date > to || !kind) return [];
+      return [
+        {
+          date,
+          kind,
+          note: this.text(r['說明']),
+          overtimeQuota: { pharmacist: quota(r['加班藥師名額'], 'pharmacist'), assistant: quota(r['加班助理名額'], 'assistant') },
+        },
+      ];
+    });
+  }
+
+  listOvertime(from: IsoDate, to: IsoDate): OvertimeSignup[] {
+    return this.rows(SHEETS.overtime.name).flatMap((r) => {
+      const date = this.date(r['日期']);
+      const shift = SHIFT.parse(this.text(r['班別']));
+      const status = OVERTIME_STATUS.parse(this.text(r['狀態']));
+      const staffId = this.text(r['人員']);
+      if (!date || date < from || date > to || !shift || !status || !staffId) return [];
+      return [
+        {
+          id: this.text(r['id']),
+          periodId: this.text(r['期別']),
+          staffId,
+          date,
+          shift,
+          status,
+          submittedAt: this.text(r['送出時間']),
+          cancelledAt: this.text(r['取消時間']) || null,
+        },
+      ];
+    });
+  }
+
+  addOvertime(signups: OvertimeSignup[]): void {
+    this.appendRows(SHEETS.overtime, signups.map((o) => this.overtimeRow(o)));
+  }
+
+  updateOvertime(signups: OvertimeSignup[]): void {
+    this.updateById(SHEETS.overtime, signups.map((o) => ({ id: o.id, row: this.overtimeRow(o) })));
+  }
+
+  private overtimeRow(o: OvertimeSignup): Row {
+    return {
+      id: o.id,
+      期別: o.periodId,
+      人員: o.staffId,
+      日期: o.date,
+      班別: SHIFT.label(o.shift),
+      狀態: OVERTIME_STATUS.label(o.status),
+      送出時間: o.submittedAt,
+      取消時間: o.cancelledAt ?? '',
+    };
+  }
+
   replacePeriodUnavailability(periodId: string, items: ShiftUnavailability[]): void {
     this.replaceWhere(
       SHEETS.unavailability,
@@ -143,14 +220,19 @@ export class SheetRepository implements Repository {
   }
 
   updateLeaves(leaves: LeaveRequest[]): void {
-    const sheet = this.ensureSheet(SHEETS.leaves);
+    this.updateById(SHEETS.leaves, leaves.map((l) => ({ id: l.id, row: this.leaveRow(l) })));
+  }
+
+  /** Overwrites the rows whose id column matches, in place. */
+  private updateById(def: SheetDef, items: { id: string; row: Row }[]): void {
+    if (!items.length) return;
+    const sheet = this.ensureSheet(def);
     const header = this.header(sheet);
     const ids = sheet.getLastRow() > 1 ? sheet.getRange(2, header.indexOf('id') + 1, sheet.getLastRow() - 1, 1).getValues() : [];
     const rowOf = new Map(ids.map((r, i) => [String(r[0]).trim(), i + 2]));
-    for (const leave of leaves) {
-      const rowNum = rowOf.get(leave.id);
-      if (!rowNum) throw new Error(`leave ${leave.id} not found`);
-      const row = this.leaveRow(leave);
+    for (const { id, row } of items) {
+      const rowNum = rowOf.get(id);
+      if (!rowNum) throw new Error(`${def.name} ${id} not found`);
       const range = sheet.getRange(rowNum, 1, 1, header.length);
       range.setNumberFormat('@');
       range.setValues([header.map((h) => this.cell(row[h]))]);

@@ -385,3 +385,18 @@ button.banner { background: #2f80c0; }
 button.banner.registering { background: var(--accent); }
 button.banner.pending { background: #d35400; }
 button.banner.confirming { background: var(--late); }
+
+/* special days on the leave calendar */
+.cal-day { position: relative; }
+.cal-day .t { font-size: 0.6rem; line-height: 1.1; color: #c0392b; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-day.mine .t, .cal-day.full .t, .cal-day.picked .t { color: inherit; }
+.cal-day.ot { border: 2px dashed #8e44ad; }
+.cal-day.ot .s { color: #8e44ad; font-weight: 600; }
+.cal-day.ot-mine { background: #8e44ad; border-color: #8e44ad; }
+.cal-day.ot-mine .d, .cal-day.ot-mine .s { color: #fff; }
+.panel h3 { font-size: 0.95rem; margin: 12px 0 4px; }
+
+/* special-day tags in the grid header */
+.grid th .sp { display: inline-block; font-size: 0.65rem; padding: 0 3px; border-radius: 4px; color: #fff; background: #c0392b; }
+.grid th .sp-overtime { background: #8e44ad; }
+.grid th .sp-earlyOnly { background: var(--early); }

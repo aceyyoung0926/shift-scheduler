@@ -1,5 +1,14 @@
 import type { DayType } from '../scheduler/types';
-import type { LeaveStatus, LeaveType, PeriodStatus, Role, RosterSource, ShiftCode } from '../domain/types';
+import type {
+  LeaveStatus,
+  LeaveType,
+  OvertimeStatus,
+  PeriodStatus,
+  Role,
+  RosterSource,
+  ShiftCode,
+  SpecialDayKind,
+} from '../domain/types';
 
 // Sheet tab names and header rows. Headers are in Chinese because the manager
 // edits the Sheet directly; code reads columns by header, not by position.
@@ -19,6 +28,11 @@ export const SHEETS = {
   unavailability: { name: 'Unavailable', headers: ['期別', '人員', '日期', '班別'] },
   audit: { name: 'AuditLog', headers: ['時間', '操作者', '動作', '對象', '內容'] },
   requirements: { name: 'Requirements', headers: ['日別', '班別', '職務', '最少', '理想'] },
+  specialDays: { name: 'SpecialDays', headers: ['日期', '類型', '說明', '加班藥師名額', '加班助理名額'] },
+  overtime: {
+    name: 'OvertimeSignups',
+    headers: ['id', '期別', '人員', '日期', '班別', '狀態', '送出時間', '取消時間'],
+  },
   rules: { name: 'Rules', headers: ['名稱', '數值', '說明'] },
   notices: { name: 'Notifications', headers: ['鍵', '寄出時間', '主旨'] },
 } as const;
@@ -56,6 +70,9 @@ export const LEAVE_STATUS = codec<LeaveStatus>({
   rejected: '已退回',
   cancelled: '已取消',
 });
+
+export const SPECIAL_KIND = codec<SpecialDayKind>({ holiday: '國定假日', earlyOnly: '只開早班', overtime: '加班日' });
+export const OVERTIME_STATUS = codec<OvertimeStatus>({ active: '有效', cancelled: '已取消' });
 
 /** 可上班別 cell: "早晚" = both, "早" = early only, "晚" = late only. */
 export function parseAllowedShifts(cell: string): ShiftCode[] {

@@ -13,6 +13,7 @@ import {
   registerLeave,
   registerLeaves,
 } from './leave';
+import { cancelOvertime, getDayOvertime, signupOvertime } from './overtime';
 import { cancelFor, decideLeaves, getLeaveOverview, registerFor } from './leaveAdmin';
 import { autoSchedule, editRoster, getDraft, publishRoster } from './rosterAdmin';
 
@@ -47,6 +48,10 @@ const staffActions: Record<string, Handler> = {
   cancelLeave: (deps, viewer, req) => cancelLeave(deps, viewer, req.leaveId),
   // leaveIds: comma-separated leave ids.
   cancelLeaves: (deps, viewer, req) => cancelLeaves(deps, viewer, list(req.leaveIds)),
+  dayOvertime: (deps, viewer, req) => getDayOvertime(deps, viewer, req.date),
+  // shift: early | late.
+  signupOvertime: (deps, viewer, req) => signupOvertime(deps, viewer, req.date, req.shift),
+  cancelOvertime: (deps, viewer, req) => cancelOvertime(deps, viewer, req.signupId),
 };
 
 /** Actions only the manager may call. */

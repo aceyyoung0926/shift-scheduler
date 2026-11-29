@@ -10,7 +10,16 @@ import type {
   SessionClaims,
   TokenService,
 } from '../../app/ports';
-import type { IsoDate, LeaveRequest, Period, RosterEntry, ShiftUnavailability, Staff } from '../../domain/types';
+import type {
+  IsoDate,
+  LeaveRequest,
+  OvertimeSignup,
+  Period,
+  RosterEntry,
+  ShiftUnavailability,
+  SpecialDay,
+  Staff,
+} from '../../domain/types';
 
 export interface MemoryData {
   staff: Staff[];
@@ -20,6 +29,8 @@ export interface MemoryData {
   unavailability?: ShiftUnavailability[];
   rules?: Record<string, string>;
   requirements?: RequirementRow[];
+  specialDays?: SpecialDay[];
+  overtime?: OvertimeSignup[];
   audit?: AuditEntry[];
   notices?: NoticeRecord[];
 }
@@ -54,6 +65,23 @@ export class InMemoryRepository implements Repository {
 
   listRequirements(): RequirementRow[] {
     return [...(this.data.requirements ?? [])];
+  }
+
+  listSpecialDays(from: IsoDate, to: IsoDate): SpecialDay[] {
+    return (this.data.specialDays ?? []).filter((d) => d.date >= from && d.date <= to);
+  }
+
+  listOvertime(from: IsoDate, to: IsoDate): OvertimeSignup[] {
+    return (this.data.overtime ?? []).filter((o) => o.date >= from && o.date <= to).map((o) => ({ ...o }));
+  }
+
+  addOvertime(signups: OvertimeSignup[]): void {
+    this.data.overtime = [...(this.data.overtime ?? []), ...signups.map((o) => ({ ...o }))];
+  }
+
+  updateOvertime(signups: OvertimeSignup[]): void {
+    const byId = new Map(signups.map((o) => [o.id, o]));
+    this.data.overtime = (this.data.overtime ?? []).map((o) => (byId.has(o.id) ? { ...byId.get(o.id)! } : o));
   }
 
   savePeriod(period: Period): void {

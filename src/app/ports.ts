@@ -1,4 +1,15 @@
-import type { IsoDate, LeaveRequest, Period, Role, RosterEntry, ShiftCode, ShiftUnavailability, Staff } from '../domain/types';
+import type {
+  IsoDate,
+  LeaveRequest,
+  OvertimeSignup,
+  Period,
+  Role,
+  RosterEntry,
+  ShiftCode,
+  ShiftUnavailability,
+  SpecialDay,
+  Staff,
+} from '../domain/types';
 import type { DayType } from '../scheduler/types';
 
 /** The only way the application touches stored data. */
@@ -15,6 +26,10 @@ export interface Repository {
   getRules(): Record<string, string>;
   /** Requirements tab rows (headcount per day type × shift × role). */
   listRequirements(): RequirementRow[];
+  /** SpecialDays tab rows with from <= date <= to (inclusive). */
+  listSpecialDays(from: IsoDate, to: IsoDate): SpecialDay[];
+  /** Overtime sign-ups (any status) with from <= date <= to (inclusive). */
+  listOvertime(from: IsoDate, to: IsoDate): OvertimeSignup[];
 
   /** Inserts or replaces the period with the same id. */
   savePeriod(period: Period): void;
@@ -27,6 +42,9 @@ export interface Repository {
   addLeaves(leaves: LeaveRequest[]): void;
   /** Overwrites the leave requests with the same ids. */
   updateLeaves(leaves: LeaveRequest[]): void;
+  addOvertime(signups: OvertimeSignup[]): void;
+  /** Overwrites the sign-ups with the same ids. */
+  updateOvertime(signups: OvertimeSignup[]): void;
   appendAudits(entries: AuditEntry[]): void;
   /** Keys of every notification already sent (Notifications tab). */
   listNoticeKeys(): string[];

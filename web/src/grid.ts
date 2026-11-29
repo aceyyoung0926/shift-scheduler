@@ -1,11 +1,14 @@
 import type { GridCell, PeriodGrid } from '../../src/app/getPeriodGrid';
-import type { LeaveType } from '../../src/domain/types';
+import type { LeaveType, SpecialDayKind } from '../../src/domain/types';
 
 import { userBadge } from './ui';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const LEAVE_LABEL: Record<LeaveType, string> = { designated: '休', special: '特', annual: '年' };
 const LEAVE_TITLE: Record<LeaveType, string> = { designated: '指定休假', special: '特休', annual: '年假' };
+/** Tag under the weekday for special days. */
+const SPECIAL_TAG: Record<SpecialDayKind, string> = { holiday: '假', earlyOnly: '早', overtime: '加' };
+const SPECIAL_TITLE: Record<SpecialDayKind, string> = { holiday: '國定假日', earlyOnly: '只開早班', overtime: '加班日' };
 const SHIFT_TITLE = { early: '早班 07:30–16:30', late: '晚班 15:00–23:00' } as const;
 
 const mmdd = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
@@ -53,7 +56,13 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
 
   const head = `
     <tr><th class="name"></th>${grid.dates
-      .map((d, i) => `<th class="${colClass[i]}">${mmdd(d.date)}<br><small>${WEEKDAYS[d.weekday]}</small></th>`)
+      .map((d, i) => {
+        const sp = d.special;
+        const tag = sp
+          ? ` <span class="sp sp-${sp.kind}" title="${esc(SPECIAL_TITLE[sp.kind] + (sp.note ? `：${sp.note}` : ''))}">${SPECIAL_TAG[sp.kind]}</span>`
+          : '';
+        return `<th class="${colClass[i]}">${mmdd(d.date)}<br><small>${WEEKDAYS[d.weekday]}</small>${tag}</th>`;
+      })
       .join('')}</tr>`;
 
   const sections = grid.shifts
@@ -103,5 +112,5 @@ export function gridHtml(grid: PeriodGrid): string {
       <button class="nav" ${next ? `data-period="${next.id}"` : 'disabled'} aria-label="下一期">▶</button>
     </header>
     ${gridTableHtml(grid)}
-    <p class="legend">● 上班　休 休假　特 特休　年 年假　× 不排此班　人數＝藥師+助理</p>`;
+    <p class="legend">● 上班　休 休假　特 特休　年 年假　× 不排此班　人數＝藥師+助理　假 國定假日　早 只開早班　加 加班日</p>`;
 }

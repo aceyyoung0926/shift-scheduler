@@ -10,6 +10,7 @@ import { AppError } from './errors';
 import { buildPeriodGrid, summary, type PeriodGrid } from './getPeriodGrid';
 import { managedWindow, windowsAround, type RegistrationWindow } from './leave';
 import { deliver, isDryRun, publishNotices } from './notify';
+import { activeOvertime } from './overtime';
 import type { AuditEntry, Deps } from './ports';
 import { loadRequirements } from './requirements';
 import { loadRules } from './rules';
@@ -118,6 +119,12 @@ export function buildSchedulerInput(deps: Deps, period: Period, seed = 1): Sched
       .listRoster(addDays(startDate, -HISTORY_DAYS), addDays(startDate, -1))
       .map((e) => ({ date: e.date, shift: e.shift, staffId: e.staffId })),
     seed,
+    specialDays: deps.repo.listSpecialDays(startDate, endDate),
+    overtime: activeOvertime(deps, { periodId: period.id, startDate, endDate }).map((o) => ({
+      date: o.date,
+      shift: o.shift,
+      staffId: o.staffId,
+    })),
   };
 }
 

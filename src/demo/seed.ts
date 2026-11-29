@@ -1,5 +1,5 @@
 import { addDays, datesFrom, mondayOf, weekdayIndex } from '../domain/dates';
-import type { IsoDate, Period, RosterEntry, ShiftCode, Staff } from '../domain/types';
+import type { IsoDate, Period, RosterEntry, ShiftCode, SpecialDay, Staff } from '../domain/types';
 import type { MemoryData } from '../adapters/memory/InMemoryRepository';
 
 // Obviously fictional staff for demos and the T1 tracer bullet. The repo is
@@ -85,5 +85,15 @@ export function buildDemoData(anchor: IsoDate): MemoryData {
     }
   });
 
-  return { staff: DEMO_STAFF, periods: [period], roster };
+  // Special days in the next period, so the leave calendar shows each kind.
+  const next = addDays(start, PERIOD_DAYS);
+  const quota = { pharmacist: 1, assistant: 2 };
+  const specialDays: SpecialDay[] = [
+    { date: addDays(next, 9), kind: 'holiday', note: '示範假日', overtimeQuota: quota },
+    { date: addDays(next, 18), kind: 'earlyOnly', note: '除夕', overtimeQuota: quota },
+    { date: addDays(next, 19), kind: 'overtime', note: '初一', overtimeQuota: quota },
+    { date: addDays(next, 20), kind: 'overtime', note: '初二', overtimeQuota: quota },
+  ];
+
+  return { staff: DEMO_STAFF, periods: [period], roster, specialDays };
 }

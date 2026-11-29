@@ -1,7 +1,8 @@
-import { addDays, weekdayIndex } from '../domain/dates';
+import { addDays } from '../domain/dates';
 import type { IsoDate } from '../domain/types';
 import { ROLES, SHIFTS, type Board } from './board';
-import { dayTypeOf, type RosterState } from './state';
+import { countsAsWeekend } from './days';
+import type { RosterState } from './state';
 import { SCORE_ORDER, type Flag, type Score } from './types';
 
 /** -1 if a is better (lower), 1 if worse, 0 if equal, comparing rule by rule. */
@@ -10,26 +11,28 @@ export function compareScores(a: Score, b: Score): number {
   return 0;
 }
 
-const isWeekend = (date: IsoDate) => weekdayIndex(date) >= 5;
-
 /**
  * Per-week day targets: the rule's target minus 特休/年假 days that week,
- * capped by the days the person could work at all. Only whole weeks count.
+ * capped by the days the person could work at all and by the week limit less
+ * any overtime days they signed up for. Overtime days themselves do not count
+ * toward the target (plan §3.6). Only whole weeks count.
  */
 export function weekTargets(state: RosterState): { weekStart: IsoDate; staffId: string; target: number }[] {
   const { input, dates } = state;
   const out: { weekStart: IsoDate; staffId: string; target: number }[] = [];
   for (let w = 0; w + 7 <= dates.length; w += 7) {
     const week = dates.slice(w, w + 7);
+    const regular = week.filter((d) => !state.isOvertimeDay(d));
     for (const s of input.staff) {
-      const paidLeave = week.filter((d) => {
+      const paidLeave = regular.filter((d) => {
         const kind = state.leaveOn(s.id, d);
         return kind === 'special' || kind === 'annual';
       }).length;
-      const available = week.filter((d) => state.isAvailableDay(s.id, d)).length;
+      const available = regular.filter((d) => state.isAvailableDay(s.id, d)).length;
+      const overtime = week.filter((d) => state.isOvertimeDay(d) && state.signedUpOn(s.id, d)).length;
       const target = Math.max(
         0,
-        Math.min(input.rules.targetDaysPerWeek - paidLeave, available, input.rules.maxDaysPerWeek),
+        Math.min(input.rules.targetDaysPerWeek - paidLeave, available, input.rules.maxDaysPerWeek - overtime),
       );
       out.push({ weekStart: week[0], staffId: s.id, target });
     }
@@ -42,7 +45,7 @@ export interface ScoringContext {
   targets: ReturnType<typeof weekTargets>;
   /** Each period date paired with the day before it. */
   datePairs: [IsoDate, IsoDate][];
-  /** weekStart -> the 7 dates of that week. */
+  /** weekStart -> the dates of that week that count toward the target (overtime days left out). */
   weekDates: Map<IsoDate, IsoDate[]>;
   weekendDates: IsoDate[];
   /** staffId -> weekend days the person could work. */
@@ -50,12 +53,17 @@ export interface ScoringContext {
 }
 
 export function scoringContext(state: RosterState): ScoringContext {
-  const weekendDates = state.dates.filter(isWeekend);
+  const weekendDates = state.dates.filter((d) => countsAsWeekend(state.specialByDate.get(d), d));
   const targets = weekTargets(state);
   return {
     targets,
     datePairs: state.dates.map((d) => [d, addDays(d, -1)]),
-    weekDates: new Map(targets.map((t) => [t.weekStart, Array.from({ length: 7 }, (_, i) => addDays(t.weekStart, i))])),
+    weekDates: new Map(
+      targets.map((t) => [
+        t.weekStart,
+        Array.from({ length: 7 }, (_, i) => addDays(t.weekStart, i)).filter((d) => !state.isOvertimeDay(d)),
+      ]),
+    ),
     weekendDates,
     weekendAvailable: new Map(
       state.input.staff.map((s) => [s.id, weekendDates.filter((d) => state.isAvailableDay(s.id, d)).length]),
@@ -74,7 +82,7 @@ export function evaluate(state: RosterState, board: Board, ctx: ScoringContext):
   for (const date of dates) {
     for (const shift of SHIFTS) {
       for (const role of ROLES) {
-        const need = input.requirements[dayTypeOf(date)][shift][role];
+        const need = state.need(date, shift, role);
         const have = board.count(date, shift, role);
         missingTotal += Math.max(0, need.min - have);
         idealShortfall += Math.max(0, need.ideal - have);
@@ -137,7 +145,7 @@ export function evaluate(state: RosterState, board: Board, ctx: ScoringContext):
 }
 
 /** Flags for the preview: late-then-early days and weeks off target. */
-export function softFlags(state: RosterState, targets: ReturnType<typeof weekTargets>): Flag[] {
+export function softFlags(state: RosterState, ctx: ScoringContext): Flag[] {
   const flags: Flag[] = [];
   for (const s of state.input.staff) {
     for (const date of state.dates) {
@@ -146,9 +154,9 @@ export function softFlags(state: RosterState, targets: ReturnType<typeof weekTar
       }
     }
   }
-  for (const t of targets) {
+  for (const t of ctx.targets) {
     let days = 0;
-    for (let i = 0; i < 7; i++) if (state.shiftOn(t.staffId, addDays(t.weekStart, i))) days++;
+    for (const d of ctx.weekDates.get(t.weekStart)!) if (state.shiftOn(t.staffId, d)) days++;
     if (days !== t.target) flags.push({ kind: 'weekDays', weekStart: t.weekStart, staffId: t.staffId, days, target: t.target });
   }
   return flags;

@@ -1,18 +1,18 @@
 import { Board, ROLES, SHIFTS } from './board';
 import { checkRoster } from './checker';
 import { evaluate, scoringContext, softFlags } from './score';
-import { dayTypeOf, RosterState } from './state';
+import { RosterState } from './state';
 import type { Assignment, Flag, Gap, SchedulerInput, Score, Violation } from './types';
 
 /** Shifts below their minimum headcount for a role. */
-export function gapsOf(input: SchedulerInput, board: Board): Gap[] {
+export function gapsOf(board: Board): Gap[] {
   return board.state.dates.flatMap((date) =>
     SHIFTS.flatMap((shift) =>
       ROLES.map((role) => ({
         date,
         shift,
         role,
-        missing: input.requirements[dayTypeOf(date)][shift][role].min - board.count(date, shift, role),
+        missing: board.state.need(date, shift, role).min - board.count(date, shift, role),
       })),
     ).filter((g) => g.missing > 0),
   );
@@ -40,8 +40,8 @@ export function reviewRoster(input: SchedulerInput, assignments: Assignment[]): 
   }
   const ctx = scoringContext(state);
   return {
-    gaps: gapsOf(input, board),
-    flags: softFlags(state, ctx.targets),
+    gaps: gapsOf(board),
+    flags: softFlags(state, ctx),
     score: evaluate(state, board, ctx),
     violations: checkRoster(input, assignments),
   };

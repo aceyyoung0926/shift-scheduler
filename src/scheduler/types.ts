@@ -5,6 +5,7 @@ import type {
   RosterEntry,
   ShiftCode,
   ShiftUnavailability,
+  SpecialDay,
   Staff,
 } from '../domain/types';
 
@@ -41,6 +42,10 @@ export interface SchedulerInput {
   history: Pick<RosterEntry, 'date' | 'shift' | 'staffId'>[];
   /** Seed for tie-breaking; the same input and seed give the same roster. */
   seed?: number;
+  /** Holidays, early-only days and overtime days in the period. */
+  specialDays?: SpecialDay[];
+  /** Active overtime sign-ups: the only people placed on overtime days. */
+  overtime?: Assignment[];
 }
 
 export interface Assignment {
@@ -106,7 +111,11 @@ export type HardRule =
   | 'shiftUnavailable'
   | 'twoShiftsInADay'
   | 'tooManyDaysInWeek'
-  | 'tooManyConsecutiveDays';
+  | 'tooManyConsecutiveDays'
+  /** The late shift of an early-only day. */
+  | 'shiftClosed'
+  /** An overtime-day shift the person did not sign up for. */
+  | 'notSignedUp';
 
 export interface Violation {
   rule: HardRule;

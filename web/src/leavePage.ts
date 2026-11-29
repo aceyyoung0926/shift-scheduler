@@ -1,10 +1,13 @@
 import type { BatchResult, DayEntry, DayStatus, RegistrationView } from '../../src/app/leave';
-import type { LeaveStatus, LeaveType } from '../../src/domain/types';
+import type { OvertimeEntry } from '../../src/app/overtime';
+import type { LeaveStatus, LeaveType, ShiftCode, SpecialDayKind } from '../../src/domain/types';
 
 import { toTop, userBadge } from './ui';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const TYPE_LABEL: Record<LeaveType, string> = { designated: '指定休假', special: '特休', annual: '年假' };
+const SHIFT_LABEL: Record<ShiftCode, string> = { early: '早班', late: '晚班' };
+const SPECIAL_LABEL: Record<SpecialDayKind, string> = { holiday: '國定假日', earlyOnly: '只開早班', overtime: '加班日' };
 const STATUS_LABEL: Partial<Record<LeaveStatus, string>> = { active: '已登記', pending: '待核准', approved: '已核准' };
 
 /** Calendar label for own leave: the kind for 特休/年假, then the status. */
@@ -19,6 +22,15 @@ export interface LeaveApi {
   dayList(date: string): Promise<DayEntry[]>;
   registerMany(dates: string[], type: LeaveType): Promise<BatchResult[]>;
   cancelMany(leaveIds: string[]): Promise<BatchResult[]>;
+  overtimeList(date: string): Promise<OvertimeEntry[]>;
+  signupOvertime(date: string, shift: ShiftCode): Promise<unknown>;
+  cancelOvertime(signupId: string): Promise<unknown>;
+}
+
+/** The shift the viewer signed up for on an overtime day, if any. */
+function signedShift(d: DayStatus): ShiftCode | null {
+  if (!d.overtime) return null;
+  return d.overtime.early.mine ? 'early' : d.overtime.late.mine ? 'late' : null;
 }
 
 function esc(s: string): string {
@@ -49,28 +61,35 @@ function taipeiTime(ms: number | string, seconds = false): string {
  */
 function cellHtml(d: DayStatus, viewing: boolean, picked: boolean, over: boolean, cancelling: boolean): string {
   let label: string;
-  let cls = '';
-  if (d.mine && cancelling) {
+  let cls = d.special ? ` sp-${d.special.kind}` : '';
+  // Holidays and early-only days keep normal leave registration, with a tag.
+  const tag = d.special && d.special.kind !== 'overtime' ? `<span class="t">${esc(d.special.note || SPECIAL_LABEL[d.special.kind])}</span>` : '';
+  if (d.overtime) {
+    // Overtime days take sign-ups, not leave.
+    const mine = signedShift(d);
+    label = mine ? `加班${SHIFT_LABEL[mine][0]}` : '加班日';
+    cls += mine ? ' ot-mine' : ' ot';
+  } else if (d.mine && cancelling) {
     label = '✕ 要取消';
-    cls = 'mine cancelling';
+    cls += ' mine cancelling';
   } else if (d.mine) {
     label = mineLabel(d.mine.type, d.mine.status);
     // Colour by kind and stage (manager's palette): t-<type> st-<status>.
-    cls = `mine t-${d.mine.type} st-${d.mine.status}`;
+    cls += ` mine t-${d.mine.type} st-${d.mine.status}`;
   } else if (d.full) {
     label = '已額滿';
-    cls = 'full';
+    cls += ' full';
   } else if (picked && over) {
     label = '超過預排天數';
-    cls = 'picked over';
+    cls += ' picked over';
   } else if (picked) {
     label = '✓ 已選';
-    cls = 'picked';
+    cls += ' picked';
   } else {
     label = `剩 ${d.cap - d.taken}`;
   }
   return `<button class="cal-day ${cls}${d.weekday >= 5 ? ' we' : ''}${viewing ? ' sel' : ''}" data-day="${d.date}">
-    <span class="d">${mmdd(d.date)}</span><span class="s">${label}</span></button>`;
+    <span class="d">${mmdd(d.date)}</span><span class="s">${label}</span>${tag}</button>`;
 }
 
 /**
@@ -92,8 +111,8 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
   let busy = false;
 
   const open = () => view?.window.state === 'open';
-  const pickable = (d: DayStatus) => open() && !d.mine && !d.full;
-  const cancellable = (d: DayStatus) => open() && !!d.mine && d.mine.status !== 'approved';
+  const pickable = (d: DayStatus) => open() && !d.overtime && !d.mine && !d.full;
+  const cancellable = (d: DayStatus) => open() && !d.overtime && !!d.mine && d.mine.status !== 'approved';
 
   const render = () => {
     if (!view) return;
@@ -111,7 +130,9 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
         : '';
     const status = open
       ? `<p class="notice">登記中，<strong>${taipeiTime(w.closesAt)}</strong> 截止</p>
-         <p class="fine">指定休假已登記 ${view.designatedUsed} / ${view.designatedCap} 天。點空的日子可一次選多天登記；點自己已登記的日子可一次選多天取消。</p>
+         <p class="fine">指定休假已登記 ${view.designatedUsed} / ${view.designatedCap} 天。點空的日子可一次選多天登記；點自己已登記的日子可一次選多天取消。${
+           view.days.some((d) => d.overtime) ? '紫框的是加班日：點進去報名早班或晚班。' : ''
+         }</p>
          ${typeNote}`
       : `<p class="notice">下期登記將於 <strong>${taipeiTime(w.opensAt)}</strong> 開放</p>`;
     // The server registers the earliest dates first, so the quota goes to them;
@@ -152,10 +173,54 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
       ${bar}`;
   };
 
+  /** Overtime day: who signed up per shift, and sign-up / cancel buttons. */
+  const overtimeDetail = (d: DayStatus, list: OvertimeEntry[]): string => {
+    const ot = d.overtime!;
+    const isOpen = view!.window.state === 'open';
+    const mine = signedShift(d);
+    const shifts = (['early', 'late'] as const)
+      .map((shift) => {
+        const slot = ot[shift];
+        const names = list.filter((e) => e.shift === shift);
+        const rows = names.length
+          ? `<ol class="queue">${names
+              .map(
+                (e) => `<li class="${e.isMe ? 'me' : ''}">${esc(e.name)}${e.role === 'pharmacist' ? '（藥師）' : ''}
+                  <span class="fine">${taipeiTime(e.submittedAt, true)}</span></li>`,
+              )
+              .join('')}</ol>`
+          : '<p class="fine">還沒有人報名。</p>';
+        let action = '';
+        if (isOpen && slot.mine) {
+          action = `<button class="primary small danger" data-ot-cancel="${esc(slot.mine)}" ${busy ? 'disabled' : ''}>取消${SHIFT_LABEL[shift]}報名</button>`;
+        } else if (isOpen && !mine && slot.allowed && slot.quota > slot.taken) {
+          action = `<button class="primary small" data-ot-signup="${shift}" data-date="${d.date}" ${busy ? 'disabled' : ''}>報名${SHIFT_LABEL[shift]}</button>`;
+        } else if (isOpen && !mine && slot.allowed && slot.quota > 0) {
+          action = '<p class="fine">你的職務名額已額滿。</p>';
+        }
+        const quota = slot.allowed ? `你的職務名額 ${slot.taken} / ${slot.quota}` : '你不排這個班';
+        return `<h3>${SHIFT_LABEL[shift]}　<span class="fine">${quota}</span></h3>${rows}${action}`;
+      })
+      .join('');
+    const note = d.special?.note ? `（${esc(d.special.note)}）` : '';
+    return `<h2>${mmdd(d.date)}（${WEEKDAYS[d.weekday]}）　加班日${note}</h2>
+      <p class="fine">這天不自動排班，只排有報名的人；每人限報一班，先報先上。</p>${shifts}`;
+  };
+
   const showDay = async (date: string) => {
     viewing = date;
     detail = '<p>讀取中…</p>';
     render();
+    const day = view!.days.find((x) => x.date === date)!;
+    if (day.overtime) {
+      try {
+        detail = overtimeDetail(day, await api.overtimeList(date));
+      } catch (err) {
+        detail = `<p class="error">${esc((err as Error).message)}</p>`;
+      }
+      render();
+      return;
+    }
     try {
       const list = await api.dayList(date);
       const d = view!.days.find((x) => x.date === date)!;
@@ -174,7 +239,8 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
       } else if (open && d.full) {
         action = '<p class="fine">這天你的職務已額滿，需要請主管處理。</p>';
       }
-      detail = `<h2>${mmdd(date)}（${WEEKDAYS[d.weekday]}）　已休 ${d.taken} / ${d.cap}</h2>${rows}${action}`;
+      const sp = d.special ? `<p class="fine">${SPECIAL_LABEL[d.special.kind]}${d.special.note ? `：${esc(d.special.note)}` : ''}${d.special.kind === 'earlyOnly' ? '，晚班不排' : '，只排最少人數'}</p>` : '';
+      detail = `<h2>${mmdd(date)}（${WEEKDAYS[d.weekday]}）　已休 ${d.taken} / ${d.cap}</h2>${sp}${rows}${action}`;
     } catch (err) {
       detail = `<p class="error">${esc((err as Error).message)}</p>`;
     }
@@ -265,6 +331,20 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
       render();
     } else if (t.hasAttribute('data-submit')) void submit();
     else if (t.hasAttribute('data-cancel-many')) void cancelMany();
+    else if (t.dataset.otSignup) {
+      const shift = t.dataset.otSignup as ShiftCode;
+      const date = t.dataset.date!;
+      void act(async () => {
+        await api.signupOvertime(date, shift);
+        return `<p class="ok">已報名 ${mmdd(date)} ${SHIFT_LABEL[shift]}加班</p>`;
+      });
+    } else if (t.dataset.otCancel) {
+      const id = t.dataset.otCancel;
+      void act(async () => {
+        await api.cancelOvertime(id);
+        return '<p class="ok">已取消加班報名</p>';
+      });
+    }
   });
 
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';
