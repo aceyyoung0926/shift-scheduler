@@ -1,7 +1,7 @@
 import type { BatchResult, DayEntry, DayStatus, RegistrationView } from '../../src/app/leave';
 import type { LeaveStatus, LeaveType } from '../../src/domain/types';
 
-import { userBadge } from './ui';
+import { toTop, userBadge } from './ui';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const TYPE_LABEL: Record<LeaveType, string> = { designated: '指定休假', special: '特休', annual: '年假' };
@@ -208,6 +208,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
       busy = false;
     }
     await reload().catch(() => render());
+    toTop(); // the result is shown at the top
   };
 
   const summarize = (verb: string, results: BatchResult[]) => {

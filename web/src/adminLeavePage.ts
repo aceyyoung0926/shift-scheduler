@@ -3,7 +3,7 @@ import type { LeaveOverview, OverviewDay, OverviewEntry } from '../../src/app/le
 import { weekdayIndex } from '../../src/domain/dates';
 import type { LeaveStatus, LeaveType } from '../../src/domain/types';
 
-import { userBadge } from './ui';
+import { toTop, userBadge } from './ui';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const TYPE_LABEL: Record<LeaveType, string> = { designated: '指定休假', special: '特休', annual: '年假' };
@@ -171,7 +171,7 @@ export function showAdminLeavePage(app: HTMLElement, api: AdminLeaveApi, onDone:
       busy = false;
     }
     await reload().catch(() => render());
-    window.scrollTo(0, 0);
+    toTop();
   };
 
   app.addEventListener('change', (e) => {

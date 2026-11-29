@@ -15,3 +15,10 @@ function esc(s: string): string {
 export function userBadge(): string {
   return userName ? `<span class="who">${esc(userName)}</span>` : '<span class="nav-space"></span>';
 }
+
+/** Starts a new screen at the top (window and, for iOS standalone, the document element). */
+export function toTop(): void {
+  window.scrollTo(0, 0);
+  document.documentElement.scrollTop = 0;
+  document.body.scrollTop = 0;
+}

@@ -25,7 +25,7 @@ import { showLeavePage } from './leavePage';
 import { showAdminLeavePage } from './adminLeavePage';
 import { showAdminRosterPage } from './adminRosterPage';
 import { installPullToRefresh } from './pullRefresh';
-import { setUserName, userBadge } from './ui';
+import { setUserName, toTop, userBadge } from './ui';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const SHIFT_LABEL = { early: '早', late: '晚' } as const;
@@ -148,7 +148,7 @@ function renderRoster(week: WeekRoster): void {
   if (firstRender && isThisWeek) {
     app.querySelector('.day.today')?.scrollIntoView({ block: 'start' });
   } else {
-    window.scrollTo(0, 0);
+    toTop();
   }
   firstRender = false;
 }
@@ -172,12 +172,12 @@ function footerHtml(): string {
 function openSubPage(show: (done: () => void) => (() => Promise<void>) | null): void {
   importing = true;
   document.body.classList.add('subpage');
-  window.scrollTo(0, 0);
+  toTop();
   subPageRefresh = show(() => {
     importing = false;
     subPageRefresh = null;
     document.body.classList.remove('subpage');
-    window.scrollTo(0, 0);
+    toTop();
     firstRender = true; // back on the roster: pin today again
     void loadView();
   });
@@ -211,7 +211,11 @@ async function loadGrid(periodId: string | undefined): Promise<void> {
     const grid = await fetchPeriodGrid(session, periodId);
     if (gridPeriod !== periodId || !isWide()) return;
     app.innerHTML = bannersHtml() + gridHtml(grid) + footerHtml();
-    app.querySelector('.grid .today')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    // New screen: start at the top; only the grid itself slides sideways to today.
+    toTop();
+    const wrap = app.querySelector<HTMLElement>('.grid-wrap');
+    const today = app.querySelector<HTMLElement>('.grid .today');
+    if (wrap && today) wrap.scrollLeft = today.offsetLeft - wrap.clientWidth / 2;
   } catch (err) {
     if (handleAuthError(err)) return;
     if (err instanceof ApiError && err.code === 'NOT_FOUND') {

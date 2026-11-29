@@ -39,3 +39,4 @@
 - 2026-11-29: autoSchedule runs the search outside LockService (up to 60 s) so leave registration is never blocked; only the write is locked. Re-running replaces manual edits (UI asks twice).
 - 2026-11-29: Headcounts come from the Requirements tab merged over plan defaults (`src/app/requirements.ts`); a missing tab is fine.
 - 2026-11-29: Publish emails reuse notify `deliver` (Notifications keys, quota, dry run). If the daily quota runs out, deferred publish mails are not retried automatically.
+- 2026-11-29: UI rule from the user: every new screen starts scrolled to the top (phone, tablet, desktop). Exceptions by design: in-place edits (roster cell edits keep position, result in a sticky bottom bar) and the home week view pinning today.

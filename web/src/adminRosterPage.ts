@@ -4,7 +4,7 @@ import type { PeriodStatus, ShiftCode } from '../../src/domain/types';
 import type { Flag, Violation } from '../../src/scheduler/types';
 
 import { gridTableHtml } from './grid';
-import { userBadge } from './ui';
+import { toTop, userBadge } from './ui';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const SHIFT_NAME: Record<ShiftCode, string> = { early: '早班', late: '晚班' };
@@ -42,6 +42,8 @@ export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDon
   let selected: Selected | null = null;
   /** Two-step buttons: which one is waiting for the second tap. */
   let confirming: 'auto' | 'publish' | null = null;
+  /** Result of the last cell edit, shown at the bottom so the grid stays where it is. */
+  let toast = '';
 
   const nameOf = (id: string) => view?.staff.find((s) => s.id === id)?.name ?? id;
 
@@ -91,7 +93,7 @@ export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDon
         .sort((a, b) => Number(!!hint(a.id)) - Number(!!hint(b.id)))
         .map((p) => `<option value="${p.id}">${esc(p.name)}${hint(p.id)}</option>`)
         .join('');
-      return `<div class="pick-bar edit-bar"><div><strong>${title}</strong>${manual}</div>
+      return `<div class="pick-bar edit-bar"><div><strong>${title}</strong>${manual}${toast ? `<br>${toast}` : ''}</div>
         <div class="edit-actions">
           <select data-sub><option value="">換成…</option>${subs}</select>
           <button class="primary small" data-replace ${dis}>換人</button>
@@ -107,8 +109,14 @@ export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDon
       </div></div>`;
   };
 
-  const render = () => {
+  /**
+   * `top`: a new screen (period switch, auto-schedule, publish) starts at the
+   * top. Otherwise (tapping and editing cells) the page and the grid's
+   * horizontal scroll stay where they were.
+   */
+  const render = (top = false) => {
     if (!view) return;
+    const gridLeft = app.querySelector('.grid-wrap')?.scrollLeft ?? 0;
     const p = view.period;
     const published = p.status === 'published';
     const idx = view.periods.findIndex((x) => x.id === p.id);
@@ -161,46 +169,58 @@ export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDon
         ${gridTableHtml(view.grid, { editable: true, selected })}
         <p class="legend">點格子可排上、移除或換人。● 上班　<span class="manual-key">●</span> 手動調整　休 特 年 休假　× 不排此班　紅字人數＝低於最少</p>`
         : '<section class="panel"><p class="fine">這一期還沒有班表。按「自動排班」產生草稿。</p></section>'}
-      ${editBar()}`;
+      ${editBar() || (toast ? `<div class="pick-bar edit-bar"><div>${toast}</div><button class="link" data-toast-close>關閉</button></div>` : '')}`;
+    const wrap = app.querySelector('.grid-wrap');
+    if (top) toTop();
+    else if (wrap) wrap.scrollLeft = gridLeft;
   };
 
-  const reload = async () => {
+  const reload = async (top = false) => {
     view = await api.draft(periodId);
     periodId = view.period.id;
-    render();
+    render(top);
   };
 
   const run = async (label: string, fn: () => Promise<string>) => {
     if (busy) return;
     busy = label;
     notice = '';
+    toast = '';
     confirming = null;
-    render();
+    render(true);
     try {
       notice = await fn();
     } catch (err) {
       notice = `<p class="error">${esc((err as Error).message)}</p>`;
       busy = '';
-      await reload().catch(() => render());
+      await reload(true).catch(() => render(true));
       return;
     }
     busy = '';
-    render();
+    render(true);
   };
 
-  const edit = (from?: string, to?: string) => {
-    if (!view || !selected) return;
+  const edit = async (from?: string, to?: string) => {
+    if (!view || !selected || busy) return;
     const s = selected;
     const pid = view.period.id;
-    void run('儲存中…', async () => {
+    busy = '儲存中…';
+    selected = null;
+    toast = '<span class="ok">儲存中…</span>';
+    render();
+    try {
       const res = await api.edit({ periodId: pid, date: s.date, shift: s.shift, from, to });
       view = res.draft;
-      selected = null;
       const what = from && to ? `${esc(nameOf(from))} → ${esc(nameOf(to))}` : to ? `排上 ${esc(nameOf(to))}` : `移除 ${esc(nameOf(from!))}`;
-      return `<p class="ok">已儲存：${mdw(s.date)} ${SHIFT_NAME[s.shift]} ${what}</p>${
-        res.warnings.length ? `<p class="error">注意，這個調整違反規則（已儲存）：</p><ul class="issues bad">${violationLines(res.warnings)}</ul>` : ''
+      toast = `<span class="ok">已儲存：${mdw(s.date)} ${SHIFT_NAME[s.shift]} ${what}</span>${
+        res.warnings.length ? `<br><span class="over-note">違反規則（已儲存）：${res.warnings.map((w) => esc(w.message)).join('；')}</span>` : ''
       }`;
-    });
+    } catch (err) {
+      toast = `<span class="over-note">${esc((err as Error).message)}</span>`;
+      await api.draft(pid).then((d) => (view = d)).catch(() => undefined);
+    }
+    busy = '';
+    render();
   };
 
   app.addEventListener('click', function onClick(e) {
@@ -210,6 +230,7 @@ export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDon
       const [shift, staffId, date] = td.dataset.cell!.split('|');
       selected = { shift: shift as ShiftCode, staffId, date };
       confirming = null;
+      toast = '';
       render();
       return;
     }
@@ -227,9 +248,10 @@ export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDon
       selected = null;
       notice = '';
       confirming = null;
-      void reload().catch((err) => {
+      toast = '';
+      void reload(true).catch((err) => {
         notice = `<p class="error">${esc((err as Error).message)}</p>`;
-        render();
+        render(true);
       });
     } else if (t.hasAttribute('data-auto')) {
       const hasRoster = view.grid.shifts.some((s) => s.rows.some((r) => r.cells.some((c) => c.kind === 'on')));
@@ -260,21 +282,24 @@ export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDon
           : `已寄出 ${res.sent.length} 封通知${res.deferred.length ? `，${res.deferred.length} 封因今日額度用完沒寄` : ''}。`;
         return `<p class="ok">已發佈，同事現在看得到這一期班表。</p><p class="fine">${mail}</p>`;
       });
+    } else if (t.hasAttribute('data-toast-close')) {
+      toast = '';
+      render();
     } else if (t.hasAttribute('data-unselect')) {
       selected = null;
       render();
     } else if (t.hasAttribute('data-add') && selected) {
-      edit(undefined, selected.staffId);
+      void edit(undefined, selected.staffId);
     } else if (t.hasAttribute('data-remove') && selected) {
-      edit(selected.staffId, undefined);
+      void edit(selected.staffId, undefined);
     } else if (t.hasAttribute('data-replace') && selected) {
       const to = app.querySelector<HTMLSelectElement>('[data-sub]')?.value;
       if (!to) {
-        notice = '<p class="error">請先在「換成…」選一位同事。</p>';
+        toast = '<span class="over-note">請先在「換成…」選一位同事。</span>';
         render();
         return;
       }
-      edit(selected.staffId, to);
+      void edit(selected.staffId, to);
     }
   });
 
