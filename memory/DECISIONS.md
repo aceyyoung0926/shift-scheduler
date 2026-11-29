@@ -50,3 +50,7 @@
 - 2026-11-29: Simulating offline in Chrome via the extension: override `window.fetch` to reject for script.google URLs, redefine `navigator.onLine`, dispatch the `offline`/`online` events. A real reload offline (SW shell) can only be checked on a device.
 - 2026-11-29: Per-period stats (T12a) ride on the periodGrid answer (`stats` field), so the wide grid, the phone stats page and the manager draft page share one source and the offline cache. Viewer-independent except `isMe`. Week = Mon–Sun; week days include overtime days; red (`low`) = regular (non-overtime) days < target (rule 每週上班目標 − approved/active 特休/年假 that week, pending leave ignored); orange (`high`) = days ≥ 每週上班上限. Weekend = Sat/Sun via `countsAsWeekend` (no holidays, no overtime days); 國定假日 counts only kind `holiday` (not 只開早班). A day on both shifts counts once.
 - 2026-11-29: The manager's workbook stats (sheet 循環班表) use COUNTA over the early (rows 4–17) and late (rows 23–36) tables: A–F weeks, G total, H early, I weekend (Sat/Sun columns). Their row 4/5 formulas have shifted week-5/6 ranges, but those rows are unused. Our stats match theirs exactly for 2026-11-30.
+
+## T12b yearly stats
+- Yearly stats count published periods only (drafts never), including published days later in the year; the page says "統計到 M/D".
+- Killing the dev server with `pkill -f` / `pgrep -f` on a pattern kills the Bash call itself (exit 144): the pattern is in its own command line. List with `ps -eo pid,args | grep "[v]ite"` and kill by pid in a separate call.

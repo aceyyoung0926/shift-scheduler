@@ -16,6 +16,7 @@ import {
 import { cancelOvertime, getDayOvertime, signupOvertime } from './overtime';
 import { cancelFor, decideLeaves, getLeaveOverview, registerFor } from './leaveAdmin';
 import { autoSchedule, editRoster, getDraft, publishRoster } from './rosterAdmin';
+import { getYearStats } from './yearStats';
 
 const list = (raw: string | undefined) => (raw ?? '').split(',').map((d) => d.trim()).filter(Boolean);
 import type { Deps } from './ports';
@@ -40,6 +41,8 @@ const staffActions: Record<string, Handler> = {
   weekRoster: (deps, viewer, req) =>
     getWeekRoster(deps, { week: req.week || undefined, me: viewer.staffId ?? undefined }),
   periodGrid: (deps, viewer, req) => getPeriodGrid(deps, viewer, { periodId: req.periodId || undefined }),
+  // year: YYYY, default this year. Colleagues get their own row, the manager everyone.
+  yearStats: (deps, viewer, req) => getYearStats(deps, viewer, { year: req.year || undefined }),
   registration: (deps, viewer) => getRegistration(deps, viewer),
   dayRegistrations: (deps, viewer, req) => getDayRegistrations(deps, viewer, req.date),
   registerLeave: (deps, viewer, req) => registerLeave(deps, viewer, req.date, parseLeaveType(req.type)),
