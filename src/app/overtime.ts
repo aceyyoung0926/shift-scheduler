@@ -15,13 +15,13 @@ import type { Deps } from './ports';
 // Overtime sign-up (plan §4.3): on overtime days (SpecialDays 類型 = 加班日)
 // nobody is scheduled automatically; colleagues sign up for one shift in the
 // same window as leave registration, first come first served, up to the
-// day's quota per role. The scheduler places exactly the sign-ups.
+// day's places per shift (any role: overtime days have no minimum and no
+// pharmacist/assistant requirement). The scheduler places exactly the sign-ups.
 
-/** Places per shift when the SpecialDays row leaves the quota blank (plan: 1 pharmacist + 2 assistants). */
-export const DEFAULT_OVERTIME_QUOTA: Record<Role, number> = { pharmacist: 1, assistant: 2 };
+/** Places per shift when the SpecialDays row leaves it blank (the plan's 1 pharmacist + 2 assistants, now any role). */
+export const DEFAULT_OVERTIME_QUOTA = 3;
 
 const SHIFT_NAME: Record<ShiftCode, string> = { early: '早班', late: '晚班' };
-const ROLE_NAME: Record<Role, string> = { pharmacist: '藥師', assistant: '助理' };
 
 const isoSeconds = (ms: number) => new Date(ms).toISOString().slice(0, 19) + 'Z';
 const md = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
@@ -87,8 +87,8 @@ export function signupOvertime(deps: Deps, viewer: Viewer, date: string | undefi
     const person = deps.repo.listStaff().find((s) => s.id === me);
     if (!person) throw new AppError('NOT_FOUND', '名單上沒有這個人');
     if (!person.allowedShifts.includes(shift)) throw new AppError('FORBIDDEN', `你不能上${SHIFT_NAME[shift]}`);
-    const quota = day.overtimeQuota[person.role];
-    if (quota <= 0) throw new AppError('FORBIDDEN', `${md(date)} 沒有${ROLE_NAME[person.role]}的加班名額`);
+    const quota = day.overtimeQuota;
+    if (quota <= 0) throw new AppError('FORBIDDEN', `${md(date)} 沒有加班名額`);
 
     const active = activeOvertime(deps, w);
     if (active.some((o) => o.staffId === me && o.date === date)) {
@@ -98,8 +98,7 @@ export function signupOvertime(deps: Deps, viewer: Viewer, date: string | undefi
       .listLeaves(date, date)
       .some((l) => l.periodId === w.periodId && l.staffId === me && BLOCKING_LEAVE_STATUSES.includes(l.status));
     if (onLeave) throw new AppError('INVALID_INPUT', `${md(date)} 已登記休假`);
-    const roleOf = new Map(deps.repo.listStaff().map((s) => [s.id, s.role]));
-    const taken = active.filter((o) => o.date === date && o.shift === shift && roleOf.get(o.staffId) === person.role).length;
+    const taken = active.filter((o) => o.date === date && o.shift === shift).length;
     if (taken >= quota) throw new AppError('FULL', `${md(date)} ${SHIFT_NAME[shift]}已額滿`);
 
     const now = deps.clock.now();

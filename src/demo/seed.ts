@@ -87,7 +87,7 @@ export function buildDemoData(anchor: IsoDate): MemoryData {
 
   // Special days in the next period, so the leave calendar shows each kind.
   const next = addDays(start, PERIOD_DAYS);
-  const quota = { pharmacist: 1, assistant: 2 };
+  const quota = 3;
   const specialDays: SpecialDay[] = [
     { date: addDays(next, 9), kind: 'holiday', note: '示範假日', overtimeQuota: quota },
     { date: addDays(next, 18), kind: 'earlyOnly', note: '除夕', overtimeQuota: quota },

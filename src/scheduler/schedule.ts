@@ -52,14 +52,11 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
     return c + random();
   };
 
-  // 0. Overtime sign-ups go in first, so regular days are planned around
-  //    them (they count toward the week and streak limits). A sign-up that
-  //    would break a hard rule is left out and shows as a gap.
+  // 0. Overtime sign-ups go in first and stay fixed, so regular days are
+  //    planned around them (they count toward the week and streak limits).
+  //    A sign-up that would break a hard rule is left out.
   for (const o of [...(input.overtime ?? [])].sort((a, b) => a.date.localeCompare(b.date))) {
-    const role = state.staffById.get(o.staffId)?.role;
-    if (role && board.count(o.date, o.shift, role) < state.need(o.date, o.shift, role).cap && state.canAssign(o.staffId, o.date, o.shift)) {
-      board.add({ date: o.date, shift: o.shift, staffId: o.staffId });
-    }
+    if (state.canAssign(o.staffId, o.date, o.shift)) board.add({ date: o.date, shift: o.shift, staffId: o.staffId });
   }
 
   // 1. Constructive pass, day by day; within a day, always serve the slot
@@ -107,7 +104,7 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
       if (!blockers.length || !blockers.every((b) => RELIEVABLE.has(b))) continue;
       const own = board
         .assignments()
-        .filter((a) => a.staffId === s.id && Math.abs(Date.parse(a.date) - Date.parse(slot.date)) <= 6 * 86_400_000);
+        .filter((a) => a.staffId === s.id && !state.isOvertimeDay(a.date) && Math.abs(Date.parse(a.date) - Date.parse(slot.date)) <= 6 * 86_400_000);
       for (const a of own) {
         const wasSurplus = surplus(a);
         board.remove(a);

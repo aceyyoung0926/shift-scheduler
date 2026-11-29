@@ -51,6 +51,11 @@ export function improve(
         }
         board.add(op.a);
       } else {
+        // Overtime sign-ups are fixed: the search never takes one away.
+        if (state.isOvertimeDay(op.a.date)) {
+          undo(done);
+          return null;
+        }
         board.remove(op.a);
       }
       done.push(op);

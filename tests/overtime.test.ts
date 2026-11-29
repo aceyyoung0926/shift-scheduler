@@ -33,9 +33,10 @@ const person = (id: string, role: Staff['role'], allowedShifts: ShiftCode[] = ['
 });
 
 const SPECIAL: SpecialDay[] = [
-  { date: EVE, kind: 'earlyOnly', note: '除夕', overtimeQuota: { pharmacist: 1, assistant: 2 } },
-  { date: NY1, kind: 'overtime', note: '初一', overtimeQuota: { pharmacist: 1, assistant: 2 } },
-  { date: NY2, kind: 'overtime', note: '初二', overtimeQuota: { pharmacist: 0, assistant: 1 } },
+  { date: EVE, kind: 'earlyOnly', note: '除夕', overtimeQuota: 3 },
+  { date: NY1, kind: 'overtime', note: '初一', overtimeQuota: 3 },
+  { date: NY2, kind: 'overtime', note: '初二', overtimeQuota: 1 },
+  { date: '2027-02-08', kind: 'overtime', note: '沒有名額', overtimeQuota: 0 },
 ];
 
 function setup(at = '2026-12-08T09:00:00+08:00') {
@@ -102,9 +103,9 @@ describe('role and shift limits', () => {
     expect(code(signup('ae', NY1, 'early'))).toBe('OK');
   });
 
-  it('refuses a role with no places that day', () => {
+  it('refuses a day with no places', () => {
     const { signup } = setup();
-    expect(code(signup('p1', NY2, 'early'))).toBe('FORBIDDEN');
+    expect(code(signup('p1', '2027-02-08', 'early'))).toBe('FORBIDDEN');
   });
 
   it('allows one shift per day', () => {
@@ -128,15 +129,15 @@ describe('role and shift limits', () => {
 });
 
 describe('places', () => {
-  it('locks a shift once its role quota is reached, per role', () => {
+  it('locks a shift once its places are taken, whatever the role', () => {
     const { signup } = setup();
     expect(code(signup('a1', NY1, 'early'))).toBe('OK');
     expect(code(signup('a2', NY1, 'early'))).toBe('OK');
-    expect(code(signup('a3', NY1, 'early'))).toBe('FULL');
-    // Pharmacists have their own place; the other shift is separate.
-    expect(code(signup('p1', NY1, 'early'))).toBe('OK');
-    expect(code(signup('p2', NY1, 'early'))).toBe('FULL');
-    expect(code(signup('a3', NY1, 'late'))).toBe('OK');
+    expect(code(signup('a3', NY1, 'early'))).toBe('OK');
+    expect(code(signup('p1', NY1, 'early'))).toBe('FULL');
+    // The other shift has its own places; a shift may be all pharmacists.
+    expect(code(signup('p1', NY1, 'late'))).toBe('OK');
+    expect(code(signup('p2', NY1, 'late'))).toBe('OK');
   });
 
   it('frees the place at once on cancel; only own sign-ups can be cancelled', () => {
@@ -161,8 +162,8 @@ describe('calendar and day list', () => {
     const ny1 = view.days.find((d) => d.date === NY1)!;
     expect(ny1.special?.kind).toBe('overtime');
     expect(ny1.overtime).toEqual({
-      early: { quota: 2, taken: 1, allowed: true, mine: null },
-      late: { quota: 2, taken: 0, allowed: false, mine: null },
+      early: { quota: 3, taken: 1, allowed: true, mine: null },
+      late: { quota: 3, taken: 0, allowed: false, mine: null },
     });
     expect(view.days.find((d) => d.date === '2027-01-13')!.special).toBeNull();
   });
@@ -184,7 +185,7 @@ describe('scheduler input', () => {
     const cancelled = signupOf(signup('a2', NY1, 'late'));
     call('a2', 'cancelOvertime', { signupId: cancelled.id });
     const inp = buildSchedulerInput(deps, { id: '2027-01-11', startDate: '2027-01-11', endDate: '2027-02-21', status: 'scheduling' });
-    expect(inp.specialDays?.map((d) => d.date)).toEqual([EVE, NY1, NY2]);
+    expect(inp.specialDays?.map((d) => d.date)).toEqual([EVE, NY1, NY2, '2027-02-08']);
     expect(inp.overtime).toEqual([{ date: NY1, shift: 'early', staffId: 'a1' }]);
   });
 });
