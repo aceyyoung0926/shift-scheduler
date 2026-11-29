@@ -187,7 +187,7 @@ export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDon
     notice = '';
     toast = '';
     confirming = null;
-    render(true);
+    render(); // while it runs the screen stays put
     try {
       notice = await fn();
     } catch (err) {
@@ -305,7 +305,7 @@ export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDon
 
   document.body.classList.add('roster'); // the grid needs the full width
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';
-  reload().catch((err) => {
+  reload(true).catch((err) => {
     app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;
   });
   return { refresh: reload };

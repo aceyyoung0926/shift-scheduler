@@ -230,7 +230,8 @@ export function showAdminLeavePage(app: HTMLElement, api: AdminLeaveApi, onDone:
   });
 
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';
-  reload().catch((err) => {
+  // The page is drawn once its data arrives: only then can it start at the top.
+  reload().then(toTop, (err) => {
     app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;
   });
   return { refresh: reload };

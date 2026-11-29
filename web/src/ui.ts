@@ -16,9 +16,18 @@ export function userBadge(): string {
   return userName ? `<span class="who">${esc(userName)}</span>` : '<span class="nav-space"></span>';
 }
 
-/** Starts a new screen at the top (window and, for iOS standalone, the document element). */
+/**
+ * Starts a new screen at the top. Call it after the new content is on the
+ * page. iOS ignores a scroll request made while the page is still gliding
+ * (momentum after a swipe) or before the new layout exists, so it is repeated
+ * on the next frame.
+ */
 export function toTop(): void {
-  window.scrollTo(0, 0);
-  document.documentElement.scrollTop = 0;
-  document.body.scrollTop = 0;
+  const go = () => {
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  };
+  go();
+  requestAnimationFrame(go);
 }
