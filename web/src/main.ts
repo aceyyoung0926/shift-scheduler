@@ -236,7 +236,7 @@ async function loadWeek(week: string | undefined): Promise<void> {
   app.classList.add('loading');
   try {
     const result = await fetchWeekRoster(session, week);
-    if (requested !== week || isWide()) return; // superseded, or the screen turned wide
+    if (requested !== week || isWide() || importing) return; // superseded, wide now, or a sub-page opened
     current = result;
     renderRoster(result);
   } catch (err) {
@@ -308,13 +308,15 @@ app.addEventListener('click', (e) => {
   }
 });
 
-// Horizontal swipe switches week; vertical scrolling is left alone.
+// Horizontal swipe switches week on the home week view only; vertical
+// scrolling is left alone. A sub-page (e.g. the manager's roster with its
+// sideways-scrolling grid) must never be replaced by a week swipe.
 let touchStart: { x: number; y: number } | null = null;
 app.addEventListener('touchstart', (e) => {
-  touchStart = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  touchStart = importing ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY };
 }, { passive: true });
 app.addEventListener('touchend', (e) => {
-  if (!touchStart || isWide()) return;
+  if (!touchStart || isWide() || importing) return;
   const dx = e.changedTouches[0].clientX - touchStart.x;
   const dy = e.changedTouches[0].clientY - touchStart.y;
   touchStart = null;
@@ -326,7 +328,7 @@ wideQuery.addEventListener('change', () => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (isWide()) return;
+  if (isWide() || importing) return;
   if (e.key === 'ArrowLeft') step(-7);
   if (e.key === 'ArrowRight') step(7);
 });
