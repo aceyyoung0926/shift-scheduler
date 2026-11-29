@@ -5,7 +5,6 @@ import type {
   LeaveRequest,
   OvertimeSignup,
   Period,
-  Role,
   RosterEntry,
   ShiftUnavailability,
   SpecialDay,
@@ -115,10 +114,10 @@ export class SheetRepository implements Repository {
   }
 
   listSpecialDays(from: IsoDate, to: IsoDate): SpecialDay[] {
-    const quota = (raw: unknown, role: Role) => {
+    const quota = (raw: unknown) => {
       const t = this.text(raw);
       const n = Number(t);
-      return t !== '' && Number.isFinite(n) && n >= 0 ? Math.round(n) : DEFAULT_OVERTIME_QUOTA[role];
+      return t !== '' && Number.isFinite(n) && n >= 0 ? Math.round(n) : DEFAULT_OVERTIME_QUOTA;
     };
     return this.rows(SHEETS.specialDays.name).flatMap((r) => {
       const date = this.date(r['日期']);
@@ -129,7 +128,7 @@ export class SheetRepository implements Repository {
           date,
           kind,
           note: this.text(r['說明']),
-          overtimeQuota: { pharmacist: quota(r['加班藥師名額'], 'pharmacist'), assistant: quota(r['加班助理名額'], 'assistant') },
+          overtimeQuota: quota(r['加班每班名額']),
         },
       ];
     });

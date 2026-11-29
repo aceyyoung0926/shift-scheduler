@@ -16,7 +16,7 @@ export interface SlotNeed extends Headcount {
  * Headcount for one shift and role on a date, special days applied (plan §3.4):
  * - holiday: the minimum of its weekday/weekend type, and no more;
  * - early only: the early shift at its minimum, no late shift;
- * - overtime: the sign-up quota (anyone short of it is a gap).
+ * - overtime: no requirement at all (only sign-ups work it, never a gap).
  */
 export function needOn(
   requirements: Requirements,
@@ -31,10 +31,8 @@ export function needOn(
       return { min: base.min, ideal: base.min, cap: base.min };
     case 'earlyOnly':
       return shift === 'early' ? { min: base.min, ideal: base.min, cap: base.min } : { min: 0, ideal: 0, cap: 0 };
-    case 'overtime': {
-      const quota = special.overtimeQuota[role];
-      return { min: quota, ideal: quota, cap: quota };
-    }
+    case 'overtime':
+      return { min: 0, ideal: 0, cap: 0 };
     default:
       return { ...base, cap: Infinity };
   }

@@ -81,14 +81,15 @@ export type SpecialDayKind = 'holiday' | 'earlyOnly' | 'overtime';
  * A day with its own staffing rule (SpecialDays tab, kept by the manager):
  * a holiday gets only the minimum headcount of its weekday/weekend type; an
  * early-only day (除夕) has no late shift; an overtime day (初一、初二) is not
- * scheduled automatically and is staffed only by people who signed up.
+ * scheduled automatically and is staffed only by people who signed up, with
+ * no minimum headcount and no pharmacist/assistant requirement.
  */
 export interface SpecialDay {
   date: IsoDate;
   kind: SpecialDayKind;
   note: string;
-  /** Overtime days: places per shift for each role. */
-  overtimeQuota: Record<Role, number>;
+  /** Overtime days: places per shift, any role (no minimum, no pharmacist/assistant split). */
+  overtimeQuota: number;
 }
 
 /** 有效 / 已取消. */

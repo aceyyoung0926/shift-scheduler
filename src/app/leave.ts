@@ -100,12 +100,12 @@ export interface DayStatus {
   mine: { id: string; type: LeaveType; status: LeaveStatus } | null;
   /** Holiday / early-only / overtime day, if it is one. */
   special: { kind: SpecialDayKind; note: string } | null;
-  /** Overtime days only: sign-up places for the viewer's role, per shift. */
+  /** Overtime days only: sign-up places per shift. */
   overtime: OvertimeDay | null;
 }
 
 export interface OvertimeSlot {
-  /** Places for the viewer's role, and how many are taken. */
+  /** Places on the shift (any role), and how many are taken. */
   quota: number;
   taken: number;
   /** The viewer may work this shift. */
@@ -138,7 +138,7 @@ export function getRegistration(deps: Deps, viewer: Viewer): RegistrationView {
   const specials = new Map(deps.repo.listSpecialDays(window.startDate, window.endDate).map((d) => [d.date, d]));
   const signups = deps.repo
     .listOvertime(window.startDate, window.endDate)
-    .filter((o) => o.periodId === window.periodId && o.status === 'active' && roleIds.has(o.staffId));
+    .filter((o) => o.periodId === window.periodId && o.status === 'active');
 
   const len = Math.round((Date.parse(window.endDate) - Date.parse(window.startDate)) / DAY_MS) + 1;
   const days = datesFrom(window.startDate, len).map((date): DayStatus => {
@@ -150,7 +150,7 @@ export function getRegistration(deps: Deps, viewer: Viewer): RegistrationView {
     const slot = (shift: ShiftCode): OvertimeSlot => {
       const on = signups.filter((o) => o.date === date && o.shift === shift);
       return {
-        quota: special!.overtimeQuota[role],
+        quota: special!.overtimeQuota,
         taken: on.length,
         allowed: !!me?.allowedShifts.includes(shift),
         mine: on.find((o) => o.staffId === viewer.staffId)?.id ?? null,

@@ -28,7 +28,7 @@ export const SHEETS = {
   unavailability: { name: 'Unavailable', headers: ['期別', '人員', '日期', '班別'] },
   audit: { name: 'AuditLog', headers: ['時間', '操作者', '動作', '對象', '內容'] },
   requirements: { name: 'Requirements', headers: ['日別', '班別', '職務', '最少', '理想'] },
-  specialDays: { name: 'SpecialDays', headers: ['日期', '類型', '說明', '加班藥師名額', '加班助理名額'] },
+  specialDays: { name: 'SpecialDays', headers: ['日期', '類型', '說明', '加班每班名額'] },
   overtime: {
     name: 'OvertimeSignups',
     headers: ['id', '期別', '人員', '日期', '班別', '狀態', '送出時間', '取消時間'],

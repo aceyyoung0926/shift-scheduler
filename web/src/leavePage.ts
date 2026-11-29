@@ -196,9 +196,9 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
         } else if (isOpen && !mine && slot.allowed && slot.quota > slot.taken) {
           action = `<button class="primary small" data-ot-signup="${shift}" data-date="${d.date}" ${busy ? 'disabled' : ''}>報名${SHIFT_LABEL[shift]}</button>`;
         } else if (isOpen && !mine && slot.allowed && slot.quota > 0) {
-          action = '<p class="fine">你的職務名額已額滿。</p>';
+          action = '<p class="fine">這班已額滿。</p>';
         }
-        const quota = slot.allowed ? `你的職務名額 ${slot.taken} / ${slot.quota}` : '你不排這個班';
+        const quota = slot.allowed ? `名額 ${slot.taken} / ${slot.quota}` : '你不排這個班';
         return `<h3>${SHIFT_LABEL[shift]}　<span class="fine">${quota}</span></h3>${rows}${action}`;
       })
       .join('');

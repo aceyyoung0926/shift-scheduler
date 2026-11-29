@@ -10,7 +10,7 @@ import { input, MONDAY, person, PLAN_REQUIREMENTS, workedBefore } from './fixtur
 const day = (n: number) => addDays(MONDAY, n);
 const QUICK = { maxIterations: 20_000, patience: 5_000 };
 
-const special = (n: number, kind: SpecialDay['kind'], quota = { pharmacist: 1, assistant: 2 }): SpecialDay => ({
+const special = (n: number, kind: SpecialDay['kind'], quota = 3): SpecialDay => ({
   date: day(n),
   kind,
   note: '',
@@ -70,7 +70,7 @@ describe('early-only day (只開早班)', () => {
 });
 
 describe('overtime day (加班日)', () => {
-  it('places only the people who signed up; a short sign-up is a gap', () => {
+  it('places only the people who signed up, with no minimum or role requirement', () => {
     const overtime: Assignment[] = [
       { date: day(6), shift: 'early', staffId: 'p1' },
       { date: day(6), shift: 'early', staffId: 'a7' },
@@ -78,11 +78,15 @@ describe('overtime day (加班日)', () => {
     const res = schedule(input({ days: 7, specialDays: [special(6, 'overtime')], overtime }), QUICK);
     expect(on(res.assignments, day(6))).toEqual(expect.arrayContaining(overtime));
     expect(on(res.assignments, day(6))).toHaveLength(2);
-    expect(res.gaps).toEqual([
-      { date: day(6), shift: 'early', role: 'assistant', missing: 1 },
-      { date: day(6), shift: 'late', role: 'pharmacist', missing: 1 },
-      { date: day(6), shift: 'late', role: 'assistant', missing: 2 },
-    ]);
+    // Nobody on the late shift and no assistant minimum: still no gap.
+    expect(res.gaps.filter((g) => g.date === day(6))).toEqual([]);
+  });
+
+  it('keeps every sign-up, even a shift of only pharmacists', () => {
+    const overtime: Assignment[] = ['p1', 'p2', 'p3'].map((staffId) => ({ date: day(6), shift: 'early', staffId }));
+    const res = schedule(input({ days: 7, specialDays: [special(6, 'overtime')], overtime }), QUICK);
+    expect(on(res.assignments, day(6))).toHaveLength(3);
+    expect(res.gaps.filter((g) => g.date === day(6))).toEqual([]);
   });
 
   it('counts toward the consecutive-day limit', () => {
@@ -94,7 +98,7 @@ describe('overtime day (加班日)', () => {
         staff,
         requirements: { ...PLAN_REQUIREMENTS, weekday: { early: { pharmacist: { min: 1, ideal: 1 }, assistant: { min: 0, ideal: 0 } }, late: { pharmacist: { min: 0, ideal: 0 }, assistant: { min: 0, ideal: 0 } } } },
         history: workedBefore('p1', 5),
-        specialDays: [special(0, 'overtime', { pharmacist: 1, assistant: 0 })],
+        specialDays: [special(0, 'overtime', 1)],
         overtime: [{ date: day(0), shift: 'early', staffId: 'p1' }],
       }),
       QUICK,
