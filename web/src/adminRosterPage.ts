@@ -4,6 +4,7 @@ import type { PeriodStatus, ShiftCode } from '../../src/domain/types';
 import type { Flag, Violation } from '../../src/scheduler/types';
 
 import { gridTableHtml } from './grid';
+import { statsTableHtml } from './stats';
 import { toTop, userBadge } from './ui';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
@@ -167,7 +168,8 @@ export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDon
           <h2>違反規則（${view.violations.length}）</h2>${violations}
           <h2>軟規則標記（${view.flags.length}）</h2>${flags}</section>
         ${gridTableHtml(view.grid, { editable: true, selected })}
-        <p class="legend">點格子可排上、移除或換人。● 上班　<span class="manual-key">●</span> 手動調整　休 特 年 休假　× 不排此班　紅字人數＝低於最少</p>`
+        <p class="legend">點格子可排上、移除或換人。● 上班　<span class="manual-key">●</span> 手動調整　休 特 年 休假　× 不排此班　紅字人數＝低於最少</p>
+        ${statsTableHtml(view.grid)}`
         : '<section class="panel"><p class="fine">這一期還沒有班表。按「自動排班」產生草稿。</p></section>'}
       ${editBar() || (toast ? `<div class="pick-bar edit-bar"><div>${toast}</div><button class="link" data-toast-close>關閉</button></div>` : '')}`;
     const wrap = app.querySelector('.grid-wrap');

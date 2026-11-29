@@ -3,7 +3,9 @@ import type { IsoDate, LeaveStatus, LeaveType, Period, Role, ShiftCode, SpecialD
 import type { Viewer } from './auth';
 import { AppError } from './errors';
 import type { Deps } from './ports';
+import { computePeriodStats, type PeriodStats } from './periodStats';
 import { loadRequirements } from './requirements';
+import { loadRules } from './rules';
 import { needOn } from '../scheduler/days';
 
 export type GridCell =
@@ -46,6 +48,8 @@ export interface PeriodGrid {
   dates: { date: IsoDate; weekday: number; isToday: boolean; special: { kind: SpecialDayKind; note: string } | null }[];
   /** Early grid on top, late grid below. */
   shifts: ShiftGrid[];
+  /** Fairness table, the same for every viewer. */
+  stats: PeriodStats;
 }
 
 /** Leave that is in effect and therefore shown on the published roster. */
@@ -156,6 +160,21 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
     return { shift, rows, counts, mins };
   });
 
+  const listed = new Set(shifts.flatMap((s) => s.rows.map((r) => r.staffId)));
+  const rules = loadRules(deps.repo);
+  const stats = computePeriodStats({
+    dates,
+    people: staff
+      .filter((s) => listed.has(s.id))
+      .sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || sheetOrder.get(a.id)! - sheetOrder.get(b.id)!)
+      .map((s) => ({ staffId: s.id, name: s.name, role: s.role, isMe: s.id === viewer.staffId })),
+    roster,
+    leaves,
+    specials,
+    targetDaysPerWeek: rules.num('每週上班目標'),
+    maxDaysPerWeek: rules.num('每週上班上限'),
+  });
+
   return {
     period: summary(period),
     periods,
@@ -164,5 +183,6 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
       return { date, weekday: weekdayIndex(date), isToday: date === today, special: sp ? { kind: sp.kind, note: sp.note } : null };
     }),
     shifts,
+    stats,
   };
 }

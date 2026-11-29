@@ -411,3 +411,13 @@ body.offline.subpage #app::before {
   display: block; margin: 8px 12px 0; padding: 8px 12px; border-radius: 10px;
   background: #b4461e; color: #fff; font-size: 0.9rem; text-align: center;
 }
+
+/* per-period stats (under the grid on wide screens, own page on phones) */
+.stats-title { margin: 16px 12px 0; font-size: 1rem; color: var(--accent); }
+.grid.stats td.num { min-width: 38px; }
+.grid.stats td.sum { font-weight: 700; }
+.grid.stats td.low, .low-key { color: #e74c3c; font-weight: 700; }
+.grid.stats td.high, .high-key { color: #e67e22; font-weight: 700; }
+.grid.stats td.low { background-color: rgb(231 76 60 / 0.12); }
+.grid.stats td.high { background-color: rgb(230 126 34 / 0.14); }
+.stats-block .legend { margin-bottom: 8px; }
