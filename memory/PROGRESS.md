@@ -82,3 +82,4 @@
 - 2026-11-29: PR #19 merged, GAS @13 deployed, setupSheets run in the editor (SpecialDays + OvertimeSignups tabs created, empty). #12 stays open until: SpecialDays rows filled (ask which days, e.g. 2027 Lunar New Year, 228) and a phone check of the calendar.
 - Known: weeks with special days show more weekDays flags (e.g. early-only day caps headcount, so not everyone can reach 5); informational only.
 - 2026-11-29: PR #21 merged, GAS @14 deployed: overtime quota is a total per shift (加班每班名額, default 3), no minimum / role rule on overtime days. Live SpecialDays header updated (empty tab). #12 still open: fill SpecialDays rows + phone check.
+- 2026-11-29: PR #22 merged (week swipe ignored on sub-pages; the manager roster page jumped home on a sideways grid scroll). Pages only, no GAS change. User proposed: finish all remaining tickets first, then one full phone acceptance run (automated Vitest stays per ticket) — not yet confirmed as the plan.
