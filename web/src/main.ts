@@ -135,8 +135,8 @@ function renderRoster(week: WeekRoster): void {
         <h1>${mmdd(week.weekStart)} – ${mmdd(week.weekEnd)}</h1>
         ${isThisWeek ? '<small>本週</small>' : '<button class="link" data-today>回到本週</button>'}
       </div>
-      <button class="nav" data-step="7" aria-label="下一週">▶</button>
       ${userBadge()}
+      <button class="nav" data-step="7" aria-label="下一週">▶</button>
     </header>
     ${isDemo ? '<p class="demo">示範資料（假名）</p>' : ''}
     ${bannersHtml()}

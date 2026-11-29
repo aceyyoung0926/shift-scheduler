@@ -154,8 +154,8 @@ export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDon
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <button class="nav" ${prev ? `data-goto="${prev.id}"` : 'disabled'} aria-label="上一期">◀</button>
         <div class="title"><h1>排班 ${mmdd(p.startDate)} – ${mmdd(p.endDate)}</h1><small>${STATUS_NAME[p.status]}</small></div>
-        <button class="nav" ${next ? `data-goto="${next.id}"` : 'disabled'} aria-label="下一期">▶</button>
-        ${userBadge()}</header>
+        ${userBadge()}
+        <button class="nav" ${next ? `data-goto="${next.id}"` : 'disabled'} aria-label="下一期">▶</button></header>
       <section class="panel"><p class="notice">${status}</p>
         ${reg ? `<p class="over-note">${reg}</p>` : ''}
         ${view.pendingLeaves ? `<p class="over-note">還有 ${view.pendingLeaves} 筆休假待核准：排班不會把它當成休假，請先到休假管理處理。</p>` : ''}

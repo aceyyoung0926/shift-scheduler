@@ -171,7 +171,7 @@ body.wide #app { max-width: none; padding-bottom: 24px; }
 .panel { margin: 12px; padding: 16px; border-radius: 12px; background: var(--card); line-height: 1.6; }
 .panel input[type='file'] { margin: 8px 0 16px; font: inherit; }
 .panel h2, .panel h3 { margin: 12px 0 4px; font-size: 1rem; }
-.panel .small { font-size: 0.85rem; color: var(--muted); }
+.panel .small:not(button) { font-size: 0.85rem; color: var(--muted); }
 .ok { color: var(--accent); font-weight: 600; }
 .nav-space { width: 44px; }
 .grid td.unavailable { color: var(--muted); background-color: rgb(127 127 127 / 0.18); }
@@ -273,7 +273,7 @@ body.subpage #app { padding-bottom: 24px; }
 .proxy select { padding: 6px 8px; border-radius: 8px; font: inherit; }
 .cal-day .s { white-space: nowrap; }
 
-/* signed-in name at the right end of the header */
+/* signed-in name in the header, left of the right-hand button (buttons stay at the outer edges) */
 .who {
   flex: none;
   max-width: 6em;
@@ -368,3 +368,20 @@ button.banner { cursor: pointer; }
 .edit-actions select { padding: 6px 8px; border-radius: 8px; font: inherit; max-width: 60vw; }
 .edit-actions .primary.small { min-width: 0; }
 body.subpage.roster #app { max-width: none; }
+
+/*
+ * Rule from the user (2026-11-29): every pressable button shows pure white
+ * text, everywhere. Text-style buttons therefore become filled pills; light
+ * leave-colour chips keep their colour and get a dark text shadow to stay legible.
+ */
+.nav, .primary, .link, .chip, button.banner { color: #fff; }
+.link { padding: 4px 12px; border-radius: 999px; background: #6b7580; text-decoration: none; font-size: 0.85rem; }
+header .link, footer .link { color: #fff; opacity: 1; }
+header .link { background: rgb(255 255 255 / 0.22); }
+.chip { background: #6b7580; border-color: #6b7580; }
+.chip.on { color: #fff; }
+.chip.type-designated.on, .chip.type-special.on, .chip.type-annual.on { color: #fff; text-shadow: 0 0 3px rgb(0 0 0 / 0.75); }
+button.banner { background: #2f80c0; }
+button.banner.registering { background: var(--accent); }
+button.banner.pending { background: #d35400; }
+button.banner.confirming { background: var(--late); }
