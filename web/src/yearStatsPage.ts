@@ -13,9 +13,14 @@ export type YearStatsLoader = (year: number | undefined) => Promise<{ stats: Yea
 function mineHtml(r: YearRow | undefined): string {
   if (!r) return '<p class="year-actions">這一年沒有你的班表資料。</p>';
   const tile = (label: string, n: number) => `<div class="year-tile"><b>${n}</b><span>${label}</span></div>`;
-  return `<div class="year-tiles">
+  return `<h2 class="stats-title">上班</h2>
+    <div class="year-tiles">
       ${tile('國定假日上班', r.holidayDays)}${tile('加班天數', r.overtimeDays)}
       ${tile('週末天數', r.weekendDays)}${tile('總上班天數', r.totalDays)}
+    </div>
+    <h2 class="stats-title">休假</h2>
+    <div class="year-tiles three">
+      ${tile('特休', r.specialLeave)}${tile('年假', r.annualLeave)}${tile('其他假別', r.otherLeave)}
     </div>`;
 }
 
@@ -24,11 +29,12 @@ function allHtml(stats: YearStats): string {
     .map(
       (r, i) => `<tr class="${r.role}${r.isMe ? ' me' : ''}"><td class="num">${i + 1}</td><th class="name">${esc(r.name)}</th>
         <td class="num">${r.holidayDays}</td><td class="num">${r.overtimeDays}</td><td class="num">${r.weekendDays}</td>
-        <td class="num sum">${r.totalDays}</td></tr>`,
+        <td class="num sum">${r.totalDays}</td><td class="num">${r.specialLeave}</td><td class="num">${r.annualLeave}</td>
+        <td class="num">${r.otherLeave}</td></tr>`,
     )
     .join('');
   return `<div class="grid-wrap"><table class="grid stats">
-      <tr><th>排名</th><th class="name"></th><th>國定<br>假日</th><th>加班</th><th>週末</th><th>總天數</th></tr>${body}
+      <tr><th>排名</th><th class="name"></th><th>國定<br>假日</th><th>加班</th><th>週末</th><th>總天數</th><th>特休</th><th>年假</th><th>其他<br>假別</th></tr>${body}
     </table></div>
     <p class="year-actions"><button class="primary small" data-csv>下載 CSV</button></p>`;
 }
@@ -73,7 +79,7 @@ export function showYearStatsPage(
       ${note ? `<p class="offline-note">${esc(note)}</p>` : ''}
       <section class="stats-block">
         ${isAdmin ? allHtml(stats) : mineHtml(stats.rows[0])}
-        <p class="legend">${through}週末不含國定假日與加班日；總天數含加班日。</p>
+        <p class="legend">${through}週末不含國定假日與加班日；總天數含加班日。休假只算已生效的（待核准、已退回、已取消不算）；其他假別＝指定休假。</p>
       </section>`;
   }
 

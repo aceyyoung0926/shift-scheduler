@@ -1,4 +1,4 @@
-import type { IsoDate, Role, Staff } from '../domain/types';
+import type { IsoDate, LeaveStatus, LeaveType, Role, Staff } from '../domain/types';
 import { countsAsWeekend } from '../scheduler/days';
 import type { Viewer } from './auth';
 import { AppError } from './errors';
@@ -17,6 +17,10 @@ export interface YearRow {
   weekendDays: number;
   /** Days worked, overtime days included. */
   totalDays: number;
+  /** Leave days in effect (active / approved) by kind: 特休, 年假, and every other kind (指定休假). */
+  specialLeave: number;
+  annualLeave: number;
+  otherLeave: number;
 }
 
 export interface YearStats {
@@ -33,11 +37,13 @@ export interface YearStats {
 }
 
 const ROLE_ORDER: Record<Role, number> = { pharmacist: 0, assistant: 1 };
+/** Leave that is in effect, as on the published roster. */
+const IN_EFFECT: readonly LeaveStatus[] = ['active', 'approved'];
 
 /**
  * Calendar-year totals for the year-end review (plan §5): holiday days,
- * overtime days, weekend days and total days, counted from published
- * rosters only. A period that spans New Year is split by date.
+ * overtime days, weekend days and total days, plus leave days by kind,
+ * counted from published periods only. A period that spans New Year is split by date.
  */
 export function getYearStats(deps: Deps, viewer: Viewer, input: { year?: string } = {}): YearStats {
   const thisYear = Number(deps.clock.today().slice(0, 4));
@@ -55,6 +61,12 @@ export function getYearStats(deps: Deps, viewer: Viewer, input: { year?: string 
   const publishedIds = new Set(published.map((p) => p.id));
   const roster = deps.repo.listRoster(from, to).filter((e) => publishedIds.has(e.periodId));
   const specials = new Map(deps.repo.listSpecialDays(from, to).map((d) => [d.date, d]));
+  const leaveDays = new Map<string, Map<IsoDate, LeaveType>>();
+  for (const l of deps.repo.listLeaves(from, to)) {
+    if (!publishedIds.has(l.periodId) || !IN_EFFECT.includes(l.status)) continue;
+    if (!leaveDays.has(l.staffId)) leaveDays.set(l.staffId, new Map());
+    leaveDays.get(l.staffId)!.set(l.date, l.type);
+  }
 
   const staff = deps.repo.listStaff();
   const sheetOrder = new Map(staff.map((s, i) => [s.id, i]));
@@ -71,6 +83,7 @@ export function getYearStats(deps: Deps, viewer: Viewer, input: { year?: string 
 
   const rows = listed.map((s): YearRow => {
     const worked = [...(workedBy.get(s.id) ?? [])];
+    const leaves = [...(leaveDays.get(s.id)?.values() ?? [])];
     return {
       staffId: s.id,
       name: s.name,
@@ -80,6 +93,9 @@ export function getYearStats(deps: Deps, viewer: Viewer, input: { year?: string 
       overtimeDays: worked.filter((d) => specials.get(d)?.kind === 'overtime').length,
       weekendDays: worked.filter((d) => countsAsWeekend(specials.get(d), d)).length,
       totalDays: worked.length,
+      specialLeave: leaves.filter((t) => t === 'special').length,
+      annualLeave: leaves.filter((t) => t === 'annual').length,
+      otherLeave: leaves.filter((t) => t !== 'special' && t !== 'annual').length,
     };
   });
   rows.sort(
@@ -104,8 +120,19 @@ export function yearStatsCsv(stats: YearStats): string {
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const lines = [
-    ['排名', '姓名', '職務', '國定假日上班', '加班天數', '週末天數', '總上班天數'],
-    ...stats.rows.map((r, i) => [i + 1, r.name, ROLE_LABEL[r.role], r.holidayDays, r.overtimeDays, r.weekendDays, r.totalDays]),
+    ['排名', '姓名', '職務', '國定假日上班', '加班天數', '週末天數', '總上班天數', '特休', '年假', '其他假別'],
+    ...stats.rows.map((r, i) => [
+      i + 1,
+      r.name,
+      ROLE_LABEL[r.role],
+      r.holidayDays,
+      r.overtimeDays,
+      r.weekendDays,
+      r.totalDays,
+      r.specialLeave,
+      r.annualLeave,
+      r.otherLeave,
+    ]),
   ];
-  return '﻿' + lines.map((l) => l.map(cell).join(',')).join('\r\n') + '\r\n';
+  return '\uFEFF' + lines.map((l) => l.map(cell).join(',')).join('\r\n') + '\r\n';
 }

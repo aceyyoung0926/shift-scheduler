@@ -8,7 +8,7 @@ import {
 import { handleRequest } from '../src/app/api';
 import { ADMIN_EMAIL_RULE, type Viewer } from '../src/app/auth';
 import { getYearStats, yearStatsCsv } from '../src/app/yearStats';
-import type { Period, RosterEntry, ShiftCode, SpecialDay, Staff } from '../src/domain/types';
+import type { LeaveRequest, LeaveType, Period, RosterEntry, ShiftCode, SpecialDay, Staff } from '../src/domain/types';
 
 const person = (id: string, name: string, role: Staff['role'], extra: Partial<Staff> = {}): Staff => ({
   id,
@@ -28,6 +28,29 @@ const on = (periodId: string, staffId: string, date: string, shift: ShiftCode = 
   staffId,
   source: 'auto',
 });
+const leave = (periodId: string, staffId: string, date: string, type: LeaveType, status: LeaveRequest['status'] = 'approved'): LeaveRequest => ({
+  id: `${staffId}-${date}`,
+  periodId,
+  staffId,
+  date,
+  type,
+  status,
+  submittedAt: '2026-11-01T00:00:00Z',
+  cancelledAt: null,
+});
+const leaves: LeaveRequest[] = [
+  // a1 in 2026: one 特休, one 指定休假.
+  leave('P1', 'a1', '2026-12-28', 'special'),
+  leave('P1', 'a1', '2026-12-29', 'designated', 'active'),
+  // a1 in 2027: two 年假, one 指定休假, plus leave that is not in effect or not published.
+  leave('P1', 'a1', '2027-01-04', 'annual'),
+  leave('P2', 'a1', '2027-01-20', 'annual'),
+  leave('P2', 'a1', '2027-01-21', 'designated', 'active'),
+  leave('P2', 'a1', '2027-01-22', 'special', 'pending'),
+  leave('P2', 'a1', '2027-01-25', 'annual', 'rejected'),
+  leave('P2', 'a1', '2027-01-26', 'designated', 'cancelled'),
+  leave('P3', 'a1', '2027-03-01', 'special'),
+];
 const special = (date: string, kind: SpecialDay['kind']): SpecialDay => ({ date, kind, note: '', overtimeQuota: 3 });
 
 // P1 spans New Year: 2026-11-30 (Mon) .. 2027-01-10 (Sun). P2 is published, P3 still a draft.
@@ -66,6 +89,7 @@ const deps = (today = '2027-01-13') => ({
     periods,
     roster,
     specialDays,
+    leaves,
     rules: { [ADMIN_EMAIL_RULE]: 'boss@example.com' },
   }),
   clock: new FixedClock(today),
@@ -80,7 +104,11 @@ describe('getYearStats', () => {
   it('splits a period that spans New Year by date', () => {
     const y2026 = getYearStats(deps(), ada, { year: '2026' });
     expect(y2026.rows).toEqual([
-      { staffId: 'a1', name: 'Ada', role: 'assistant', isMe: true, holidayDays: 1, overtimeDays: 0, weekendDays: 1, totalDays: 2 },
+      {
+        staffId: 'a1', name: 'Ada', role: 'assistant', isMe: true,
+        holidayDays: 1, overtimeDays: 0, weekendDays: 1, totalDays: 2,
+        specialLeave: 1, annualLeave: 0, otherLeave: 1,
+      },
     ]);
     expect(y2026.through).toBe('2026-12-31');
 
@@ -88,6 +116,12 @@ describe('getYearStats', () => {
     expect(y2027.rows[0]).toMatchObject({ holidayDays: 1, overtimeDays: 1, weekendDays: 1, totalDays: 4 });
     // The draft period P3 does not count, so the year runs through P2's last worked day.
     expect(y2027.through).toBe('2027-02-13');
+  });
+
+  it('counts leave in effect by kind: 特休, 年假, and the other kinds together', () => {
+    // Pending / rejected / cancelled leave and leave in the draft period P3 do not count.
+    const row = getYearStats(deps(), ada, { year: '2027' }).rows[0];
+    expect([row.specialLeave, row.annualLeave, row.otherLeave]).toEqual([0, 2, 1]);
   });
 
   it('defaults to this year and lists the years with a published roster', () => {
@@ -136,9 +170,9 @@ describe('yearStats action', () => {
 describe('yearStatsCsv', () => {
   it('writes a ranked table Excel can open, quoting awkward names', () => {
     const csv = yearStatsCsv(getYearStats(deps(), manager, { year: '2026' }));
-    expect(csv.startsWith('﻿排名,姓名,職務,國定假日上班,加班天數,週末天數,總上班天數\r\n')).toBe(true);
+    expect(csv.startsWith('\uFEFF排名,姓名,職務,國定假日上班,加班天數,週末天數,總上班天數,特休,年假,其他假別\r\n')).toBe(true);
     const lines = csv.slice(1).trimEnd().split('\r\n');
-    expect(lines[1]).toBe('1,Ada,助理,1,0,1,2');
-    expect(lines).toContain('4,"Old, ""Xu""",助理,0,0,0,0');
+    expect(lines[1]).toBe('1,Ada,助理,1,0,1,2,1,0,1');
+    expect(lines).toContain('4,"Old, ""Xu""",助理,0,0,0,0,0,0,0');
   });
 });

@@ -428,3 +428,4 @@ body.offline.subpage #app::before {
 .year-tile b { font-size: 2rem; color: var(--accent); }
 .year-tile span { font-size: 0.85rem; color: var(--muted); }
 .year-actions { margin: 12px; text-align: center; }
+.year-tiles.three { grid-template-columns: repeat(3, 1fr); }
