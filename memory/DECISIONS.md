@@ -34,3 +34,8 @@
 - 2026-11-29: Registration open/close is still computed from the clock (exact to the minute); the 10-minute trigger only moves Periods statuses and sends mail, so a late trigger never delays the real deadline.
 - 2026-11-29: Notification idempotency = Notifications tab keyed per notice and recipient (`open:<period>:<staffId>`, `remind:…`, `close:<period>:manager`, `pending:<leaveId>`), written under the script lock after each successful send. Emails go one per recipient so addresses are never shared.
 - 2026-11-29: Sending is gated by the Rules row 寄送 Email 通知 = 是 (CLAUDE.md "default to dry run"). Dry runs record nothing, so switching it on later sends what is still due (closing summary only within a day of the deadline).
+- 2026-11-29: Draft = the Roster rows of a period whose status is not published (no separate draft tab). Colleague reads already filter on published, so publish is just a status change; post-publish edits write the same rows.
+- 2026-11-29: Manual edits are per slot (replace / add / remove). originalStaffId keeps the person from before the first manual change; removals leave no row, only an AuditLog line. Warnings = checker violations that the edit added (before/after diff).
+- 2026-11-29: autoSchedule runs the search outside LockService (up to 60 s) so leave registration is never blocked; only the write is locked. Re-running replaces manual edits (UI asks twice).
+- 2026-11-29: Headcounts come from the Requirements tab merged over plan defaults (`src/app/requirements.ts`); a missing tab is fine.
+- 2026-11-29: Publish emails reuse notify `deliver` (Notifications keys, quota, dry run). If the daily quota runs out, deferred publish mails are not retried automatically.

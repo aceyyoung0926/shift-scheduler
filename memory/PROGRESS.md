@@ -3,7 +3,7 @@
 ## Current status (updated 2026-11-29) — read this first
 - Closed: T0 #2, T1 #3, T2 #4, T3 #5, T8 #10, T9 #11, T4 #6, T5 #7, T6 #8. Live at the Pages URL (see .env) with Google login.
 - Private Sheet holds the real staff list (12) and the imported 2026-11-30 period. Rules tab holds business rules (seeded by setupSheets).
-- **Next ticket: T11 #13** (preview/adjust/publish, by 2027-02-08); then T10 #12 special days, T7 offline, T12–T14.
+- **T11 #13 built (branch t11-roster-flow), not deployed yet**: waiting for the user's OK to deploy GAS + merge, then the real-device run. Then T10 #12 special days, T7 offline, T12–T14.
 - Email: runSchedule trigger installed (every 10 min); Rules 寄送 Email 通知 = 否 (dry run). Before real registration: revert the temporary test settings, fill staff emails, then set it to 是. Deadline for leave registration live: 2027-01-18 12:00. After that: T11 #13 (preview/adjust/publish, by 2027-02-08), T10 #12 special days, T7 offline, T12–T14.
 - **TEMPORARY test settings still on** (user asked to keep them for now): Rules 登記開放（期別第幾天）= -2 (normal 7), 每日休假上限：助理平日 = 1 (normal 2), Staff s07 email = a second test account (normally blank). Test leave rows exist for period 2027-01-11 (statuses vary). Revert + clean up when the user says so, before real registration opens.
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
@@ -68,3 +68,8 @@
 - GAS: new entry points runSchedule (trigger, every 10 min), installTriggers (runs setupSheets, then recreates the trigger), sendTestEmail. New scopes script.send_mail + script.scriptapp → owner must re-authorize (running installTriggers in the editor does it). APP_URL comes from PAGES_URL at build.
 - Volume: a full 42-day cycle with 12 staff = 25 mails, ≤12 per day (consumer quota 100 recipients/day).
 - Accepted 2026-11-29: deployed (GAS @11), installTriggers run, owner authorized send_mail/scriptapp, manager received the test email. #8 closed.
+
+## 2026-11-29 (T11 preview / adjust / publish, #13)
+- Built: `src/app/rosterAdmin.ts` (buildSchedulerInput from the Sheet incl. 14 days of history; autoSchedule → draft = Roster rows of an unpublished period, fresh seed per run, refused once published, search runs outside the write lock, 60 s budget; getDraft = grid + gaps + flags + hard-rule violations + pending-leave count; editRoster add/remove/replace with warnings-but-save, slot marked manual with time + original person, AuditLog; publishRoster → status published + 發佈時間, mail to everyone via shared `deliver` (dry run unless 寄送 Email 通知 = 是, keys `publish:<period>:<staff>`)). `src/scheduler/review.ts` (review any roster). Requirements tab (日別/班別/職務/最少/理想, defaults = plan §3.3, seeded by setupSheets). Week view shows "X 起的班表確認中，預計 … 公佈" for unpublished weeks; manager banner opens the roster page.
+- PWA: manager 排班 page (auto / re-run with two-tap confirm, gaps, violations, soft flags, editable six-week grid, tap a cell → 排上 / 移除 / 換人, publish with two-tap confirm). Verified in the local demo (auto-schedule, replace with warning, publish dry run). 138 tests.
+- Remaining for acceptance: `npm run deploy:gas`, merge to main (Pages), optionally run setupSheets to create the Requirements tab (code falls back to defaults), then the real-device run to publish. Publishing on the real Sheet makes that period visible to colleagues — agree with the user which period/data to use.

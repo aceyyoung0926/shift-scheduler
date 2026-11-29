@@ -1,3 +1,4 @@
+import type { DayType } from '../scheduler/types';
 import type { LeaveStatus, LeaveType, PeriodStatus, Role, RosterSource, ShiftCode } from '../domain/types';
 
 // Sheet tab names and header rows. Headers are in Chinese because the manager
@@ -17,6 +18,7 @@ export const SHEETS = {
   },
   unavailability: { name: 'Unavailable', headers: ['期別', '人員', '日期', '班別'] },
   audit: { name: 'AuditLog', headers: ['時間', '操作者', '動作', '對象', '內容'] },
+  requirements: { name: 'Requirements', headers: ['日別', '班別', '職務', '最少', '理想'] },
   rules: { name: 'Rules', headers: ['名稱', '數值', '說明'] },
   notices: { name: 'Notifications', headers: ['鍵', '寄出時間', '主旨'] },
 } as const;
@@ -44,6 +46,7 @@ export const PERIOD_STATUS = codec<PeriodStatus>({
   scheduling: '排班中',
   published: '已發佈',
 });
+export const DAY_TYPE = codec<DayType>({ weekday: '平日', saturday: '週六', sunday: '週日' });
 export const ROSTER_SOURCE = codec<RosterSource>({ auto: '自動', manual: '手動', import: '匯入' });
 export const LEAVE_TYPE = codec<LeaveType>({ designated: '指定休假', special: '特休', annual: '年假' });
 export const LEAVE_STATUS = codec<LeaveStatus>({

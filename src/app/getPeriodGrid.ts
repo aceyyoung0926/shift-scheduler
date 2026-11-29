@@ -3,9 +3,12 @@ import type { IsoDate, LeaveStatus, LeaveType, Period, Role, ShiftCode, Staff } 
 import type { Viewer } from './auth';
 import { AppError } from './errors';
 import type { Deps } from './ports';
+import { loadRequirements } from './requirements';
+import { dayTypeOf } from '../scheduler/state';
 
 export type GridCell =
-  | { kind: 'on' }
+  /** `manual` (manager only): changed by hand, when, and who was on the slot before. */
+  | { kind: 'on'; manual?: { at: string; originalName: string | null } }
   | { kind: 'off' }
   /** On leave. `leaveType` is null when the viewer may not see which kind ("休" only). */
   | { kind: 'leave'; leaveType: LeaveType | null }
@@ -26,6 +29,8 @@ export interface ShiftGrid {
   rows: GridRow[];
   /** Headcount per date, split by role. */
   counts: { pharmacist: number; assistant: number }[];
+  /** Minimum headcount per date (manager only), to mark gaps. */
+  mins: { pharmacist: number; assistant: number }[] | null;
 }
 
 export interface PeriodSummary {
@@ -47,7 +52,7 @@ export interface PeriodGrid {
 const SHOWN_LEAVE: readonly LeaveStatus[] = ['active', 'approved'];
 const ROLE_ORDER: Record<Role, number> = { pharmacist: 0, assistant: 1 };
 
-const summary = (p: Period): PeriodSummary => ({ id: p.id, startDate: p.startDate, endDate: p.endDate });
+export const summary = (p: Period): PeriodSummary => ({ id: p.id, startDate: p.startDate, endDate: p.endDate });
 
 /** The viewer's visible periods: prev / current / next around today. */
 function visiblePeriods(deps: Deps, viewer: Viewer): { list: Period[]; current: Period | undefined } {
@@ -71,7 +76,11 @@ export function getPeriodGrid(deps: Deps, viewer: Viewer, input: { periodId?: st
   const { list, current } = visiblePeriods(deps, viewer);
   const period = input.periodId ? list.find((p) => p.id === input.periodId) : current;
   if (!period) throw new AppError('NOT_FOUND', '找不到這一期班表');
+  return buildPeriodGrid(deps, viewer, period, list.map(summary));
+}
 
+/** The grid of one period, whatever its status (callers decide who may see it). */
+export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, periods: PeriodSummary[]): PeriodGrid {
   const today = deps.clock.today();
   const dayCount =
     Math.round((Date.parse(period.endDate) - Date.parse(period.startDate)) / 86_400_000) + 1;
@@ -92,6 +101,9 @@ export function getPeriodGrid(deps: Deps, viewer: Viewer, input: { periodId?: st
 
   const employedDuring = (s: Staff) =>
     (!s.startDate || s.startDate <= period.endDate) && (!s.endDate || s.endDate >= period.startDate);
+
+  const nameOf = new Map(staff.map((s) => [s.id, s.name]));
+  const requirements = viewer.isAdmin ? loadRequirements(deps.repo) : null;
 
   const shifts: ShiftGrid[] = (['early', 'late'] as const).map((shift) => {
     const onShift = roster.filter((e) => e.shift === shift);
@@ -115,7 +127,12 @@ export function getPeriodGrid(deps: Deps, viewer: Viewer, input: { periodId?: st
         if (u.staffId === s.id && u.shift === shift) cells[dateIndex.get(u.date)!] = { kind: 'unavailable' };
       }
       for (const e of onShift) {
-        if (e.staffId === s.id) cells[dateIndex.get(e.date)!] = { kind: 'on' };
+        if (e.staffId !== s.id) continue;
+        const manual =
+          viewer.isAdmin && e.source === 'manual' && e.modifiedAt
+            ? { at: e.modifiedAt, originalName: e.originalStaffId ? (nameOf.get(e.originalStaffId) ?? e.originalStaffId) : null }
+            : undefined;
+        cells[dateIndex.get(e.date)!] = manual ? { kind: 'on', manual } : { kind: 'on' };
       }
       return { staffId: s.id, name: s.name, shortName: s.shortName, role: s.role, isMe, cells };
     });
@@ -126,12 +143,18 @@ export function getPeriodGrid(deps: Deps, viewer: Viewer, input: { periodId?: st
       const role = roleOf.get(e.staffId);
       if (role) counts[dateIndex.get(e.date)!][role]++;
     }
-    return { shift, rows, counts };
+    const mins = requirements
+      ? dates.map((d) => {
+          const r = requirements[dayTypeOf(d)][shift];
+          return { pharmacist: r.pharmacist.min, assistant: r.assistant.min };
+        })
+      : null;
+    return { shift, rows, counts, mins };
   });
 
   return {
     period: summary(period),
-    periods: list.map(summary),
+    periods,
     dates: dates.map((date) => ({ date, weekday: weekdayIndex(date), isToday: date === today })),
     shifts,
   };

@@ -33,7 +33,7 @@ export interface RegistrationWindow {
 }
 
 /** Registration windows of the fixed period cycle around today, oldest first. */
-function windowsAround(deps: Deps, rules: Rules): RegistrationWindow[] {
+export function windowsAround(deps: Deps, rules: Rules): RegistrationWindow[] {
   const starts = deps.repo.listPeriods().map((p) => p.startDate).sort();
   if (!starts.length) throw new AppError('NOT_FOUND', '尚未設定任何期別');
   const anchor = starts[0];

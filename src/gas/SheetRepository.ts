@@ -1,6 +1,7 @@
-import type { AuditEntry, NoticeRecord, Repository } from '../app/ports';
+import type { AuditEntry, NoticeRecord, Repository, RequirementRow } from '../app/ports';
 import type { IsoDate, LeaveRequest, Period, RosterEntry, ShiftUnavailability, Staff } from '../domain/types';
 import {
+  DAY_TYPE,
   LEAVE_STATUS,
   LEAVE_TYPE,
   PERIOD_STATUS,
@@ -43,7 +44,8 @@ export class SheetRepository implements Repository {
       const startDate = this.date(r['開始日']);
       const endDate = this.date(r['結束日']);
       const status = PERIOD_STATUS.parse(this.text(r['狀態']));
-      return id && startDate && endDate && status ? [{ id, startDate, endDate, status }] : [];
+      const publishedAt = this.text(r['發佈時間']) || null;
+      return id && startDate && endDate && status ? [{ id, startDate, endDate, status, publishedAt }] : [];
     });
   }
 
@@ -60,6 +62,8 @@ export class SheetRepository implements Repository {
           shift,
           staffId,
           source: ROSTER_SOURCE.parse(this.text(r['來源'])) ?? 'manual',
+          modifiedAt: this.text(r['修改時間']) || null,
+          originalStaffId: this.text(r['原人員']) || null,
         },
       ];
     });
@@ -113,6 +117,7 @@ export class SheetRepository implements Repository {
       開始日: period.startDate,
       結束日: period.endDate,
       狀態: PERIOD_STATUS.label(period.status),
+      ...(period.publishedAt !== undefined ? { 發佈時間: period.publishedAt ?? '' } : {}),
     };
     this.replaceWhere(SHEETS.periods, (r) => this.text(r['id']) === period.id, [row]);
   }
@@ -127,6 +132,8 @@ export class SheetRepository implements Repository {
         班別: SHIFT.label(e.shift),
         人員: e.staffId,
         來源: ROSTER_SOURCE.label(e.source),
+        修改時間: e.modifiedAt ?? '',
+        原人員: e.originalStaffId ?? '',
       })),
     );
   }
@@ -211,6 +218,19 @@ export class SheetRepository implements Repository {
       SpreadsheetApp.flush();
       lock.releaseLock();
     }
+  }
+
+  listRequirements(): RequirementRow[] {
+    return this.rows(SHEETS.requirements.name).flatMap((r) => {
+      const dayType = DAY_TYPE.parse(this.text(r['日別']));
+      const shift = SHIFT.parse(this.text(r['班別']));
+      const role = ROLE.parse(this.text(r['職務']));
+      const min = Number(this.text(r['最少']));
+      const idealText = this.text(r['理想']);
+      const ideal = idealText === '' ? min : Number(idealText);
+      if (!dayType || !shift || !role || this.text(r['最少']) === '' || !Number.isFinite(min) || !Number.isFinite(ideal)) return [];
+      return [{ dayType, shift, role, min, ideal }];
+    });
   }
 
   getRules(): Record<string, string> {

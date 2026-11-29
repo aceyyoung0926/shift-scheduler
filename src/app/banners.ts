@@ -9,7 +9,7 @@ export interface Banner {
   kind: 'registering' | 'confirming' | 'upcoming' | 'pending';
   text: string;
   /** Page the banner opens when tapped. */
-  opens: 'leave' | 'adminLeave' | null;
+  opens: 'leave' | 'adminLeave' | 'adminRoster' | null;
 }
 
 const md = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
@@ -35,7 +35,13 @@ export function getBanners(deps: Deps, viewer: Viewer): Banner[] {
   if (mw.state === 'closed') {
     const period = deps.repo.listPeriods().find((p) => p.id === mw.periodId);
     if (period?.status !== 'published') {
-      out.push({ kind: 'confirming', text: `下期（${md(mw.startDate)} 起）班表確認中，預計 ${when(mw.publishesAt)} 公佈`, opens: null });
+      out.push({
+        kind: 'confirming',
+        text: viewer.isAdmin
+          ? `下期（${md(mw.startDate)} 起）班表尚未發佈，預定 ${when(mw.publishesAt)} 公佈`
+          : `下期（${md(mw.startDate)} 起）班表確認中，預計 ${when(mw.publishesAt)} 公佈`,
+        opens: viewer.isAdmin ? 'adminRoster' : null,
+      });
     }
   }
 

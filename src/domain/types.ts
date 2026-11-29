@@ -25,6 +25,8 @@ export interface Period {
   startDate: IsoDate;
   endDate: IsoDate;
   status: PeriodStatus;
+  /** When the manager published it (ISO 8601), if ever. */
+  publishedAt?: string | null;
 }
 
 export type RosterSource = 'auto' | 'manual' | 'import';
@@ -35,6 +37,10 @@ export interface RosterEntry {
   shift: ShiftCode;
   staffId: string;
   source: RosterSource;
+  /** Set when the manager changed this slot by hand (ISO 8601). */
+  modifiedAt?: string | null;
+  /** Who was on this slot before the manager's first change, if someone was replaced. */
+  originalStaffId?: string | null;
 }
 
 /** 指定休假 / 特休 / 年假. */
