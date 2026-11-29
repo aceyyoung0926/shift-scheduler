@@ -3,7 +3,7 @@
 ## Current status (updated 2026-11-29) — read this first
 - Closed: T0 #2, T1 #3, T2 #4, T3 #5, T8 #10, T9 #11, T4 #6, T5 #7, T6 #8. Live at the Pages URL (see .env) with Google login.
 - Private Sheet holds the real staff list (12) and the imported 2026-11-30 period. Rules tab holds business rules (seeded by setupSheets).
-- **T7 #9 closed** (offline cache, phone-verified). Period 2026-11-30 is published again with the manual roster.
+- **T7 #9 closed** (offline cache, phone-verified). **T12a #14 closed** (per-period stats, matches the manager's Excel). Period 2026-11-30 is published again with the manual roster.
 - **T11 #13 deployed** (GAS @12, PR #18 merged, Pages deployed, Requirements tab created by setupSheets). #13 reopened until the real-device run (auto-schedule → publish on a phone, period 2027-01-11). Then T10 #12 special days, T7 offline, T12–T14.
 - Email: runSchedule trigger installed (every 10 min); Rules 寄送 Email 通知 = 否 (dry run). Before real registration: revert the temporary test settings, fill staff emails, then set it to 是. Deadline for leave registration live: 2027-01-18 12:00. After that: T11 #13 (preview/adjust/publish, by 2027-02-08), T10 #12 special days, T7 offline, T12–T14.
 - **TEMPORARY test settings still on** (user asked to keep them for now): Rules 登記開放（期別第幾天）= -2 (normal 7), 每日休假上限：助理平日 = 1 (normal 2), Staff s07 email = a second test account (normally blank). Test leave rows exist for period 2027-01-11 (statuses vary). Revert + clean up when the user says so, before real registration opens.
@@ -94,4 +94,4 @@
 
 ## 2026-11-29 (T12a per-period stats, #14)
 - Built: `src/app/periodStats.ts` computePeriodStats (per person: days per Mon–Sun week with target and red/orange mark, total days, early shifts, weekend days, holiday days, overtime days), attached to `getPeriodGrid` as `stats`. PWA: `web/src/stats.ts` table under the grid on wide screens and on the manager roster page; portrait phones get a 統計 footer button → `web/src/statsPage.ts` (period ◀▶, offline falls back to the cached grid). 179 tests (8 new). Verified in the local demo (wide + 390 px iframe).
-- Remaining for acceptance: deploy GAS + merge (Pages), then compare the 2026-11-30 period's stats with the manager's original Excel stats (needs the workbook / the user).
+- 2026-11-29: GAS @15 deployed, PR #24 merged, Pages deployed. Excel check: the manager's workbook (Drive, 活頁簿1.xlsm, sheet 循環班表, columns A–I = weeks 1–6 / 總數 / 早班 / 周末) vs computePeriodStats on the live Roster of 2026-11-30: all 12 people × 9 columns identical. Excel has no holiday / overtime columns. #14 closed. Next: T12b #15 yearly stats.
