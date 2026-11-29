@@ -14,7 +14,10 @@ import {
   adminLeaveApi,
   adminRosterApi,
   isDemo,
+  isOffline,
   loadSession,
+  rosterCache,
+  taipeiToday,
   login,
   type Session,
 } from './api';
@@ -26,6 +29,8 @@ import { showAdminLeavePage } from './adminLeavePage';
 import { showAdminRosterPage } from './adminRosterPage';
 import { installPullToRefresh } from './pullRefresh';
 import { setUserName, toTop, userBadge } from './ui';
+import { freshenWeek, gridKey, gridKeysFor, lastUpdatedText, weekKey } from './offline';
+import type { PeriodGrid } from '../../src/app/getPeriodGrid';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const SHIFT_LABEL = { early: '早', late: '晚' } as const;
@@ -41,6 +46,14 @@ let importing = false; // a sub-page is open: don't re-render views under it
 let banners: Banner[] = [];
 /** Refresh hook of the open sub-page, if it has one. */
 let subPageRefresh: (() => Promise<void>) | null = null;
+/** When the roster on screen came from the server (epoch ms). */
+let shownSavedAt: number | null = null;
+/** The last server call failed for lack of network (or the device says offline). */
+let offline = false;
+/** One-off line under the status, e.g. why a page cannot open offline. */
+let offlineNote = '';
+/** The grid on screen (wide layout), kept when another period cannot load offline. */
+let shownGrid: PeriodGrid | null = null;
 
 // Landscape phones, tablets and desktops get the six-week grid.
 const wideQuery = matchMedia('(min-width: 900px), (orientation: landscape) and (min-width: 600px)');
@@ -80,6 +93,26 @@ async function loadBanners(): Promise<void> {
   if (slot) slot.outerHTML = bannersHtml();
 }
 
+// ---- freshness / offline status ----
+
+function setOffline(value: boolean): void {
+  offline = value;
+  if (!value) offlineNote = '';
+  document.body.classList.toggle('offline', value);
+}
+
+function syncHtml(): string {
+  if (shownSavedAt === null) return '<div data-sync></div>';
+  const text = (offline ? '離線中 · ' : '') + lastUpdatedText(shownSavedAt);
+  const note = offlineNote ? `<p class="offline-note">${esc(offlineNote)}</p>` : '';
+  return `<div data-sync><p class="sync${offline ? ' off' : ''}">${text}</p>${note}</div>`;
+}
+
+function patchSync(): void {
+  const slot = app.querySelector('[data-sync]');
+  if (slot) slot.outerHTML = syncHtml();
+}
+
 function showMessage(html: string): void {
   app.innerHTML = `<div class="center">${html}</div>`;
 }
@@ -109,7 +142,7 @@ function people(list: RosterPerson[]): string {
     .join('');
 }
 
-function renderRoster(week: WeekRoster): void {
+function renderRoster(week: WeekRoster, keepScroll = false): void {
   const summary = week.me
     ? `<p class="summary">你本週：${
         week.me.shifts.map((s) => WEEKDAYS[s.weekday] + SHIFT_LABEL[s.shift]).join(' ') || '沒有排班'
@@ -139,13 +172,16 @@ function renderRoster(week: WeekRoster): void {
       <button class="nav" data-step="7" aria-label="下一週">▶</button>
     </header>
     ${isDemo ? '<p class="demo">示範資料（假名）</p>' : ''}
+    ${syncHtml()}
     ${bannersHtml()}
     ${week.notice ? `<p class="week-notice">${esc(week.notice)}</p>` : ''}
     ${summary}
     <main>${days}</main>
     ${footerHtml()}`;
 
-  if (firstRender && isThisWeek) {
+  if (keepScroll) {
+    // Background refresh of what is already on screen: leave the scroll alone.
+  } else if (firstRender && isThisWeek) {
     app.querySelector('.day.today')?.scrollIntoView({ block: 'start' });
   } else {
     toTop();
@@ -202,26 +238,69 @@ function loadView(): Promise<void> {
   return Promise.all([view, loadBanners()]).then(() => undefined);
 }
 
+function renderGrid(grid: PeriodGrid, keepScroll: boolean): void {
+  const wrap0 = app.querySelector<HTMLElement>('.grid-wrap');
+  const left = wrap0?.scrollLeft ?? 0;
+  shownGrid = grid;
+  app.innerHTML = syncHtml() + bannersHtml() + gridHtml(grid) + footerHtml();
+  const wrap = app.querySelector<HTMLElement>('.grid-wrap');
+  if (keepScroll) {
+    if (wrap) wrap.scrollLeft = left;
+    return;
+  }
+  // New screen: start at the top; only the grid itself slides sideways to today.
+  toTop();
+  const today = app.querySelector<HTMLElement>('.grid .today');
+  if (wrap && today) wrap.scrollLeft = today.offsetLeft - wrap.clientWidth / 2;
+}
+
+/** A network failure (not an answer from the server). */
+const isNetworkError = (err: unknown) => err instanceof ApiError && err.code === 'NETWORK';
+
 async function loadGrid(periodId: string | undefined): Promise<void> {
   if (!session) return;
   setUserName(session.viewer.name);
   gridPeriod = periodId;
-  app.classList.add('loading');
+  offlineNote = '';
+  const cache = rosterCache(session);
+  // Show the copy on this device at once, then refresh it in the background.
+  const hit = importing ? null : cache.load<PeriodGrid>(gridKey(periodId));
+  if (hit) {
+    shownSavedAt = hit.savedAt;
+    renderGrid(hit.data, false);
+  } else {
+    app.classList.add('loading');
+  }
   try {
     const grid = await fetchPeriodGrid(session, periodId);
-    if (gridPeriod !== periodId || !isWide()) return;
-    app.innerHTML = bannersHtml() + gridHtml(grid) + footerHtml();
-    // New screen: start at the top; only the grid itself slides sideways to today.
-    toTop();
-    const wrap = app.querySelector<HTMLElement>('.grid-wrap');
-    const today = app.querySelector<HTMLElement>('.grid .today');
-    if (wrap && today) wrap.scrollLeft = today.offsetLeft - wrap.clientWidth / 2;
+    const now = Date.now();
+    for (const k of gridKeysFor(periodId, grid)) cache.save(k, grid, now);
+    setOffline(false);
+    if (gridPeriod !== periodId || !isWide() || importing) return;
+    shownSavedAt = now;
+    if (hit && JSON.stringify(hit.data) === JSON.stringify(grid)) patchSync();
+    else renderGrid(grid, !!hit);
   } catch (err) {
     if (handleAuthError(err)) return;
+    if (isNetworkError(err) && hit) {
+      setOffline(true);
+      patchSync();
+      return;
+    }
     if (err instanceof ApiError && err.code === 'NOT_FOUND') {
       // No published period yet: keep the footer so the manager can import one.
       app.innerHTML = `${bannersHtml()}<div class="center"><p>目前還沒有公佈的班表。</p></div>${footerHtml()}`;
       return;
+    }
+    if (isNetworkError(err)) {
+      setOffline(true);
+      if (shownGrid && gridPeriod === periodId && app.querySelector('.grid')) {
+        // Offline and this period was never loaded here: stay on the shown one.
+        offlineNote = '離線中：這一期沒有存在這台裝置上，連上網路後再看。';
+        gridPeriod = shownGrid.period.id;
+        patchSync();
+        return;
+      }
     }
     showMessage(`<p class="error">載入失敗：${esc((err as Error).message)}</p><button class="primary" data-retry>重試</button>`);
   } finally {
@@ -233,14 +312,46 @@ async function loadWeek(week: string | undefined): Promise<void> {
   if (!session) return;
   setUserName(session.viewer.name);
   requested = week;
-  app.classList.add('loading');
+  offlineNote = '';
+  const cache = rosterCache(session);
+  const today = taipeiToday();
+  // Show the copy on this device at once, then refresh it in the background.
+  const hit = cache.load<WeekRoster>(weekKey(week, today));
+  if (hit && !importing) {
+    current = freshenWeek(hit.data, today);
+    shownSavedAt = hit.savedAt;
+    renderRoster(current);
+  } else {
+    app.classList.add('loading');
+  }
   try {
     const result = await fetchWeekRoster(session, week);
+    const now = Date.now();
+    cache.save(weekKey(result.weekStart, today), result, now);
+    setOffline(false);
     if (requested !== week || isWide() || importing) return; // superseded, wide now, or a sub-page opened
+    const same = hit && JSON.stringify(current) === JSON.stringify(result);
     current = result;
-    renderRoster(result);
+    shownSavedAt = now;
+    if (same) patchSync();
+    else renderRoster(result, !!hit);
   } catch (err) {
     if (handleAuthError(err)) return;
+    if (isNetworkError(err) && hit) {
+      setOffline(true);
+      if (requested === week) patchSync();
+      return;
+    }
+    if (isNetworkError(err)) {
+      setOffline(true);
+      if (current && requested === week && !importing) {
+        // Offline and this week was never loaded here: stay on the shown week.
+        offlineNote = '離線中：這一週沒有存在這台裝置上，連上網路後再看。';
+        requested = current.weekStart;
+        patchSync();
+        return;
+      }
+    }
     showMessage(`<p class="error">載入失敗：${esc((err as Error).message)}</p><button class="primary" data-retry>重試</button>`);
   } finally {
     app.classList.remove('loading');
@@ -281,6 +392,13 @@ function step(days: number): void {
 app.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   if (importing) return; // the import page handles its own clicks
+  const opensPage = ['data-leave', 'data-admin-leave', 'data-admin-roster', 'data-import'].some((a) => t.hasAttribute(a));
+  if (opensPage && (offline || isOffline())) {
+    setOffline(true);
+    offlineNote = '離線中：休假登記、加班報名與排班都需要網路，連上後再試。';
+    patchSync();
+    return;
+  }
   if (t.dataset.step) step(Number(t.dataset.step));
   else if (t.hasAttribute('data-today')) void loadWeek(undefined);
   else if (t.dataset.period) void loadGrid(t.dataset.period);
@@ -332,6 +450,18 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowLeft') step(-7);
   if (e.key === 'ArrowRight') step(7);
 });
+
+// Back online: refresh what is on screen in the background.
+window.addEventListener('online', () => {
+  setOffline(false);
+  patchSync();
+  if (session && !importing) void loadView();
+});
+window.addEventListener('offline', () => {
+  setOffline(true);
+  patchSync();
+});
+if (isOffline()) setOffline(true);
 
 installPullToRefresh(async () => {
   if (!session) return;

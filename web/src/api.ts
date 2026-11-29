@@ -20,6 +20,7 @@ import { addDays } from '../../src/domain/dates';
 import type { LeaveType, OvertimeSignup, ShiftCode } from '../../src/domain/types';
 import type { OvertimeEntry } from '../../src/app/overtime';
 import { buildDemoData } from '../../src/demo/seed';
+import { OFFLINE_WRITE_MESSAGE, RosterCache, clearRosterCache, isWriteAction } from './offline';
 
 const GAS_URL: string = import.meta.env.VITE_GAS_URL ?? '';
 
@@ -28,7 +29,7 @@ export const isDemo = !GAS_URL;
 
 export class ApiError extends Error {
   constructor(
-    readonly code: ErrorCode | 'NETWORK',
+    readonly code: ErrorCode | 'NETWORK' | 'OFFLINE',
     message: string,
   ) {
     super(message);
@@ -60,6 +61,15 @@ export function loadSession(): Session | null {
 
 export function clearSession(): void {
   localStorage.removeItem(SESSION_KEY);
+  clearRosterCache(localStorage);
+}
+
+/** True while the device reports no network. */
+export const isOffline = (): boolean => !isDemo && !navigator.onLine;
+
+/** Rosters last loaded by this person, for showing at once and offline. */
+export function rosterCache(session: Session): RosterCache {
+  return new RosterCache(localStorage, session.viewer.email);
 }
 
 // ---- transport ----
@@ -85,6 +95,8 @@ async function call<T>(req: ApiRequest): Promise<T> {
     };
     res = handleRequest(demoDeps, req);
   } else {
+    // Never queue a change while offline: say so and let the person retry.
+    if (isOffline() && isWriteAction(req.action ?? '')) throw new ApiError('OFFLINE', OFFLINE_WRITE_MESSAGE);
     let r: Response;
     try {
       // text/plain keeps this a "simple" request: no CORS preflight, which
