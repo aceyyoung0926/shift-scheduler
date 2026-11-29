@@ -1,9 +1,10 @@
 # Progress
 
 ## Current status (updated 2026-11-29) — read this first
-- Closed: T0 #2, T1 #3, T2 #4, T3 #5, T8 #10, T9 #11, T4 #6, T5 #7. Live at the Pages URL (see .env) with Google login.
+- Closed: T0 #2, T1 #3, T2 #4, T3 #5, T8 #10, T9 #11, T4 #6, T5 #7, T6 #8. Live at the Pages URL (see .env) with Google login.
 - Private Sheet holds the real staff list (12) and the imported 2026-11-30 period. Rules tab holds business rules (seeded by setupSheets).
-- **T6 #8 in progress**: code + tests done (see 2026-11-29 T6 below); waiting for GAS deploy, owner re-authorization (new mail + trigger scopes), installTriggers, test email. Deadline for leave registration live: 2027-01-18 12:00. After that: T11 #13 (preview/adjust/publish, by 2027-02-08), T10 #12 special days, T7 offline, T12–T14.
+- **Next ticket: T11 #13** (preview/adjust/publish, by 2027-02-08); then T10 #12 special days, T7 offline, T12–T14.
+- Email: runSchedule trigger installed (every 10 min); Rules 寄送 Email 通知 = 否 (dry run). Before real registration: revert the temporary test settings, fill staff emails, then set it to 是. Deadline for leave registration live: 2027-01-18 12:00. After that: T11 #13 (preview/adjust/publish, by 2027-02-08), T10 #12 special days, T7 offline, T12–T14.
 - **TEMPORARY test settings still on** (user asked to keep them for now): Rules 登記開放（期別第幾天）= -2 (normal 7), 每日休假上限：助理平日 = 1 (normal 2), Staff s07 email = a second test account (normally blank). Test leave rows exist for period 2027-01-11 (statuses vary). Revert + clean up when the user says so, before real registration opens.
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
@@ -66,3 +67,4 @@
 - Rule 寄送 Email 通知 (default 否 = dry run: statuses move, mails only logged). Must be set to 是 by the manager to send for real.
 - GAS: new entry points runSchedule (trigger, every 10 min), installTriggers (runs setupSheets, then recreates the trigger), sendTestEmail. New scopes script.send_mail + script.scriptapp → owner must re-authorize (running installTriggers in the editor does it). APP_URL comes from PAGES_URL at build.
 - Volume: a full 42-day cycle with 12 staff = 25 mails, ≤12 per day (consumer quota 100 recipients/day).
+- Accepted 2026-11-29: deployed (GAS @11), installTriggers run, owner authorized send_mail/scriptapp, manager received the test email. #8 closed.
