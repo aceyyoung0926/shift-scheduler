@@ -429,3 +429,12 @@ body.offline.subpage #app::before {
 .year-tile span { font-size: 0.85rem; color: var(--muted); }
 .year-actions { margin: 12px; text-align: center; }
 .year-tiles.three { grid-template-columns: repeat(3, 1fr); }
+
+/* ---- print (T13): only the roster picture is printed ---- */
+#print-root { display: none; }
+@media print {
+  html, body { margin: 0; padding: 0; background: #fff; }
+  body > :not(#print-root) { display: none !important; }
+  #print-root { display: block; }
+  #print-root img { display: block; }
+}

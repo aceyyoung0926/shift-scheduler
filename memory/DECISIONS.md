@@ -54,3 +54,9 @@
 ## T12b yearly stats
 - Yearly stats count published periods only (drafts never), including published days later in the year; the page says "統計到 M/D".
 - Killing the dev server with `pkill -f` / `pgrep -f` on a pattern kills the Bash call itself (exit 144): the pattern is in its own command line. List with `ps -eo pid,args | grep "[v]ite"` and kill by pid in a separate call.
+
+## T13 print / PNG
+- Print and PNG share one canvas picture (drawSheet over a pure layout model): what is printed is exactly what goes to LINE. Printing = an <img> of the canvas (scale 3 ≈ 300 dpi on A4) sized in mm to fit one landscape page with 1 mm spare, everything else hidden by `@media print`. No html2canvas / foreignObject (iOS taints the canvas).
+- Paper follows the manager's workbook: alias characters in cells, leave only 休 (the paper is posted for everyone), no gap / manual marks.
+- The PNG blob is built synchronously (toDataURL → Blob) so `navigator.share` still has the tap's user activation on iOS; share sheet only on coarse-pointer devices, desktop gets a plain download.
+- Layout is height-limited on landscape paper; rows 18 px, font 13 px, day columns 29 px make the sheet ≈ landscape A4 shape (text ≈ 7.8 pt on A4).
