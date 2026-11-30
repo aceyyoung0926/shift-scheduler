@@ -104,4 +104,4 @@
 ## 2026-11-30 (T13 print A4/A3 + PNG, #16)
 - Built: `web/src/printSheet.ts` buildPrintSheet (pure layout: early table on top, late below, each person's one-character alias on work days, any leave = 休 even for the manager, "not this shift" blank, head-count row, per-period stats underneath, 草稿 in the title when unpublished, print time in the corner), drawSheet (canvas), printSheet (same picture on one landscape page, `@page` A4/A3 + image sized in mm by fitOnPage), downloadPng (phones: share sheet to save to Photos / send to LINE; desktop: file download `班表_<start>.png`). Manager roster page: panel 列印與分享 with 列印 A4 / 列印 A3 / 下載班表圖片（PNG）. 193 tests (6 new).
 - Verified in the local demo (manager): picture correct; A4 image 278×193 mm, A3 403×280 mm; headless Chrome print-to-PDF of the same CSS + sizes = exactly 1 landscape page for both; PNG 2640×1832, 446 KB.
-- Pages only (no GAS change). Remaining for acceptance: merge (Pages deploy), real print preview A4/A3 in the manager's browser, PNG on a phone (share → 儲存影像 / LINE).
+- 2026-11-30: PR #26 merged, Pages deployed; real browser A4/A3 print preview and phone PNG share/download accepted. #16 closed.
