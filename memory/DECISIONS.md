@@ -60,3 +60,9 @@
 - Paper follows the manager's workbook: alias characters in cells, leave only 休 (the paper is posted for everyone), no gap / manual marks.
 - The PNG blob is built synchronously (toDataURL → Blob) so `navigator.share` still has the tap's user activation on iOS; share sheet only on coarse-pointer devices, desktop gets a plain download.
 - Layout is height-limited on landscape paper; rows 18 px, font 13 px, day columns 29 px make the sheet ≈ landscape A4 shape (text ≈ 7.8 pt on A4).
+
+## v2 design (2026-12-08)
+- The v1 "manager" account is the 店長 (store manager); the 主管 is the owner (final approval, payroll). v2 renames UI/Rules 主管 → 店長 and adds a 主管 email row; old row name still accepted.
+- payroll-calculator pulls from this Sheet (read-only); this app never reads or writes the payroll Sheet. Payroll-month locking and "changed after close" lists live in payroll-calculator; this app only stamps 主管最後核准時間 per form.
+- Proof photos: owner's Drive private folder via `drive.file` (web app runs as the deployer, so only the owner re-authorizes); served through the API after auth; deleted after 5 years.
+- Sick leave must never feed performance-review numbers (2026 勞工請假規則: ≤10 days/year no adverse treatment); attendance-bonus deduction is proportional (days ÷ 30 × bonus).

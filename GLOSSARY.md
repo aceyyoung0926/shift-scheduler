@@ -1,0 +1,40 @@
+# 藥局排班
+
+A pharmacy's six-week rotating roster: staff register leave ahead of each period, the roster is built and published, and absences after publishing are applied for on forms.
+
+## Language
+
+### Leave
+
+**休假登記** (leave registration):
+Reserving days off for the *next* period during its registration window, before the roster is built; first come, first served under daily caps.
+_Avoid_: 預約休假, 排休
+
+**指定休假** (designated leave):
+A day off chosen through 休假登記, counted against the per-period allowance. Equals 「休假」 on the paper 請假單.
+_Avoid_: 休假 (as a type name), 例休
+
+**特休 / 年假** (paid leave):
+Paid leave types; registered through 休假登記 but only take effect once the manager approves.
+
+**請假單** (leave application):
+A formal application for absence that 休假登記 does not cover: any leave after the roster is published, or a type 休假登記 does not offer (事假, 病假, 喪假 …). One person never has both for the same day.
+_Avoid_: 請假申請表, 假單
+
+**出勤異常申請** (attendance exception):
+A record of working time missed without leave (遲到, 早退) or made up afterwards (補時數). Never affects pay; counted yearly for performance review.
+_Avoid_: 遲到早退原因申請表, 遲到單
+
+**主管不在** (owner away):
+A time the 主管 is out of the pharmacy, logged so staff (and later visitor bookings) can plan around it. Not leave: no approval, no payroll.
+_Avoid_: 主管休假, 主管請假
+
+### People
+
+**店長** (store manager):
+Builds and publishes the roster and gives the first approval on every leave request and application. The single "manager" account of v1 is the 店長.
+_Avoid_: 主管 (for this person), 管理員, admin
+
+**主管** (owner):
+The pharmacy owner: gives the final approval and runs payroll. There is no separate HR role.
+_Avoid_: 老闆, 人資, 負責人

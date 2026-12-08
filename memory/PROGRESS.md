@@ -10,6 +10,11 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-08/09 (v2 grilling)
+- /grill-with-docs for v2: 請假單 + 出勤異常申請 (+ 主管不在). 30 decisions in `docs/排班軟體-規劃.md` §10; GLOSSARY.md created (休假登記, 指定休假, 特休/年假, 請假單, 出勤異常申請, 主管不在, 店長, 主管).
+- v2 starts only after v1 (#13, #15, #17) is closed. Ticket order: V1 rename+主管 account → V2 出勤異常 → V3–V4 請假單 → V5 photos → V6 notices → V7 stats → V8 print → V9 主管不在. Plus a payroll-calculator ticket.
+- Not yet: v2 issues not published; payroll-calculator ticket not written.
+
 ## 2026-11-28
 - Done: grilling session (36 decisions) → `docs/排班軟體-規劃.md`; repo bootstrapped; spec issue published.
 - Done: 16 tickets published (#2–#17, sub-issues of #1, native blocked-by edges). Frontier: #2 (T0, human) and #10 (T8 scheduling core, no blockers).
