@@ -13,7 +13,7 @@
 ## 2026-12-08/09 (v2 grilling)
 - /grill-with-docs for v2: 請假單 + 出勤異常申請 (+ 主管不在). 30 decisions in `docs/排班軟體-規劃.md` §10; GLOSSARY.md created (休假登記, 指定休假, 特休/年假, 請假單, 出勤異常申請, 主管不在, 店長, 主管).
 - v2 starts only after v1 (#13, #15, #17) is closed. Ticket order: V1 rename+主管 account → V2 出勤異常 → V3–V4 請假單 → V5 photos → V6 notices → V7 stats → V8 print → V9 主管不在. Plus a payroll-calculator ticket.
-- Not yet: v2 issues not published; payroll-calculator ticket not written.
+- Published: spec #27; V1 #28 (blocked by #13 #15 #17) → V2 #29 → V3 #30 → V4 #31 → V5 #32 / V6 #33 / V7 #34 / V8 #35; V9 #36 (after #28). payroll-calculator#9 blocked by #31 (cross-repo native edge).
 
 ## 2026-11-28
 - Done: grilling session (36 decisions) → `docs/排班軟體-規劃.md`; repo bootstrapped; spec issue published.
