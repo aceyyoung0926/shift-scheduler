@@ -9,7 +9,7 @@ const LEAVE_TITLE: Record<LeaveType, string> = { designated: '指定休假', spe
 /** Tag under the weekday for special days. */
 const SPECIAL_TAG: Record<SpecialDayKind, string> = { holiday: '假', earlyOnly: '早', overtime: '加' };
 const SPECIAL_TITLE: Record<SpecialDayKind, string> = { holiday: '國定假日', earlyOnly: '只開早班', overtime: '加班日' };
-const SHIFT_TITLE = { early: '早班 07:30–16:30', late: '晚班 15:00–23:00' } as const;
+const SHIFT_TITLE = { early: '早班 07:30–16:00', late: '晚班 15:00–23:00' } as const;
 
 const mmdd = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 

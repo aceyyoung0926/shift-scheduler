@@ -83,14 +83,14 @@ function error(res: ApiResponse): string {
 describe('submitting an attendance exception', () => {
   it('fills in the published shift of the day', () => {
     const { call } = setup();
-    expect(data(call('a1', 'attendanceDay', { date: TUE }))).toEqual({ date: TUE, shifts: ['early'], start: '07:30', end: '16:30' });
+    expect(data(call('a1', 'attendanceDay', { date: TUE }))).toEqual({ date: TUE, shifts: ['early'], start: '07:30', end: '16:00' });
     expect(data(call('a1', 'attendanceDay', { date: '2026-12-10' }))).toMatchObject({ shifts: ['early', 'late'], start: '07:30', end: '23:00' });
     expect(data(call('a1', 'attendanceDay', { date: '2026-12-11' }))).toMatchObject({ shifts: [], start: null });
   });
 
   it('works out late, early and make-up minutes', () => {
     const { submit } = setup();
-    const f = submit('a1', { late: '07:45', early: '16:00', makeupDate: '2026-12-09', makeupFrom: '16:30', makeupTo: '17:15' });
+    const f = submit('a1', { late: '07:45', early: '15:30', makeupDate: '2026-12-09', makeupFrom: '16:30', makeupTo: '17:15' });
     expect(f).toMatchObject({
       status: 'managerPending',
       lateMinutes: 15,
@@ -98,7 +98,7 @@ describe('submitting an attendance exception', () => {
       makeupDate: '2026-12-09',
       makeupMinutes: 45,
       shiftStart: '07:30',
-      shiftEnd: '16:30',
+      shiftEnd: '16:00',
       overdue: false,
       proxy: false,
     });
@@ -275,7 +275,7 @@ describe('withdrawing, editing and voiding', () => {
 describe('代填 by the 店長', () => {
   it('is approved at once and marked', () => {
     const { call, base, audits } = setup();
-    const f = data<AttendanceForm>(call('boss', 'adminFileAttendance', { ...base, staffId: 'a1', early: '16:00' }));
+    const f = data<AttendanceForm>(call('boss', 'adminFileAttendance', { ...base, staffId: 'a1', early: '15:30' }));
     expect(f).toMatchObject({ status: 'approved', proxy: true, decidedBy: 'boss@example.com', earlyMinutes: 30 });
     expect(audits()).toEqual(['出勤異常代填']);
   });

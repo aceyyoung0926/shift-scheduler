@@ -34,7 +34,7 @@ import { loadRules, type Rules } from './rules';
 
 /** Shifts tab defaults, used for any shift the tab does not list. */
 export const DEFAULT_SHIFT_TIMES: ShiftTime[] = [
-  { shift: 'early', start: '07:30', end: '16:30' },
+  { shift: 'early', start: '07:30', end: '16:00' },
   { shift: 'late', start: '15:00', end: '23:00' },
 ];
 

@@ -71,7 +71,7 @@ const SPECIAL_FILL: Record<SpecialDayKind, string> = { holiday: '#ffe7a8', early
 const SPECIAL_TAG: Record<SpecialDayKind, string> = { holiday: '假', earlyOnly: '早', overtime: '加' };
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
-const SHIFT_TITLE = { early: '早班 07:30–16:30', late: '晚班 15:00–23:00' } as const;
+const SHIFT_TITLE = { early: '早班 07:30–16:00', late: '晚班 15:00–23:00' } as const;
 
 const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 const ymd = (iso: string) => `${iso.slice(0, 4)}/${md(iso)}`;
