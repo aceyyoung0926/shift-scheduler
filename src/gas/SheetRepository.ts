@@ -9,6 +9,7 @@ import type {
   LeaveRequest,
   OvertimeSignup,
   Period,
+  ProofPhoto,
   Punch,
   RosterEntry,
   ShiftUnavailability,
@@ -25,6 +26,8 @@ import {
   LEAVE_TYPE,
   OVERTIME_STATUS,
   PERIOD_STATUS,
+  PROOF_DELETED,
+  PROOF_FORM,
   REASON,
   REVIEWER,
   ROSTER_SOURCE,
@@ -220,6 +223,7 @@ export class SheetRepository implements Repository {
           reasonKind: REASON.parse(this.text(r['事由類別'])) ?? 'other',
           reason: this.text(r['事由']),
           hasProof: yes(r['證明文件']),
+          proofSeen: yes(r['已看過證明']),
           status,
           returnedBy: REVIEWER.parse(this.text(r['退回者'])) ?? null,
           overdue: yes(r['逾期申請']),
@@ -264,6 +268,7 @@ export class SheetRepository implements Repository {
           dayCount: Number(this.text(r['天數'])) || 0,
           reason: this.text(r['事由']),
           hasProof: yes(r['證明文件']),
+          proofSeen: yes(r['已看過證明']),
           status,
           returnedBy: REVIEWER.parse(this.text(r['退回者'])) ?? null,
           overdue: yes(r['逾期申請']),
@@ -316,6 +321,7 @@ export class SheetRepository implements Repository {
       處理人: f.decidedBy ?? '',
       處理時間: f.decidedAt ?? '',
       原因: f.note,
+      已看過證明: f.proofSeen ? '是' : '',
       店長核准人: f.managerApprovedBy ?? '',
       店長核准時間: f.managerApprovedAt ?? '',
       班表變更: f.rosterChanges.length ? JSON.stringify(f.rosterChanges) : '',
@@ -414,6 +420,52 @@ export class SheetRepository implements Repository {
       處理人: f.decidedBy ?? '',
       處理時間: f.decidedAt ?? '',
       原因: f.note,
+      已看過證明: f.proofSeen ? '是' : '',
+    };
+  }
+
+  listProofs(): ProofPhoto[] {
+    return this.rows(SHEETS.proofs.name).flatMap((r) => {
+      const id = this.text(r['id']);
+      const formType = PROOF_FORM.parse(this.text(r['表單類型']));
+      const formId = this.text(r['表單id']);
+      const fileId = this.text(r['雲端檔案id']);
+      if (!id || !formType || !formId || !fileId) return [];
+      return [
+        {
+          id,
+          formType,
+          formId,
+          staffId: this.text(r['人員']),
+          fileId,
+          uploadedAt: this.text(r['上傳時間']),
+          uploadedBy: this.text(r['上傳者']),
+          deletedAt: this.text(r['刪除時間']) || null,
+          deletedReason: PROOF_DELETED.parse(this.text(r['刪除原因'])) ?? null,
+        },
+      ];
+    });
+  }
+
+  addProofs(items: ProofPhoto[]): void {
+    this.appendRows(SHEETS.proofs, items.map((p) => this.proofRow(p)));
+  }
+
+  updateProofs(items: ProofPhoto[]): void {
+    this.updateById(SHEETS.proofs, items.map((p) => ({ id: p.id, row: this.proofRow(p) })));
+  }
+
+  private proofRow(p: ProofPhoto): Row {
+    return {
+      id: p.id,
+      表單類型: PROOF_FORM.label(p.formType),
+      表單id: p.formId,
+      人員: p.staffId,
+      雲端檔案id: p.fileId,
+      上傳時間: p.uploadedAt,
+      上傳者: p.uploadedBy,
+      刪除時間: p.deletedAt ?? '',
+      刪除原因: p.deletedReason ? PROOF_DELETED.label(p.deletedReason) : '',
     };
   }
 

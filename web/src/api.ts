@@ -2,6 +2,7 @@ import {
   FakeIdentityVerifier,
   FixedClock,
   InMemoryRepository,
+  MemoryPhotoStore,
   MemoryTokenService,
   RecordingMailer,
 } from '../../src/adapters/memory/InMemoryRepository';
@@ -23,7 +24,9 @@ import type { AttendanceFields } from './attendancePage';
 import type { CancelResult, LeaveDay, LeaveFormAdminView, LeaveFormView } from '../../src/app/leaveForms';
 import type { LeaveForm } from '../../src/domain/types';
 import type { LeaveFormFields, OwnerChoice } from './leaveFormPage';
-import type { Deps } from '../../src/app/ports';
+import type { Deps, StoredPhoto } from '../../src/app/ports';
+import type { ProofInfo } from '../../src/app/proofs';
+import type { ProofApi } from './proofPhotos';
 import { addDays } from '../../src/domain/dates';
 import type { LeaveType, OvertimeSignup, ShiftCode } from '../../src/domain/types';
 import type { OvertimeEntry } from '../../src/app/overtime';
@@ -100,6 +103,7 @@ async function call<T>(req: ApiRequest): Promise<T> {
       tokens: new MemoryTokenService(),
       mailer: new RecordingMailer(),
       appUrl: location.href,
+      photos: new MemoryPhotoStore(),
     };
     res = handleRequest(demoDeps, req);
   } else {
@@ -220,8 +224,8 @@ export const timeBankApi = (session: Session) => ({
 export const adminAttendanceApi = (session: Session) => ({
   day: (date: string, staffId: string) => call<DayShift>({ action: 'adminAttendanceDay', token: session.token, date, staffId }),
   list: (month?: string) => call<AttendanceAdminView>({ action: 'adminAttendance', token: session.token, month }),
-  review: (formId: string, decision: 'approve' | 'return' | 'reject', note: string) =>
-    call<AttendanceForm>({ action: 'reviewAttendance', token: session.token, formId, decision, note }),
+  review: (formId: string, decision: 'approve' | 'return' | 'reject', note: string, proofSeen = false) =>
+    call<AttendanceForm>({ action: 'reviewAttendance', token: session.token, formId, decision, note, proofSeen: proofSeen ? 'yes' : '' }),
   fileFor: (staffId: string, f: AttendanceFields) =>
     call<AttendanceForm>({ action: 'adminFileAttendance', token: session.token, staffId, ...f }),
   edit: (formId: string, f: AttendanceFields) => call<AttendanceForm>({ action: 'editAttendance', token: session.token, formId, ...f }),
@@ -239,14 +243,21 @@ export const leaveFormApi = (session: Session) => ({
 export const adminLeaveFormApi = (session: Session) => ({
   day: (date: string, staffId: string) => call<LeaveDay>({ action: 'adminLeaveFormDay', token: session.token, date, staffId }),
   list: (month?: string) => call<LeaveFormAdminView>({ action: 'adminLeaveForms', token: session.token, month }),
-  review: (formId: string, decision: 'approve' | 'return' | 'reject', note: string) =>
-    call<LeaveForm>({ action: 'reviewLeaveForm', token: session.token, formId, decision, note }),
+  review: (formId: string, decision: 'approve' | 'return' | 'reject', note: string, proofSeen = false) =>
+    call<LeaveForm>({ action: 'reviewLeaveForm', token: session.token, formId, decision, note, proofSeen: proofSeen ? 'yes' : '' }),
   fileFor: (staffId: string, f: LeaveFormFields) => call<LeaveForm>({ action: 'adminFileLeaveForm', token: session.token, staffId, ...f }),
   cancel: (formId: string, note: string, dates: string[]) =>
     call<CancelResult>({ action: 'adminCancelLeaveForm', token: session.token, formId, note, dates: dates.join(',') }),
   ownerApprove: (formId: string, c: OwnerChoice, note: string) =>
     call<LeaveForm>({ action: 'reviewLeaveForm', token: session.token, formId, decision: 'approve', note, ...c }),
   change: (formId: string, c: OwnerChoice, note: string) => call<LeaveForm>({ action: 'changeLeaveForm', token: session.token, formId, note, ...c }),
+});
+
+export const proofApi = (session: Session): ProofApi => ({
+  add: (formType, formId, photo) =>
+    call<ProofInfo>({ action: 'addProof', token: session.token, formType, formId, mimeType: photo.mimeType, data: photo.data }),
+  remove: (proofId) => call<unknown>({ action: 'removeProof', token: session.token, proofId }),
+  photo: (proofId) => call<StoredPhoto>({ action: 'proofPhoto', token: session.token, proofId }),
 });
 
 /** Demo only: which fictional colleague to "sign in" as (?me=a2, default a1). */

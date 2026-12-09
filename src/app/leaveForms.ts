@@ -34,6 +34,7 @@ import {
 } from './forms';
 import { taipeiInstant } from './leave';
 import type { AuditEntry, Deps } from './ports';
+import { canAttachProof, proofsByForm, type ProofInfo } from './proofs';
 import { buildSchedulerInput } from './rosterAdmin';
 import { loadRules, type RuleName, type Rules } from './rules';
 
@@ -109,8 +110,6 @@ export interface LeaveFormInput {
   /** 職務代理人 per day: "YYYY-MM-DD:staffId" pairs, comma-separated; a day may be left out. */
   substitutes?: string;
   reason?: string;
-  /** "yes" | "no". */
-  proof?: string;
 }
 
 /** Someone who may stand in, with the rule breaks it would cause (shown, never blocking). */
@@ -261,7 +260,6 @@ function buildFields(deps: Deps, staffId: string, input: LeaveFormInput, exceptI
 
   const reason = (input.reason ?? '').trim().slice(0, 500);
   if (kind === 'other' && !reason) throw new AppError('INVALID_INPUT', '假別選「其他」時請說明原因');
-  if (input.proof !== 'yes' && input.proof !== 'no') throw new AppError('INVALID_INPUT', '請選擇證明文件有或無');
 
   const perDay = rules.num('請假一天（小時）') || 8;
   return {
@@ -274,7 +272,6 @@ function buildFields(deps: Deps, staffId: string, input: LeaveFormInput, exceptI
       hours,
       dayCount: partial ? Math.round((hours / perDay) * 1000) / 1000 : days.length,
       reason,
-      hasProof: input.proof === 'yes',
     },
     startedAt: taipeiInstant(dates[0], from ?? shiftsOn[0].start!),
   };
@@ -413,14 +410,23 @@ export interface LeaveFormView extends LeaveForm {
    * decide: the level it waits for is open to this viewer (店長's level: 店長 or
    * 主管; 主管's level: 主管 only). edit: the 主管 may change an approved form.
    */
-  can: { withdraw: boolean; resubmit: boolean; decide: boolean; cancel: boolean; edit: boolean };
+  can: { withdraw: boolean; resubmit: boolean; decide: boolean; cancel: boolean; edit: boolean; proof: boolean };
+  /** Proof photos (no bytes; fetch each with proofPhoto). */
+  proofs: ProofInfo[];
   /** Days 取消請假 may still take off (not started yet); empty when it cannot be cancelled. */
   cancellable: IsoDate[];
   /** For the 主管 only: the Rules defaults of the form's type. pay / 全勤 / 主管核准 fields are hidden from everyone else. */
   defaults: PayChoice | null;
 }
 
-function viewOf(deps: Deps, viewer: Viewer, rules: Rules, f: LeaveForm, names: Map<string, string>): LeaveFormView {
+function viewOf(
+  deps: Deps,
+  viewer: Viewer,
+  rules: Rules,
+  f: LeaveForm,
+  names: Map<string, string>,
+  proofs: Map<string, ProofInfo[]>,
+): LeaveFormView {
   const authority = waitingFor(f.status) ?? authorityFor(rules, f.staffId);
   const me = reviewerOf(viewer);
   const own = viewer.staffId === f.staffId;
@@ -436,7 +442,9 @@ function viewOf(deps: Deps, viewer: Viewer, rules: Rules, f: LeaveForm, names: M
     statusLabel: f.status === 'ownerPending' && f.managerApprovedAt ? '店長已核准・待主管核准' : FORM_STATUS_LABEL[f.status],
     authority,
     names: Object.fromEntries(ids.map((id) => [id, names.get(id) ?? id])),
+    proofs: proofs.get(f.id) ?? [],
     can: {
+      proof: canAttachProof(viewer, 'leave', f, deps.clock.now()),
       withdraw: own && withdrawable(f),
       resubmit: own && f.status === 'returned',
       // The 店長's level is open to the 主管 too; the 主管's level only to the 主管.
@@ -479,8 +487,8 @@ function changeForm<T = undefined>(
   });
 }
 
-/** The 店長's approval: roster changed, then on to the 主管. */
-function managerApprove(deps: Deps, viewer: Viewer, form: LeaveForm, now: string): { form: LeaveForm; detail: string } {
+/** The 店長's approval: roster changed, then on to the 主管. proofSeen: 已看過證明 ticked. */
+function managerApprove(deps: Deps, viewer: Viewer, form: LeaveForm, now: string, proofSeen = false): { form: LeaveForm; detail: string } {
   const { changes, notes } = applyToRoster(deps, form, now);
   const names = staffNames(deps);
   const roster = changes.length ? `；班表：${changesText(changes, (id) => names.get(id) ?? id)}` : '';
@@ -494,8 +502,9 @@ function managerApprove(deps: Deps, viewer: Viewer, form: LeaveForm, now: string
       managerApprovedBy: viewer.email,
       managerApprovedAt: now,
       rosterChanges: changes,
+      proofSeen,
     },
-    detail: `${summarize(form)}${roster}${notes.length ? `；${notes.join('；')}` : ''}`,
+    detail: `${summarize(form)}${proofSeen ? '；已看過證明' : ''}${roster}${notes.length ? `；${notes.join('；')}` : ''}`,
   };
 }
 
@@ -519,6 +528,7 @@ function create(deps: Deps, viewer: Viewer, staffId: string, input: LeaveFormInp
       returnedBy: null,
       overdue: isOverdue(startedAt, nowMs, rules.num('申請時限（小時）')),
       proxy,
+      hasProof: false,
       submittedAt: now,
       updatedAt: now,
       decidedBy: null,
@@ -558,10 +568,11 @@ export function getMyLeaveForms(deps: Deps, viewer: Viewer): LeaveFormView[] {
   const me = requireStaff(viewer);
   const rules = loadRules(deps.repo);
   const names = staffNames(deps);
+  const proofs = proofsByForm(deps);
   return recentForms(deps)
     .filter((f) => f.staffId === me)
     .sort(newest)
-    .map((f) => viewOf(deps, viewer, rules, f, names));
+    .map((f) => viewOf(deps, viewer, rules, f, names, proofs));
 }
 
 export function submitLeaveForm(deps: Deps, viewer: Viewer, input: LeaveFormInput): LeaveForm {
@@ -581,13 +592,12 @@ export function resubmitLeaveForm(deps: Deps, viewer: Viewer, id: string | undef
   }).form;
 }
 
-/** A returned form the roster already reflects: type, reason and proof may change, the days may not. */
-function fixedDayFields(form: LeaveForm, input: LeaveFormInput): Pick<LeaveForm, 'kind' | 'reason' | 'hasProof'> {
+/** A returned form the roster already reflects: type, reason and proof photos may change, the days may not. */
+function fixedDayFields(form: LeaveForm, input: LeaveFormInput): Pick<LeaveForm, 'kind' | 'reason'> {
   const kind = parseKind(input.kind ?? form.kind, form);
   const reason = (input.reason ?? '').trim().slice(0, 500);
   if (kind === 'other' && !reason) throw new AppError('INVALID_INPUT', '假別選「其他」時請說明原因');
-  if (input.proof !== 'yes' && input.proof !== 'no') throw new AppError('INVALID_INPUT', '請選擇證明文件有或無');
-  return { kind, reason, hasProof: input.proof === 'yes' };
+  return { kind, reason };
 }
 
 /** A type the form may take: 特休 only for whole shifts. */
@@ -632,7 +642,8 @@ export function getLeaveFormAdmin(deps: Deps, viewer: Viewer, month?: string): L
   const rules = loadRules(deps.repo);
   const staff = deps.repo.listStaff();
   const names = new Map(staff.map((s) => [s.id, s.name]));
-  const view = (f: LeaveForm) => viewOf(deps, viewer, rules, f, names);
+  const proofs = proofsByForm(deps);
+  const view = (f: LeaveForm) => viewOf(deps, viewer, rules, f, names, proofs);
   const pending = recentForms(deps)
     // Both may decide the 店長's level; the 主管 also sees what waits for the 主管 (店長已核准, or the 店長本人's own).
     .filter((f) => f.status === 'managerPending' || (me === 'owner' && f.status === 'ownerPending'))
@@ -658,6 +669,7 @@ export function getLeaveFormAdmin(deps: Deps, viewer: Viewer, month?: string): L
  * (roster untouched). The 主管's level (主管 only): 核准 with 工資給付 and 全勤
  * (Rules defaults unless chosen; the type may be changed) or 退回修改; no 駁回.
  * The 店長本人's own form changes the roster at the 主管's approval.
+ * proofSeen: 已看過證明, ticked with the 店長's-level approval.
  */
 export function decideLeaveForm(
   deps: Deps,
@@ -666,6 +678,7 @@ export function decideLeaveForm(
   decision: Decision,
   note: string | undefined,
   choice: OwnerChoiceInput = {},
+  proofSeen = false,
 ): LeaveForm {
   const reason = (note ?? '').trim().slice(0, 500);
   if (decision === 'return' && !reason) throw new AppError('INVALID_INPUT', '退回時請寫原因，讓同事知道要改什麼');
@@ -678,7 +691,7 @@ export function decideLeaveForm(
       if (decision === 'reject') throw new AppError('INVALID_INPUT', '主管沒有駁回：請改假別（例 其他・不給・扣）後核准，或退回修改');
     }
     if (decision === 'approve') {
-      const out = who === 'owner' ? ownerApprove(deps, viewer, rules, form, choice, now) : managerApprove(deps, viewer, form, now);
+      const out = who === 'owner' ? ownerApprove(deps, viewer, rules, form, choice, now) : managerApprove(deps, viewer, form, now, proofSeen);
       return { form: { ...out.form, note: reason }, action: who === 'owner' ? '請假單主管核准' : '請假單核准', detail: out.detail };
     }
     return {

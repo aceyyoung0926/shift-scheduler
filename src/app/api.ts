@@ -46,6 +46,7 @@ import {
   type OwnerChoiceInput,
 } from './leaveForms';
 import { adjustTimeBank, getMyTimeBank, getTimeBankAdmin } from './timeBank';
+import { addProof, getProof, removeProof } from './proofs';
 
 const list = (raw: string | undefined) => (raw ?? '').split(',').map((d) => d.trim()).filter(Boolean);
 import type { Deps } from './ports';
@@ -98,6 +99,12 @@ const staffActions: Record<string, Handler> = {
   withdrawLeaveForm: (deps, viewer, req) => withdrawLeaveForm(deps, viewer, req.formId),
   // 預存時數: the viewer's own account (enabled: false when not in use).
   myTimeBank: (deps, viewer) => getMyTimeBank(deps, viewer),
+  // 證明照片 (the service checks who may: applicant, 店長, 主管). formType: attendance | leave;
+  // mimeType: image/jpeg | image/png | image/webp; data: base64 bytes.
+  addProof: (deps, viewer, req) =>
+    addProof(deps, viewer, { formType: req.formType, formId: req.formId, mimeType: req.mimeType, data: req.data }),
+  removeProof: (deps, viewer, req) => removeProof(deps, viewer, req.proofId),
+  proofPhoto: (deps, viewer, req) => getProof(deps, viewer, req.proofId),
 };
 
 const attendanceInput = (req: ApiRequest): AttendanceInput => ({
@@ -109,7 +116,6 @@ const attendanceInput = (req: ApiRequest): AttendanceInput => ({
   makeupTo: req.makeupTo,
   reasonKind: req.reasonKind,
   reason: req.reason,
-  proof: req.proof,
 });
 
 const leaveFormInput = (req: ApiRequest): LeaveFormInput => ({
@@ -119,7 +125,6 @@ const leaveFormInput = (req: ApiRequest): LeaveFormInput => ({
   to: req.to,
   substitutes: req.substitutes,
   reason: req.reason,
-  proof: req.proof,
 });
 
 const ownerChoice = (req: ApiRequest): OwnerChoiceInput => ({ kind: req.kind, pay: req.pay, deduct: req.deduct });
@@ -145,14 +150,15 @@ const adminViewActions: Record<string, Handler> = {
  * (the 主管 only for the 店長本人's forms), and the service checks it.
  */
 const reviewActions: Record<string, Handler> = {
-  // decision: approve | return | reject; note: reason (needed to return).
-  reviewAttendance: (deps, viewer, req) => decideAttendance(deps, viewer, req.formId, parseDecision(req.decision), req.note),
+  // decision: approve | return | reject; note: reason (needed to return); proofSeen: "yes" = 已看過證明.
+  reviewAttendance: (deps, viewer, req) =>
+    decideAttendance(deps, viewer, req.formId, parseDecision(req.decision), req.note, req.proofSeen === 'yes'),
   editAttendance: (deps, viewer, req) => editAttendance(deps, viewer, req.formId, attendanceInput(req)),
   voidAttendance: (deps, viewer, req) => voidAttendance(deps, viewer, req.formId, req.note),
   // 請假單: the level it waits for (店長's: 店長 or 主管; 主管's: 主管 only, no reject).
   // 主管's approve also takes kind (change the type), pay (full | half | none), deduct (yes | no); blank = Rules default.
   reviewLeaveForm: (deps, viewer, req) =>
-    decideLeaveForm(deps, viewer, req.formId, parseDecision(req.decision), req.note, ownerChoice(req)),
+    decideLeaveForm(deps, viewer, req.formId, parseDecision(req.decision), req.note, ownerChoice(req), req.proofSeen === 'yes'),
   // 主管 changes an approved 請假單 (kind / pay / deduct as above); updates 主管最後核准時間.
   changeLeaveForm: (deps, viewer, req) => changeApprovedLeaveForm(deps, viewer, req.formId, ownerChoice(req), req.note),
   // 請假單 代填 (店長 or 主管): the 店長's level approved at once (roster changed); the 店長本人's own goes to the 主管.

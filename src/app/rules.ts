@@ -34,6 +34,7 @@ export const RULE_DEFAULTS = {
   '請假預設：特休': '發給・不扣',
   '請假預設：補休': '發給・不扣',
   '請假預設：其他': '',
+  '證明照片保存（年）': 5,
 } as const;
 
 export type RuleName = keyof typeof RULE_DEFAULTS;
@@ -69,6 +70,7 @@ export const RULE_NOTES: Record<RuleName, string> = {
   '請假預設：特休': '主管核准時帶入的工資給付・全勤預設（發給／折半／不給・扣／不扣）',
   '請假預設：補休': '主管核准時帶入的工資給付・全勤預設（發給／折半／不給・扣／不扣）',
   '請假預設：其他': '主管核准時帶入的工資給付・全勤預設；空白＝主管逐張選',
+  '證明照片保存（年）': '證明照片上傳後保存幾年，到期自動刪除（申請單文字永久保留）',
 };
 
 export interface Rules {

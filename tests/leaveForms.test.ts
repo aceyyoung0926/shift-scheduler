@@ -184,7 +184,7 @@ describe('the 店長 decides', () => {
     const banners = data<Banner[]>(call('a1', 'banners'));
     expect(banners.map((b) => b.text)).toContain('有 1 張請假單被退回，請修改後重送');
     const again = data<LeaveForm>(call('a1', 'resubmitLeaveForm', { formId: f.id, kind: 'sick', dates: WED, substitutes: `${WED}:a4`, proof: 'yes' }));
-    expect(again).toMatchObject({ status: 'managerPending', hasProof: true });
+    expect(again).toMatchObject({ status: 'managerPending' });
     data(call('boss', 'reviewLeaveForm', { formId: f.id, decision: 'reject', note: '人手不足' }));
     expect(slot(WED, 'early')).toEqual(['a1', 'a3']);
   });
@@ -373,7 +373,7 @@ describe('the 主管 decides (V4)', () => {
     expect(error(call('a1', 'withdrawLeaveForm', { formId: f.id }))).toBeTruthy();
     // The roster still has the stand-in; asking for other days changes nothing.
     const again = data<LeaveForm>(call('a1', 'resubmitLeaveForm', { formId: f.id, kind: 'personal', dates: THU, proof: 'yes', reason: '家裡有事' }));
-    expect(again).toMatchObject({ status: 'ownerPending', kind: 'personal', hasProof: true, date: WED });
+    expect(again).toMatchObject({ status: 'ownerPending', kind: 'personal', date: WED });
     expect(slot(WED, 'early')).toEqual(['a3', 'a4']);
     expect(data<LeaveForm>(call('owner', 'reviewLeaveForm', { formId: f.id, decision: 'approve' }))).toMatchObject({
       status: 'approved',

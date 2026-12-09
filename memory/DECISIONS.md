@@ -100,3 +100,12 @@
 - The 主管 may act on the 店長's level of 請假單 (decide, 代填, cancel): leave-form 代填/cancel API actions live in reviewActions (requireAdmin), not adminActions. Banner for waiting forms stays 店長-only.
 - 2026-12-09: LeavePayroll is a materialized tab rewritten by the app (not a formula) on every change of a 主管-approved 請假單; one row per form per month, columns 整班天數 / 時數 / 天數 so payroll never double-counts partial hours.
 - 2026-12-09: Once the 店長 approved a 請假單 (roster changed), a 主管 return lets the applicant change only kind / reason / proof; days and substitutes are locked so the roster never needs re-syncing.
+
+## V5 證明照片 (#32)
+- Photos go to the owner's Drive through the Drive REST API (UrlFetchApp + ScriptApp.getOAuthToken), not DriveApp: scope `drive.file` only (DriveApp's documented scopes have historically demanded full `drive`). Folder created on first upload, id in script property PROOF_FOLDER_ID. Never shared; bytes go out only via doPost `proofPhoto` after the role check.
+- One row per photo in the ProofPhotos tab; rows stay after deletion (deletedReason removed / expired). `hasProof` on the form is now derived from photos (the 有／無 field is gone, the request param is ignored); it stays true after photos expire.
+- Open for photos: not yet approved by the 店長 (leave: managerApprovedAt null), or status returned (decision 42 lets the applicant change proof after a 主管 return). Upload photos *before* resubmitting: a resent form the 店長 already approved is locked again.
+- 代填 forms are approved at once, so the 店長 / 主管 may attach photos for 30 minutes after filing (technical upload window in code, not a business rule).
+- One photo per request (~1600 px JPEG ≈ 0.3–0.8 MB base64), submitted after the form so photos always belong to an existing form; a failed upload leaves the form saved and says to 補傳.
+- Proof ids carry a per-form sequence number: the demo/test clock is fixed, so a timestamp alone collided.
+- Retention purge (Rules 證明照片保存（年）, default 5, counted from upload) runs in the 10-minute runSchedule trigger; files are deleted for good (DELETE, not trash).

@@ -51,7 +51,7 @@ export const SHEETS = {
       '遲到到達', '遲到分鐘', '早退離開', '早退分鐘',
       '補時數日期', '補時數開始', '補時數結束', '補時數分鐘',
       '事由類別', '事由', '證明文件', '狀態', '退回者', '逾期申請', '由店長代填',
-      '送出時間', '更新時間', '處理人', '處理時間', '原因',
+      '送出時間', '更新時間', '處理人', '處理時間', '原因', '已看過證明',
     ],
   },
   leaveForms: {
@@ -60,8 +60,13 @@ export const SHEETS = {
       'id', '人員', '假別', '開始日', '日期明細', '請假開始', '請假結束', '時數', '天數',
       '事由', '證明文件', '狀態', '退回者', '逾期申請', '由店長代填',
       '送出時間', '更新時間', '處理人', '處理時間', '原因', '店長核准人', '店長核准時間', '班表變更', '拆自',
-      '工資給付', '全勤', '主管核准人', '主管最後核准時間',
+      '工資給付', '全勤', '主管核准人', '主管最後核准時間', '已看過證明',
     ],
+  },
+  // One row per proof photo; the file is in the owner's Drive folder. Rows stay after the file is deleted.
+  proofs: {
+    name: 'ProofPhotos',
+    headers: ['id', '表單類型', '表單id', '人員', '雲端檔案id', '上傳時間', '上傳者', '刪除時間', '刪除原因'],
   },
   // Written by the app on every change of a 主管-approved 請假單; read by payroll-calculator
   // (docs/leave-payroll.md). One row per form per calendar month.
@@ -115,6 +120,10 @@ export const FORM_STATUS = codec<FormStatus>({
   voided: '已作廢',
 });
 export const REVIEWER = codec<'manager' | 'owner'>({ manager: '店長', owner: '主管' });
+
+export const PROOF_FORM = codec<'attendance' | 'leave'>({ attendance: '出勤異常', leave: '請假單' });
+
+export const PROOF_DELETED = codec<'removed' | 'expired'>({ removed: '申請人刪除', expired: '保存期滿' });
 export const LEAVE_PAY = codec<LeavePay>({ full: '發給', half: '折半', none: '不給' });
 export const REASON = codec<AttendanceReason>({ traffic: '交通', family: '家庭', health: '身體不適', other: '其他' });
 

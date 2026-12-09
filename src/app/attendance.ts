@@ -26,6 +26,7 @@ import {
   type Decision,
 } from './forms';
 import { taipeiInstant } from './leave';
+import { canAttachProof, proofsByForm, type ProofInfo } from './proofs';
 import type { AuditEntry, Deps, ShiftTime } from './ports';
 import { loadRules, type Rules } from './rules';
 
@@ -68,8 +69,6 @@ export interface AttendanceInput {
   makeupTo?: string;
   reasonKind?: string;
   reason?: string;
-  /** "yes" | "no". */
-  proof?: string;
 }
 
 export interface DayShift {
@@ -174,8 +173,6 @@ function buildFields(deps: Deps, staffId: string, input: AttendanceInput) {
   if (!(reasonKind in REASON_LABEL)) throw new AppError('INVALID_INPUT', '請選擇事由');
   const reason = (input.reason ?? '').trim().slice(0, 500);
   if (reasonKind === 'other' && !reason) throw new AppError('INVALID_INPUT', '事由選「其他」時請說明原因');
-  if (input.proof !== 'yes' && input.proof !== 'no') throw new AppError('INVALID_INPUT', '請選擇證明文件有或無');
-
   // When the exception started: the earliest of shift start (late), departure (early), make-up start.
   const starts = [
     lateArrival ? taipeiInstant(date, day.start!) : null,
@@ -199,7 +196,6 @@ function buildFields(deps: Deps, staffId: string, input: AttendanceInput) {
       makeupMinutes,
       reasonKind,
       reason,
-      hasProof: input.proof === 'yes',
     },
     startedAt: Math.min(...starts),
   };
@@ -222,11 +218,20 @@ export interface AttendanceView extends AttendanceForm {
   statusLabel: string;
   /** Who it waits for (pending) or who may edit / void it (approved). */
   authority: Reviewer;
-  /** What the viewer may do with it now. */
-  can: { withdraw: boolean; resubmit: boolean; decide: boolean; edit: boolean; void: boolean };
+  /** Proof photos (no bytes; fetch each with proofPhoto). */
+  proofs: ProofInfo[];
+  /** What the viewer may do with it now. proof: add / remove photos. */
+  can: { withdraw: boolean; resubmit: boolean; decide: boolean; edit: boolean; void: boolean; proof: boolean };
 }
 
-function viewOf(viewer: Viewer, rules: Rules, f: AttendanceForm, names: Map<string, string>): AttendanceView {
+function viewOf(
+  viewer: Viewer,
+  rules: Rules,
+  f: AttendanceForm,
+  names: Map<string, string>,
+  proofs: Map<string, ProofInfo[]>,
+  nowMs: number,
+): AttendanceView {
   const authority = waitingFor(f.status) ?? authorityFor(rules, f.staffId);
   const me = reviewerOf(viewer);
   const own = viewer.staffId === f.staffId;
@@ -235,7 +240,9 @@ function viewOf(viewer: Viewer, rules: Rules, f: AttendanceForm, names: Map<stri
     name: names.get(f.staffId) ?? f.staffId,
     statusLabel: FORM_STATUS_LABEL[f.status],
     authority,
+    proofs: proofs.get(f.id) ?? [],
     can: {
+      proof: canAttachProof(viewer, 'attendance', f, nowMs),
       withdraw: own && (isPending(f.status) || f.status === 'returned'),
       resubmit: own && f.status === 'returned',
       decide: isPending(f.status) && me === authority,
@@ -317,6 +324,7 @@ function create(
       returnedBy: null,
       overdue: isOverdue(startedAt, nowMs, rules.num('申請時限（小時）')),
       proxy,
+      hasProof: false,
       submittedAt: now,
       updatedAt: now,
       decidedBy: approved ? viewer.email : null,
@@ -348,10 +356,12 @@ export function getMyAttendance(deps: Deps, viewer: Viewer): AttendanceView[] {
   const me = requireStaff(viewer);
   const rules = loadRules(deps.repo);
   const names = new Map([[me, viewer.name]]);
+  const proofs = proofsByForm(deps);
+  const nowMs = deps.clock.now();
   return recentForms(deps)
     .filter((f) => f.staffId === me)
     .sort(newest)
-    .map((f) => viewOf(viewer, rules, f, names));
+    .map((f) => viewOf(viewer, rules, f, names, proofs, nowMs));
 }
 
 export function submitAttendance(deps: Deps, viewer: Viewer, input: AttendanceInput): AttendanceForm {
@@ -403,7 +413,9 @@ export function getAttendanceAdmin(deps: Deps, viewer: Viewer, month?: string): 
   const rules = loadRules(deps.repo);
   const staff = deps.repo.listStaff();
   const names = new Map(staff.map((s) => [s.id, s.name]));
-  const view = (f: AttendanceForm) => viewOf(viewer, rules, f, names);
+  const proofs = proofsByForm(deps);
+  const nowMs = deps.clock.now();
+  const view = (f: AttendanceForm) => viewOf(viewer, rules, f, names, proofs, nowMs);
   const pending = recentForms(deps)
     .filter((f) => waitingFor(f.status) === me)
     .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt))
@@ -421,13 +433,17 @@ export function getAttendanceAdmin(deps: Deps, viewer: Viewer, month?: string): 
   };
 }
 
-/** 核准 / 退回修改 / 駁回 by the reviewer the form waits for. Returning needs a reason. */
+/**
+ * 核准 / 退回修改 / 駁回 by the reviewer the form waits for. Returning needs a
+ * reason. proofSeen: 已看過證明 ticked with the approval.
+ */
 export function decideAttendance(
   deps: Deps,
   viewer: Viewer,
   id: string | undefined,
   decision: Decision,
   note: string | undefined,
+  proofSeen = false,
 ): AttendanceForm {
   const reason = (note ?? '').trim().slice(0, 500);
   if (decision === 'return' && !reason) throw new AppError('INVALID_INPUT', '退回時請寫原因，讓同事知道要改什麼');
@@ -437,9 +453,17 @@ export function decideAttendance(
     requireReviewer(viewer, who, '審核');
     const status: FormStatus = statusAfter(decision);
     return {
-      form: { ...form, status, returnedBy: decision === 'return' ? who : null, decidedBy: viewer.email, decidedAt: now, note: reason },
+      form: {
+        ...form,
+        status,
+        returnedBy: decision === 'return' ? who : null,
+        decidedBy: viewer.email,
+        decidedAt: now,
+        note: reason,
+        ...(decision === 'approve' ? { proofSeen } : {}),
+      },
       action: `出勤異常${DECISION_LABEL[decision]}`,
-      detail: `${summarize(form)}${reason ? `；原因：${reason}` : ''}`,
+      detail: `${summarize(form)}${decision === 'approve' && proofSeen ? '；已看過證明' : ''}${reason ? `；原因：${reason}` : ''}`,
     };
   });
 }

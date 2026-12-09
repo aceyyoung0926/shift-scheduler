@@ -16,6 +16,7 @@ import {
   adminAttendanceApi,
   adminLeaveFormApi,
   leaveFormApi,
+  proofApi,
   attendanceApi,
   adminRosterApi,
   timeBankApi,
@@ -503,16 +504,16 @@ app.addEventListener('click', (e) => {
     openSubPage((done) => showAdminRosterPage(app, adminRosterApi(s), done, s.viewer.isOwner).refresh);
   } else if (t.hasAttribute('data-attendance') && session) {
     const s = session;
-    openSubPage((done) => showAttendancePage(app, attendanceApi(s), done).refresh);
+    openSubPage((done) => showAttendancePage(app, attendanceApi(s), proofApi(s), done).refresh);
   } else if (t.hasAttribute('data-admin-attendance') && session) {
     const s = session;
-    openSubPage((done) => showAdminAttendancePage(app, adminAttendanceApi(s), done, s.viewer.isOwner).refresh);
+    openSubPage((done) => showAdminAttendancePage(app, adminAttendanceApi(s), proofApi(s), done, s.viewer.isOwner).refresh);
   } else if (t.hasAttribute('data-leave-forms') && session) {
     const s = session;
-    openSubPage((done) => showLeaveFormPage(app, leaveFormApi(s), done).refresh);
+    openSubPage((done) => showLeaveFormPage(app, leaveFormApi(s), proofApi(s), done).refresh);
   } else if (t.hasAttribute('data-admin-leave-forms') && session) {
     const s = session;
-    openSubPage((done) => showAdminLeaveFormPage(app, adminLeaveFormApi(s), done, s.viewer.isOwner).refresh);
+    openSubPage((done) => showAdminLeaveFormPage(app, adminLeaveFormApi(s), proofApi(s), done, s.viewer.isOwner).refresh);
   } else if (t.hasAttribute('data-time-bank') && session) {
     const s = session;
     const mode = s.viewer.isAdmin ? (s.viewer.isOwner ? 'owner' : 'manager') : 'mine';

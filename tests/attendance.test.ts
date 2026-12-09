@@ -179,7 +179,6 @@ describe('submitting an attendance exception', () => {
     expect(bad({ makeupFrom: '17:00', makeupTo: '16:00' })).toBe('INVALID_INPUT');
     expect(bad({ late: '08:00', reasonKind: 'other' })).toBe('INVALID_INPUT'); // 其他 needs a reason
     expect(bad({ late: '08:00', reasonKind: 'weather' })).toBe('INVALID_INPUT');
-    expect(bad({ late: '08:00', proof: '' })).toBe('INVALID_INPUT');
   });
 
   it('refuses a second late arrival for the same day, but not after a withdrawal', () => {
@@ -231,7 +230,7 @@ describe('reviewing', () => {
     // someone else cannot resubmit it
     expect(error(call('a2', 'resubmitAttendance', { formId: f.id, date: TUE, late: '08:20', reasonKind: 'traffic', proof: 'no' }))).toBe('FORBIDDEN');
     const again = data<AttendanceForm>(call('a1', 'resubmitAttendance', { formId: f.id, date: TUE, late: '08:20', reasonKind: 'traffic', proof: 'yes' }));
-    expect(again).toMatchObject({ status: 'managerPending', lateMinutes: 50, hasProof: true, submittedAt: f.submittedAt });
+    expect(again).toMatchObject({ status: 'managerPending', lateMinutes: 50, submittedAt: f.submittedAt });
     expect(audits()).toEqual(['出勤異常送出', '出勤異常退回修改', '出勤異常重送']);
   });
 
