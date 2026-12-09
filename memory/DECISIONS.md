@@ -98,3 +98,5 @@
 - Undo for 取消請假: `rosterChanges` (JSON in the 班表變更 column) keeps the applicant's original Roster entry and the change time. A slot counts as hand-changed if any entry there has `modifiedAt` > change time, or the substitute entry is gone; such slots are skipped with a warning.
 - Cancel works per day: only days whose first shift has not started. Cancelling some days splits the form (拆單): the original id keeps the remaining days (so V4/payroll keep referring to it), the cancelled days go to a new voided form `<id>-x<ms>` with `splitFrom`.
 - The 主管 may act on the 店長's level of 請假單 (decide, 代填, cancel): leave-form 代填/cancel API actions live in reviewActions (requireAdmin), not adminActions. Banner for waiting forms stays 店長-only.
+- 2026-12-09: LeavePayroll is a materialized tab rewritten by the app (not a formula) on every change of a 主管-approved 請假單; one row per form per month, columns 整班天數 / 時數 / 天數 so payroll never double-counts partial hours.
+- 2026-12-09: Once the 店長 approved a 請假單 (roster changed), a 主管 return lets the applicant change only kind / reason / proof; days and substitutes are locked so the roster never needs re-syncing.

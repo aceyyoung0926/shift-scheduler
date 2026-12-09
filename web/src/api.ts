@@ -22,7 +22,7 @@ import type { TimeBankAdminView, TimeBankView } from '../../src/app/timeBank';
 import type { AttendanceFields } from './attendancePage';
 import type { CancelResult, LeaveDay, LeaveFormAdminView, LeaveFormView } from '../../src/app/leaveForms';
 import type { LeaveForm } from '../../src/domain/types';
-import type { LeaveFormFields } from './leaveFormPage';
+import type { LeaveFormFields, OwnerChoice } from './leaveFormPage';
 import type { Deps } from '../../src/app/ports';
 import { addDays } from '../../src/domain/dates';
 import type { LeaveType, OvertimeSignup, ShiftCode } from '../../src/domain/types';
@@ -244,6 +244,9 @@ export const adminLeaveFormApi = (session: Session) => ({
   fileFor: (staffId: string, f: LeaveFormFields) => call<LeaveForm>({ action: 'adminFileLeaveForm', token: session.token, staffId, ...f }),
   cancel: (formId: string, note: string, dates: string[]) =>
     call<CancelResult>({ action: 'adminCancelLeaveForm', token: session.token, formId, note, dates: dates.join(',') }),
+  ownerApprove: (formId: string, c: OwnerChoice, note: string) =>
+    call<LeaveForm>({ action: 'reviewLeaveForm', token: session.token, formId, decision: 'approve', note, ...c }),
+  change: (formId: string, c: OwnerChoice, note: string) => call<LeaveForm>({ action: 'changeLeaveForm', token: session.token, formId, note, ...c }),
 });
 
 /** Demo only: which fictional colleague to "sign in" as (?me=a2, default a1). */

@@ -2,6 +2,7 @@ import type {
   AttendanceForm,
   IsoDate,
   LeaveForm,
+  LeavePayrollRow,
   LeaveRequest,
   OvertimeSignup,
   Period,
@@ -65,6 +66,8 @@ export interface Repository {
   addLeaveForms(forms: LeaveForm[]): void;
   /** Overwrites the forms with the same ids. */
   updateLeaveForms(forms: LeaveForm[]): void;
+  /** Rewrites the LeavePayroll tab (read by payroll-calculator) with `rows`. */
+  replaceLeavePayroll(rows: LeavePayrollRow[]): void;
   addTimeBankAdjustments(items: TimeBankAdjustment[]): void;
   appendAudits(entries: AuditEntry[]): void;
   /** Keys of every notification already sent (Notifications tab). */

@@ -89,7 +89,12 @@ function setup() {
       .map((e) => e.staffId)
       .sort();
   const audits = () => repo.listAudit().map((a) => a.action);
-  return { clock, repo, call, submit, slot, audits };
+  /** Submitted by `who`, approved by the 店長. */
+  const managerApproved = (who: string, params: Record<string, string> = {}) => {
+    const f = submit(who, params);
+    return data<LeaveForm>(call('boss', 'reviewLeaveForm', { formId: f.id, decision: 'approve' }));
+  };
+  return { clock, repo, call, submit, slot, audits, managerApproved };
 }
 
 function data<T>(res: ApiResponse): T {
@@ -225,7 +230,7 @@ describe('the 店長 decides', () => {
     const f = submit('a3');
     expect(f.status).toBe('ownerPending');
     expect(slot(WED, 'early')).toEqual(['a1', 'a3']);
-    expect(error(call('boss', 'reviewLeaveForm', { formId: f.id, decision: 'approve' }))).toMatch('下一版');
+    expect(error(call('boss', 'reviewLeaveForm', { formId: f.id, decision: 'approve' }))).toMatch('主管');
     expect(data<LeaveForm>(call('a3', 'withdrawLeaveForm', { formId: f.id })).status).toBe('withdrawn');
   });
 
@@ -315,6 +320,127 @@ describe('withdrawing and 取消請假', () => {
     expect(slot(WED, 'early')).toEqual(['a1', 'a3']);
     expect(slot(THU, 'early')).toEqual([]);
     expect(error(call('boss', 'adminCancelLeaveForm', { formId: f.id, dates: '2026-12-11' }))).toMatch('沒有');
+  });
+});
+
+describe('the 主管 decides (V4)', () => {
+  it('approves with the Rules defaults of the type and puts the form on the payroll tab', () => {
+    const { managerApproved, call, repo, audits } = setup();
+    const f = managerApproved('a1');
+    expect(data<Banner[]>(call('owner', 'banners')).map((b) => b.text)).toContain('有 1 張請假單待審核');
+    expect(data<Banner[]>(call('boss', 'banners')).map((b) => b.text)).not.toContain('有 1 張請假單待審核');
+    const view = data<LeaveFormAdminView>(call('owner', 'adminLeaveForms', { month: '2026-12' }));
+    expect(view.pending[0]).toMatchObject({ id: f.id, can: { decide: true }, defaults: { pay: 'half', deductAttendance: true } });
+    expect(view.payDefaults!.personal).toEqual({ pay: 'none', deductAttendance: true });
+    expect(view.payDefaults!.other).toEqual({ pay: null, deductAttendance: null });
+    expect(repo.listLeavePayroll()).toEqual([]);
+
+    const done = data<LeaveForm>(call('owner', 'reviewLeaveForm', { formId: f.id, decision: 'approve' }));
+    expect(done).toMatchObject({ status: 'approved', pay: 'half', deductAttendance: true, ownerApprovedBy: 'owner@example.com' });
+    expect(done.ownerApprovedAt).toBeTruthy();
+    expect(audits()).toContain('請假單主管核准');
+    expect(repo.listLeavePayroll()).toEqual([
+      {
+        formId: f.id, staffId: 'a1', month: '2026-12', kind: 'sick', firstDate: WED, lastDate: WED, from: null, to: null,
+        wholeDays: 1, hours: 0, days: 1, pay: 'half', deductAttendance: true, ownerApprovedAt: done.ownerApprovedAt,
+      },
+    ]);
+  });
+
+  it('only the 主管 decides that level; the type, pay and 全勤 may be changed; no 駁回', () => {
+    const { managerApproved, call } = setup();
+    const f = managerApproved('a1');
+    expect(error(call('boss', 'reviewLeaveForm', { formId: f.id, decision: 'approve' }))).toMatch('主管');
+    expect(error(call('owner', 'reviewLeaveForm', { formId: f.id, decision: 'reject', note: 'x' }))).toMatch('沒有駁回');
+    // 其他 has no default: the 主管 must choose.
+    expect(error(call('owner', 'reviewLeaveForm', { formId: f.id, decision: 'approve', kind: 'other' }))).toMatch('請選擇');
+    expect(error(call('owner', 'reviewLeaveForm', { formId: f.id, decision: 'approve', pay: 'lots' }))).toMatch('工資');
+    const done = data<LeaveForm>(
+      call('owner', 'reviewLeaveForm', { formId: f.id, decision: 'approve', kind: 'other', pay: 'none', deduct: 'yes', note: '曠職' }),
+    );
+    expect(done).toMatchObject({ kind: 'other', pay: 'none', deductAttendance: true, note: '曠職' });
+    // 特休 cannot be partial hours.
+    const g = managerApproved('a1', { kind: 'personal', dates: THU, from: '08:00', to: '10:00' });
+    expect(error(call('owner', 'reviewLeaveForm', { formId: g.id, decision: 'approve', kind: 'special' }))).toMatch('特休');
+  });
+
+  it('a form the 主管 returns goes straight back to the 主管; its days stay as the roster has them', () => {
+    const { managerApproved, call, slot } = setup();
+    const f = managerApproved('a1', { substitutes: `${WED}:a4` });
+    data(call('owner', 'reviewLeaveForm', { formId: f.id, decision: 'return', note: '應為事假' }));
+    const mine = data<LeaveFormView[]>(call('a1', 'myLeaveForms'));
+    expect(mine[0]).toMatchObject({ status: 'returned', returnedBy: 'owner', can: { resubmit: true, withdraw: false } });
+    expect(error(call('a1', 'withdrawLeaveForm', { formId: f.id }))).toBeTruthy();
+    // The roster still has the stand-in; asking for other days changes nothing.
+    const again = data<LeaveForm>(call('a1', 'resubmitLeaveForm', { formId: f.id, kind: 'personal', dates: THU, proof: 'yes', reason: '家裡有事' }));
+    expect(again).toMatchObject({ status: 'ownerPending', kind: 'personal', hasProof: true, date: WED });
+    expect(slot(WED, 'early')).toEqual(['a3', 'a4']);
+    expect(data<LeaveForm>(call('owner', 'reviewLeaveForm', { formId: f.id, decision: 'approve' }))).toMatchObject({
+      status: 'approved',
+      pay: 'none',
+    });
+  });
+
+  it("the 店長本人's own form changes the roster at the 主管's approval", () => {
+    const { submit, call, slot } = setup();
+    const f = submit('a3', { kind: 'personal', substitutes: `${WED}:a4` });
+    expect(slot(WED, 'early')).toEqual(['a1', 'a3']);
+    const done = data<LeaveForm>(call('owner', 'reviewLeaveForm', { formId: f.id, decision: 'approve' }));
+    expect(done).toMatchObject({ status: 'approved', managerApprovedAt: null });
+    expect(done.rosterChanges.map((c) => c.substitute)).toEqual(['a4']);
+    expect(slot(WED, 'early')).toEqual(['a1', 'a4']);
+    // 取消請假 puts it back.
+    data(call('boss', 'adminCancelLeaveForm', { formId: f.id }));
+    expect(slot(WED, 'early')).toEqual(['a1', 'a3']);
+  });
+
+  it('the 主管 may change an approved form; 主管最後核准時間 moves', () => {
+    const { managerApproved, call, clock, repo, audits } = setup();
+    const f = managerApproved('a1');
+    const first = data<LeaveForm>(call('owner', 'reviewLeaveForm', { formId: f.id, decision: 'approve' }));
+    clock.at(`${TUE}T15:00:00+08:00`);
+    expect(error(call('boss', 'changeLeaveForm', { formId: f.id, pay: 'full' }))).toMatch('主管');
+    const view = data<LeaveFormAdminView>(call('owner', 'adminLeaveForms', { month: '2026-12' }));
+    expect(view.forms.find((x) => x.id === f.id)!.can.edit).toBe(true);
+    const changed = data<LeaveForm>(call('owner', 'changeLeaveForm', { formId: f.id, pay: 'full', deduct: 'no' }));
+    expect(changed).toMatchObject({ kind: 'sick', pay: 'full', deductAttendance: false });
+    expect(changed.ownerApprovedAt! > first.ownerApprovedAt!).toBe(true);
+    expect(repo.listLeavePayroll()[0]).toMatchObject({ pay: 'full', deductAttendance: false, ownerApprovedAt: changed.ownerApprovedAt });
+    expect(audits()).toContain('請假單主管修改');
+  });
+
+  it('the 店長 and the applicant do not see pay and 全勤', () => {
+    const { managerApproved, call } = setup();
+    const f = managerApproved('a1');
+    data(call('owner', 'reviewLeaveForm', { formId: f.id, decision: 'approve' }));
+    const boss = data<LeaveFormAdminView>(call('boss', 'adminLeaveForms', { month: '2026-12' }));
+    expect(boss.forms[0]).toMatchObject({ status: 'approved', pay: null, deductAttendance: null, ownerApprovedAt: null, defaults: null });
+    expect(boss.payDefaults).toBeNull();
+    expect(data<LeaveFormView[]>(call('a1', 'myLeaveForms'))[0]).toMatchObject({ pay: null, deductAttendance: null });
+  });
+});
+
+describe('the LeavePayroll tab', () => {
+  it('cuts a form spanning two months, keeps partial hours, and drops cancelled forms', () => {
+    const { call, repo, managerApproved } = setup();
+    for (const d of ['2026-12-31', '2027-01-01', '2027-01-02']) data(call('boss', 'adminEditRoster', { periodId: PERIOD, date: d, shift: 'early', to: 'a2' }));
+    const f = managerApproved('a2', { kind: 'personal', dates: '2026-12-31,2027-01-01,2027-01-02' });
+    const g = managerApproved('a1', { kind: 'personal', dates: THU, from: '08:00', to: '11:00' });
+    data(call('owner', 'reviewLeaveForm', { formId: f.id, decision: 'approve' }));
+    data(call('owner', 'reviewLeaveForm', { formId: g.id, decision: 'approve' }));
+    const rows = repo.listLeavePayroll().map((r) => [r.formId, r.month, r.firstDate, r.lastDate, r.wholeDays, r.hours, r.days, r.from, r.pay]);
+    expect(rows).toEqual([
+      [g.id, '2026-12', THU, THU, 0, 3, 0.375, '08:00', 'none'],
+      [f.id, '2026-12', '2026-12-31', '2026-12-31', 1, 0, 1, null, 'none'],
+      [f.id, '2027-01', '2027-01-01', '2027-01-02', 2, 0, 2, null, 'none'],
+    ]);
+    // Taking off 1/2 (拆單) leaves 12/31 and 1/1; cancelling the hours removes that row.
+    data(call('boss', 'adminCancelLeaveForm', { formId: f.id, dates: '2027-01-02' }));
+    data(call('boss', 'adminCancelLeaveForm', { formId: g.id }));
+    expect(repo.listLeavePayroll().map((r) => [r.formId, r.month, r.lastDate, r.days])).toEqual([
+      [f.id, '2026-12', '2026-12-31', 1],
+      [f.id, '2027-01', '2027-01-01', 1],
+    ]);
   });
 });
 

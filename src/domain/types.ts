@@ -279,4 +279,41 @@ export interface LeaveForm {
   rosterChanges: RosterChange[];
   /** 拆單: the form this one was split off from (days taken off by 取消請假). */
   splitFrom?: string | null;
+  /** 工資給付, set by the 主管's approval (default per type in Rules); null before. */
+  pay: LeavePay | null;
+  /** 扣全勤 (prorated by days in payroll-calculator), set by the 主管's approval; null before. */
+  deductAttendance: boolean | null;
+  ownerApprovedBy: string | null;
+  /** 主管最後核准時間: the 主管's latest approval or change of an approved form. */
+  ownerApprovedAt: string | null;
+}
+
+/** 工資給付 of a 請假單: 發給 / 折半 / 不給. */
+export type LeavePay = 'full' | 'half' | 'none';
+
+/**
+ * One row of the tab payroll-calculator reads: a 主管-approved 請假單, cut
+ * by calendar month (a form spanning two months gives two rows).
+ */
+export interface LeavePayrollRow {
+  formId: string;
+  staffId: string;
+  /** YYYY-MM. */
+  month: string;
+  kind: LeaveKind;
+  /** First and last day of the form within the month. */
+  firstDate: IsoDate;
+  lastDate: IsoDate;
+  /** Partial hours ("HH:MM"); null for whole shifts. */
+  from: string | null;
+  to: string | null;
+  /** Whole-shift days in the month. */
+  wholeDays: number;
+  /** Partial hours (0 for whole shifts). */
+  hours: number;
+  /** wholeDays + hours ÷ Rules 請假一天（小時）. */
+  days: number;
+  pay: LeavePay;
+  deductAttendance: boolean;
+  ownerApprovedAt: string;
 }
