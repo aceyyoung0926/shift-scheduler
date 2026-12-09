@@ -5,10 +5,17 @@
 - Private Sheet holds the real staff list (12) and the imported 2026-11-30 period. Rules tab holds business rules (seeded by setupSheets).
 - **T7 #9 closed** (offline cache, phone-verified). **T12a #14 closed** (per-period stats, matches the manager's Excel). Period 2026-11-30 is published again with the manual roster.
 - **T11 #13 deployed** (GAS @12, PR #18 merged, Pages deployed, Requirements tab created by setupSheets). #13 reopened until the real-device run (auto-schedule → publish on a phone, period 2027-01-11). Then T10 #12 special days, T7 offline, T12–T14.
+- v2 next: #39 時段組 → #40 預存時數 (before 2027-01-01), then V3 #30 onward.
 - Email: runSchedule trigger installed (every 10 min); Rules 寄送 Email 通知 = 否 (dry run). Before real registration: revert the temporary test settings, fill staff emails, then set it to 是. Deadline for leave registration live: 2027-01-18 12:00. After that: T11 #13 (preview/adjust/publish, by 2027-02-08), T10 #12 special days, T7 offline, T12–T14.
 - **TEMPORARY test settings still on** (user asked to keep them for now): Rules 登記開放（期別第幾天）= -2 (normal 7), 每日休假上限：助理平日 = 1 (normal 2), Staff s07 email = a second test account (normally blank; since 2026-12-09 that account belongs to s10, so s07 must be blank). Test leave rows exist for period 2027-01-11 (statuses vary). Revert + clean up when the user says so, before real registration opens.
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
+
+## 2026-12-09 (after #29: grilling on fixed early leave)
+- PR #38 merged (#29 closed). GAS not yet deployed: user runs `npm run deploy:gas`, then `setupSheets` once in the editor (AttendanceForms tab + Rules 申請時限（小時） / 店長本人（Staff id）), then fills 店長本人（Staff id）.
+- Fixed: early shift is 07:30–16:00 (code default, grid/print titles, plan; live Shifts tab D2 changed via connector). Late 15:00–23:00 confirmed.
+- Grilling (plan §10 points 31–39): one colleague's agreed daily early leave → time bank, not 出勤異常. New tickets: #39 V10 時段組 (next) → #40 V11 預存時數 (blocked by #39; ledger starts 2027-01-01 when the punch system switches; Punches tab via IMPORTRANGE, rows by Staff id).
+- Note: two scheduler speed tests (5 s limit) fail on this machine when the whole suite runs while it is under load (also without any change); they pass alone.
 
 ## 2026-12-09 (V2 #29: 出勤異常申請)
 - Built on branch `v2-attendance`: shared form workflow `src/app/forms.ts` (statuses 待店長核准/待主管核准/退回修改/已核准/已駁回/已撤回/已作廢, reviewer routing) + `src/app/attendance.ts` (submit, resubmit, withdraw, review approve/return/reject, 代填, edit/void approved). New tab AttendanceForms; Repository gained listShiftTimes (Shifts tab, defaults 07:30–16:30 / 15:00–23:00) and list/add/updateAttendance. Rules: 申請時限（小時）=24, 店長本人（Staff id）(user chose a Rules row). API: staff actions, adminAttendance(+Day) views, reviewActions (店長 or 主管, per-form check), adminFileAttendance. Banners: waiting count (店長 / 主管), returned count (colleague). PWA pages 出勤異常申請 / 出勤異常審核. 221 tests; demo run checked (submit, 代填, 店長本人 → 主管, void).
