@@ -204,3 +204,79 @@ export interface TimeBankAdjustment {
   /** ISO 8601 with seconds. */
   at: string;
 }
+
+// ---- 請假單 (leave application, V3) ----
+
+/** 公差 / 公假 / 事假 / 病假 / 喪假 / 婚假 / 產假 / 補休 / 特休 / 其他（含曠職）. */
+export type LeaveKind =
+  | 'business'
+  | 'official'
+  | 'personal'
+  | 'sick'
+  | 'bereavement'
+  | 'marriage'
+  | 'maternity'
+  | 'compTime'
+  | 'special'
+  | 'other';
+
+/** One day of a 請假單: the person's published shifts that day and who stands in. */
+export interface LeaveFormDay {
+  date: IsoDate;
+  shifts: ShiftCode[];
+  /** 職務代理人 (Staff id); null = none, the slot becomes a gap. Whole shifts only. */
+  substitute: string | null;
+}
+
+/** A roster slot the 店長's approval changed, kept so 取消請假 can put it back. */
+export interface RosterChange {
+  date: IsoDate;
+  shift: ShiftCode;
+  /** Who took the applicant's place; null = removed (gap). */
+  substitute: string | null;
+  /** The applicant's slot as it was before the change. */
+  entry: RosterEntry;
+  /** When the change was made (ISO 8601 with seconds). */
+  at: string;
+}
+
+/**
+ * 請假單: absence applied for after the roster is published, or of a type
+ * 休假登記 does not offer. Whole shifts on one or more days, or (any type
+ * but 特休) whole hours within one day's shift. Two levels: 店長 then 主管;
+ * the 店長's approval changes the published roster (whole shifts only).
+ */
+export interface LeaveForm {
+  id: string;
+  staffId: string;
+  kind: LeaveKind;
+  /** First day (the form is listed under it). */
+  date: IsoDate;
+  days: LeaveFormDay[];
+  /** Partial hours on the single day ("HH:MM"); null for whole shifts. */
+  from: string | null;
+  to: string | null;
+  /** Partial hours (0 for whole shifts). */
+  hours: number;
+  /** Whole shifts: 1 per day; partial: hours ÷ Rules 請假一天（小時）. */
+  dayCount: number;
+  reason: string;
+  hasProof: boolean;
+  status: FormStatus;
+  returnedBy: Reviewer | null;
+  overdue: boolean;
+  /** 由店長代填 (counts as approved by the 店長). */
+  proxy: boolean;
+  submittedAt: string;
+  updatedAt: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  note: string;
+  /** The 店長's (first-level) approval; null until then. The roster changes at this moment. */
+  managerApprovedBy: string | null;
+  managerApprovedAt: string | null;
+  /** Roster slots changed by that approval. */
+  rosterChanges: RosterChange[];
+  /** 拆單: the form this one was split off from (days taken off by 取消請假). */
+  splitFrom?: string | null;
+}

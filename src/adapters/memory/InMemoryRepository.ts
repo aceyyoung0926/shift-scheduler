@@ -14,6 +14,7 @@ import type {
 import type {
   AttendanceForm,
   IsoDate,
+  LeaveForm,
   LeaveRequest,
   OvertimeSignup,
   Period,
@@ -37,11 +38,18 @@ export interface MemoryData {
   overtime?: OvertimeSignup[];
   shiftTimes?: ShiftTime[];
   attendance?: AttendanceForm[];
+  leaveForms?: LeaveForm[];
   punches?: Punch[];
   timeBank?: TimeBankAdjustment[];
   audit?: AuditEntry[];
   notices?: NoticeRecord[];
 }
+
+const cloneLeaveForm = (f: LeaveForm): LeaveForm => ({
+  ...f,
+  days: f.days.map((d) => ({ ...d, shifts: [...d.shifts] })),
+  rosterChanges: f.rosterChanges.map((c) => ({ ...c, entry: { ...c.entry } })),
+});
 
 /** Repository backed by plain arrays: used by tests and the offline demo. */
 export class InMemoryRepository implements Repository {
@@ -101,6 +109,19 @@ export class InMemoryRepository implements Repository {
 
   addTimeBankAdjustments(items: TimeBankAdjustment[]): void {
     this.data.timeBank = [...(this.data.timeBank ?? []), ...items.map((a) => ({ ...a }))];
+  }
+
+  listLeaveForms(from: IsoDate, to: IsoDate): LeaveForm[] {
+    return (this.data.leaveForms ?? []).filter((f) => f.days.some((d) => d.date >= from && d.date <= to)).map(cloneLeaveForm);
+  }
+
+  addLeaveForms(forms: LeaveForm[]): void {
+    this.data.leaveForms = [...(this.data.leaveForms ?? []), ...forms.map(cloneLeaveForm)];
+  }
+
+  updateLeaveForms(forms: LeaveForm[]): void {
+    const byId = new Map(forms.map((f) => [f.id, f]));
+    this.data.leaveForms = (this.data.leaveForms ?? []).map((f) => (byId.has(f.id) ? cloneLeaveForm(byId.get(f.id)!) : f));
   }
 
   addAttendance(forms: AttendanceForm[]): void {

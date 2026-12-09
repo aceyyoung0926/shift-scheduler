@@ -1,6 +1,7 @@
 import type {
   AttendanceForm,
   IsoDate,
+  LeaveForm,
   LeaveRequest,
   OvertimeSignup,
   Period,
@@ -37,6 +38,8 @@ export interface Repository {
   listShiftTimes(): ShiftTime[];
   /** 出勤異常申請 (any status) whose date is within from..to (inclusive). */
   listAttendance(from: IsoDate, to: IsoDate): AttendanceForm[];
+  /** 請假單 (any status) with at least one day within from..to (inclusive). */
+  listLeaveForms(from: IsoDate, to: IsoDate): LeaveForm[];
   /** Punches tab rows with from <= date <= to (inclusive). */
   listPunches(from: IsoDate, to: IsoDate): Punch[];
   /** Every 預存時數 adjustment by the 店長. */
@@ -59,6 +62,9 @@ export interface Repository {
   addAttendance(forms: AttendanceForm[]): void;
   /** Overwrites the forms with the same ids. */
   updateAttendance(forms: AttendanceForm[]): void;
+  addLeaveForms(forms: LeaveForm[]): void;
+  /** Overwrites the forms with the same ids. */
+  updateLeaveForms(forms: LeaveForm[]): void;
   addTimeBankAdjustments(items: TimeBankAdjustment[]): void;
   appendAudits(entries: AuditEntry[]): void;
   /** Keys of every notification already sent (Notifications tab). */

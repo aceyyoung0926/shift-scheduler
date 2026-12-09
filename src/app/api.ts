@@ -31,6 +31,18 @@ import {
   type AttendanceInput,
 } from './attendance';
 import { parseDecision } from './forms';
+import {
+  cancelLeaveForm,
+  decideLeaveForm,
+  fileLeaveFormFor,
+  getLeaveDay,
+  getLeaveFormAdmin,
+  getMyLeaveForms,
+  resubmitLeaveForm,
+  submitLeaveForm,
+  withdrawLeaveForm,
+  type LeaveFormInput,
+} from './leaveForms';
 import { adjustTimeBank, getMyTimeBank, getTimeBankAdmin } from './timeBank';
 
 const list = (raw: string | undefined) => (raw ?? '').split(',').map((d) => d.trim()).filter(Boolean);
@@ -76,6 +88,12 @@ const staffActions: Record<string, Handler> = {
   submitAttendance: (deps, viewer, req) => submitAttendance(deps, viewer, attendanceInput(req)),
   resubmitAttendance: (deps, viewer, req) => resubmitAttendance(deps, viewer, req.formId, attendanceInput(req)),
   withdrawAttendance: (deps, viewer, req) => withdrawAttendance(deps, viewer, req.formId),
+  // 請假單. Form fields: see leaveFormInput; formId on leaveFormDay = the form being fixed.
+  leaveFormDay: (deps, viewer, req) => getLeaveDay(deps, viewer, req.date, { formId: req.formId || undefined }),
+  myLeaveForms: (deps, viewer) => getMyLeaveForms(deps, viewer),
+  submitLeaveForm: (deps, viewer, req) => submitLeaveForm(deps, viewer, leaveFormInput(req)),
+  resubmitLeaveForm: (deps, viewer, req) => resubmitLeaveForm(deps, viewer, req.formId, leaveFormInput(req)),
+  withdrawLeaveForm: (deps, viewer, req) => withdrawLeaveForm(deps, viewer, req.formId),
   // 預存時數: the viewer's own account (enabled: false when not in use).
   myTimeBank: (deps, viewer) => getMyTimeBank(deps, viewer),
 };
@@ -92,6 +110,16 @@ const attendanceInput = (req: ApiRequest): AttendanceInput => ({
   proof: req.proof,
 });
 
+const leaveFormInput = (req: ApiRequest): LeaveFormInput => ({
+  kind: req.kind,
+  dates: req.dates,
+  from: req.from,
+  to: req.to,
+  substitutes: req.substitutes,
+  reason: req.reason,
+  proof: req.proof,
+});
+
 /** The 店長's read-only views: the 店長 and the 主管 may call them. */
 const adminViewActions: Record<string, Handler> = {
   // Full staff list including emails.
@@ -102,6 +130,10 @@ const adminViewActions: Record<string, Handler> = {
   adminAttendance: (deps, viewer, req) => getAttendanceAdmin(deps, viewer, req.month || undefined),
   adminAttendanceDay: (deps, viewer, req) => getAttendanceDay(deps, viewer, req.date, req.staffId),
   adminTimeBank: (deps) => getTimeBankAdmin(deps),
+  // month: YYYY-MM, default this month.
+  adminLeaveForms: (deps, viewer, req) => getLeaveFormAdmin(deps, viewer, req.month || undefined),
+  adminLeaveFormDay: (deps, viewer, req) =>
+    getLeaveDay(deps, viewer, req.date, { staffId: req.staffId || undefined, formId: req.formId || undefined }),
 };
 
 /**
@@ -113,6 +145,12 @@ const reviewActions: Record<string, Handler> = {
   reviewAttendance: (deps, viewer, req) => decideAttendance(deps, viewer, req.formId, parseDecision(req.decision), req.note),
   editAttendance: (deps, viewer, req) => editAttendance(deps, viewer, req.formId, attendanceInput(req)),
   voidAttendance: (deps, viewer, req) => voidAttendance(deps, viewer, req.formId, req.note),
+  // 請假單: the 店長's level, open to the 店長 and the 主管 (the 主管's own level comes with V4).
+  reviewLeaveForm: (deps, viewer, req) => decideLeaveForm(deps, viewer, req.formId, parseDecision(req.decision), req.note),
+  // 請假單 代填 (店長 or 主管): the 店長's level approved at once (roster changed); the 店長本人's own goes to the 主管.
+  adminFileLeaveForm: (deps, viewer, req) => fileLeaveFormFor(deps, viewer, req.staffId, leaveFormInput(req)),
+  // 取消請假 (店長 or 主管). dates: comma-separated days to take off (default every day not started); some = 拆單.
+  adminCancelLeaveForm: (deps, viewer, req) => cancelLeaveForm(deps, viewer, req.formId, req.note, list(req.dates)),
 };
 
 /** Changes only the 店長 may make (refused to the 主管). */

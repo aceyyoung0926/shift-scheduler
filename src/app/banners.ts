@@ -1,5 +1,6 @@
 import { countReturned, countWaiting } from './attendance';
 import type { Viewer } from './auth';
+import { countReturnedLeaveForms, countWaitingLeaveForms } from './leaveForms';
 import { currentWindow, managedWindow } from './leave';
 import { getLeaveOverview } from './leaveAdmin';
 import { taipeiDate, when } from './notify';
@@ -11,7 +12,7 @@ export interface Banner {
   kind: 'registering' | 'confirming' | 'upcoming' | 'pending' | 'returned' | 'timeBank';
   text: string;
   /** Page the banner opens when tapped. */
-  opens: 'leave' | 'adminLeave' | 'adminRoster' | 'attendance' | 'adminAttendance' | 'timeBank' | 'adminTimeBank' | null;
+  opens: 'leave' | 'adminLeave' | 'adminRoster' | 'attendance' | 'adminAttendance' | 'timeBank' | 'adminTimeBank' | 'leaveForms' | 'adminLeaveForms' | null;
 }
 
 const md = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
@@ -61,6 +62,12 @@ export function getBanners(deps: Deps, viewer: Viewer): Banner[] {
   if (waiting) out.push({ kind: 'pending', text: `有 ${waiting} 張出勤異常申請待審核`, opens: 'adminAttendance' });
   const returned = countReturned(deps, viewer);
   if (returned) out.push({ kind: 'returned', text: `有 ${returned} 張出勤異常申請被退回，請修改後重送`, opens: 'attendance' });
+
+  // 請假單: the 店長 decides; colleagues fix returned ones.
+  const waitingLeave = countWaitingLeaveForms(deps, viewer);
+  if (waitingLeave) out.push({ kind: 'pending', text: `有 ${waitingLeave} 張請假單待審核`, opens: 'adminLeaveForms' });
+  const returnedLeave = countReturnedLeaveForms(deps, viewer);
+  if (returnedLeave) out.push({ kind: 'returned', text: `有 ${returnedLeave} 張請假單被退回，請修改後重送`, opens: 'leaveForms' });
 
   // 預存時數 below the Rules threshold: the person and the 店長 (who schedules 補班).
   const low = lowAccounts(deps);

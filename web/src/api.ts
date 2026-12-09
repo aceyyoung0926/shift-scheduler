@@ -20,6 +20,9 @@ import type { AttendanceAdminView, AttendanceView, DayShift } from '../../src/ap
 import type { AttendanceForm } from '../../src/domain/types';
 import type { TimeBankAdminView, TimeBankView } from '../../src/app/timeBank';
 import type { AttendanceFields } from './attendancePage';
+import type { CancelResult, LeaveDay, LeaveFormAdminView, LeaveFormView } from '../../src/app/leaveForms';
+import type { LeaveForm } from '../../src/domain/types';
+import type { LeaveFormFields } from './leaveFormPage';
 import type { Deps } from '../../src/app/ports';
 import { addDays } from '../../src/domain/dates';
 import type { LeaveType, OvertimeSignup, ShiftCode } from '../../src/domain/types';
@@ -223,6 +226,24 @@ export const adminAttendanceApi = (session: Session) => ({
     call<AttendanceForm>({ action: 'adminFileAttendance', token: session.token, staffId, ...f }),
   edit: (formId: string, f: AttendanceFields) => call<AttendanceForm>({ action: 'editAttendance', token: session.token, formId, ...f }),
   void: (formId: string, note: string) => call<AttendanceForm>({ action: 'voidAttendance', token: session.token, formId, note }),
+});
+
+export const leaveFormApi = (session: Session) => ({
+  day: (date: string, formId?: string) => call<LeaveDay>({ action: 'leaveFormDay', token: session.token, date, formId }),
+  mine: () => call<LeaveFormView[]>({ action: 'myLeaveForms', token: session.token }),
+  submit: (f: LeaveFormFields) => call<LeaveForm>({ action: 'submitLeaveForm', token: session.token, ...f }),
+  resubmit: (formId: string, f: LeaveFormFields) => call<LeaveForm>({ action: 'resubmitLeaveForm', token: session.token, formId, ...f }),
+  withdraw: (formId: string) => call<LeaveForm>({ action: 'withdrawLeaveForm', token: session.token, formId }),
+});
+
+export const adminLeaveFormApi = (session: Session) => ({
+  day: (date: string, staffId: string) => call<LeaveDay>({ action: 'adminLeaveFormDay', token: session.token, date, staffId }),
+  list: (month?: string) => call<LeaveFormAdminView>({ action: 'adminLeaveForms', token: session.token, month }),
+  review: (formId: string, decision: 'approve' | 'return' | 'reject', note: string) =>
+    call<LeaveForm>({ action: 'reviewLeaveForm', token: session.token, formId, decision, note }),
+  fileFor: (staffId: string, f: LeaveFormFields) => call<LeaveForm>({ action: 'adminFileLeaveForm', token: session.token, staffId, ...f }),
+  cancel: (formId: string, note: string, dates: string[]) =>
+    call<CancelResult>({ action: 'adminCancelLeaveForm', token: session.token, formId, note, dates: dates.join(',') }),
 });
 
 /** Demo only: which fictional colleague to "sign in" as (?me=a2, default a1). */

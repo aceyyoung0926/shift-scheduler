@@ -3,6 +3,8 @@ import { DEFAULT_OVERTIME_QUOTA } from '../app/overtime';
 import type {
   AttendanceForm,
   IsoDate,
+  LeaveForm,
+  LeaveFormDay,
   LeaveRequest,
   OvertimeSignup,
   Period,
@@ -16,6 +18,7 @@ import type {
 import {
   DAY_TYPE,
   FORM_STATUS,
+  LEAVE_KIND,
   LEAVE_STATUS,
   LEAVE_TYPE,
   OVERTIME_STATUS,
@@ -31,6 +34,19 @@ import {
 } from './schema';
 
 type Row = Record<string, unknown>;
+
+/** 日期明細 cell: "2027-01-12 早→s03, 2027-01-13 早晚" (→ the 職務代理人). */
+export function formatLeaveDays(days: LeaveFormDay[]): string {
+  return days.map((d) => `${d.date} ${d.shifts.map((s) => SHIFT.label(s)).join('')}${d.substitute ? `→${d.substitute}` : ''}`).join(', ');
+}
+
+export function parseLeaveDays(cell: string): LeaveFormDay[] {
+  return [...cell.matchAll(/(\d{4}-\d{2}-\d{2})\s*([早晚]*)(?:\s*→\s*([^,\s]+))?/g)].map((m) => ({
+    date: m[1],
+    shifts: (['early', 'late'] as const).filter((s) => m[2].includes(SHIFT.label(s))),
+    substitute: m[3] ?? null,
+  }));
+}
 
 type SheetDef = { name: string; headers: readonly string[] };
 
@@ -214,6 +230,91 @@ export class SheetRepository implements Repository {
         },
       ];
     });
+  }
+
+  listLeaveForms(from: IsoDate, to: IsoDate): LeaveForm[] {
+    const yes = (v: unknown) => this.text(v) === '是' || this.text(v) === '有';
+    return this.rows(SHEETS.leaveForms.name).flatMap((r) => {
+      const id = this.text(r['id']);
+      const staffId = this.text(r['人員']);
+      const kind = LEAVE_KIND.parse(this.text(r['假別']));
+      const status = FORM_STATUS.parse(this.text(r['狀態']));
+      const days = parseLeaveDays(this.text(r['日期明細']));
+      if (!id || !staffId || !kind || !status || !days.length) return [];
+      if (!days.some((d) => d.date >= from && d.date <= to)) return [];
+      let rosterChanges: LeaveForm['rosterChanges'] = [];
+      try {
+        const raw = this.text(r['班表變更']);
+        if (raw) rosterChanges = JSON.parse(raw);
+      } catch {
+        rosterChanges = [];
+      }
+      return [
+        {
+          id,
+          staffId,
+          kind,
+          date: days[0].date,
+          days,
+          from: this.time(r['請假開始']),
+          to: this.time(r['請假結束']),
+          hours: Number(this.text(r['時數'])) || 0,
+          dayCount: Number(this.text(r['天數'])) || 0,
+          reason: this.text(r['事由']),
+          hasProof: yes(r['證明文件']),
+          status,
+          returnedBy: REVIEWER.parse(this.text(r['退回者'])) ?? null,
+          overdue: yes(r['逾期申請']),
+          proxy: yes(r['由店長代填']),
+          submittedAt: this.text(r['送出時間']),
+          updatedAt: this.text(r['更新時間']),
+          decidedBy: this.text(r['處理人']) || null,
+          decidedAt: this.text(r['處理時間']) || null,
+          note: this.text(r['原因']),
+          managerApprovedBy: this.text(r['店長核准人']) || null,
+          managerApprovedAt: this.text(r['店長核准時間']) || null,
+          rosterChanges,
+          splitFrom: this.text(r['拆自']) || null,
+        },
+      ];
+    });
+  }
+
+  addLeaveForms(forms: LeaveForm[]): void {
+    this.appendRows(SHEETS.leaveForms, forms.map((f) => this.leaveFormRow(f)));
+  }
+
+  updateLeaveForms(forms: LeaveForm[]): void {
+    this.updateById(SHEETS.leaveForms, forms.map((f) => ({ id: f.id, row: this.leaveFormRow(f) })));
+  }
+
+  private leaveFormRow(f: LeaveForm): Row {
+    return {
+      id: f.id,
+      人員: f.staffId,
+      假別: LEAVE_KIND.label(f.kind),
+      開始日: f.date,
+      日期明細: formatLeaveDays(f.days),
+      請假開始: f.from ?? '',
+      請假結束: f.to ?? '',
+      時數: f.hours ? String(f.hours) : '',
+      天數: String(f.dayCount),
+      事由: f.reason,
+      證明文件: f.hasProof ? '有' : '無',
+      狀態: FORM_STATUS.label(f.status),
+      退回者: f.returnedBy ? REVIEWER.label(f.returnedBy) : '',
+      逾期申請: f.overdue ? '是' : '',
+      由店長代填: f.proxy ? '是' : '',
+      送出時間: f.submittedAt,
+      更新時間: f.updatedAt,
+      處理人: f.decidedBy ?? '',
+      處理時間: f.decidedAt ?? '',
+      原因: f.note,
+      店長核准人: f.managerApprovedBy ?? '',
+      店長核准時間: f.managerApprovedAt ?? '',
+      班表變更: f.rosterChanges.length ? JSON.stringify(f.rosterChanges) : '',
+      拆自: f.splitFrom ?? '',
+    };
   }
 
   listPunches(from: IsoDate, to: IsoDate): Punch[] {
