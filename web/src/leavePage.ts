@@ -126,7 +126,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
       : '';
     const typeNote =
       open && leaveType !== 'designated'
-        ? '<p class="fine">特休、年假不佔每期指定休假天數，但佔每日名額，送出後需主管核准。</p>'
+        ? '<p class="fine">特休、年假不佔每期指定休假天數，但佔每日名額，送出後需店長核准。</p>'
         : '';
     const status = open
       ? `<p class="notice">登記中，<strong>${taipeiTime(w.closesAt)}</strong> 截止</p>
@@ -147,7 +147,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
         .join('');
     const over = overDays.size > 0;
     const lines = [
-      picked.size ? `<strong>登記${leaveType === 'designated' ? '' : TYPE_LABEL[leaveType]} ${picked.size} 天</strong>${over ? `<br><span class="over-note">${overDays.size} 天超過預排天數（剩 ${left} 天），需主管核准</span>` : ''}` : '',
+      picked.size ? `<strong>登記${leaveType === 'designated' ? '' : TYPE_LABEL[leaveType]} ${picked.size} 天</strong>${over ? `<br><span class="over-note">${overDays.size} 天超過預排天數（剩 ${left} 天），需店長核准</span>` : ''}` : '',
       toCancel.size ? `<strong>取消 ${toCancel.size} 天</strong>` : '',
     ].filter(Boolean);
     const bar = lines.length
@@ -235,9 +235,9 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
         : '<p class="fine">還沒有人登記。</p>';
       let action = '';
       if (open && d.mine && d.mine.status === 'approved') {
-        action = '<p class="fine">已核准的休假要取消，請找主管。</p>';
+        action = '<p class="fine">已核准的休假要取消，請找店長。</p>';
       } else if (open && d.full) {
-        action = '<p class="fine">這天你的職務已額滿，需要請主管處理。</p>';
+        action = '<p class="fine">這天你的職務已額滿，需要請店長處理。</p>';
       }
       const sp = d.special ? `<p class="fine">${SPECIAL_LABEL[d.special.kind]}${d.special.note ? `：${esc(d.special.note)}` : ''}${d.special.kind === 'earlyOnly' ? '，晚班不排' : '，只排最少人數'}</p>` : '';
       detail = `<h2>${mmdd(date)}（${WEEKDAYS[d.weekday]}）　已休 ${d.taken} / ${d.cap}</h2>${sp}${rows}${action}`;
@@ -299,7 +299,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
       const ok = results.filter((r) => r.ok);
       const pending = ok.filter((r) => r.status === 'pending');
       const failed = results.filter((r) => !r.ok);
-      return `<p class="ok">登記成功 ${ok.length} 天${pending.length ? `（其中 ${pending.length} 天待主管核准）` : ''}</p>${
+      return `<p class="ok">登記成功 ${ok.length} 天${pending.length ? `（其中 ${pending.length} 天待店長核准）` : ''}</p>${
         failed.length
           ? `<p class="error">沒登記到 ${failed.length} 天：${failed.map((r) => `${mmdd(r.date)} ${esc(r.message ?? '')}`).join('、')}</p>`
           : ''

@@ -41,11 +41,16 @@ const sheetOf = (view: DraftView) =>
 type Selected = { shift: ShiftCode; staffId: string; date: string };
 
 /**
- * Manager's roster page: auto-schedule, preview (gaps, warnings, soft-rule
+ * 店長's roster page: auto-schedule, preview (gaps, warnings, soft-rule
  * flags on the six-week grid), tap a cell to add / remove / replace someone,
- * then publish.
+ * then publish. `readOnly` (the 主管): preview, print and share only.
  */
-export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDone: () => void): { refresh: () => Promise<void> } {
+export function showAdminRosterPage(
+  app: HTMLElement,
+  api: AdminRosterApi,
+  onDone: () => void,
+  readOnly = false,
+): { refresh: () => Promise<void> } {
   let view: DraftView | null = null;
   let periodId: string | undefined;
   let notice = '';
@@ -137,7 +142,7 @@ export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDon
     const w = view.window;
     const reg = w.state === 'open' && !published ? `休假登記中（${taipei(w.closesAt)} 截止），現在排的班可能還會變。` : '';
     const status = published
-      ? `已發佈（${p.publishedAt ? taipei(p.publishedAt) : ''}）。同事已看得到；修改會直接生效並留紀錄。`
+      ? `已發佈（${p.publishedAt ? taipei(p.publishedAt) : ''}）。同事已看得到${readOnly ? '' : '；修改會直接生效並留紀錄'}。`
       : `${view.exists ? STATUS_NAME[p.status] : '尚未排班'}・預定公佈 ${taipei(w.publishesAt)}。發佈前同事看到「班表確認中」。`;
     const hasRoster = view.grid.shifts.some((s) => s.rows.some((r) => r.cells.some((c) => c.kind === 'on')));
 
@@ -146,7 +151,7 @@ export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDon
       confirming === 'publish'
         ? `確定發佈？${view.gaps.length || view.violations.length ? `（仍有 ${view.gaps.length} 個缺口、${view.violations.length} 個違規）` : '會寄信給全體'}`
         : '發佈';
-    const actions = published
+    const actions = published || readOnly
       ? ''
       : `<div class="actions">
           <button class="primary small${confirming === 'auto' ? ' danger' : ''}" data-auto ${busy ? 'disabled' : ''}>${autoLabel}</button>
@@ -170,6 +175,7 @@ export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDon
       <section class="panel"><p class="notice">${status}</p>
         ${reg ? `<p class="over-note">${reg}</p>` : ''}
         ${view.pendingLeaves ? `<p class="over-note">還有 ${view.pendingLeaves} 筆休假待核准：排班不會把它當成休假，請先到休假管理處理。</p>` : ''}
+        ${readOnly ? '<p class="fine">主管檢視模式：只能查看、列印，不能排班或修改。</p>' : ''}
         ${busy ? `<p class="ok">${esc(busy)}</p>` : ''}
         ${actions}</section>
       ${notice ? `<section class="panel">${notice}</section>` : ''}
@@ -184,10 +190,10 @@ export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDon
             <button class="primary small" data-png>下載班表圖片（PNG）</button>
           </div>
           <p class="fine">一頁六週，上早班、下晚班，附本期統計；休假只印「休」。${published ? '' : '尚未發佈，會印上「草稿」。'}</p></section>
-        ${gridTableHtml(view.grid, { editable: true, selected })}
-        <p class="legend">點格子可排上、移除或換人。● 上班　<span class="manual-key">●</span> 手動調整　休 特 年 休假　× 不排此班　紅字人數＝低於最少</p>
+        ${gridTableHtml(view.grid, { editable: !readOnly, selected })}
+        <p class="legend">${readOnly ? '' : '點格子可排上、移除或換人。'}● 上班　<span class="manual-key">●</span> 手動調整　休 特 年 休假　× 不排此班　紅字人數＝低於最少</p>
         ${statsTableHtml(view.grid)}`
-        : '<section class="panel"><p class="fine">這一期還沒有班表。按「自動排班」產生草稿。</p></section>'}
+        : `<section class="panel"><p class="fine">這一期還沒有班表。${readOnly ? '' : '按「自動排班」產生草稿。'}</p></section>`}
       ${editBar() || (toast ? `<div class="pick-bar edit-bar"><div>${toast}</div><button class="link" data-toast-close>關閉</button></div>` : '')}`;
     const wrap = app.querySelector('.grid-wrap');
     if (top) toTop();
@@ -245,7 +251,7 @@ export function showAdminRosterPage(app: HTMLElement, api: AdminRosterApi, onDon
   app.addEventListener('click', function onClick(e) {
     const target = e.target as HTMLElement;
     const td = target.closest<HTMLElement>('td[data-cell]');
-    if (td && view && !busy) {
+    if (td && view && !busy && !readOnly) {
       const [shift, staffId, date] = td.dataset.cell!.split('|');
       selected = { shift: shift as ShiftCode, staffId, date };
       confirming = null;

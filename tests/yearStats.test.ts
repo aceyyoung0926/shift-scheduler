@@ -6,7 +6,7 @@ import {
   MemoryTokenService,
 } from '../src/adapters/memory/InMemoryRepository';
 import { handleRequest } from '../src/app/api';
-import { ADMIN_EMAIL_RULE, type Viewer } from '../src/app/auth';
+import { MANAGER_EMAIL_RULE, type Viewer } from '../src/app/auth';
 import { getYearStats, yearStatsCsv } from '../src/app/yearStats';
 import type { LeaveRequest, LeaveType, Period, RosterEntry, ShiftCode, SpecialDay, Staff } from '../src/domain/types';
 
@@ -90,15 +90,15 @@ const deps = (today = '2027-01-13') => ({
     roster,
     specialDays,
     leaves,
-    rules: { [ADMIN_EMAIL_RULE]: 'boss@example.com' },
+    rules: { [MANAGER_EMAIL_RULE]: 'boss@example.com' },
   }),
   clock: new FixedClock(today),
   identity: new FakeIdentityVerifier(),
   tokens: new MemoryTokenService(),
 });
 
-const ada: Viewer = { email: 'a1@example.com', staffId: 'a1', name: 'Ada', isAdmin: false };
-const manager: Viewer = { email: 'boss@example.com', staffId: null, name: '主管', isAdmin: true };
+const ada: Viewer = { email: 'a1@example.com', staffId: 'a1', name: 'Ada', isAdmin: false, isOwner: false };
+const manager: Viewer = { email: 'boss@example.com', staffId: null, name: '店長', isAdmin: true, isOwner: false };
 
 describe('getYearStats', () => {
   it('splits a period that spans New Year by date', () => {

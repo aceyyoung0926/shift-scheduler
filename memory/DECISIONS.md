@@ -66,3 +66,8 @@
 - payroll-calculator pulls from this Sheet (read-only); this app never reads or writes the payroll Sheet. Payroll-month locking and "changed after close" lists live in payroll-calculator; this app only stamps 主管最後核准時間 per form.
 - Proof photos: owner's Drive private folder via `drive.file` (web app runs as the deployer, so only the owner re-authorizes); served through the API after auth; deleted after 5 years.
 - Sick leave must never feed performance-review numbers (2026 勞工請假規則: ≤10 days/year no adverse treatment); attendance-bonus deduction is proportional (days ÷ 30 × bonus).
+
+## V1 店長 / 主管 accounts (#28)
+- `Viewer.isAdmin` = may open the 店長's pages (店長 or 主管); `Viewer.isOwner` = the 主管, read only. Server: read-only admin actions live in `adminViewActions` (requireAdmin); every other admin action requires `requireManager`. A new admin action is a write unless added to `adminViewActions` on purpose.
+- Rules key resolution (`accountEmails`): if a 「店長 email」 row exists (even blank) the new scheme applies; otherwise 「主管 email」 is the v1 store-manager row and there is no 主管. So renaming the row is the switch; adding a 主管 before renaming would make that person the 店長.
+- Stored PWA sessions hold a copy of the viewer for 30 days; the app re-reads `me` at start so renames / rights show without re-login.

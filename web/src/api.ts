@@ -86,7 +86,7 @@ async function call<T>(req: ApiRequest): Promise<T> {
       // Demo period started 10 days ago, so next period's registration is open.
       repo: new InMemoryRepository({
         ...buildDemoData(addDays(today, -10)),
-        rules: { '主管 email': 'manager@example.com' },
+        rules: { '店長 email': 'manager@example.com', '主管 email': 'owner@example.com' },
       }),
       clock: new FixedClock(today),
       identity: new FakeIdentityVerifier(),
@@ -126,6 +126,17 @@ export async function login(idToken: string): Promise<Session> {
   const session: Session = { token: result.token, expiresAt: result.expiresAt, viewer: result.viewer };
   localStorage.setItem(SESSION_KEY, JSON.stringify(session));
   return session;
+}
+
+/**
+ * Re-reads who this session belongs to (name, 店長 / 主管 rights), which may
+ * have changed since sign-in, and keeps the stored copy in step.
+ */
+export async function refreshViewer(session: Session): Promise<Session> {
+  const viewer = await call<Viewer>({ action: 'me', token: session.token });
+  const next: Session = { ...session, viewer };
+  localStorage.setItem(SESSION_KEY, JSON.stringify(next));
+  return next;
 }
 
 export function fetchWeekRoster(session: Session, week: string | undefined): Promise<WeekRoster> {
@@ -186,6 +197,7 @@ export const adminRosterApi = (session: Session) => ({
 /** Demo only: which fictional colleague to "sign in" as (?me=a2, default a1). */
 export function demoEmail(): string {
   const me = new URLSearchParams(location.search).get('me') ?? 'a1';
+  if (me === 'owner') return 'owner@example.com';
   const staff = buildDemoData(taipeiToday()).staff.find((s) => s.id === me);
   return staff?.email ?? 'manager@example.com';
 }

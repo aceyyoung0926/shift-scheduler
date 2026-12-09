@@ -5,16 +5,32 @@ import type { Deps } from './ports';
 export const SESSION_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Rules-tab key holding the manager's Google email. */
-export const ADMIN_EMAIL_RULE = '主管 email';
+/** Rules-tab key holding the 店長's (store manager's) Google email. */
+export const MANAGER_EMAIL_RULE = '店長 email';
+/**
+ * Rules-tab key holding the 主管's (owner's) Google email. In v1 this same key
+ * held the 店長's email: while no 店長 email row exists it still means the 店長.
+ */
+export const OWNER_EMAIL_RULE = '主管 email';
 
 /** Who is calling, resolved from a valid session. */
 export interface Viewer {
   email: string;
-  /** Null for the manager, who is not on the roster. */
+  /** Null for the 店長 and the 主管, who are not on the roster. */
   staffId: string | null;
   name: string;
+  /** Can open the 店長's pages: the 店長, and the 主管 (view only). */
   isAdmin: boolean;
+  /** The 主管: sees the 店長's pages but may not change anything there. */
+  isOwner: boolean;
+}
+
+/** The 店長 and 主管 emails from the Rules tab, lower-cased ('' when unset). */
+export function accountEmails(rules: Record<string, string>): { manager: string; owner: string } {
+  const clean = (v: string | undefined) => (v ?? '').trim().toLowerCase();
+  if (MANAGER_EMAIL_RULE in rules) return { manager: clean(rules[MANAGER_EMAIL_RULE]), owner: clean(rules[OWNER_EMAIL_RULE]) };
+  // v1 Rules tab: the old row name still means the 店長, and there is no 主管 account yet.
+  return { manager: clean(rules[OWNER_EMAIL_RULE]), owner: '' };
 }
 
 export interface LoginResult {
@@ -25,21 +41,24 @@ export interface LoginResult {
 }
 
 /**
- * Resolves an email against the allowlist: the manager email from the Rules
- * tab, or an active row in the Staff tab. Throws NOT_ON_LIST otherwise.
+ * Resolves an email against the allowlist: the 店長 or 主管 email from the
+ * Rules tab, or an active row in the Staff tab. Throws NOT_ON_LIST otherwise.
  */
 function resolveViewer(deps: Deps, email: string): Viewer {
   const normalized = email.trim().toLowerCase();
-  const adminEmail = (deps.repo.getRules()[ADMIN_EMAIL_RULE] ?? '').trim().toLowerCase();
-  if (adminEmail && normalized === adminEmail) {
-    return { email: normalized, staffId: null, name: '主管', isAdmin: true };
+  const { manager, owner } = accountEmails(deps.repo.getRules());
+  if (manager && normalized === manager) {
+    return { email: normalized, staffId: null, name: '店長', isAdmin: true, isOwner: false };
+  }
+  if (owner && normalized === owner) {
+    return { email: normalized, staffId: null, name: '主管', isAdmin: true, isOwner: true };
   }
 
   const today = deps.clock.today();
   const isActive = (s: Staff) => !s.endDate || today <= s.endDate;
   const staff = deps.repo.listStaff().find((s) => s.email && s.email.toLowerCase() === normalized);
-  if (!staff || !isActive(staff)) throw new AppError('NOT_ON_LIST', '你不在名單上，請找主管');
-  return { email: normalized, staffId: staff.id, name: staff.name, isAdmin: false };
+  if (!staff || !isActive(staff)) throw new AppError('NOT_ON_LIST', '你不在名單上，請找店長');
+  return { email: normalized, staffId: staff.id, name: staff.name, isAdmin: false, isOwner: false };
 }
 
 /** Exchanges a Google ID token for a 30-day session token. */
@@ -71,6 +90,13 @@ export function authenticate(deps: Deps, token: string | undefined): Viewer {
   return resolveViewer(deps, claims.sub);
 }
 
+/** The 店長's pages, read only: the 店長 and the 主管. */
 export function requireAdmin(viewer: Viewer): void {
-  if (!viewer.isAdmin) throw new AppError('FORBIDDEN', '只有主管可以執行這個動作');
+  if (!viewer.isAdmin) throw new AppError('FORBIDDEN', '只有店長可以執行這個動作');
+}
+
+/** Changes on the 店長's pages: the 店長 only, never the 主管. */
+export function requireManager(viewer: Viewer): void {
+  requireAdmin(viewer);
+  if (viewer.isOwner) throw new AppError('FORBIDDEN', '主管只能檢視，不能修改店長的排班或休假');
 }

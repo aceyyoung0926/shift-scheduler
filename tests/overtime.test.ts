@@ -6,7 +6,7 @@ import {
   MemoryTokenService,
 } from '../src/adapters/memory/InMemoryRepository';
 import { handleRequest, type ApiResponse } from '../src/app/api';
-import { ADMIN_EMAIL_RULE, type LoginResult } from '../src/app/auth';
+import { MANAGER_EMAIL_RULE, type LoginResult } from '../src/app/auth';
 import type { RegistrationView } from '../src/app/leave';
 import type { OvertimeEntry } from '../src/app/overtime';
 import type { Deps } from '../src/app/ports';
@@ -53,7 +53,7 @@ function setup(at = '2026-12-08T09:00:00+08:00') {
     ],
     periods: [{ id: '2026-11-30', startDate: '2026-11-30', endDate: '2027-01-10', status: 'published' }],
     roster: [],
-    rules: { [ADMIN_EMAIL_RULE]: 'boss@example.com' },
+    rules: { [MANAGER_EMAIL_RULE]: 'boss@example.com' },
     specialDays: SPECIAL,
   });
   const deps: Deps = { repo, clock, identity: new FakeIdentityVerifier(), tokens: new MemoryTokenService() };

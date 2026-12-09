@@ -6,7 +6,7 @@ import {
   MemoryTokenService,
 } from '../src/adapters/memory/InMemoryRepository';
 import { handleRequest, type ApiRequest, type ApiResponse } from '../src/app/api';
-import { ADMIN_EMAIL_RULE, type LoginResult, type Viewer } from '../src/app/auth';
+import { MANAGER_EMAIL_RULE, OWNER_EMAIL_RULE, type LoginResult, type Viewer } from '../src/app/auth';
 import type { Deps } from '../src/app/ports';
 import type { Staff } from '../src/domain/types';
 
@@ -21,15 +21,16 @@ const person = (id: string, email: string, endDate: string | null = null): Staff
   endDate,
 });
 
-function setup() {
+function setup(rules: Record<string, string> = { [MANAGER_EMAIL_RULE]: 'boss@example.com' }) {
   const clock = new FixedClock('2027-01-13');
+  const repo = new InMemoryRepository({
+    staff: [person('ann', 'ann@example.com'), person('leo', 'Leo@Example.com', '2027-01-20')],
+    periods: [],
+    roster: [],
+    rules,
+  });
   const deps: Deps = {
-    repo: new InMemoryRepository({
-      staff: [person('ann', 'ann@example.com'), person('leo', 'Leo@Example.com', '2027-01-20')],
-      periods: [],
-      roster: [],
-      rules: { [ADMIN_EMAIL_RULE]: 'boss@example.com' },
-    }),
+    repo,
     clock,
     identity: new FakeIdentityVerifier(),
     tokens: new MemoryTokenService(),
@@ -37,7 +38,7 @@ function setup() {
   const call = (req: ApiRequest) => handleRequest(deps, req);
   const login = (idToken: string) => call({ action: 'login', idToken });
   const sessionOf = (res: ApiResponse) => (res.ok ? (res.data as LoginResult).token : undefined);
-  return { clock, call, login, sessionOf };
+  return { clock, call, login, sessionOf, repo };
 }
 
 const errorCode = (res: ApiResponse) => (res.ok ? 'OK' : res.error.code);
@@ -50,7 +51,7 @@ describe('login', () => {
 
     expect(res.ok).toBe(true);
     const data = (res as { data: LoginResult }).data;
-    expect(data.viewer).toEqual({ email: 'ann@example.com', staffId: 'ann', name: 'ANN', isAdmin: false });
+    expect(data.viewer).toEqual({ email: 'ann@example.com', staffId: 'ann', name: 'ANN', isAdmin: false, isOwner: false });
     expect(data.expiresAt - clock.now()).toBe(30 * 24 * 60 * 60 * 1000);
   });
 
@@ -147,5 +148,61 @@ describe('manager-only actions', () => {
   it('still require a session', () => {
     const { call } = setup();
     expect(errorCode(call({ action: 'adminListStaff' }))).toBe('UNAUTHENTICATED');
+  });
+});
+
+describe('店長 and 主管 accounts', () => {
+  const both = { [MANAGER_EMAIL_RULE]: 'store@example.com', [OWNER_EMAIL_RULE]: 'Owner@Example.com' };
+  const viewerOf = (res: ApiResponse) => (res.ok ? (res.data as LoginResult).viewer : null);
+
+  it('reads the old 「主管 email」 row as the 店長 while there is no 「店長 email」 row', () => {
+    const { login, call, sessionOf } = setup({ [OWNER_EMAIL_RULE]: 'boss@example.com' });
+    const res = login('boss@example.com');
+    expect(viewerOf(res)).toEqual({ email: 'boss@example.com', staffId: null, name: '店長', isAdmin: true, isOwner: false });
+    const token = sessionOf(res);
+    // Past the rights check (this repo has no period, so the service itself answers).
+    expect(errorCode(call({ action: 'adminCancelLeaves', token, leaveIds: 'x' }))).not.toBe('FORBIDDEN');
+  });
+
+  it('once 「店長 email」 exists, 「主管 email」 is the 主管 and the 店長 keeps full rights', () => {
+    const { login } = setup(both);
+    expect(viewerOf(login('store@example.com'))).toEqual({
+      email: 'store@example.com', staffId: null, name: '店長', isAdmin: true, isOwner: false,
+    });
+    expect(viewerOf(login('owner@example.com'))).toEqual({
+      email: 'owner@example.com', staffId: null, name: '主管', isAdmin: true, isOwner: true,
+    });
+  });
+
+  it('a blank 「主管 email」 lets nobody in as 主管', () => {
+    const { login } = setup({ [MANAGER_EMAIL_RULE]: 'store@example.com', [OWNER_EMAIL_RULE]: '' });
+    expect(errorCode(login(''))).toBe('INVALID_ID_TOKEN');
+    expect(errorCode(login('owner@example.com'))).toBe('NOT_ON_LIST');
+  });
+
+  it('lets the 主管 open the 店長 pages', () => {
+    const { login, call, sessionOf } = setup(both);
+    const token = sessionOf(login('owner@example.com'));
+    expect(errorCode(call({ action: 'adminListStaff', token }))).toBe('OK');
+    // Past the rights check (this repo has no period, so the service itself answers).
+    for (const action of ['adminLeaveOverview', 'adminDraft', 'periodGrid', 'yearStats']) {
+      expect([action, errorCode(call({ action, token }))]).not.toEqual([action, 'FORBIDDEN']);
+    }
+  });
+
+  it('refuses every change from the 主管 and writes nothing', () => {
+    const { login, call, sessionOf, repo } = setup(both);
+    const token = sessionOf(login('owner@example.com'));
+    const writes = [
+      'adminApproveLeaves', 'adminRejectLeaves', 'adminRegisterLeaves', 'adminCancelLeaves',
+      'adminAutoSchedule', 'adminEditRoster', 'adminPublishRoster', 'adminImportPeriod',
+      'registerLeave', 'registerLeaves', 'cancelLeave', 'cancelLeaves', 'signupOvertime', 'cancelOvertime',
+    ];
+    const before = JSON.stringify(repo);
+    for (const action of writes) {
+      const res = call({ action, token, leaveIds: 'x', staffId: 'ann', dates: '2027-01-14', date: '2027-01-14', shift: 'early', payload: '{}', dryRun: 'false' });
+      expect([action, errorCode(res)]).toEqual([action, 'FORBIDDEN']);
+    }
+    expect(JSON.stringify(repo)).toBe(before);
   });
 });

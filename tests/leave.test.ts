@@ -6,7 +6,7 @@ import {
   MemoryTokenService,
 } from '../src/adapters/memory/InMemoryRepository';
 import { handleRequest, type ApiResponse } from '../src/app/api';
-import { ADMIN_EMAIL_RULE, type LoginResult } from '../src/app/auth';
+import { MANAGER_EMAIL_RULE, type LoginResult } from '../src/app/auth';
 import type { BatchResult, DayEntry, RegistrationView } from '../src/app/leave';
 import type { Deps } from '../src/app/ports';
 import type { LeaveRequest, Staff } from '../src/domain/types';
@@ -37,7 +37,7 @@ function setup(at = '2026-12-08T09:00:00+08:00') {
     staff: ['p1', 'p2'].map((id) => person(id, 'pharmacist')).concat(['a1', 'a2', 'a3', 'a4'].map((id) => person(id, 'assistant'))),
     periods: [{ id: '2026-11-30', startDate: '2026-11-30', endDate: '2027-01-10', status: 'published' }],
     roster: [],
-    rules: { [ADMIN_EMAIL_RULE]: 'boss@example.com' },
+    rules: { [MANAGER_EMAIL_RULE]: 'boss@example.com' },
   });
   const deps: Deps = { repo, clock, identity: new FakeIdentityVerifier(), tokens: new MemoryTokenService() };
   const tokens = new Map<string, string>();

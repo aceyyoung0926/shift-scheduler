@@ -7,7 +7,7 @@ import {
   RecordingMailer,
 } from '../src/adapters/memory/InMemoryRepository';
 import { handleRequest, type ApiResponse } from '../src/app/api';
-import { ADMIN_EMAIL_RULE, type LoginResult, type Viewer } from '../src/app/auth';
+import { MANAGER_EMAIL_RULE, OWNER_EMAIL_RULE, type LoginResult, type Viewer } from '../src/app/auth';
 import type { PeriodGrid } from '../src/app/getPeriodGrid';
 import type { WeekRoster } from '../src/app/getWeekRoster';
 import type { Deps, RequirementRow } from '../src/app/ports';
@@ -72,7 +72,7 @@ const leave = (staffId: string, date: string, status: LeaveRequest['status'] = '
   cancelledAt: null,
 });
 
-const manager: Viewer = { email: 'boss@example.com', staffId: null, name: '主管', isAdmin: true };
+const manager: Viewer = { email: 'boss@example.com', staffId: null, name: '店長', isAdmin: true, isOwner: false };
 
 function setup(opts: { rules?: Record<string, string>; roster?: RosterEntry[]; leaves?: LeaveRequest[] } = {}) {
   const clock = new FixedClock('2026-12-22');
@@ -82,7 +82,7 @@ function setup(opts: { rules?: Record<string, string>; roster?: RosterEntry[]; l
     roster: opts.roster ?? [],
     leaves: opts.leaves ?? [],
     requirements: SMALL,
-    rules: { [ADMIN_EMAIL_RULE]: manager.email, '寄送 Email 通知': '是', ...opts.rules },
+    rules: { [MANAGER_EMAIL_RULE]: manager.email, '寄送 Email 通知': '是', ...opts.rules },
   });
   const mailer = new RecordingMailer();
   const deps: Deps = { repo, clock, identity: new FakeIdentityVerifier(), tokens: new MemoryTokenService(), mailer, appUrl: APP };
@@ -316,5 +316,35 @@ describe('access', () => {
     const slot = slotOf(run, 'assistant');
     expect(data(call(manager.email, 'adminEditRoster', { date: slot.date, shift: slot.shift, from: slot.staffId }))).toBeTruthy();
     expect(data(call<PublishResult>(manager.email, 'adminPublishRoster', { periodId: NEXT })).sent.length).toBe(6);
+  });
+
+  it('the 主管 sees the draft and the leave page but every roster or leave change is refused', () => {
+    const owner = 'owner@example.com';
+    const { call, repo } = setup({ rules: { [OWNER_EMAIL_RULE]: owner }, leaves: [leave('a1', '2027-01-13', 'pending')] });
+    const draft = data(call<DraftView>(manager.email, 'adminAutoSchedule'));
+
+    const seen = data(call<DraftView>(owner, 'adminDraft', { periodId: NEXT }));
+    expect(seen.grid).toEqual(draft.grid);
+    expect(data(call<{ pending: unknown[] }>(owner, 'adminLeaveOverview')).pending).toHaveLength(1);
+    // The pending-approval banner is the 店長's job only.
+    const kinds = (email: string) => data(call<{ kind: string }[]>(email, 'banners')).map((b) => b.kind);
+    expect(kinds(manager.email)).toContain('pending');
+    expect(kinds(owner)).not.toContain('pending');
+
+    const before = JSON.stringify(repo);
+    const slot = slotOf(draft, 'assistant');
+    const tries: [string, Record<string, string>][] = [
+      ['adminAutoSchedule', {}],
+      ['adminEditRoster', { periodId: NEXT, date: slot.date, shift: slot.shift, from: slot.staffId }],
+      ['adminPublishRoster', { periodId: NEXT }],
+      ['adminApproveLeaves', { leaveIds: `${NEXT}-a1-2027-01-13` }],
+      ['adminRejectLeaves', { leaveIds: `${NEXT}-a1-2027-01-13` }],
+      ['adminRegisterLeaves', { staffId: 'a2', dates: '2027-01-14' }],
+      ['adminCancelLeaves', { leaveIds: `${NEXT}-a1-2027-01-13` }],
+    ];
+    for (const [action, params] of tries) {
+      expect([action, call(owner, action, params)]).toMatchObject([action, { ok: false, error: { code: 'FORBIDDEN' } }]);
+    }
+    expect(JSON.stringify(repo)).toBe(before);
   });
 });

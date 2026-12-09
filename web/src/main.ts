@@ -20,6 +20,7 @@ import {
   rosterCache,
   taipeiToday,
   login,
+  refreshViewer,
   type Session,
 } from './api';
 import { consumeRedirect, startGoogleLogin } from './googleLogin';
@@ -136,7 +137,7 @@ function showNotOnList(email: string): void {
   current = null;
   showMessage(`
     <h1 class="brand">藥局排班</h1>
-    <p class="notice">${email ? `<strong>${esc(email)}</strong> ` : ''}不在同事名單上。<br>請找主管把這個 Google 帳號加進名單。</p>
+    <p class="notice">${email ? `<strong>${esc(email)}</strong> ` : ''}不在同事名單上。<br>請找店長把這個 Google 帳號加進名單。</p>
     <button class="primary" data-login>換一個帳號登入</button>`);
 }
 
@@ -196,7 +197,7 @@ function renderRoster(week: WeekRoster, keepScroll = false): void {
 
 function footerHtml(): string {
   const v = session!.viewer;
-  const admin = v.isAdmin ? ' · <button class="link" data-import>匯入班表</button>' : '';
+  const admin = v.isAdmin && !v.isOwner ? ' · <button class="link" data-import>匯入班表</button>' : '';
   const leave = v.staffId
     ? '<button class="primary small" data-leave>休假登記</button>'
     : v.isAdmin
@@ -206,7 +207,7 @@ function footerHtml(): string {
   const stats =
     (isWide() ? '' : '<button class="primary small" data-stats>統計</button>') +
     '<button class="primary small" data-year-stats>年度統計</button>';
-  return `<footer>${leave}${stats}<div>${esc(v.name)}${v.isAdmin && v.name !== '主管' ? '（主管）' : ''}${admin} · <button class="link" data-logout>登出</button></div></footer>`;
+  return `<footer>${leave}${stats}<div>${esc(v.name)}${admin} · <button class="link" data-logout>登出</button></div></footer>`;
 }
 
 /**
@@ -426,6 +427,18 @@ async function boot(): Promise<void> {
     }
   } else {
     session = loadSession();
+    if (session) {
+      // A stored session may predate a change of name or rights (e.g. 主管 → 店長).
+      const before = JSON.stringify(session.viewer);
+      void refreshViewer(session).then(
+        (s) => {
+          if (!session || s.token !== session.token) return;
+          session = s;
+          if (JSON.stringify(s.viewer) !== before && !importing) void loadView();
+        },
+        () => undefined, // offline or signed out: the stored copy stays
+      );
+    }
   }
 
   if (!session) return showLogin();
@@ -458,10 +471,10 @@ app.addEventListener('click', (e) => {
     openSubPage((done) => showLeavePage(app, leaveApi(s), done).refresh);
   } else if (t.hasAttribute('data-admin-leave') && session) {
     const s = session;
-    openSubPage((done) => showAdminLeavePage(app, adminLeaveApi(s), done).refresh);
+    openSubPage((done) => showAdminLeavePage(app, adminLeaveApi(s), done, s.viewer.isOwner).refresh);
   } else if (t.hasAttribute('data-admin-roster') && session) {
     const s = session;
-    openSubPage((done) => showAdminRosterPage(app, adminRosterApi(s), done).refresh);
+    openSubPage((done) => showAdminRosterPage(app, adminRosterApi(s), done, s.viewer.isOwner).refresh);
   } else if (t.hasAttribute('data-stats') && session) {
     const s = session;
     openSubPage((done) => showStatsPage(app, statsLoader(s), done).refresh);
