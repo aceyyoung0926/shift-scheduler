@@ -131,6 +131,7 @@ export function setupSheets(): string {
   ensure(SHEETS.specialDays);
   ensure(SHEETS.overtime);
   ensure(SHEETS.attendance);
+  ensure(SHEETS.leaveForms);
   ensure(SHEETS.punches, false);
   ensure(SHEETS.timeBank);
 

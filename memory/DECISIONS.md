@@ -91,3 +91,9 @@
 - The ledger is computed on read, never stored: a corrected punch (IMPORTRANGE) fixes history automatically. Only manual adjustments are rows.
 - 補班 is a Roster row with source 補班, not a new tab: it shows on every roster view but `isRegular` filters it out of every count and rule check. New roster readers must decide whether to filter it.
 - Punches tab is created without the text number format so IMPORTRANGE dates/times keep their types; the adapter also reads date-time text and day fractions.
+
+## V3 請假單 (#30)
+- Separate `LeaveForms` tab and `leaveForms.ts`, reusing `forms.ts` statuses. 店長 approval sets status 待主管核准 plus `managerApprovedAt`; "approved by the 店長" is `managerApprovedAt != null`, not a status. The 店長本人's own form is 待主管核准 with `managerApprovedAt` null (still withdrawable).
+- Partial hours = one day only; multi-day = whole shifts only. Substitute is chosen per day.
+- Undo for 取消請假: `rosterChanges` (JSON in the 班表變更 column) keeps the applicant's original Roster entry and the change time. A slot counts as hand-changed if any entry there has `modifiedAt` > change time, or the substitute entry is gone; such slots are skipped with a warning.
+- Cancel is refused once the first day's shift has started (whole form, not per day).

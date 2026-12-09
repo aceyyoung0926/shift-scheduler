@@ -14,6 +14,8 @@ import {
   leaveApi,
   adminLeaveApi,
   adminAttendanceApi,
+  adminLeaveFormApi,
+  leaveFormApi,
   attendanceApi,
   adminRosterApi,
   timeBankApi,
@@ -38,6 +40,7 @@ import { showAdminLeavePage } from './adminLeavePage';
 import { showAdminRosterPage } from './adminRosterPage';
 import { showAdminAttendancePage, showAttendancePage } from './attendancePage';
 import { showTimeBankPage } from './timeBankPage';
+import { showAdminLeaveFormPage, showLeaveFormPage } from './leaveFormPage';
 import { installPullToRefresh } from './pullRefresh';
 import { setUserName, toTop, userBadge } from './ui';
 import { freshenWeek, gridKey, gridKeysFor, lastUpdatedText, weekKey } from './offline';
@@ -86,6 +89,8 @@ const BANNER_OPENS = {
   adminAttendance: 'data-admin-attendance',
   timeBank: 'data-time-bank',
   adminTimeBank: 'data-time-bank',
+  leaveForms: 'data-leave-forms',
+  adminLeaveForms: 'data-admin-leave-forms',
 } as const;
 
 function bannersHtml(): string {
@@ -216,10 +221,11 @@ function footerHtml(): string {
   const admin = v.isAdmin && !v.isOwner ? ' · <button class="link" data-import>匯入班表</button>' : '';
   const bank = v.isAdmin || v.timeBank ? '<button class="primary small" data-time-bank>預存時數</button>' : '';
   const leave = v.staffId
-    ? '<button class="primary small" data-leave>休假登記</button><button class="primary small" data-attendance>出勤異常申請</button>' + bank
+    ? '<button class="primary small" data-leave>休假登記</button><button class="primary small" data-leave-forms>請假單</button>' +
+      '<button class="primary small" data-attendance>出勤異常申請</button>' + bank
     : v.isAdmin
       ? '<button class="primary small" data-admin-roster>排班</button><button class="primary small" data-admin-leave>休假管理</button>' +
-        '<button class="primary small" data-admin-attendance>出勤異常審核</button>' + bank
+        '<button class="primary small" data-admin-leave-forms>請假單審核</button><button class="primary small" data-admin-attendance>出勤異常審核</button>' + bank
       : '';
   // Wide screens show the stats under the grid; portrait phones open them on their own page.
   const stats =
@@ -472,12 +478,12 @@ function step(days: number): void {
 app.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   if (importing) return; // the import page handles its own clicks
-  const opensPage = ['data-leave', 'data-admin-leave', 'data-admin-roster', 'data-import', 'data-attendance', 'data-admin-attendance', 'data-time-bank'].some(
+  const opensPage = ['data-leave', 'data-admin-leave', 'data-admin-roster', 'data-import', 'data-attendance', 'data-admin-attendance', 'data-time-bank', 'data-leave-forms', 'data-admin-leave-forms'].some(
     (a) => t.hasAttribute(a),
   );
   if (opensPage && (offline || isOffline())) {
     setOffline(true);
-    offlineNote = '離線中：休假登記、加班報名、出勤異常申請與排班都需要網路，連上後再試。';
+    offlineNote = '離線中：休假登記、加班報名、請假單、出勤異常申請與排班都需要網路，連上後再試。';
     patchSync();
     return;
   }
@@ -501,6 +507,12 @@ app.addEventListener('click', (e) => {
   } else if (t.hasAttribute('data-admin-attendance') && session) {
     const s = session;
     openSubPage((done) => showAdminAttendancePage(app, adminAttendanceApi(s), done, s.viewer.isOwner).refresh);
+  } else if (t.hasAttribute('data-leave-forms') && session) {
+    const s = session;
+    openSubPage((done) => showLeaveFormPage(app, leaveFormApi(s), done).refresh);
+  } else if (t.hasAttribute('data-admin-leave-forms') && session) {
+    const s = session;
+    openSubPage((done) => showAdminLeaveFormPage(app, adminLeaveFormApi(s), done, s.viewer.isOwner).refresh);
   } else if (t.hasAttribute('data-time-bank') && session) {
     const s = session;
     const mode = s.viewer.isAdmin ? (s.viewer.isOwner ? 'owner' : 'manager') : 'mine';

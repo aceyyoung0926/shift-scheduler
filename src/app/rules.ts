@@ -23,6 +23,7 @@ export const RULE_DEFAULTS = {
   '扣休息門檻（小時）': 4,
   '預存時數起算日': '2027-01-01',
   '預存時數提醒（分鐘）': 60,
+  '請假一天（小時）': 8,
 } as const;
 
 export type RuleName = keyof typeof RULE_DEFAULTS;
@@ -47,6 +48,7 @@ export const RULE_NOTES: Record<RuleName, string> = {
   '扣休息門檻（小時）': '當天工時超過幾小時才扣休息（不到不扣）',
   '預存時數起算日': '打卡資料從這天起才計入預存時數（之前用紙本）',
   '預存時數提醒（分鐘）': '預存時數餘額低於幾分鐘，提醒本人與店長安排補班',
+  '請假一天（小時）': '請假單的部分時數換算天數：時數 ÷ 這個數（勞基法 8 小時）',
 };
 
 export interface Rules {

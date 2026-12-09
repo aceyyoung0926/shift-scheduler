@@ -3,6 +3,7 @@ import { DEFAULT_SHIFT_TIMES } from '../app/attendance';
 import type {
   AttendanceReason,
   FormStatus,
+  LeaveKind,
   LeaveStatus,
   LeaveType,
   OvertimeStatus,
@@ -52,6 +53,14 @@ export const SHEETS = {
       '送出時間', '更新時間', '處理人', '處理時間', '原因',
     ],
   },
+  leaveForms: {
+    name: 'LeaveForms',
+    headers: [
+      'id', '人員', '假別', '開始日', '日期明細', '請假開始', '請假結束', '時數', '天數',
+      '事由', '證明文件', '狀態', '退回者', '逾期申請', '由店長代填',
+      '送出時間', '更新時間', '處理人', '處理時間', '原因', '店長核准人', '店長核准時間', '班表變更',
+    ],
+  },
 } as const;
 
 // Bidirectional maps between Sheet labels and domain codes.
@@ -96,6 +105,19 @@ export const FORM_STATUS = codec<FormStatus>({
 });
 export const REVIEWER = codec<'manager' | 'owner'>({ manager: '店長', owner: '主管' });
 export const REASON = codec<AttendanceReason>({ traffic: '交通', family: '家庭', health: '身體不適', other: '其他' });
+
+export const LEAVE_KIND = codec<LeaveKind>({
+  business: '公差',
+  official: '公假',
+  personal: '事假',
+  sick: '病假',
+  bereavement: '喪假',
+  marriage: '婚假',
+  maternity: '產假',
+  compTime: '補休',
+  special: '特休',
+  other: '其他',
+});
 
 /** 可上班別 cell: "早晚" = both, "早" = early only, "晚" = late only. */
 export function parseAllowedShifts(cell: string): ShiftCode[] {
