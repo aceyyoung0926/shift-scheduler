@@ -15,6 +15,7 @@
 - Built on branch `v10-time-groups`: Shifts tab column 時段組 (blank = default group), Staff column 時段組 (blank = default). `shiftTimesFor` (src/app/attendance.ts): group row → default-group row → built-in 07:30–16:00 / 15:00–23:00, per shift; unknown group = default. 出勤異常 scheduled times and late/early minutes use the person's own group (attendance page already shows the server's times). Rules 休息（分鐘）=30, 扣休息門檻（小時）=4 added (used by #40, attendance math unchanged). setupSheets now appends missing header columns to existing tabs (data untouched). 225 tests.
 - Not changed: grid / print titles still show the default group's times.
 - 2026-12-09 live: PR #41 merged, GAS @19 deployed, setupSheets run (added 時段組 to Staff + Shifts, Rules 休息（分鐘）/ 扣休息門檻（小時）). Existing rows untouched; all groups blank = default. #39 closed. Remaining for the 店長: add Shifts rows per group and fill Staff 時段組.
+- 2026-12-09: Groups filled by Claude (user's list): B = early 08:00–16:30 / late 15:00–23:00; D = 08:00–16:30 / 14:00–22:00 (all pharmacists); E = late only 14:30–23:00 (early falls back to default); one early-only assistant in B, one late-only assistant in E; everyone else blank = default 07:30–16:00 / 15:00–23:00.
 - To go live: merge PR, user runs `npm run deploy:gas`, run setupSheets once in the editor (adds 時段組 columns to Shifts + Staff and the two Rules rows), then the 店長 fills groups (Shifts rows per group, Staff 時段組). No new OAuth scope.
 
 ## 2026-12-09 (after #29: grilling on fixed early leave)
