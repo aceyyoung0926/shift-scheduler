@@ -95,6 +95,28 @@ describe('getPeriodGrid', () => {
     expect(rowOf(grid, 'late', 'a1')!.isMe).toBe(true);
   });
 
+  it("titles each shift with the times of the time groups on that table, default first", () => {
+    const staff = STAFF.map((s) => ({ ...s, timeGroup: ({ p1: 'D', a2: 'B', a3: 'E' } as Record<string, string>)[s.id] ?? '' }));
+    const shiftTimes = [
+      { group: '', shift: 'early' as const, start: '07:30', end: '16:00' },
+      { group: '', shift: 'late' as const, start: '15:00', end: '23:00' },
+      { group: 'B', shift: 'early' as const, start: '08:00', end: '16:30' },
+      { group: 'B', shift: 'late' as const, start: '15:00', end: '23:00' },
+      { group: 'D', shift: 'early' as const, start: '08:00', end: '16:30' },
+      { group: 'D', shift: 'late' as const, start: '14:00', end: '22:00' },
+      { group: 'E', shift: 'late' as const, start: '14:30', end: '23:00' },
+    ];
+    const grid = getPeriodGrid(setup({ staff, shiftTimes }), colleague('a1'));
+    expect(grid.shifts.map((s) => s.times)).toEqual([
+      ['07:30–16:00', '08:00–16:30'],
+      ['15:00–23:00', '14:00–22:00', '14:30–23:00'],
+    ]);
+  });
+
+  it('titles each shift with the built-in times when nobody has a group', () => {
+    expect(getPeriodGrid(setup(), colleague('a1')).shifts.map((s) => s.times)).toEqual([['07:30–16:00'], ['15:00–23:00']]);
+  });
+
   it('counts heads per day by role', () => {
     const grid = getPeriodGrid(setup(), colleague('a1'));
     expect(grid.shifts[0].counts[0]).toEqual({ pharmacist: 1, assistant: 1 });

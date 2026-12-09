@@ -61,6 +61,15 @@ describe('buildPrintSheet', () => {
     expect(s.tables[0].widths).toHaveLength(43);
   });
 
+  it('titles each shift with every time group on it, and falls back to the default times for an old cached grid', () => {
+    const grid = getPeriodGrid(setup(), manager, { periodId: 'P1' });
+    grid.shifts[0].times = ['07:30–16:00', '08:00–16:30'];
+    const s = buildPrintSheet(grid, { draft: false, printedAt: '' });
+    expect(s.tables[0].rows[0].cells[0].text).toBe('早班 07:30–16:00／08:00–16:30');
+    delete (grid.shifts[1] as { times?: string[] }).times;
+    expect(buildPrintSheet(grid, { draft: false, printedAt: '' }).tables[1].rows[0].cells[0].text).toBe('晚班 15:00–23:00');
+  });
+
   it("puts the person's one-character alias in the days they work", () => {
     const [early, late] = sheet().tables;
     expect(texts(early, '王小明')[0]).toBe('明');

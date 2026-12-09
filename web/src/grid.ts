@@ -1,4 +1,5 @@
 import type { GridCell, PeriodGrid } from '../../src/app/getPeriodGrid';
+import { shiftTitle } from './shiftTitle';
 import type { LeaveType, SpecialDayKind } from '../../src/domain/types';
 
 import { userBadge } from './ui';
@@ -9,7 +10,6 @@ const LEAVE_TITLE: Record<LeaveType, string> = { designated: '指定休假', spe
 /** Tag under the weekday for special days. */
 const SPECIAL_TAG: Record<SpecialDayKind, string> = { holiday: '假', earlyOnly: '早', overtime: '加' };
 const SPECIAL_TITLE: Record<SpecialDayKind, string> = { holiday: '國定假日', earlyOnly: '只開早班', overtime: '加班日' };
-const SHIFT_TITLE = { early: '早班 07:30–16:00', late: '晚班 15:00–23:00' } as const;
 
 const mmdd = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 
@@ -90,7 +90,7 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
         })
         .join('')}</tr>`;
       return `<tbody class="${s.shift}">
-          <tr class="section"><th class="name" colspan="${grid.dates.length + 1}">${SHIFT_TITLE[s.shift]}</th></tr>
+          <tr class="section"><th class="name" colspan="${grid.dates.length + 1}">${shiftTitle(s.shift, s.times)}</th></tr>
           ${head}${rows}${counts}
         </tbody>`;
     })

@@ -3,6 +3,7 @@
 // downloaded as a PNG for the LINE group, so both always look the same.
 
 import type { GridCell, PeriodGrid } from '../../src/app/getPeriodGrid';
+import { shiftTitle } from './shiftTitle';
 import type { SpecialDayKind } from '../../src/domain/types';
 
 export interface SheetCell {
@@ -71,7 +72,6 @@ const SPECIAL_FILL: Record<SpecialDayKind, string> = { holiday: '#ffe7a8', early
 const SPECIAL_TAG: Record<SpecialDayKind, string> = { holiday: '假', earlyOnly: '早', overtime: '加' };
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
-const SHIFT_TITLE = { early: '早班 07:30–16:00', late: '晚班 15:00–23:00' } as const;
 
 const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 const ymd = (iso: string) => `${iso.slice(0, 4)}/${md(iso)}`;
@@ -123,7 +123,7 @@ export function buildPrintSheet(grid: PeriodGrid, opts: SheetOptions): PrintShee
 
   const shiftTables: SheetTable[] = grid.shifts.map((s) => {
     const rows: SheetRow[] = [
-      { height: 22, plain: true, cells: [{ text: SHIFT_TITLE[s.shift], span: n + 1, color: ACCENT, bold: true, align: 'left', size: 13 }] },
+      { height: 22, plain: true, cells: [{ text: shiftTitle(s.shift, s.times), span: n + 1, color: ACCENT, bold: true, align: 'left', size: 13 }] },
       { height: hasSpecial ? 40 : 30, cells: [{ text: '', fill: HEAD_FILL }, ...dates.map((_, i) => dayHeader(i))] },
     ];
     s.rows.forEach((r, k) => {
