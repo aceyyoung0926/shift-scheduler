@@ -161,8 +161,10 @@ export interface AttendanceForm {
   makeupMinutes: number;
   reasonKind: AttendanceReason;
   reason: string;
-  /** 證明文件 有／無 (photos come with V5). */
+  /** 證明文件: at least one proof photo was attached (stays true after the photos expire). */
   hasProof: boolean;
+  /** The 店長 ticked 已看過證明 when approving. */
+  proofSeen?: boolean;
   status: FormStatus;
   /** Who returned it, so a fixed form goes back to the same reviewer. */
   returnedBy: Reviewer | null;
@@ -261,7 +263,10 @@ export interface LeaveForm {
   /** Whole shifts: 1 per day; partial: hours ÷ Rules 請假一天（小時）. */
   dayCount: number;
   reason: string;
+  /** At least one proof photo was attached (stays true after the photos expire). */
   hasProof: boolean;
+  /** The 店長 ticked 已看過證明 when approving (the 店長's level). */
+  proofSeen?: boolean;
   status: FormStatus;
   returnedBy: Reviewer | null;
   overdue: boolean;
@@ -316,4 +321,30 @@ export interface LeavePayrollRow {
   pay: LeavePay;
   deductAttendance: boolean;
   ownerApprovedAt: string;
+}
+
+// ---- 證明照片 (proof photos, V5) ----
+
+export type ProofFormType = 'attendance' | 'leave';
+
+/**
+ * A proof photo attached to a 出勤異常申請 or 請假單. The file sits in the
+ * owner's private Drive folder; this row is kept after the file is deleted
+ * (retention or removed by the applicant).
+ */
+export interface ProofPhoto {
+  id: string;
+  formType: ProofFormType;
+  formId: string;
+  /** The applicant. */
+  staffId: string;
+  /** Storage id (Drive file id). */
+  fileId: string;
+  /** ISO 8601 with seconds. */
+  uploadedAt: string;
+  /** Email of whoever uploaded it. */
+  uploadedBy: string;
+  deletedAt: string | null;
+  /** removed (by the applicant before approval) | expired (retention). */
+  deletedReason: 'removed' | 'expired' | null;
 }

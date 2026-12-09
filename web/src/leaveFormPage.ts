@@ -1,6 +1,7 @@
 import type { CancelResult, LeaveDay, LeaveFormAdminView, LeaveFormView } from '../../src/app/leaveForms';
 import type { LeaveForm, LeaveKind, LeavePay } from '../../src/domain/types';
 
+import { MAX_PROOFS, bindProofs, pickerHtml, proofsHtml, uploadAll, type PendingPhoto, type ProofApi } from './proofPhotos';
 import { toTop, userBadge } from './ui';
 
 // 請假單 pages: the colleague's (fill in, own list, fix returned forms,
@@ -45,7 +46,7 @@ function taipei(iso: string): string {
 }
 
 /** Request fields of a form, as the API takes them. */
-export type LeaveFormFields = Record<'kind' | 'dates' | 'from' | 'to' | 'substitutes' | 'reason' | 'proof', string>;
+export type LeaveFormFields = Record<'kind' | 'dates' | 'from' | 'to' | 'substitutes' | 'reason', string>;
 
 export interface LeaveFormApi {
   day(date: string, formId?: string): Promise<LeaveDay>;
@@ -61,7 +62,7 @@ export type OwnerChoice = Record<'kind' | 'pay' | 'deduct', string>;
 export interface AdminLeaveFormApi {
   day(date: string, staffId: string): Promise<LeaveDay>;
   list(month?: string): Promise<LeaveFormAdminView>;
-  review(formId: string, decision: 'approve' | 'return' | 'reject', note: string): Promise<LeaveForm>;
+  review(formId: string, decision: 'approve' | 'return' | 'reject', note: string, proofSeen?: boolean): Promise<LeaveForm>;
   fileFor(staffId: string, fields: LeaveFormFields): Promise<LeaveForm>;
   cancel(formId: string, note: string, dates: string[]): Promise<CancelResult>;
   ownerApprove(formId: string, choice: OwnerChoice, note: string): Promise<LeaveForm>;
@@ -81,10 +82,11 @@ interface Draft {
   /** 職務代理人 by date. */
   subs: Record<string, string>;
   reason: string;
-  proof: 'yes' | 'no' | '';
+  /** Proof photos picked, uploaded with the form. */
+  photos: PendingPhoto[];
 }
 
-const emptyDraft = (): Draft => ({ kind: '', partial: false, pick: taipeiToday(), dates: [], from: '', to: '', subs: {}, reason: '', proof: '' });
+const emptyDraft = (): Draft => ({ kind: '', partial: false, pick: taipeiToday(), dates: [], from: '', to: '', subs: {}, reason: '', photos: [] });
 
 const draftOf = (f: LeaveForm): Draft => ({
   kind: f.kind,
@@ -95,7 +97,7 @@ const draftOf = (f: LeaveForm): Draft => ({
   to: f.to ?? '',
   subs: Object.fromEntries(f.days.filter((d) => d.substitute).map((d) => [d.date, d.substitute!])),
   reason: f.reason,
-  proof: f.hasProof ? 'yes' : 'no',
+  photos: [],
 });
 
 const fieldsOf = (d: Draft): LeaveFormFields => ({
@@ -105,7 +107,6 @@ const fieldsOf = (d: Draft): LeaveFormFields => ({
   to: d.partial ? d.to : '',
   substitutes: d.partial ? '' : d.dates.map((date) => `${date}:${d.subs[date] ?? ''}`).join(','),
   reason: d.reason,
-  proof: d.proof,
 });
 
 /** Day info by date: loading (null), loaded, or an error message. */
@@ -130,7 +131,7 @@ function dayRow(date: string, day: LeaveDay | null | string | undefined, d: Draf
     ${day.candidates.length ? '' : '<p class="fine">當天沒有合格的代理人。</p>'}</div>`;
 }
 
-function editorHtml(d: Draft, days: Days, busy: boolean, submitLabel: string, extra = ''): string {
+function editorHtml(d: Draft, days: Days, busy: boolean, submitLabel: string, extra = '', room = MAX_PROOFS): string {
   const kinds = KINDS.map(([k, label]) => `<button class="chip${d.kind === k ? ' on' : ''}" data-kind="${k}">${label}</button>`).join('');
   const modes = `<button class="chip${!d.partial ? ' on' : ''}" data-partial="no">整班</button>
     <button class="chip${d.partial ? ' on' : ''}" data-partial="yes" ${d.kind === 'special' ? 'disabled' : ''}>部分時數</button>`;
@@ -154,11 +155,7 @@ function editorHtml(d: Draft, days: Days, busy: boolean, submitLabel: string, ex
       <p class="fine">請部分時數不換人，班表不變。</p>` : ''}
     <h3>事由</h3>
     <textarea data-f="reason" rows="2" maxlength="500" placeholder="${d.kind === 'other' ? '請說明原因（必填）' : '事由（可不填）'}">${esc(d.reason)}</textarea>
-    <h3>證明文件</h3>
-    <div class="chips">
-      <button class="chip${d.proof === 'yes' ? ' on' : ''}" data-proof="yes">有</button>
-      <button class="chip${d.proof === 'no' ? ' on' : ''}" data-proof="no">無</button>
-    </div>
+    ${pickerHtml(d.photos, room)}
     <div class="actions"><button class="primary small" data-submit ${busy ? 'disabled' : ''}>${submitLabel}</button></div>
   </div>`;
 }
@@ -219,16 +216,13 @@ function bindEditor(
       d.dates = d.dates.filter((x) => x !== t.dataset.remove);
       delete d.subs[t.dataset.remove];
       rerender();
-    } else if (t.dataset.proof) {
-      d.proof = t.dataset.proof as 'yes' | 'no';
-      rerender();
     }
   }, { signal });
 }
 
 // ---- a form as a line in a list ----
 
-function formLine(f: LeaveFormView, showName: boolean, controls: string): string {
+function formLine(f: LeaveFormView, showName: boolean, controls: string, busy = false): string {
   const first = f.days[0].date;
   const last = f.days[f.days.length - 1].date;
   const when = first === last ? `${mmdd(first)}（${weekday(first)}）` : `${mmdd(first)}–${mmdd(last)}`;
@@ -249,7 +243,8 @@ function formLine(f: LeaveFormView, showName: boolean, controls: string): string
     <div><strong>${showName ? `${esc(f.name)}　` : ''}${when}</strong> ${KIND_LABEL[f.kind]} ${marks}</div>
     <div>${size}</div>
     ${days ? `<div class="fine">${days}</div>` : ''}
-    <div class="fine">${f.reason ? `事由：${esc(f.reason)}・` : ''}證明文件：${f.hasProof ? '有' : '無'}・送出 ${taipei(f.submittedAt)}</div>
+    <div class="fine">${f.reason ? `事由：${esc(f.reason)}・` : ''}送出 ${taipei(f.submittedAt)}${f.proofSeen ? '・店長已看過證明' : ''}</div>
+    ${proofsHtml('leave', f, busy)}
     ${f.note ? `<div class="fine">${noteLabel}：${esc(f.note)}</div>` : ''}
     ${f.pay && f.ownerApprovedAt ? `<div class="fine">工資${PAY_LABEL[f.pay]}・全勤${f.deductAttendance ? '扣' : '不扣'}・主管核准 ${taipei(f.ownerApprovedAt)}</div>` : ''}
     ${controls}
@@ -258,7 +253,12 @@ function formLine(f: LeaveFormView, showName: boolean, controls: string): string
 
 // ---- the colleague's page ----
 
-export function showLeaveFormPage(app: HTMLElement, api: LeaveFormApi, onDone: () => void): { refresh: () => Promise<void> } {
+export function showLeaveFormPage(
+  app: HTMLElement,
+  api: LeaveFormApi,
+  proofApi: ProofApi,
+  onDone: () => void,
+): { refresh: () => Promise<void> } {
   let forms: LeaveFormView[] = [];
   let draft = emptyDraft();
   const days: Days = new Map();
@@ -287,6 +287,7 @@ export function showLeaveFormPage(app: HTMLElement, api: LeaveFormApi, onDone: (
               `<div class="actions">${f.can.resubmit ? `<button class="primary small" data-fix="${f.id}">修改後重送</button>` : ''}${
                 f.can.withdraw ? `<button class="primary small danger" data-withdraw="${f.id}" ${busy ? 'disabled' : ''}>撤回</button>` : ''
               }</div>`,
+              busy,
             ),
           )
           .join('')
@@ -295,13 +296,14 @@ export function showLeaveFormPage(app: HTMLElement, api: LeaveFormApi, onDone: (
     const head = fixing
       ? `<p class="notice">修改被退回的請假單（原因：${esc(fixing.note)}），送出後回到${fixing.authority === 'owner' ? '主管' : '店長'}。${locked} <button class="link" data-fix-cancel>不改了</button></p>`
       : '';
+    const room = MAX_PROOFS - (fixing?.proofs.filter((p) => !p.expired).length ?? 0);
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>請假單</h1><small>班表發佈後的請假</small></div>
         ${userBadge()}</header>
       ${notice ? `<section class="panel">${notice}</section>` : ''}
       <section class="panel"><h2>${fixing ? '修改後重送' : '新的請假單'}</h2>
-        ${editorHtml(draft, days, busy, fixing ? '重送' : '送出', head)}
+        ${editorHtml(draft, days, busy, fixing ? '重送' : '送出', head, room)}
         <p class="fine">只能請自己有排班的時段。店長核准後班表會自動改：有代理人就換人，沒有就出現缺口。店長核准前可以撤回。休假登記（指定休假）不用填請假單。</p></section>
       <section class="panel"><h2>我的請假單</h2>${list}</section>`;
   };
@@ -317,8 +319,8 @@ export function showLeaveFormPage(app: HTMLElement, api: LeaveFormApi, onDone: (
     notice = '';
     render();
     try {
-      await fn();
-      notice = `<p class="ok">${ok}</p>`;
+      const warning = await fn();
+      notice = `<p class="ok">${ok}</p>${typeof warning === 'string' && warning ? `<p class="error">${esc(warning)}</p>` : ''}`;
       if (reset) {
         fixing = null;
         draft = emptyDraft();
@@ -336,6 +338,16 @@ export function showLeaveFormPage(app: HTMLElement, api: LeaveFormApi, onDone: (
   const page = new AbortController();
   const { signal } = page;
   bindEditor(app, () => ({ draft }), render, (date) => void loadDay(date), signal);
+  bindProofs(app, proofApi, signal, {
+    pending: () => draft.photos,
+    room: () => MAX_PROOFS - (fixing?.proofs.filter((p) => !p.expired).length ?? 0),
+    changed: render,
+    reload,
+    say: (html) => {
+      notice = html;
+      render();
+    },
+  });
 
   app.addEventListener('click', (e) => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('button');
@@ -345,10 +357,17 @@ export function showLeaveFormPage(app: HTMLElement, api: LeaveFormApi, onDone: (
       onDone();
     } else if (t.hasAttribute('data-submit')) {
       const f = fieldsOf(draft);
+      const photos = [...draft.photos];
       if (fixing) {
         const id = fixing.id;
-        void act(() => api.resubmit(id, f), '已重送', true);
-      } else void act(() => api.submit(f), '已送出，等店長審核', true);
+        // Photos first: once resent, a form the 店長 already approved is locked again.
+        void act(async () => {
+          const warning = await uploadAll(proofApi, 'leave', id, photos);
+          await api.resubmit(id, f);
+          return warning;
+        }, '已重送', true);
+      } else
+        void act(async () => uploadAll(proofApi, 'leave', (await api.submit(f)).id, photos), '已送出，等店長審核', true);
     } else if (t.dataset.withdraw) {
       const id = t.dataset.withdraw;
       void act(() => api.withdraw(id), '已撤回', fixing?.id === id);
@@ -387,6 +406,7 @@ const shiftMonth = (month: string, by: number) => {
 export function showAdminLeaveFormPage(
   app: HTMLElement,
   api: AdminLeaveFormApi,
+  proofApi: ProofApi,
   onDone: () => void,
   isOwner: boolean,
 ): { refresh: () => Promise<void> } {
@@ -470,6 +490,9 @@ export function showAdminLeaveFormPage(
     if (f.can.decide && f.status === 'ownerPending') {
       if (choosing?.id !== f.id) b.push(`<button class="primary small" data-choose="${f.id}">主管核准…</button>`);
     } else if (f.can.decide) {
+      if (f.proofs.some((p) => !p.expired)) {
+        b.push(`<label class="att-check"><input type="checkbox" data-proof-seen="${f.id}"> 已看過證明</label>`);
+      }
       b.push(`<button class="primary small" data-approve="${f.id}" ${busy ? 'disabled' : ''}>核准（改班表）</button>`);
       b.push(`<button class="primary small danger" data-open-note="return" data-id="${f.id}">退回修改</button>`);
       b.push(`<button class="primary small danger" data-open-note="reject" data-id="${f.id}">駁回</button>`);
@@ -482,10 +505,10 @@ export function showAdminLeaveFormPage(
   const render = () => {
     if (!view) return;
     const v = view;
-    const pending = v.pending.length ? v.pending.map((f) => formLine(f, true, controls(f))).join('') : '<p class="fine">沒有待審核的請假單。</p>';
+    const pending = v.pending.length ? v.pending.map((f) => formLine(f, true, controls(f), busy)).join('') : '<p class="fine">沒有待審核的請假單。</p>';
     const pendingIds = new Set(v.pending.map((f) => f.id));
     const monthForms = v.forms.filter((f) => !pendingIds.has(f.id));
-    const list = monthForms.length ? monthForms.map((f) => formLine(f, true, controls(f))).join('') : '<p class="fine">這個月沒有其他請假單。</p>';
+    const list = monthForms.length ? monthForms.map((f) => formLine(f, true, controls(f), busy)).join('') : '<p class="fine">這個月沒有其他請假單。</p>';
     const [y, m] = v.month.split('-');
 
     let editor = '';
@@ -525,7 +548,8 @@ export function showAdminLeaveFormPage(
     notice = '';
     render();
     try {
-      notice = `<p class="ok">${esc(await fn())}</p>`;
+      const [ok, warning] = (await fn()).split('\n');
+      notice = `<p class="ok">${esc(ok)}</p>${warning ? `<p class="error">${esc(warning)}</p>` : ''}`;
       noting = null;
       choosing = null;
       proxy = null;
@@ -542,6 +566,15 @@ export function showAdminLeaveFormPage(
   const page = new AbortController();
   const { signal } = page;
   bindEditor(app, () => proxy, render, (date) => void loadDay(date), signal);
+  bindProofs(app, proofApi, signal, {
+    pending: () => proxy?.draft.photos ?? null,
+    changed: render,
+    reload,
+    say: (html) => {
+      notice = html;
+      render();
+    },
+  });
 
   app.addEventListener('change', (e) => {
     const t = e.target as HTMLSelectElement;
@@ -604,7 +637,8 @@ export function showAdminLeaveFormPage(
     }
     if (t.dataset.approve) {
       const id = t.dataset.approve;
-      void act(async () => (await api.review(id, 'approve', ''), '已核准，班表已更新；接著等主管核准'));
+      const seen = !!app.querySelector<HTMLInputElement>(`[data-proof-seen="${CSS.escape(id)}"]`)?.checked;
+      void act(async () => (await api.review(id, 'approve', '', seen), '已核准，班表已更新；接著等主管核准'));
     } else if (t.dataset.openNote) {
       noting = { id: t.dataset.id!, kind: t.dataset.openNote as 'return' | 'reject' | 'cancel' };
       choosing = null;
@@ -645,7 +679,12 @@ export function showAdminLeaveFormPage(
       render();
     } else if (t.hasAttribute('data-submit') && proxy) {
       const p = proxy;
-      void act(async () => (await api.fileFor(p.staffId, fieldsOf(p.draft)), '已代填，班表已更新'));
+      const photos = [...p.draft.photos];
+      void act(async () => {
+        const form = await api.fileFor(p.staffId, fieldsOf(p.draft));
+        const warning = await uploadAll(proofApi, 'leave', form.id, photos);
+        return `已代填，班表已更新${warning ? `\n${warning}` : ''}`;
+      });
     }
   }, { signal });
 

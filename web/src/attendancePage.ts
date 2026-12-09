@@ -1,6 +1,7 @@
 import type { AttendanceAdminView, AttendanceView, DayShift } from '../../src/app/attendance';
 import type { AttendanceForm, AttendanceReason } from '../../src/domain/types';
 
+import { MAX_PROOFS, bindProofs, pickerHtml, proofsHtml, uploadAll, type PendingPhoto, type ProofApi } from './proofPhotos';
 import { toTop, userBadge } from './ui';
 
 // 出勤異常申請 pages: the colleague's (fill in, own list, fix returned forms,
@@ -36,7 +37,7 @@ function taipei(iso: string): string {
 }
 
 /** Request fields of a form, as the API takes them. */
-export type AttendanceFields = Record<'date' | 'late' | 'early' | 'makeupDate' | 'makeupFrom' | 'makeupTo' | 'reasonKind' | 'reason' | 'proof', string>;
+export type AttendanceFields = Record<'date' | 'late' | 'early' | 'makeupDate' | 'makeupFrom' | 'makeupTo' | 'reasonKind' | 'reason', string>;
 
 export interface AttendanceApi {
   day(date: string, staffId?: string): Promise<DayShift>;
@@ -49,7 +50,7 @@ export interface AttendanceApi {
 export interface AdminAttendanceApi {
   day(date: string, staffId: string): Promise<DayShift>;
   list(month?: string): Promise<AttendanceAdminView>;
-  review(formId: string, decision: 'approve' | 'return' | 'reject', note: string): Promise<AttendanceForm>;
+  review(formId: string, decision: 'approve' | 'return' | 'reject', note: string, proofSeen?: boolean): Promise<AttendanceForm>;
   fileFor(staffId: string, fields: AttendanceFields): Promise<AttendanceForm>;
   edit(formId: string, fields: AttendanceFields): Promise<AttendanceForm>;
   void(formId: string, note: string): Promise<AttendanceForm>;
@@ -69,7 +70,8 @@ interface Draft {
   makeupTo: string;
   reasonKind: AttendanceReason | '';
   reason: string;
-  proof: 'yes' | 'no' | '';
+  /** Proof photos picked, uploaded with the form. */
+  photos: PendingPhoto[];
 }
 
 const emptyDraft = (): Draft => ({
@@ -84,7 +86,7 @@ const emptyDraft = (): Draft => ({
   makeupTo: '',
   reasonKind: '',
   reason: '',
-  proof: '',
+  photos: [],
 });
 
 const draftOf = (f: AttendanceForm): Draft => ({
@@ -99,7 +101,7 @@ const draftOf = (f: AttendanceForm): Draft => ({
   makeupTo: f.makeupTo ?? '',
   reasonKind: f.reasonKind,
   reason: f.reason,
-  proof: f.hasProof ? 'yes' : 'no',
+  photos: [],
 });
 
 const fieldsOf = (d: Draft): AttendanceFields => ({
@@ -111,7 +113,6 @@ const fieldsOf = (d: Draft): AttendanceFields => ({
   makeupTo: d.makeup ? d.makeupTo : '',
   reasonKind: d.reasonKind,
   reason: d.reason,
-  proof: d.proof,
 });
 
 /** Minutes shown next to each part while typing (the server works them out again). */
@@ -138,7 +139,8 @@ function dayText(day: DayShift | null): string {
   return `${mmdd(day.date)}（${weekday(day.date)}）${day.shifts.map((s) => SHIFT_NAME[s]).join('＋')} ${day.start}–${day.end}`;
 }
 
-function editorHtml(d: Draft, day: DayShift | null, busy: boolean, submitLabel: string, extra = ''): string {
+/** room: photos that may still be added; null = no photo picker (editing an approved form). */
+function editorHtml(d: Draft, day: DayShift | null, busy: boolean, submitLabel: string, extra = '', room: number | null = MAX_PROOFS): string {
   const m = minutesText(d, day);
   const scheduled = !!day?.shifts.length;
   const check = (key: 'late' | 'early' | 'makeup', label: string, disabled = false) =>
@@ -158,11 +160,7 @@ function editorHtml(d: Draft, day: DayShift | null, busy: boolean, submitLabel: 
     <h3>事由</h3>
     <div class="chips">${REASONS.map(([k, label]) => `<button class="chip${d.reasonKind === k ? ' on' : ''}" data-reason="${k}">${label}</button>`).join('')}</div>
     <textarea data-f="reason" rows="2" maxlength="500" placeholder="${d.reasonKind === 'other' ? '請說明原因（必填）' : '補充說明（可不填）'}">${esc(d.reason)}</textarea>
-    <h3>證明文件</h3>
-    <div class="chips">
-      <button class="chip${d.proof === 'yes' ? ' on' : ''}" data-proof="yes">有</button>
-      <button class="chip${d.proof === 'no' ? ' on' : ''}" data-proof="no">無</button>
-    </div>
+    ${room === null ? '' : pickerHtml(d.photos, room)}
     <div class="actions"><button class="primary small" data-submit ${busy ? 'disabled' : ''}>${submitLabel}</button></div>
   </div>`;
 }
@@ -211,16 +209,13 @@ function bindEditor(
     if (t.dataset.reason) {
       s.draft.reasonKind = t.dataset.reason as AttendanceReason;
       rerender();
-    } else if (t.dataset.proof) {
-      s.draft.proof = t.dataset.proof as 'yes' | 'no';
-      rerender();
     }
   }, { signal });
 }
 
 // ---- a form as a line in a list ----
 
-function formLine(f: AttendanceView, showName: boolean, controls: string): string {
+function formLine(f: AttendanceView, showName: boolean, controls: string, busy = false): string {
   const parts: string[] = [];
   if (f.lateMinutes) parts.push(`遲到 ${f.lateMinutes} 分（${f.lateArrival} 到）`);
   if (f.earlyMinutes) parts.push(`早退 ${f.earlyMinutes} 分（${f.earlyLeave} 離開）`);
@@ -235,7 +230,8 @@ function formLine(f: AttendanceView, showName: boolean, controls: string): strin
   return `<div class="att-line">
     <div><strong>${showName ? `${esc(f.name)}　` : ''}${mmdd(f.date)}（${weekday(f.date)}）</strong> ${marks}</div>
     <div>${parts.join('・')}</div>
-    <div class="fine">${shift}・事由：${reason}${f.reason ? `，${esc(f.reason)}` : ''}・證明文件：${f.hasProof ? '有' : '無'}・送出 ${taipei(f.submittedAt)}</div>
+    <div class="fine">${shift}・事由：${reason}${f.reason ? `，${esc(f.reason)}` : ''}・送出 ${taipei(f.submittedAt)}${f.proofSeen ? '・店長已看過證明' : ''}</div>
+    ${proofsHtml('attendance', f, busy)}
     ${f.note ? `<div class="fine">${f.status === 'returned' ? '退回原因' : f.status === 'voided' ? '作廢原因' : '原因'}：${esc(f.note)}</div>` : ''}
     ${controls}
   </div>`;
@@ -243,7 +239,12 @@ function formLine(f: AttendanceView, showName: boolean, controls: string): strin
 
 // ---- the colleague's page ----
 
-export function showAttendancePage(app: HTMLElement, api: AttendanceApi, onDone: () => void): { refresh: () => Promise<void> } {
+export function showAttendancePage(
+  app: HTMLElement,
+  api: AttendanceApi,
+  proofApi: ProofApi,
+  onDone: () => void,
+): { refresh: () => Promise<void> } {
   let forms: AttendanceView[] = [];
   let draft = emptyDraft();
   let day: DayShift | null = null;
@@ -277,10 +278,12 @@ export function showAttendancePage(app: HTMLElement, api: AttendanceApi, onDone:
               `<div class="actions">${f.can.resubmit ? `<button class="primary small" data-fix="${f.id}">修改後重送</button>` : ''}${
                 f.can.withdraw ? `<button class="primary small danger" data-withdraw="${f.id}" ${busy ? 'disabled' : ''}>撤回</button>` : ''
               }</div>`,
+              busy,
             ),
           )
           .join('')
       : '<p class="fine">還沒有申請。</p>';
+    const room = MAX_PROOFS - (fixing?.proofs.filter((p) => !p.expired).length ?? 0);
     const head = fixing
       ? `<p class="notice">修改 ${mmdd(fixing.date)} 被退回的申請（原因：${esc(fixing.note)}），送出後回到${fixing.authority === 'owner' ? '主管' : '店長'}。 <button class="link" data-fix-cancel>不改了</button></p>`
       : '';
@@ -290,7 +293,7 @@ export function showAttendancePage(app: HTMLElement, api: AttendanceApi, onDone:
         ${userBadge()}</header>
       ${notice ? `<section class="panel">${notice}</section>` : ''}
       <section class="panel"><h2>${fixing ? '修改後重送' : '新的申請'}</h2>
-        ${editorHtml(draft, day, busy, fixing ? '重送' : '送出', head)}
+        ${editorHtml(draft, day, busy, fixing ? '重送' : '送出', head, room)}
         <p class="fine">送出後由店長審核；不影響班表與薪資。超過時限才送出會標記「逾期申請」。</p></section>
       <section class="panel"><h2>我的申請</h2>${list}</section>`;
   };
@@ -306,8 +309,8 @@ export function showAttendancePage(app: HTMLElement, api: AttendanceApi, onDone:
     notice = '';
     render();
     try {
-      await fn();
-      notice = `<p class="ok">${ok}</p>`;
+      const warning = await fn();
+      notice = `<p class="ok">${ok}</p>${typeof warning === 'string' && warning ? `<p class="error">${esc(warning)}</p>` : ''}`;
       if (reset) {
         fixing = null;
         draft = emptyDraft();
@@ -326,6 +329,16 @@ export function showAttendancePage(app: HTMLElement, api: AttendanceApi, onDone:
   const page = new AbortController();
   const { signal } = page;
   bindEditor(app, () => ({ draft, day }), render, (date) => void loadDay(date), signal);
+  bindProofs(app, proofApi, signal, {
+    pending: () => draft.photos,
+    room: () => MAX_PROOFS - (fixing?.proofs.filter((p) => !p.expired).length ?? 0),
+    changed: render,
+    reload,
+    say: (html) => {
+      notice = html;
+      render();
+    },
+  });
 
   app.addEventListener('click', (e) => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('button');
@@ -335,10 +348,16 @@ export function showAttendancePage(app: HTMLElement, api: AttendanceApi, onDone:
       onDone();
     } else if (t.hasAttribute('data-submit')) {
       const f = fieldsOf(draft);
+      const photos = [...draft.photos];
       if (fixing) {
         const id = fixing.id;
-        void act(() => api.resubmit(id, f), '已重送', true);
-      } else void act(() => api.submit(f), '已送出，等店長審核', true);
+        void act(async () => {
+          const warning = await uploadAll(proofApi, 'attendance', id, photos);
+          await api.resubmit(id, f);
+          return warning;
+        }, '已重送', true);
+      } else
+        void act(async () => uploadAll(proofApi, 'attendance', (await api.submit(f)).id, photos), '已送出，等店長審核', true);
     } else if (t.dataset.withdraw) {
       const id = t.dataset.withdraw;
       void act(() => api.withdraw(id), '已撤回', fixing?.id === id);
@@ -381,6 +400,7 @@ const shiftMonth = (month: string, by: number) => {
 export function showAdminAttendancePage(
   app: HTMLElement,
   api: AdminAttendanceApi,
+  proofApi: ProofApi,
   onDone: () => void,
   isOwner: boolean,
 ): { refresh: () => Promise<void> } {
@@ -421,6 +441,9 @@ export function showAdminAttendancePage(
   const controls = (f: AttendanceView) => {
     const b: string[] = [];
     if (f.can.decide) {
+      if (f.proofs.some((p) => !p.expired)) {
+        b.push(`<label class="att-check"><input type="checkbox" data-proof-seen="${f.id}"> 已看過證明</label>`);
+      }
       b.push(`<button class="primary small" data-approve="${f.id}" ${busy ? 'disabled' : ''}>核准</button>`);
       b.push(`<button class="primary small danger" data-open-note="return" data-id="${f.id}">退回修改</button>`);
       b.push(`<button class="primary small danger" data-open-note="reject" data-id="${f.id}">駁回</button>`);
@@ -433,10 +456,10 @@ export function showAdminAttendancePage(
   const render = () => {
     if (!view) return;
     const v = view;
-    const pending = v.pending.length ? v.pending.map((f) => formLine(f, true, controls(f))).join('') : '<p class="fine">沒有待審核的申請。</p>';
+    const pending = v.pending.length ? v.pending.map((f) => formLine(f, true, controls(f), busy)).join('') : '<p class="fine">沒有待審核的申請。</p>';
     const pendingIds = new Set(v.pending.map((f) => f.id));
     const monthForms = v.forms.filter((f) => !pendingIds.has(f.id));
-    const list = monthForms.length ? monthForms.map((f) => formLine(f, true, controls(f))).join('') : '<p class="fine">這個月沒有其他申請。</p>';
+    const list = monthForms.length ? monthForms.map((f) => formLine(f, true, controls(f), busy)).join('') : '<p class="fine">這個月沒有其他申請。</p>';
     const [y, m] = v.month.split('-');
 
     let editor = '';
@@ -449,7 +472,7 @@ export function showAdminAttendancePage(
               .join('')}</select></label>`
           : `<p class="notice">修改 ${esc(v.forms.find((f) => f.id === e.formId)?.name ?? '')} 已核准的申請（留 AuditLog）。</p>`;
       editor = `<section class="panel"><h2>${e.mode === 'proxy' ? '代填' : '修改'} <button class="link" data-edit-cancel>取消</button></h2>
-        ${e.staffId ? editorHtml(e.draft, e.day, busy, e.mode === 'proxy' ? '代填送出' : '儲存修改', staffSelect) : staffSelect}
+        ${e.staffId ? editorHtml(e.draft, e.day, busy, e.mode === 'proxy' ? '代填送出' : '儲存修改', staffSelect, e.mode === 'proxy' ? MAX_PROOFS : null) : staffSelect}
         ${e.mode === 'proxy' ? '<p class="fine">店長代填直接算已核准，單上註明「由店長代填」；店長本人的單會送主管。</p>' : ''}</section>`;
     }
 
@@ -479,8 +502,8 @@ export function showAdminAttendancePage(
     notice = '';
     render();
     try {
-      await fn();
-      notice = `<p class="ok">${ok}</p>`;
+      const warning = await fn();
+      notice = `<p class="ok">${ok}</p>${typeof warning === 'string' && warning ? `<p class="error">${esc(warning)}</p>` : ''}`;
       noting = null;
       editing = null;
     } catch (err) {
@@ -495,6 +518,15 @@ export function showAdminAttendancePage(
   const page = new AbortController();
   const { signal } = page;
   bindEditor(app, () => editing, render, (date) => void loadDay(date), signal);
+  bindProofs(app, proofApi, signal, {
+    pending: () => (editing?.mode === 'proxy' ? editing.draft.photos : null),
+    changed: render,
+    reload,
+    say: (html) => {
+      notice = html;
+      render();
+    },
+  });
 
   app.addEventListener('change', (e) => {
     const t = e.target as HTMLSelectElement;
@@ -515,7 +547,8 @@ export function showAdminAttendancePage(
     if (!view) return;
     if (t.dataset.approve) {
       const id = t.dataset.approve;
-      void act(() => api.review(id, 'approve', ''), '已核准');
+      const seen = !!app.querySelector<HTMLInputElement>(`[data-proof-seen="${CSS.escape(id)}"]`)?.checked;
+      void act(() => api.review(id, 'approve', '', seen), '已核准');
     } else if (t.dataset.openNote) {
       noting = { id: t.dataset.id!, kind: t.dataset.openNote as 'return' | 'reject' | 'void' };
       render();
@@ -550,7 +583,8 @@ export function showAdminAttendancePage(
     } else if (t.hasAttribute('data-submit') && editing) {
       const e = editing;
       const fields = fieldsOf(e.draft);
-      if (e.mode === 'proxy') void act(() => api.fileFor(e.staffId, fields), '已代填');
+      const photos = [...e.draft.photos];
+      if (e.mode === 'proxy') void act(async () => uploadAll(proofApi, 'attendance', (await api.fileFor(e.staffId, fields)).id, photos), '已代填');
       else void act(() => api.edit(e.formId!, fields), '已修改');
     }
   }, { signal });

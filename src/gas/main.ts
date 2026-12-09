@@ -17,6 +17,8 @@ import {
 } from './schema';
 import { ADMIN_EMAIL_SEED, APP_URL, GOOGLE_CLIENT_ID } from './config';
 import { GasMailer } from './GasMailer';
+import { DrivePhotoStore } from './DrivePhotoStore';
+import { purgeExpiredProofs } from '../app/proofs';
 import { runSchedule as runScheduleService, sendTestNotice } from '../app/notify';
 import { GoogleIdentityVerifier, HmacTokenService } from './googleAuth';
 import { SheetRepository } from './SheetRepository';
@@ -50,6 +52,7 @@ function deps(): Deps {
     tokens: new HmacTokenService(),
     mailer: new GasMailer(),
     appUrl: APP_URL,
+    photos: new DrivePhotoStore(),
   };
 }
 
@@ -135,6 +138,7 @@ export function setupSheets(): string {
   ensure(SHEETS.leavePayroll);
   ensure(SHEETS.punches, false);
   ensure(SHEETS.timeBank);
+  ensure(SHEETS.proofs);
 
   const ruleNames = rulesSheet.getLastRow() > 1
     ? rulesSheet.getRange(2, 1, rulesSheet.getLastRow() - 1, 1).getValues().map((r) => String(r[0]).trim())
@@ -196,8 +200,11 @@ export function setupSheets(): string {
  * 寄送 Email 通知 is 是; otherwise this is a dry run that logs them.
  */
 export function runSchedule(): string {
-  const report = runScheduleService(deps(), new GasMailer(), { appUrl: APP_URL });
-  const message = JSON.stringify(report);
+  const d = deps();
+  const report = runScheduleService(d, new GasMailer(), { appUrl: APP_URL });
+  // Proof photos past Rules 證明照片保存（年） are deleted (the forms stay).
+  const expiredProofs = purgeExpiredProofs(d);
+  const message = JSON.stringify({ ...report, expiredProofs });
   console.log(message);
   return message;
 }

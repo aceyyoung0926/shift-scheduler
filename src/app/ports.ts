@@ -7,6 +7,7 @@ import type {
   OvertimeSignup,
   Period,
   Punch,
+  ProofPhoto,
   Role,
   RosterEntry,
   ShiftCode,
@@ -45,6 +46,8 @@ export interface Repository {
   listPunches(from: IsoDate, to: IsoDate): Punch[];
   /** Every 預存時數 adjustment by the 店長. */
   listTimeBankAdjustments(): TimeBankAdjustment[];
+  /** Every proof photo row (ProofPhotos tab), deleted ones included. */
+  listProofs(): ProofPhoto[];
 
   /** Inserts or replaces the period with the same id. */
   savePeriod(period: Period): void;
@@ -69,6 +72,9 @@ export interface Repository {
   /** Rewrites the LeavePayroll tab (read by payroll-calculator) with `rows`. */
   replaceLeavePayroll(rows: LeavePayrollRow[]): void;
   addTimeBankAdjustments(items: TimeBankAdjustment[]): void;
+  addProofs(items: ProofPhoto[]): void;
+  /** Overwrites the rows with the same ids. */
+  updateProofs(items: ProofPhoto[]): void;
   appendAudits(entries: AuditEntry[]): void;
   /** Keys of every notification already sent (Notifications tab). */
   listNoticeKeys(): string[];
@@ -128,6 +134,22 @@ export interface Mailer {
   remainingQuota(): number;
 }
 
+/** A stored photo: MIME type and base64 bytes. */
+export interface StoredPhoto {
+  mimeType: string;
+  base64: string;
+}
+
+/** Keeps proof photos. Only the Apps Script adapter touches Google Drive. */
+export interface PhotoStore {
+  /** Stores the photo and returns its storage id. */
+  save(name: string, photo: StoredPhoto): string;
+  /** Throws when the file is gone. */
+  read(fileId: string): StoredPhoto;
+  /** Deletes the file for good; a file already gone is fine. */
+  remove(fileId: string): void;
+}
+
 export interface Clock {
   /** Today's date in the pharmacy's timezone (Asia/Taipei). */
   today(): IsoDate;
@@ -162,4 +184,6 @@ export interface Deps {
   mailer?: Mailer;
   /** The PWA's address, linked from emails. */
   appUrl?: string;
+  /** Needed only by the proof-photo actions. */
+  photos?: PhotoStore;
 }

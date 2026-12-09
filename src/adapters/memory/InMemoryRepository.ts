@@ -5,10 +5,12 @@ import type {
   Mail,
   Mailer,
   NoticeRecord,
+  PhotoStore,
   Repository,
   RequirementRow,
   SessionClaims,
   ShiftTime,
+  StoredPhoto,
   TokenService,
 } from '../../app/ports';
 import type {
@@ -19,6 +21,7 @@ import type {
   LeaveRequest,
   OvertimeSignup,
   Period,
+  ProofPhoto,
   Punch,
   RosterEntry,
   ShiftUnavailability,
@@ -43,6 +46,7 @@ export interface MemoryData {
   leavePayroll?: LeavePayrollRow[];
   punches?: Punch[];
   timeBank?: TimeBankAdjustment[];
+  proofs?: ProofPhoto[];
   audit?: AuditEntry[];
   notices?: NoticeRecord[];
 }
@@ -103,6 +107,19 @@ export class InMemoryRepository implements Repository {
 
   listPunches(from: IsoDate, to: IsoDate): Punch[] {
     return (this.data.punches ?? []).filter((p) => p.date >= from && p.date <= to).map((p) => ({ ...p }));
+  }
+
+  listProofs(): ProofPhoto[] {
+    return (this.data.proofs ?? []).map((p) => ({ ...p }));
+  }
+
+  addProofs(items: ProofPhoto[]): void {
+    this.data.proofs = [...(this.data.proofs ?? []), ...items.map((p) => ({ ...p }))];
+  }
+
+  updateProofs(items: ProofPhoto[]): void {
+    const byId = new Map(items.map((p) => [p.id, p]));
+    this.data.proofs = (this.data.proofs ?? []).map((p) => ({ ...(byId.get(p.id) ?? p) }));
   }
 
   listTimeBankAdjustments(): TimeBankAdjustment[] {
@@ -273,5 +290,27 @@ export class RecordingMailer implements Mailer {
 
   remainingQuota(): number {
     return this.quota;
+  }
+}
+
+/** Photos kept in memory: tests and the offline demo. */
+export class MemoryPhotoStore implements PhotoStore {
+  readonly files = new Map<string, StoredPhoto & { name: string }>();
+  private next = 1;
+
+  save(name: string, photo: StoredPhoto): string {
+    const id = `file-${this.next++}`;
+    this.files.set(id, { ...photo, name });
+    return id;
+  }
+
+  read(fileId: string): StoredPhoto {
+    const f = this.files.get(fileId);
+    if (!f) throw new Error(`no file ${fileId}`);
+    return { mimeType: f.mimeType, base64: f.base64 };
+  }
+
+  remove(fileId: string): void {
+    this.files.delete(fileId);
   }
 }
