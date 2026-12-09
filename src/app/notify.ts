@@ -2,6 +2,7 @@ import { weekdayIndex } from '../domain/dates';
 import type { IsoDate, LeaveType, Period, PeriodStatus, Staff } from '../domain/types';
 import { MANAGER_EMAIL_RULE, accountEmails } from './auth';
 import { currentWindow, managedWindow, type RegistrationWindow } from './leave';
+import { ownerDigest } from './formNotices';
 import { getLeaveOverview } from './leaveAdmin';
 import type { Deps, Mail, Mailer, NoticeRecord } from './ports';
 import { loadRules } from './rules';
@@ -220,6 +221,7 @@ export function runSchedule(deps: Deps, mailer: Mailer, opts: ScheduleOptions): 
     const due = [
       ...windows.flatMap((w) => [...openNotices(deps, w, opts), ...reminderNotices(deps, w, opts), ...closeNotice(deps, w, opts)]),
       ...pendingNotice(deps, windows, sent, opts),
+      ...ownerDigest(deps, opts.appUrl),
     ];
 
     return { dryRun, statusChanges, ...deliver(deps, mailer, due, dryRun, sent) };
