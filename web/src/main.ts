@@ -16,6 +16,7 @@ import {
   adminAttendanceApi,
   attendanceApi,
   adminRosterApi,
+  timeBankApi,
   isDemo,
   isOffline,
   loadSession,
@@ -36,6 +37,7 @@ import { showLeavePage } from './leavePage';
 import { showAdminLeavePage } from './adminLeavePage';
 import { showAdminRosterPage } from './adminRosterPage';
 import { showAdminAttendancePage, showAttendancePage } from './attendancePage';
+import { showTimeBankPage } from './timeBankPage';
 import { installPullToRefresh } from './pullRefresh';
 import { setUserName, toTop, userBadge } from './ui';
 import { freshenWeek, gridKey, gridKeysFor, lastUpdatedText, weekKey } from './offline';
@@ -82,6 +84,8 @@ const BANNER_OPENS = {
   adminRoster: 'data-admin-roster',
   attendance: 'data-attendance',
   adminAttendance: 'data-admin-attendance',
+  timeBank: 'data-time-bank',
+  adminTimeBank: 'data-time-bank',
 } as const;
 
 function bannersHtml(): string {
@@ -153,7 +157,10 @@ function showNotOnList(email: string): void {
 function people(list: RosterPerson[]): string {
   if (!list.length) return '<span class="empty">—</span>';
   return list
-    .map((p) => `<span class="person ${p.role}${p.isMe ? ' me' : ''}">${esc(p.name)}</span>`)
+    .map(
+      (p) =>
+        `<span class="person ${p.role}${p.isMe ? ' me' : ''}${p.makeup ? ' makeup' : ''}"${p.makeup ? ' title="補班（預存時數）"' : ''}>${esc(p.name)}${p.makeup ? '<small>補</small>' : ''}</span>`,
+    )
     .join('');
 }
 
@@ -207,11 +214,12 @@ function renderRoster(week: WeekRoster, keepScroll = false): void {
 function footerHtml(): string {
   const v = session!.viewer;
   const admin = v.isAdmin && !v.isOwner ? ' · <button class="link" data-import>匯入班表</button>' : '';
+  const bank = v.isAdmin || v.timeBank ? '<button class="primary small" data-time-bank>預存時數</button>' : '';
   const leave = v.staffId
-    ? '<button class="primary small" data-leave>休假登記</button><button class="primary small" data-attendance>出勤異常申請</button>'
+    ? '<button class="primary small" data-leave>休假登記</button><button class="primary small" data-attendance>出勤異常申請</button>' + bank
     : v.isAdmin
       ? '<button class="primary small" data-admin-roster>排班</button><button class="primary small" data-admin-leave>休假管理</button>' +
-        '<button class="primary small" data-admin-attendance>出勤異常審核</button>'
+        '<button class="primary small" data-admin-attendance>出勤異常審核</button>' + bank
       : '';
   // Wide screens show the stats under the grid; portrait phones open them on their own page.
   const stats =
@@ -464,7 +472,7 @@ function step(days: number): void {
 app.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   if (importing) return; // the import page handles its own clicks
-  const opensPage = ['data-leave', 'data-admin-leave', 'data-admin-roster', 'data-import', 'data-attendance', 'data-admin-attendance'].some(
+  const opensPage = ['data-leave', 'data-admin-leave', 'data-admin-roster', 'data-import', 'data-attendance', 'data-admin-attendance', 'data-time-bank'].some(
     (a) => t.hasAttribute(a),
   );
   if (opensPage && (offline || isOffline())) {
@@ -493,6 +501,10 @@ app.addEventListener('click', (e) => {
   } else if (t.hasAttribute('data-admin-attendance') && session) {
     const s = session;
     openSubPage((done) => showAdminAttendancePage(app, adminAttendanceApi(s), done, s.viewer.isOwner).refresh);
+  } else if (t.hasAttribute('data-time-bank') && session) {
+    const s = session;
+    const mode = s.viewer.isAdmin ? (s.viewer.isOwner ? 'owner' : 'manager') : 'mine';
+    openSubPage((done) => showTimeBankPage(app, timeBankApi(s), mode, done).refresh);
   } else if (t.hasAttribute('data-stats') && session) {
     const s = session;
     openSubPage((done) => showStatsPage(app, statsLoader(s), done).refresh);

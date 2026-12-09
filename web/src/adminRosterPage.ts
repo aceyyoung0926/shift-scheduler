@@ -16,7 +16,7 @@ const STATUS_NAME: Record<PeriodStatus, string> = { notOpen: '未開放', regist
 export interface AdminRosterApi {
   draft(periodId?: string): Promise<DraftView>;
   autoSchedule(periodId: string): Promise<DraftView>;
-  edit(p: { periodId: string; date: string; shift: ShiftCode; from?: string; to?: string }): Promise<EditResult>;
+  edit(p: { periodId: string; date: string; shift: ShiftCode; from?: string; to?: string; makeup?: 'yes' }): Promise<EditResult>;
   publish(periodId: string): Promise<PublishResult>;
 }
 
@@ -103,6 +103,13 @@ export function showAdminRosterPage(
       : '';
     const dis = busy ? 'disabled' : '';
 
+    if (cell.kind === 'on' && cell.makeup) {
+      return `<div class="pick-bar edit-bar"><div><strong>${title}</strong><br><span class="fine">補班（預存時數）：不算上班天數與人數</span>${toast ? `<br>${toast}` : ''}</div>
+        <div class="edit-actions">
+          <button class="primary small danger" data-remove ${dis}>移除補班</button>
+          <button class="link" data-unselect>取消</button>
+        </div></div>`;
+    }
     if (cell.kind === 'on') {
       const subs = view.staff
         .filter((p) => p.role === row.role && p.id !== s.staffId && !onSlot(p.id))
@@ -118,9 +125,11 @@ export function showAdminRosterPage(
         </div></div>`;
     }
     const why = cell.kind === 'leave' ? '這天休假，排上會有警告。' : cell.kind === 'unavailable' ? '這天不排此班，排上會有警告。' : '';
+    const bank = view.staff.find((p) => p.id === s.staffId)?.timeBank;
     return `<div class="pick-bar edit-bar"><div><strong>${title}</strong>${why ? `<br><span class="over-note">${why}</span>` : ''}</div>
       <div class="edit-actions">
         <button class="primary small" data-add ${dis}>排上</button>
+        ${bank ? `<button class="primary small" data-add-makeup ${dis}>排補班</button>` : ''}
         <button class="link" data-unselect>取消</button>
       </div></div>`;
   };
@@ -191,7 +200,7 @@ export function showAdminRosterPage(
           </div>
           <p class="fine">一頁六週，上早班、下晚班，附本期統計；休假只印「休」。${published ? '' : '尚未發佈，會印上「草稿」。'}</p></section>
         ${gridTableHtml(view.grid, { editable: !readOnly, selected })}
-        <p class="legend">${readOnly ? '' : '點格子可排上、移除或換人。'}● 上班　<span class="manual-key">●</span> 手動調整　休 特 年 休假　× 不排此班　紅字人數＝低於最少</p>
+        <p class="legend">${readOnly ? '' : '點格子可排上、移除或換人。'}● 上班　<span class="manual-key">●</span> 手動調整　補 補班（不計）　休 特 年 休假　× 不排此班　紅字人數＝低於最少</p>
         ${statsTableHtml(view.grid)}`
         : `<section class="panel"><p class="fine">這一期還沒有班表。${readOnly ? '' : '按「自動排班」產生草稿。'}</p></section>`}
       ${editBar() || (toast ? `<div class="pick-bar edit-bar"><div>${toast}</div><button class="link" data-toast-close>關閉</button></div>` : '')}`;
@@ -225,7 +234,7 @@ export function showAdminRosterPage(
     render(true);
   };
 
-  const edit = async (from?: string, to?: string) => {
+  const edit = async (from?: string, to?: string, makeup = false) => {
     if (!view || !selected || busy) return;
     const s = selected;
     const pid = view.period.id;
@@ -234,9 +243,9 @@ export function showAdminRosterPage(
     toast = '<span class="ok">儲存中…</span>';
     render();
     try {
-      const res = await api.edit({ periodId: pid, date: s.date, shift: s.shift, from, to });
+      const res = await api.edit({ periodId: pid, date: s.date, shift: s.shift, from, to, ...(makeup ? { makeup: 'yes' as const } : {}) });
       view = res.draft;
-      const what = from && to ? `${esc(nameOf(from))} → ${esc(nameOf(to))}` : to ? `排上 ${esc(nameOf(to))}` : `移除 ${esc(nameOf(from!))}`;
+      const what = from && to ? `${esc(nameOf(from))} → ${esc(nameOf(to))}` : to ? `排上${makeup ? '補班' : ''} ${esc(nameOf(to))}` : `移除 ${esc(nameOf(from!))}`;
       toast = `<span class="ok">已儲存：${mdw(s.date)} ${SHIFT_NAME[s.shift]} ${what}</span>${
         res.warnings.length ? `<br><span class="over-note">違反規則（已儲存）：${res.warnings.map((w) => esc(w.message)).join('；')}</span>` : ''
       }`;
@@ -325,6 +334,8 @@ export function showAdminRosterPage(
       render();
     } else if (t.hasAttribute('data-add') && selected) {
       void edit(undefined, selected.staffId);
+    } else if (t.hasAttribute('data-add-makeup') && selected) {
+      void edit(undefined, selected.staffId, true);
     } else if (t.hasAttribute('data-remove') && selected) {
       void edit(selected.staffId, undefined);
     } else if (t.hasAttribute('data-replace') && selected) {

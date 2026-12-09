@@ -1,5 +1,5 @@
 import { datesFrom, weekdayIndex } from '../domain/dates';
-import type { IsoDate, LeaveStatus, LeaveType, Period, Role, ShiftCode, SpecialDayKind, Staff } from '../domain/types';
+import { isRegular, type IsoDate, type LeaveStatus, type LeaveType, type Period, type Role, type ShiftCode, type SpecialDayKind, type Staff } from '../domain/types';
 import type { Viewer } from './auth';
 import { shiftTimesFor } from './attendance';
 import { AppError } from './errors';
@@ -10,8 +10,11 @@ import { loadRules } from './rules';
 import { needOn } from '../scheduler/days';
 
 export type GridCell =
-  /** `manual` (manager only): changed by hand, when, and who was on the slot before. */
-  | { kind: 'on'; manual?: { at: string; originalName: string | null } }
+  /**
+   * `manual` (manager only): changed by hand, when, and who was on the slot before.
+   * `makeup`: 補班 (預存時數), an extra day that is not counted.
+   */
+  | { kind: 'on'; manual?: { at: string; originalName: string | null }; makeup?: true }
   | { kind: 'off' }
   /** On leave. `leaveType` is null when the viewer may not see which kind ("休" only). */
   | { kind: 'leave'; leaveType: LeaveType | null }
@@ -141,6 +144,10 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
       }
       for (const e of onShift) {
         if (e.staffId !== s.id) continue;
+        if (!isRegular(e)) {
+          cells[dateIndex.get(e.date)!] = { kind: 'on', makeup: true };
+          continue;
+        }
         const manual =
           viewer.isAdmin && e.source === 'manual' && e.modifiedAt
             ? { at: e.modifiedAt, originalName: e.originalStaffId ? (nameOf.get(e.originalStaffId) ?? e.originalStaffId) : null }
@@ -152,7 +159,7 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
 
     const roleOf = new Map(staff.map((s) => [s.id, s.role]));
     const counts = dates.map(() => ({ pharmacist: 0, assistant: 0 }));
-    for (const e of onShift) {
+    for (const e of onShift.filter(isRegular)) {
       const role = roleOf.get(e.staffId);
       if (role) counts[dateIndex.get(e.date)!][role]++;
     }
@@ -179,7 +186,7 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
       .filter((s) => listed.has(s.id))
       .sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || sheetOrder.get(a.id)! - sheetOrder.get(b.id)!)
       .map((s) => ({ staffId: s.id, name: s.name, role: s.role, isMe: s.id === viewer.staffId })),
-    roster,
+    roster: roster.filter(isRegular),
     leaves,
     specials,
     targetDaysPerWeek: rules.num('每週上班目標'),

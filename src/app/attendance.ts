@@ -1,6 +1,7 @@
 import { addDays, isIsoDate } from '../domain/dates';
 import {
   SHIFT_CODES,
+  isRegular,
   type AttendanceForm,
   type AttendanceReason,
   type FormStatus,
@@ -104,7 +105,10 @@ function shiftTimes(deps: Deps, staffId: string): Record<ShiftCode, ShiftTime> {
 export function dayShift(deps: Deps, staffId: string, date: IsoDate): DayShift {
   const published = new Set(deps.repo.listPeriods().filter((p) => p.status === 'published').map((p) => p.id));
   const mine = new Set(
-    deps.repo.listRoster(date, date).filter((e) => e.staffId === staffId && published.has(e.periodId)).map((e) => e.shift),
+    deps.repo
+      .listRoster(date, date)
+      .filter((e) => e.staffId === staffId && published.has(e.periodId) && isRegular(e))
+      .map((e) => e.shift),
   );
   const shifts = SHIFT_CODES.filter((s) => mine.has(s));
   if (!shifts.length) return { date, shifts, start: null, end: null };

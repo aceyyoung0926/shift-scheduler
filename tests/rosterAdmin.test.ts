@@ -74,10 +74,10 @@ const leave = (staffId: string, date: string, status: LeaveRequest['status'] = '
 
 const manager: Viewer = { email: 'boss@example.com', staffId: null, name: '店長', isAdmin: true, isOwner: false };
 
-function setup(opts: { rules?: Record<string, string>; roster?: RosterEntry[]; leaves?: LeaveRequest[] } = {}) {
+function setup(opts: { rules?: Record<string, string>; roster?: RosterEntry[]; leaves?: LeaveRequest[]; staff?: Staff[] } = {}) {
   const clock = new FixedClock('2026-12-22');
   const repo = new InMemoryRepository({
-    staff: STAFF,
+    staff: opts.staff ?? STAFF,
     periods: [{ id: CUR, startDate: CUR, endDate: '2027-01-10', status: 'published' }],
     roster: opts.roster ?? [],
     leaves: opts.leaves ?? [],
@@ -346,5 +346,70 @@ describe('access', () => {
       expect([action, call(owner, action, params)]).toMatchObject([action, { ok: false, error: { code: 'FORBIDDEN' } }]);
     }
     expect(JSON.stringify(repo)).toBe(before);
+  });
+});
+
+describe('補班 (預存時數)', () => {
+  // a2 has 預存時數 enabled; a1 does not.
+  const withBank = STAFF.map((s) => (s.id === 'a2' ? { ...s, timeBank: true } : s));
+
+  /** A day of the draft on which a2 works neither shift. */
+  const dayOff = (repo: InMemoryRepository) => {
+    const roster = repo.listRoster(NEXT, '2027-02-21');
+    for (let i = 0; i < 42; i++) {
+      const date = addDays(NEXT, i);
+      if (!roster.some((e) => e.date === date && e.staffId === 'a2')) return date;
+    }
+    throw new Error('a2 works every day');
+  };
+
+  it('the 店長 adds a 補班 day: shown on the grid, never counted, no warnings, audited', () => {
+    const { deps, repo } = setup({ staff: withBank });
+    const before = autoSchedule(deps, manager, undefined, FAST);
+    const date = dayOff(repo);
+    const res = editRoster(deps, manager, { periodId: NEXT, date, shift: 'early', to: 'a2', makeup: 'yes' });
+
+    expect(res.warnings).toEqual([]);
+    const i = res.draft.grid.dates.findIndex((d) => d.date === date);
+    const row = res.draft.grid.shifts[0].rows.find((r) => r.staffId === 'a2')!;
+    expect(row.cells[i]).toEqual({ kind: 'on', makeup: true });
+    expect(res.draft.grid.shifts[0].counts[i]).toEqual(before.grid.shifts[0].counts[i]);
+    expect(res.draft.grid.stats).toEqual(before.grid.stats);
+    expect(res.draft.violations).toEqual(before.violations);
+    expect(res.draft.staff.find((s) => s.id === 'a2')!.timeBank).toBe(true);
+    expect(repo.listRoster(date, date).find((e) => e.staffId === 'a2')).toMatchObject({ source: 'makeup' });
+    expect(repo.listAudit().at(-1)!.detail).toBe('排上補班 A2');
+
+    // Removing works like any slot; replacing is refused.
+    expect(() => editRoster(deps, manager, { periodId: NEXT, date, shift: 'early', from: 'a2', to: 'a3' })).toThrow('補班不能換人');
+    editRoster(deps, manager, { periodId: NEXT, date, shift: 'early', from: 'a2' });
+    expect(repo.listAudit().at(-1)!.detail).toBe('移除補班 A2');
+  });
+
+  it('is refused for someone without 預存時數, and for replace', () => {
+    const { deps, repo } = setup({ staff: withBank });
+    autoSchedule(deps, manager, undefined, FAST);
+    const date = dayOff(repo);
+    expect(() => editRoster(deps, manager, { periodId: NEXT, date, shift: 'early', to: 'a1', makeup: 'yes' })).toThrow('沒有啟用預存時數');
+    expect(() => editRoster(deps, manager, { periodId: NEXT, date, shift: 'early', from: 'a3', to: 'a2', makeup: 'yes' })).toThrow('補班只能排上一個人');
+  });
+
+  it('survives an auto-schedule re-run and shows on the published week, not counted in my days', () => {
+    const { deps, repo, call } = setup({ staff: withBank });
+    autoSchedule(deps, manager, undefined, FAST);
+    const date = dayOff(repo);
+    editRoster(deps, manager, { periodId: NEXT, date, shift: 'early', to: 'a2', makeup: 'yes' });
+    autoSchedule(deps, manager, undefined, FAST);
+    expect(repo.listRoster(date, date).filter((e) => e.source === 'makeup')).toHaveLength(1);
+
+    // The re-run keeps a2 off the regular shifts of their 補班 day.
+    expect(repo.listRoster(date, date).filter((e) => e.staffId === 'a2' && e.source !== 'makeup')).toEqual([]);
+    publishRoster(deps, manager, NEXT);
+    const week = data(call<WeekRoster>('a2@example.com', 'weekRoster', { week: date }));
+    const day = week.days.find((d) => d.date === date)!;
+    expect(day.early.find((p) => p.id === 'a2')).toMatchObject({ makeup: true });
+    const workedDays = new Set(week.me!.shifts.filter((s) => !s.makeup).map((s) => s.date)).size;
+    expect(week.me!.days).toBe(workedDays);
+    expect(week.me!.shifts.filter((s) => s.date === date)).toEqual([expect.objectContaining({ makeup: true })]);
   });
 });

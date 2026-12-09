@@ -17,8 +17,8 @@ import type {
 // edits the Sheet directly; code reads columns by header, not by position.
 
 export const SHEETS = {
-  staff: { name: 'Staff', headers: ['id', '姓名', '單字代稱', '職務', '可上班別', 'Google email', '到職日', '離職日', '時段組'] },
-  // 時段組 sits last in both tabs: setupSheets appends missing columns to existing tabs.
+  staff: { name: 'Staff', headers: ['id', '姓名', '單字代稱', '職務', '可上班別', 'Google email', '到職日', '離職日', '時段組', '預存時數'] },
+  // New columns go last: setupSheets appends missing columns to existing tabs.
   shifts: { name: 'Shifts', headers: ['代碼', '名稱', '開始', '結束', '時段組'] },
   periods: {
     name: 'Periods',
@@ -39,6 +39,9 @@ export const SHEETS = {
   },
   rules: { name: 'Rules', headers: ['名稱', '數值', '說明'] },
   notices: { name: 'Notifications', headers: ['鍵', '寄出時間', '主旨'] },
+  // Filled by the 店長 with IMPORTRANGE from the punch-clock sheet (put it in A2, data rows only).
+  punches: { name: 'Punches', headers: ['人員', '日期', '上班打卡', '下班打卡'] },
+  timeBank: { name: 'TimeBankAdjustments', headers: ['id', '人員', '日期', '分鐘', '原因', '操作者', '時間'] },
   attendance: {
     name: 'AttendanceForms',
     headers: [
@@ -70,7 +73,7 @@ export const PERIOD_STATUS = codec<PeriodStatus>({
   published: '已發佈',
 });
 export const DAY_TYPE = codec<DayType>({ weekday: '平日', saturday: '週六', sunday: '週日' });
-export const ROSTER_SOURCE = codec<RosterSource>({ auto: '自動', manual: '手動', import: '匯入' });
+export const ROSTER_SOURCE = codec<RosterSource>({ auto: '自動', manual: '手動', import: '匯入', makeup: '補班' });
 export const LEAVE_TYPE = codec<LeaveType>({ designated: '指定休假', special: '特休', annual: '年假' });
 export const LEAVE_STATUS = codec<LeaveStatus>({
   active: '有效',

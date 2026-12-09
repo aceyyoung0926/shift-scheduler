@@ -156,6 +156,8 @@ const READ_ACTIONS = new Set([
   'dayOvertime',
   'adminLeaveOverview',
   'adminDraft',
+  'myTimeBank',
+  'adminTimeBank',
   'attendanceDay',
   'myAttendance',
   'adminAttendance',

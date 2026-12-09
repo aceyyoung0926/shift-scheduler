@@ -4,12 +4,14 @@ import type {
   LeaveRequest,
   OvertimeSignup,
   Period,
+  Punch,
   Role,
   RosterEntry,
   ShiftCode,
   ShiftUnavailability,
   SpecialDay,
   Staff,
+  TimeBankAdjustment,
 } from '../domain/types';
 import type { DayType } from '../scheduler/types';
 
@@ -35,6 +37,10 @@ export interface Repository {
   listShiftTimes(): ShiftTime[];
   /** 出勤異常申請 (any status) whose date is within from..to (inclusive). */
   listAttendance(from: IsoDate, to: IsoDate): AttendanceForm[];
+  /** Punches tab rows with from <= date <= to (inclusive). */
+  listPunches(from: IsoDate, to: IsoDate): Punch[];
+  /** Every 預存時數 adjustment by the 店長. */
+  listTimeBankAdjustments(): TimeBankAdjustment[];
 
   /** Inserts or replaces the period with the same id. */
   savePeriod(period: Period): void;
@@ -53,6 +59,7 @@ export interface Repository {
   addAttendance(forms: AttendanceForm[]): void;
   /** Overwrites the forms with the same ids. */
   updateAttendance(forms: AttendanceForm[]): void;
+  addTimeBankAdjustments(items: TimeBankAdjustment[]): void;
   appendAudits(entries: AuditEntry[]): void;
   /** Keys of every notification already sent (Notifications tab). */
   listNoticeKeys(): string[];

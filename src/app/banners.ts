@@ -5,12 +5,13 @@ import { getLeaveOverview } from './leaveAdmin';
 import { taipeiDate, when } from './notify';
 import type { Deps } from './ports';
 import { loadRules } from './rules';
+import { balanceText, lowAccounts } from './timeBank';
 
 export interface Banner {
-  kind: 'registering' | 'confirming' | 'upcoming' | 'pending' | 'returned';
+  kind: 'registering' | 'confirming' | 'upcoming' | 'pending' | 'returned' | 'timeBank';
   text: string;
   /** Page the banner opens when tapped. */
-  opens: 'leave' | 'adminLeave' | 'adminRoster' | 'attendance' | 'adminAttendance' | null;
+  opens: 'leave' | 'adminLeave' | 'adminRoster' | 'attendance' | 'adminAttendance' | 'timeBank' | 'adminTimeBank' | null;
 }
 
 const md = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
@@ -60,5 +61,20 @@ export function getBanners(deps: Deps, viewer: Viewer): Banner[] {
   if (waiting) out.push({ kind: 'pending', text: `有 ${waiting} 張出勤異常申請待審核`, opens: 'adminAttendance' });
   const returned = countReturned(deps, viewer);
   if (returned) out.push({ kind: 'returned', text: `有 ${returned} 張出勤異常申請被退回，請修改後重送`, opens: 'attendance' });
+
+  // 預存時數 below the Rules threshold: the person and the 店長 (who schedules 補班).
+  const low = lowAccounts(deps);
+  const mine = low.find((a) => a.staffId === viewer.staffId);
+  if (mine) out.push({ kind: 'timeBank', text: `預存時數${balanceText(mine.balance)}，請和店長安排補班`, opens: 'timeBank' });
+  if (viewer.isAdmin && !viewer.isOwner) {
+    const others = low.filter((a) => a.staffId !== viewer.staffId);
+    if (others.length) {
+      out.push({
+        kind: 'timeBank',
+        text: `${others.map((a) => `${a.name}${balanceText(a.balance)}`).join('、')}：預存時數不足，請安排補班`,
+        opens: 'adminTimeBank',
+      });
+    }
+  }
   return out;
 }

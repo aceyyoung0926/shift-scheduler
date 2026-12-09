@@ -1,4 +1,4 @@
-import type { IsoDate, LeaveStatus, LeaveType, Role, Staff } from '../domain/types';
+import { isRegular, type IsoDate, type LeaveStatus, type LeaveType, type Role, type Staff } from '../domain/types';
 import { countsAsWeekend } from '../scheduler/days';
 import type { Viewer } from './auth';
 import { AppError } from './errors';
@@ -59,7 +59,7 @@ export function getYearStats(deps: Deps, viewer: Viewer, input: { year?: string 
   const from = `${year}-01-01`;
   const to = `${year}-12-31`;
   const publishedIds = new Set(published.map((p) => p.id));
-  const roster = deps.repo.listRoster(from, to).filter((e) => publishedIds.has(e.periodId));
+  const roster = deps.repo.listRoster(from, to).filter((e) => publishedIds.has(e.periodId) && isRegular(e));
   const specials = new Map(deps.repo.listSpecialDays(from, to).map((d) => [d.date, d]));
   const leaveDays = new Map<string, Map<IsoDate, LeaveType>>();
   for (const l of deps.repo.listLeaves(from, to)) {

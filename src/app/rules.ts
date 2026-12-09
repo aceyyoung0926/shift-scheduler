@@ -21,6 +21,8 @@ export const RULE_DEFAULTS = {
   '店長本人（Staff id）': '',
   '休息（分鐘）': 30,
   '扣休息門檻（小時）': 4,
+  '預存時數起算日': '2027-01-01',
+  '預存時數提醒（分鐘）': 60,
 } as const;
 
 export type RuleName = keyof typeof RULE_DEFAULTS;
@@ -43,6 +45,8 @@ export const RULE_NOTES: Record<RuleName, string> = {
   '店長本人（Staff id）': '店長本人在 Staff 分頁的 id（例 s03）：他的申請單直接送主管核准',
   '休息（分鐘）': '每班休息幾分鐘（各時段組相同；預存時數計算用）',
   '扣休息門檻（小時）': '當天工時超過幾小時才扣休息（不到不扣）',
+  '預存時數起算日': '打卡資料從這天起才計入預存時數（之前用紙本）',
+  '預存時數提醒（分鐘）': '預存時數餘額低於幾分鐘，提醒本人與店長安排補班',
 };
 
 export interface Rules {

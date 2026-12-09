@@ -23,6 +23,8 @@ export interface Viewer {
   isAdmin: boolean;
   /** The 主管: sees the 店長's pages but may not change anything there. */
   isOwner: boolean;
+  /** A colleague with 預存時數 enabled (set only when true). */
+  timeBank?: true;
 }
 
 /** The 店長 and 主管 emails from the Rules tab, lower-cased ('' when unset). */
@@ -58,7 +60,14 @@ function resolveViewer(deps: Deps, email: string): Viewer {
   const isActive = (s: Staff) => !s.endDate || today <= s.endDate;
   const staff = deps.repo.listStaff().find((s) => s.email && s.email.toLowerCase() === normalized);
   if (!staff || !isActive(staff)) throw new AppError('NOT_ON_LIST', '你不在名單上，請找店長');
-  return { email: normalized, staffId: staff.id, name: staff.name, isAdmin: false, isOwner: false };
+  return {
+    email: normalized,
+    staffId: staff.id,
+    name: staff.name,
+    isAdmin: false,
+    isOwner: false,
+    ...(staff.timeBank ? { timeBank: true as const } : {}),
+  };
 }
 
 /** Exchanges a Google ID token for a 30-day session token. */

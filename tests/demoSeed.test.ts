@@ -11,7 +11,7 @@ describe('buildDemoData', () => {
 
   it('never gives anyone two shifts a day or a shift they cannot work', () => {
     const seen = new Set<string>();
-    for (const e of data.roster) {
+    for (const e of data.roster.filter((x) => x.source !== 'makeup')) {
       const key = `${e.date}/${e.staffId}`;
       expect(seen.has(key)).toBe(false);
       seen.add(key);
@@ -23,6 +23,7 @@ describe('buildDemoData', () => {
     const count = new Map<string, number>();
     for (const e of data.roster) {
       if (staff.get(e.staffId)!.role !== 'pharmacist') continue;
+      if (e.source === 'makeup') continue;
       const key = `${e.date}/${e.shift}`;
       count.set(key, (count.get(key) ?? 0) + 1);
     }

@@ -18,6 +18,7 @@ import type { WeekRoster } from '../../src/app/getWeekRoster';
 import type { YearStats } from '../../src/app/yearStats';
 import type { AttendanceAdminView, AttendanceView, DayShift } from '../../src/app/attendance';
 import type { AttendanceForm } from '../../src/domain/types';
+import type { TimeBankAdminView, TimeBankView } from '../../src/app/timeBank';
 import type { AttendanceFields } from './attendancePage';
 import type { Deps } from '../../src/app/ports';
 import { addDays } from '../../src/domain/dates';
@@ -89,7 +90,7 @@ async function call<T>(req: ApiRequest): Promise<T> {
       // Demo period started 10 days ago, so next period's registration is open.
       repo: new InMemoryRepository({
         ...buildDemoData(addDays(today, -10)),
-        rules: { '店長 email': 'manager@example.com', '主管 email': 'owner@example.com', '店長本人（Staff id）': 'p1' },
+        rules: { ...buildDemoData(addDays(today, -10)).rules, '店長 email': 'manager@example.com', '主管 email': 'owner@example.com', '店長本人（Staff id）': 'p1' },
       }),
       clock: new FixedClock(today),
       identity: new FakeIdentityVerifier(),
@@ -192,7 +193,7 @@ export const adminLeaveApi = (session: Session) => ({
 export const adminRosterApi = (session: Session) => ({
   draft: (periodId?: string) => call<DraftView>({ action: 'adminDraft', token: session.token, periodId }),
   autoSchedule: (periodId: string) => call<DraftView>({ action: 'adminAutoSchedule', token: session.token, periodId }),
-  edit: (p: { periodId: string; date: string; shift: ShiftCode; from?: string; to?: string }) =>
+  edit: (p: { periodId: string; date: string; shift: ShiftCode; from?: string; to?: string; makeup?: 'yes' }) =>
     call<EditResult>({ action: 'adminEditRoster', token: session.token, ...p }),
   publish: (periodId: string) => call<PublishResult>({ action: 'adminPublishRoster', token: session.token, periodId }),
 });
@@ -204,6 +205,13 @@ export const attendanceApi = (session: Session) => ({
   resubmit: (formId: string, f: AttendanceFields) =>
     call<AttendanceForm>({ action: 'resubmitAttendance', token: session.token, formId, ...f }),
   withdraw: (formId: string) => call<AttendanceForm>({ action: 'withdrawAttendance', token: session.token, formId }),
+});
+
+export const timeBankApi = (session: Session) => ({
+  mine: () => call<TimeBankView>({ action: 'myTimeBank', token: session.token }),
+  all: () => call<TimeBankAdminView>({ action: 'adminTimeBank', token: session.token }),
+  adjust: (p: { staffId: string; minutes: string; reason: string; date: string }) =>
+    call<TimeBankAdminView>({ action: 'adminAdjustTimeBank', token: session.token, ...p }),
 });
 
 export const adminAttendanceApi = (session: Session) => ({

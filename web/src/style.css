@@ -465,3 +465,19 @@ button.banner.returned { background: #c0392b; }
 .att-note { margin-top: 8px; }
 .att-month { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .att-month h2 { margin: 0; }
+
+/* 預存時數 (time bank) */
+.person.makeup { border-style: dashed; }
+.person.makeup small { margin-left: 2px; font-size: 0.7em; color: var(--muted); }
+.grid td.on.makeup { font-size: 0.75rem; font-weight: 700; color: #8e44ad; }
+.year-tiles.one { grid-template-columns: 1fr; }
+.year-tile.low b { color: #e74c3c; }
+.grid.tb-accounts tr.tb-low td { color: #e74c3c; font-weight: 700; }
+.grid.tb-lines td, .grid.tb-lines th { white-space: nowrap; }
+.grid.tb-lines .detail { white-space: normal; text-align: left; min-width: 12em; }
+.grid.tb-lines tr.tb-deduct td.num { color: #e74c3c; }
+.grid.tb-lines tr.tb-deposit td.num { color: var(--accent); }
+.grid.tb-lines tr.tb-missing td { color: var(--muted); }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(10em, 1fr)); gap: 8px 12px; margin: 8px 0; }
+.form-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--muted); }
+.form-grid input, .form-grid select { font: inherit; padding: 6px 8px; }
