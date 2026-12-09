@@ -7,7 +7,7 @@ import {
   RecordingMailer,
 } from '../src/adapters/memory/InMemoryRepository';
 import { handleRequest, type ApiResponse } from '../src/app/api';
-import { ADMIN_EMAIL_RULE, type LoginResult } from '../src/app/auth';
+import { MANAGER_EMAIL_RULE, type LoginResult } from '../src/app/auth';
 import type { Banner } from '../src/app/banners';
 import { runSchedule, sendTestNotice, taipeiDate } from '../src/app/notify';
 import type { Deps } from '../src/app/ports';
@@ -44,7 +44,7 @@ function setup(rules: Record<string, string> = { '寄送 Email 通知': '是' })
     ],
     periods: [{ id: '2026-11-30', startDate: '2026-11-30', endDate: '2027-01-10', status: 'published' }],
     roster: [],
-    rules: { [ADMIN_EMAIL_RULE]: 'boss@example.com', ...rules },
+    rules: { [MANAGER_EMAIL_RULE]: 'boss@example.com', ...rules },
   });
   const deps: Deps = { repo, clock, identity: new FakeIdentityVerifier(), tokens: new MemoryTokenService() };
   const mailer = new RecordingMailer();
@@ -230,7 +230,7 @@ describe('notifications', () => {
       staff,
       periods: [{ id: '2026-11-30', startDate: '2026-11-30', endDate: '2027-01-10', status: 'published' }],
       roster: [],
-      rules: { [ADMIN_EMAIL_RULE]: 'boss@example.com', '寄送 Email 通知': '是' },
+      rules: { [MANAGER_EMAIL_RULE]: 'boss@example.com', '寄送 Email 通知': '是' },
     });
     const deps: Deps = { repo, clock, identity: new FakeIdentityVerifier(), tokens: new MemoryTokenService() };
     const mailer = new RecordingMailer(Infinity);

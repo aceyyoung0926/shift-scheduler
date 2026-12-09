@@ -49,7 +49,8 @@ export function getBanners(deps: Deps, viewer: Viewer): Banner[] {
     out.push({ kind: 'upcoming', text: `下期（${md(cw.startDate)} 起）休假登記 ${when(cw.opensAt)} 開放`, opens: null });
   }
 
-  if (viewer.isAdmin) {
+  // Only the 店長 approves; the 主管 can look at the leave page but not act.
+  if (viewer.isAdmin && !viewer.isOwner) {
     const pending = getLeaveOverview(deps, mw.periodId).pending.length;
     if (pending) out.push({ kind: 'pending', text: `有 ${pending} 筆休假待核准`, opens: 'adminLeave' });
   }

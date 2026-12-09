@@ -6,7 +6,7 @@ import {
   MemoryTokenService,
 } from '../src/adapters/memory/InMemoryRepository';
 import { handleRequest, type ApiResponse } from '../src/app/api';
-import { ADMIN_EMAIL_RULE, type LoginResult } from '../src/app/auth';
+import { MANAGER_EMAIL_RULE, type LoginResult } from '../src/app/auth';
 import type { BatchResult } from '../src/app/leave';
 import type { LeaveOverview } from '../src/app/leaveAdmin';
 import type { Deps } from '../src/app/ports';
@@ -36,7 +36,7 @@ function setup() {
     staff: [person('p1', 'pharmacist'), person('p2', 'pharmacist'), person('a1', 'assistant'), person('a2', 'assistant'), person('a3', 'assistant')],
     periods: [{ id: '2026-11-30', startDate: '2026-11-30', endDate: '2027-01-10', status: 'published' }],
     roster: [],
-    rules: { [ADMIN_EMAIL_RULE]: 'boss@example.com' },
+    rules: { [MANAGER_EMAIL_RULE]: 'boss@example.com' },
   });
   const deps: Deps = { repo, clock, identity: new FakeIdentityVerifier(), tokens: new MemoryTokenService() };
   const tokens = new Map<string, string>();
@@ -173,8 +173,8 @@ describe('manager actions', () => {
     expect(repo.listAudit().map((e) => [e.actor, e.action])).toEqual([
       ['a1@example.com', '登記休假'],
       ['boss@example.com', '核准休假'],
-      ['boss@example.com', '主管代登記'],
-      ['boss@example.com', '主管代取消'],
+      ['boss@example.com', '店長代登記'],
+      ['boss@example.com', '店長代取消'],
     ]);
   });
 

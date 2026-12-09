@@ -10,7 +10,7 @@ const person = (id: string, name: string, shortName: string, role: Staff['role']
   id, name, shortName, role, allowedShifts: allowed, email: `${id}@example.com`, startDate: null, endDate: null,
 });
 
-const manager: Viewer = { email: 'boss@example.com', staffId: null, name: '主管', isAdmin: true };
+const manager: Viewer = { email: 'boss@example.com', staffId: null, name: '店長', isAdmin: true, isOwner: false };
 
 const leave = (staffId: string, date: string, type: LeaveType): LeaveRequest => ({
   id: `${staffId}-${date}`, periodId: 'P1', staffId, date, type, status: 'approved', submittedAt: '2027-01-01T00:00:00Z', cancelledAt: null,

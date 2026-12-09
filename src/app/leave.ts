@@ -325,7 +325,7 @@ export class LeaveTx {
     }
     if (!byManager) {
       const taken = this.active.filter((l) => l.date === date && this.staff.get(l.staffId)?.role === person.role).length;
-      if (taken >= dailyCap(this.rules, person.role, date)) throw new AppError('FULL', `${md(date)} 已額滿，請找主管`);
+      if (taken >= dailyCap(this.rules, person.role, date)) throw new AppError('FULL', `${md(date)} 已額滿，請找店長`);
     }
     const used = this.active.filter((l) => l.staffId === staffId && l.type === 'designated').length;
     const status: LeaveStatus = byManager
@@ -345,7 +345,7 @@ export class LeaveTx {
     };
     this.active.push(leave);
     this.added.push(leave);
-    this.audit(byManager ? '主管代登記' : '登記休假', leave, `${TYPE_NAME[type]}（${STATUS_NAME[status]}）`);
+    this.audit(byManager ? '店長代登記' : '登記休假', leave, `${TYPE_NAME[type]}（${STATUS_NAME[status]}）`);
     return leave;
   }
 
@@ -358,11 +358,11 @@ export class LeaveTx {
     if (!leave) throw new AppError('NOT_FOUND', '找不到這筆休假');
     if (!byManager) {
       if (this.window.state !== 'open') throw new AppError('CLOSED', '現在不是登記期間');
-      if (leave.status === 'approved') throw new AppError('FORBIDDEN', `${md(leave.date)} 已核准，要取消請找主管`);
+      if (leave.status === 'approved') throw new AppError('FORBIDDEN', `${md(leave.date)} 已核准，要取消請找店長`);
     }
     const next: LeaveRequest = { ...leave, status: 'cancelled', cancelledAt: isoSeconds(this.now) };
     this.replace(leave, next);
-    this.audit(byManager ? '主管代取消' : '取消休假', leave, leave.id);
+    this.audit(byManager ? '店長代取消' : '取消休假', leave, leave.id);
     return next;
   }
 

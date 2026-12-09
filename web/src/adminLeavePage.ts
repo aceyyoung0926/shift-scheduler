@@ -41,11 +41,17 @@ function taipei(ms: number | string, seconds = false): string {
 }
 
 /**
- * Manager's leave page: pending requests (approve / reject), who has not
+ * 店長's leave page: pending requests (approve / reject), who has not
  * registered, per-person totals, a per-day calendar with cancel-on-behalf, and
- * register-on-behalf (past full days, approved at once).
+ * register-on-behalf (past full days, approved at once). `readOnly` (the 主管):
+ * the same page without any of the controls that change something.
  */
-export function showAdminLeavePage(app: HTMLElement, api: AdminLeaveApi, onDone: () => void): { refresh: () => Promise<void> } {
+export function showAdminLeavePage(
+  app: HTMLElement,
+  api: AdminLeaveApi,
+  onDone: () => void,
+  readOnly = false,
+): { refresh: () => Promise<void> } {
   let view: LeaveOverview | null = null;
   let notice = '';
   let busy = false;
@@ -59,7 +65,7 @@ export function showAdminLeavePage(app: HTMLElement, api: AdminLeaveApi, onDone:
 
   const entryLine = (e: OverviewEntry, box: 'pending' | 'cancel' | null) => {
     const checked = box === 'pending' ? pendingPicked.has(e.leaveId) : cancelPicked.has(e.leaveId);
-    const input = box ? `<input type="checkbox" data-${box}="${e.leaveId}" ${checked ? 'checked' : ''}>` : '';
+    const input = box && !readOnly ? `<input type="checkbox" data-${box}="${e.leaveId}" ${checked ? 'checked' : ''}>` : '';
     return `<label class="row">${input}<span><strong>${esc(e.name)}</strong>${e.role === 'pharmacist' ? '（藥師）' : ''}
       ${box === 'pending' ? `${mmdd(e.date)}（${WEEKDAYS[weekdayIndex(e.date)]}）` : ''}
       ${TYPE_LABEL[e.type]}・${STATUS_LABEL[e.status]}
@@ -85,11 +91,11 @@ export function showAdminLeavePage(app: HTMLElement, api: AdminLeaveApi, onDone:
 
     const pending = view.pending.length
       ? `${view.pending.map((e) => entryLine(e, 'pending')).join('')}
-         <div class="actions">
+         ${readOnly ? '' : `<div class="actions">
            <button class="link" data-pick-all>全選</button>
            <button class="primary small" data-approve ${pendingPicked.size && !busy ? '' : 'disabled'}>核准 ${pendingPicked.size || ''}</button>
            <button class="primary small danger" data-reject ${pendingPicked.size && !busy ? '' : 'disabled'}>退回 ${pendingPicked.size || ''}</button>
-         </div>`
+         </div>`}`
       : '<p class="fine">沒有待核准的申請。</p>';
 
     const people = `<table class="tally"><tr><th></th><th>指定</th><th>特休</th><th>年假</th><th>待核</th></tr>${view.people
@@ -102,26 +108,26 @@ export function showAdminLeavePage(app: HTMLElement, api: AdminLeaveApi, onDone:
     const pad = '<span></span>'.repeat(view.days[0]?.weekday ?? 0);
     const calendar = `<div class="cal">${WEEKDAYS.map((x) => `<span class="cal-head">${x}</span>`).join('')}${pad}${view.days.map(dayCell).join('')}</div>`;
 
-    let dayDetail = '<p class="fine">點一天看當天名單，可勾選代取消。</p>';
+    let dayDetail = `<p class="fine">點一天看當天名單${readOnly ? '' : '，可勾選代取消'}。</p>`;
     const day = viewing ? view.days.find((d) => d.date === viewing) : undefined;
     if (day) {
       dayDetail = `<h3>${mmdd(day.date)}（${WEEKDAYS[day.weekday]}）　藥師 ${day.pharmacist.taken}/${day.pharmacist.cap}・助理 ${day.assistant.taken}/${day.assistant.cap}</h3>
         ${day.entries.length ? day.entries.map((e) => entryLine(e, 'cancel')).join('') : '<p class="fine">沒有人休假。</p>'}
-        ${cancelPicked.size ? `<button class="primary small danger" data-cancel-for ${busy ? 'disabled' : ''}>代取消 ${cancelPicked.size} 筆</button>` : ''}`;
+        ${cancelPicked.size && !readOnly ? `<button class="primary small danger" data-cancel-for ${busy ? 'disabled' : ''}>代取消 ${cancelPicked.size} 筆</button>` : ''}`;
     }
 
     const staffOptions = view.people
       .map((p) => `<option value="${p.staffId}" ${p.staffId === proxyStaff ? 'selected' : ''}>${esc(p.name)}</option>`)
       .join('');
-    const proxy = `<div class="proxy">
+    const proxy = readOnly ? '' : `<div class="proxy">
         <select data-proxy-staff><option value="">代登記：選同事…</option>${staffOptions}</select>
         ${(['designated', 'special', 'annual'] as const)
           .map((t) => `<button class="chip${t === proxyType ? ' on' : ''}" data-proxy-type="${t}">${TYPE_LABEL[t]}</button>`)
           .join('')}
       </div>
-      <p class="fine">${proxyStaff ? '在下方月曆點選日期，再按底部「代登記」。主管代登記可突破額滿，直接算已核准。' : '選了同事之後，點月曆上的日期就是幫他代登記。'}</p>`;
+      <p class="fine">${proxyStaff ? '在下方月曆點選日期，再按底部「代登記」。店長代登記可突破額滿，直接算已核准。' : '選了同事之後，點月曆上的日期就是幫他代登記。'}</p>`;
 
-    const bar = proxyStaff && proxyDates.size
+    const bar = !readOnly && proxyStaff && proxyDates.size
       ? `<div class="pick-bar"><div><strong>替 ${esc(view.people.find((p) => p.staffId === proxyStaff)?.name ?? '')} 代登記 ${proxyDates.size} 天</strong><br><span class="fine">${TYPE_LABEL[proxyType]}</span></div>
           <button class="link" data-proxy-clear>清除</button>
           <button class="primary small" data-proxy-submit ${busy ? 'disabled' : ''}>代登記</button></div>`
@@ -131,7 +137,7 @@ export function showAdminLeavePage(app: HTMLElement, api: AdminLeaveApi, onDone:
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>休假管理</h1><small>${mmdd(w.startDate)} – ${mmdd(w.endDate)}</small></div>
         ${userBadge()}</header>
-      <section class="panel"><p class="notice">${state}</p></section>
+      <section class="panel"><p class="notice">${state}</p>${readOnly ? '<p class="fine">主管檢視模式：只能查看，不能修改。</p>' : ''}</section>
       ${notice ? `<section class="panel">${notice}</section>` : ''}
       <section class="panel"><h2>待核准（${view.pending.length}）</h2>${pending}</section>
       <section class="panel"><h2>尚未登記（${view.notRegistered.length}）</h2>

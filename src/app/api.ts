@@ -1,4 +1,4 @@
-import { authenticate, login, requireAdmin, type Viewer } from './auth';
+import { authenticate, login, requireAdmin, requireManager, type Viewer } from './auth';
 import { getBanners } from './banners';
 import { AppError, type ErrorCode } from './errors';
 import { getPeriodGrid } from './getPeriodGrid';
@@ -57,24 +57,28 @@ const staffActions: Record<string, Handler> = {
   cancelOvertime: (deps, viewer, req) => cancelOvertime(deps, viewer, req.signupId),
 };
 
-/** Actions only the manager may call. */
-const adminActions: Record<string, Handler> = {
-  // Full staff list including emails: manager only.
+/** The 店長's read-only views: the 店長 and the 主管 may call them. */
+const adminViewActions: Record<string, Handler> = {
+  // Full staff list including emails.
   adminListStaff: (deps) => deps.repo.listStaff(),
-  // payload: JSON-encoded ImportPayload; dryRun: "false" to write, anything else previews.
   adminLeaveOverview: (deps, _viewer, req) => getLeaveOverview(deps, req.periodId || undefined),
+  adminDraft: (deps, viewer, req) => getDraft(deps, viewer, req.periodId || undefined),
+};
+
+/** Changes only the 店長 may make (refused to the 主管). */
+const adminActions: Record<string, Handler> = {
   adminApproveLeaves: (deps, viewer, req) => decideLeaves(deps, viewer, list(req.leaveIds), true, req.periodId || undefined),
   adminRejectLeaves: (deps, viewer, req) => decideLeaves(deps, viewer, list(req.leaveIds), false, req.periodId || undefined),
   adminRegisterLeaves: (deps, viewer, req) =>
     registerFor(deps, viewer, req.staffId, list(req.dates), parseLeaveType(req.type), req.periodId || undefined),
   adminCancelLeaves: (deps, viewer, req) => cancelFor(deps, viewer, list(req.leaveIds), req.periodId || undefined),
   // Roster flow. periodId defaults to the period being registered for / scheduled.
-  adminDraft: (deps, viewer, req) => getDraft(deps, viewer, req.periodId || undefined),
   adminAutoSchedule: (deps, viewer, req) => autoSchedule(deps, viewer, req.periodId || undefined),
   // from / to: staff ids; replace (both), add (to only) or remove (from only).
   adminEditRoster: (deps, viewer, req) =>
     editRoster(deps, viewer, { periodId: req.periodId, date: req.date, shift: req.shift, from: req.from, to: req.to }),
   adminPublishRoster: (deps, viewer, req) => publishRoster(deps, viewer, req.periodId || undefined),
+  // payload: JSON-encoded ImportPayload; dryRun: "false" to write, anything else previews.
   adminImportPeriod: (deps, _viewer, req) =>
     importPeriod(deps, parsePayload<ImportPayload>(req.payload), req.dryRun !== 'false'),
 };
@@ -96,14 +100,19 @@ export function handleRequest(deps: Deps, req: ApiRequest): ApiResponse {
     if (action === 'login') return { ok: true, data: login(deps, req.idToken) };
 
     const staffHandler = action ? staffActions[action] : undefined;
+    const viewHandler = action ? adminViewActions[action] : undefined;
     const adminHandler = action ? adminActions[action] : undefined;
-    if (!staffHandler && !adminHandler) {
+    if (!staffHandler && !viewHandler && !adminHandler) {
       throw new AppError('UNKNOWN_ACTION', `Unknown action: ${action ?? '(none)'}`);
     }
 
     const viewer = authenticate(deps, req.token);
-    if (adminHandler) {
+    if (viewHandler) {
       requireAdmin(viewer);
+      return { ok: true, data: viewHandler(deps, viewer, req) };
+    }
+    if (adminHandler) {
+      requireManager(viewer);
       return { ok: true, data: adminHandler(deps, viewer, req) };
     }
     return { ok: true, data: staffHandler!(deps, viewer, req) };

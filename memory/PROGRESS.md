@@ -10,6 +10,11 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-09 (V1 #28: 店長 rename + 主管 account)
+- User chose to start #28 before #13 (blocked-by #13 edge removed; #13 still waits for the real 1/11 leave).
+- Built: Viewer.isOwner; Rules 「店長 email」 (店長) + 「主管 email」 (主管). While no 「店長 email」 row exists, 「主管 email」 still means the 店長 (accountEmails). API: adminViewActions (adminListStaff / adminLeaveOverview / adminDraft) open to both; every other admin action needs requireManager; staff writes already need a staffId. 主管 gets no pending-approval banner, no import link; admin leave / roster pages take readOnly (no checkboxes, proxy, approve, auto, publish, cell edits; print/PNG kept). UI, mails, AuditLog actions (店長代登記 / 店長代取消) say 店長. PWA re-reads `me` at start so a stored session picks up the new name. setupSheets seeds 店長 email + blank 主管 email on a fresh sheet; adds 主管 email only once 店長 email exists. Demo: ?me=owner. 199 tests.
+- To go live: deploy GAS (user runs `npm run deploy:gas`), merge PR (Pages). Then in the Rules tab rename 「主管 email」 → 「店長 email」 and add 「主管 email」 = the owner's Google account (or run setupSheets to add a blank row). Order does not matter for the 店長: the old row keeps working until renamed.
+
 ## 2026-12-09 (v1 wrap-up: #13, #15, #17)
 - #15 closed: live 2026 yearly stats match an independent count from Roster/LeaveRequests (spot check of 3 people). SpecialDays now has 2026-12-25 (行憲紀念日) and 2027-01-01 (元旦) as 國定假日; the holiday column counts them (8 people worked 12/25). 2027 holidays (228, 清明, Lunar New Year …) still to be filled by the manager.
 - #17 closed as not planned (user): no trial on raw 1/11 leave; T9's 11/30 comparison stands as the calibration.

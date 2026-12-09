@@ -158,9 +158,9 @@ describe('periodGrid stats', () => {
     tokens: new MemoryTokenService(),
   });
 
-  const colleague: Viewer = { email: 'a1@example.com', staffId: 'a1', name: 'Ada', isAdmin: false };
-  const other: Viewer = { email: 'p1@example.com', staffId: 'p1', name: 'Pia', isAdmin: false };
-  const manager: Viewer = { email: 'boss@example.com', staffId: null, name: '主管', isAdmin: true };
+  const colleague: Viewer = { email: 'a1@example.com', staffId: 'a1', name: 'Ada', isAdmin: false, isOwner: false };
+  const other: Viewer = { email: 'p1@example.com', staffId: 'p1', name: 'Pia', isAdmin: false, isOwner: false };
+  const manager: Viewer = { email: 'boss@example.com', staffId: null, name: '店長', isAdmin: true, isOwner: false };
 
   it('lists pharmacists first and gives colleagues and the manager the same numbers', () => {
     const forMe = getPeriodGrid(deps(), colleague).stats;

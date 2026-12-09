@@ -1,5 +1,6 @@
 import { handleRequest, type ApiRequest, type ApiResponse } from '../app/api';
-import { ADMIN_EMAIL_RULE } from '../app/auth';
+import { MANAGER_EMAIL_RULE, OWNER_EMAIL_RULE } from '../app/auth';
+
 import { RULE_DEFAULTS, RULE_NOTES, type RuleName } from '../app/rules';
 import type { Clock, Deps } from '../app/ports';
 import { buildDemoData } from '../demo/seed';
@@ -19,6 +20,9 @@ import { GasMailer } from './GasMailer';
 import { runSchedule as runScheduleService, sendTestNotice } from '../app/notify';
 import { GoogleIdentityVerifier, HmacTokenService } from './googleAuth';
 import { SheetRepository } from './SheetRepository';
+
+const MANAGER_EMAIL_NOTE = '這個 Google 帳號登入後有店長權限（排班、休假管理、核准）';
+const OWNER_EMAIL_NOTE = '這個 Google 帳號登入後是主管：可檢視店長的排班與休假管理頁，不能修改';
 
 // Apps Script entry points. scripts/build-gas.mjs bundles this module and
 // exposes doGet / doPost / setupSheets as global functions.
@@ -118,9 +122,17 @@ export function setupSheets(): string {
   const ruleNames = rulesSheet.getLastRow() > 1
     ? rulesSheet.getRange(2, 1, rulesSheet.getLastRow() - 1, 1).getValues().map((r) => String(r[0]).trim())
     : [];
-  if (!ruleNames.includes(ADMIN_EMAIL_RULE)) {
-    append(rulesSheet, [[ADMIN_EMAIL_RULE, ADMIN_EMAIL_SEED, '這個 Google 帳號登入後有主管權限']]);
-    log.push('added admin email rule');
+  // A v1 sheet keeps its old 「主管 email」 row, which still means the 店長; the
+  // manager renames it to 「店長 email」 by hand before adding the 主管 account.
+  if (!ruleNames.includes(MANAGER_EMAIL_RULE) && !ruleNames.includes(OWNER_EMAIL_RULE)) {
+    append(rulesSheet, [
+      [MANAGER_EMAIL_RULE, ADMIN_EMAIL_SEED, MANAGER_EMAIL_NOTE],
+      [OWNER_EMAIL_RULE, '', OWNER_EMAIL_NOTE],
+    ]);
+    log.push('added 店長 / 主管 email rules');
+  } else if (ruleNames.includes(MANAGER_EMAIL_RULE) && !ruleNames.includes(OWNER_EMAIL_RULE)) {
+    append(rulesSheet, [[OWNER_EMAIL_RULE, '', OWNER_EMAIL_NOTE]]);
+    log.push('added 主管 email rule');
   }
   const missingRules = (Object.keys(RULE_DEFAULTS) as RuleName[]).filter((n) => !ruleNames.includes(n));
   if (missingRules.length) {

@@ -30,8 +30,8 @@ const STAFF = [
   person('a3', 'Cal', 'assistant', ['late']),
 ];
 
-const colleague = (staffId: string): Viewer => ({ email: `${staffId}@example.com`, staffId, name: staffId, isAdmin: false });
-const manager: Viewer = { email: 'boss@example.com', staffId: null, name: '主管', isAdmin: true };
+const colleague = (staffId: string): Viewer => ({ email: `${staffId}@example.com`, staffId, name: staffId, isAdmin: false, isOwner: false });
+const manager: Viewer = { email: 'boss@example.com', staffId: null, name: '店長', isAdmin: true, isOwner: false };
 
 const leave = (staffId: string, date: string, type: LeaveType, status: LeaveRequest['status'] = 'approved'): LeaveRequest => ({
   id: `${staffId}-${date}`,

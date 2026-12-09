@@ -1,6 +1,6 @@
 import { weekdayIndex } from '../domain/dates';
 import type { IsoDate, LeaveType, Period, PeriodStatus, Staff } from '../domain/types';
-import { ADMIN_EMAIL_RULE } from './auth';
+import { MANAGER_EMAIL_RULE, accountEmails } from './auth';
 import { currentWindow, managedWindow, type RegistrationWindow } from './leave';
 import { getLeaveOverview } from './leaveAdmin';
 import type { Deps, Mail, Mailer, NoticeRecord } from './ports';
@@ -100,7 +100,7 @@ function openNotices(deps: Deps, w: RegistrationWindow, opts: ScheduleOptions): 
         '',
         `請到 App 登記：${opts.appUrl}`,
         '',
-        '先登記先排；某天額滿後就不能再登記，需要請找主管。',
+        '先登記先排；某天額滿後就不能再登記，需要請找店長。',
       ].join('\n'),
     },
   }));
@@ -136,7 +136,7 @@ function reminderNotices(deps: Deps, w: RegistrationWindow, opts: ScheduleOption
 }
 
 function managerEmail(deps: Deps): string {
-  return (deps.repo.getRules()[ADMIN_EMAIL_RULE] ?? '').trim().toLowerCase();
+  return accountEmails(deps.repo.getRules()).manager;
 }
 
 function closeNotice(deps: Deps, w: RegistrationWindow, opts: ScheduleOptions): Outgoing[] {
@@ -158,7 +158,7 @@ function closeNotice(deps: Deps, w: RegistrationWindow, opts: ScheduleOptions): 
         to,
         subject: `【藥局排班】下期（${span(w)}）休假登記已截止`,
         body: [
-          '主管你好：',
+          '店長你好：',
           '',
           `下一期（${span(w)}）的休假登記已在 ${when(w.closesAt)} 截止。`,
           '',
@@ -198,7 +198,7 @@ function pendingNotice(deps: Deps, windows: RegistrationWindow[], sent: Set<stri
       mail: {
         to,
         subject: `【藥局排班】有 ${pending.length} 筆休假待核准`,
-        body: ['主管你好：', '', `目前有 ${pending.length} 筆休假等你核准（新的 ${fresh.length} 筆）：`, ...lines, '', `到 App 核准：${opts.appUrl}`].join('\n'),
+        body: ['店長你好：', '', `目前有 ${pending.length} 筆休假等你核准（新的 ${fresh.length} 筆）：`, ...lines, '', `到 App 核准：${opts.appUrl}`].join('\n'),
       },
     },
   ];
@@ -287,11 +287,11 @@ export function publishNotices(deps: Deps, period: Period, appUrl: string): Outg
 /** The manager's test: the opening notice of the current window, to the manager only. Not recorded. */
 export function sendTestNotice(deps: Deps, mailer: Mailer, opts: ScheduleOptions): Mail {
   const to = managerEmail(deps);
-  if (!to) throw new Error(`${ADMIN_EMAIL_RULE} is empty in the Rules tab`);
+  if (!to) throw new Error(`${MANAGER_EMAIL_RULE} is empty in the Rules tab`);
   const w = currentWindow(deps);
   const sample = openNotices(deps, { ...w, state: 'open' }, opts)[0]?.mail;
   const body = sample ? sample.body : `下一期（${span(w)}）登記截止：${when(w.closesAt)}\n${opts.appUrl}`;
-  const mail: Mail = { to, subject: `【測試】${sample?.subject ?? '藥局排班通知'}`, body: `（這是測試信，只寄給主管。）\n\n${body}` };
+  const mail: Mail = { to, subject: `【測試】${sample?.subject ?? '藥局排班通知'}`, body: `（這是測試信，只寄給店長。）\n\n${body}` };
   mailer.send(mail);
   return mail;
 }
