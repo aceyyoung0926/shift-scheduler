@@ -10,6 +10,13 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-09 (v1 wrap-up: #13, #15, #17)
+- #15 closed: live 2026 yearly stats match an independent count from Roster/LeaveRequests (spot check of 3 people). SpecialDays now has 2026-12-25 (行憲紀念日) and 2027-01-01 (元旦) as 國定假日; the holiday column counts them (8 people worked 12/25). 2027 holidays (228, 清明, Lunar New Year …) still to be filled by the manager.
+- #17 closed as not planned (user): no trial on raw 1/11 leave; T9's 11/30 comparison stands as the calibration.
+- #13 still open, waiting on the user: they will hand over the colleagues' handwritten pre-requested leave for period 2027-01-11 (paper + Excel). Next: enter that leave into period 2027-01-11 (replace the test leave rows), auto-schedule + publish on a phone, then close #13. This changes the earlier plan (1/11 was to be hand-scheduled and imported). Before that: revert the TEMPORARY test settings (opening day -2 → 7, assistant weekday cap 1 → 2, clear Staff s07 test email) and clean the 1/11 test leave rows — confirm with the user.
+- Note: Roster already holds an old auto draft for 2027-01-11 (source 自動); a new auto run replaces it.
+- v2 (#28) now waits only on #13.
+
 ## 2026-12-08/09 (v2 grilling)
 - /grill-with-docs for v2: 請假單 + 出勤異常申請 (+ 主管不在). 30 decisions in `docs/排班軟體-規劃.md` §10; GLOSSARY.md created (休假登記, 指定休假, 特休/年假, 請假單, 出勤異常申請, 主管不在, 店長, 主管).
 - v2 starts only after v1 (#13, #15, #17) is closed. Ticket order: V1 rename+主管 account → V2 出勤異常 → V3–V4 請假單 → V5 photos → V6 notices → V7 stats → V8 print → V9 主管不在. Plus a payroll-calculator ticket.
