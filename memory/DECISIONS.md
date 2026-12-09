@@ -85,3 +85,4 @@
 ## V10 時段組 (#39)
 - Time groups live as a 時段組 column at the end of Shifts and Staff (not new tabs), so setupSheets can append it to the live tabs. Lookup is per shift: a group that defines only one shift borrows the default group's other shift.
 - setupSheets `ensure` now appends any header missing from an existing tab (at the right edge, text format). Code reads by header name, so column order does not matter.
+- Shift titles (grid, print, PNG) come from the server (`ShiftGrid.times`), not from web constants, so they follow the Shifts tab. Only groups of people on that table are listed; the old cached grid without `times` shows the built-in default.

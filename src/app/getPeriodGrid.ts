@@ -1,6 +1,7 @@
 import { datesFrom, weekdayIndex } from '../domain/dates';
 import type { IsoDate, LeaveStatus, LeaveType, Period, Role, ShiftCode, SpecialDayKind, Staff } from '../domain/types';
 import type { Viewer } from './auth';
+import { shiftTimesFor } from './attendance';
 import { AppError } from './errors';
 import type { Deps } from './ports';
 import { computePeriodStats, type PeriodStats } from './periodStats';
@@ -33,6 +34,8 @@ export interface ShiftGrid {
   counts: { pharmacist: number; assistant: number }[];
   /** Minimum headcount per date (manager only), to mark gaps. */
   mins: { pharmacist: number; assistant: number }[] | null;
+  /** "HH:MM–HH:MM" of every time group on this table, default group first. */
+  times: string[];
 }
 
 export interface PeriodSummary {
@@ -110,6 +113,11 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
   const requirements = viewer.isAdmin ? loadRequirements(deps.repo) : null;
   const specials = new Map(deps.repo.listSpecialDays(period.startDate, period.endDate).map((d) => [d.date, d]));
 
+  const timeRows = deps.repo.listShiftTimes();
+  const range = (group: string | undefined, shift: ShiftCode) => {
+    const t = shiftTimesFor(timeRows, group)[shift];
+    return `${t.start}–${t.end}`;
+  };
   const shifts: ShiftGrid[] = (['early', 'late'] as const).map((shift) => {
     const onShift = roster.filter((e) => e.shift === shift);
     const people = staff
@@ -157,7 +165,10 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
           };
         })
       : null;
-    return { shift, rows, counts, mins };
+    const fallback = range('', shift);
+    const used = new Set(people.map((p) => range(p.timeGroup, shift)));
+    const times = used.size ? [...used].sort((a, b) => Number(b === fallback) - Number(a === fallback)) : [fallback];
+    return { shift, rows, counts, mins, times };
   });
 
   const listed = new Set(shifts.flatMap((s) => s.rows.map((r) => r.staffId)));
