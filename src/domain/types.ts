@@ -277,4 +277,6 @@ export interface LeaveForm {
   managerApprovedAt: string | null;
   /** Roster slots changed by that approval. */
   rosterChanges: RosterChange[];
+  /** 拆單: the form this one was split off from (days taken off by 取消請假). */
+  splitFrom?: string | null;
 }

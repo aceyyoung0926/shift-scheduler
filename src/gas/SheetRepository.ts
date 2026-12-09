@@ -274,6 +274,7 @@ export class SheetRepository implements Repository {
           managerApprovedBy: this.text(r['店長核准人']) || null,
           managerApprovedAt: this.text(r['店長核准時間']) || null,
           rosterChanges,
+          splitFrom: this.text(r['拆自']) || null,
         },
       ];
     });
@@ -312,6 +313,7 @@ export class SheetRepository implements Repository {
       店長核准人: f.managerApprovedBy ?? '',
       店長核准時間: f.managerApprovedAt ?? '',
       班表變更: f.rosterChanges.length ? JSON.stringify(f.rosterChanges) : '',
+      拆自: f.splitFrom ?? '',
     };
   }
 

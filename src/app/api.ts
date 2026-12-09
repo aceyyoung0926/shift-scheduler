@@ -145,8 +145,12 @@ const reviewActions: Record<string, Handler> = {
   reviewAttendance: (deps, viewer, req) => decideAttendance(deps, viewer, req.formId, parseDecision(req.decision), req.note),
   editAttendance: (deps, viewer, req) => editAttendance(deps, viewer, req.formId, attendanceInput(req)),
   voidAttendance: (deps, viewer, req) => voidAttendance(deps, viewer, req.formId, req.note),
-  // 請假單: only the 店長's level for now (the 主管's comes with V4).
+  // 請假單: the 店長's level, open to the 店長 and the 主管 (the 主管's own level comes with V4).
   reviewLeaveForm: (deps, viewer, req) => decideLeaveForm(deps, viewer, req.formId, parseDecision(req.decision), req.note),
+  // 請假單 代填 (店長 or 主管): the 店長's level approved at once (roster changed); the 店長本人's own goes to the 主管.
+  adminFileLeaveForm: (deps, viewer, req) => fileLeaveFormFor(deps, viewer, req.staffId, leaveFormInput(req)),
+  // 取消請假 (店長 or 主管). dates: comma-separated days to take off (default every day not started); some = 拆單.
+  adminCancelLeaveForm: (deps, viewer, req) => cancelLeaveForm(deps, viewer, req.formId, req.note, list(req.dates)),
 };
 
 /** Changes only the 店長 may make (refused to the 主管). */
@@ -167,10 +171,6 @@ const adminActions: Record<string, Handler> = {
     importPeriod(deps, parsePayload<ImportPayload>(req.payload), req.dryRun !== 'false'),
   // 代填: approved at once (the 店長本人's own goes to the 主管).
   adminFileAttendance: (deps, viewer, req) => fileAttendanceFor(deps, viewer, req.staffId, attendanceInput(req)),
-  // 請假單 代填: approved by the 店長 at once (roster changed); the 店長本人's own goes to the 主管.
-  adminFileLeaveForm: (deps, viewer, req) => fileLeaveFormFor(deps, viewer, req.staffId, leaveFormInput(req)),
-  // 取消請假: voids an approved form and puts the roster back (note: optional reason).
-  adminCancelLeaveForm: (deps, viewer, req) => cancelLeaveForm(deps, viewer, req.formId, req.note),
   // 預存時數 manual change. minutes: signed integer; reason required; date defaults to today.
   adminAdjustTimeBank: (deps, viewer, req) =>
     adjustTimeBank(deps, viewer, { staffId: req.staffId, minutes: req.minutes, reason: req.reason, date: req.date }),

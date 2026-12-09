@@ -96,4 +96,5 @@
 - Separate `LeaveForms` tab and `leaveForms.ts`, reusing `forms.ts` statuses. 店長 approval sets status 待主管核准 plus `managerApprovedAt`; "approved by the 店長" is `managerApprovedAt != null`, not a status. The 店長本人's own form is 待主管核准 with `managerApprovedAt` null (still withdrawable).
 - Partial hours = one day only; multi-day = whole shifts only. Substitute is chosen per day.
 - Undo for 取消請假: `rosterChanges` (JSON in the 班表變更 column) keeps the applicant's original Roster entry and the change time. A slot counts as hand-changed if any entry there has `modifiedAt` > change time, or the substitute entry is gone; such slots are skipped with a warning.
-- Cancel is refused once the first day's shift has started (whole form, not per day).
+- Cancel works per day: only days whose first shift has not started. Cancelling some days splits the form (拆單): the original id keeps the remaining days (so V4/payroll keep referring to it), the cancelled days go to a new voided form `<id>-x<ms>` with `splitFrom`.
+- The 主管 may act on the 店長's level of 請假單 (decide, 代填, cancel): leave-form 代填/cancel API actions live in reviewActions (requireAdmin), not adminActions. Banner for waiting forms stays 店長-only.

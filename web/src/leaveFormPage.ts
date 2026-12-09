@@ -4,8 +4,8 @@ import type { LeaveForm, LeaveKind } from '../../src/domain/types';
 import { toTop, userBadge } from './ui';
 
 // 請假單 pages: the colleague's (fill in, own list, fix returned forms,
-// withdraw) and the reviewer's (店長: pending list, month list, 核准 / 退回 /
-// 駁回, 取消請假, 代填; the 主管 looks only, until V4).
+// withdraw) and the reviewer's (店長 or 主管: pending list, month list, 核准 / 退回 /
+// 駁回, 取消請假 with 拆單, 代填; the 主管's own final level comes with V4).
 
 const KINDS: [LeaveKind, string][] = [
   ['personal', '事假'],
@@ -58,7 +58,7 @@ export interface AdminLeaveFormApi {
   list(month?: string): Promise<LeaveFormAdminView>;
   review(formId: string, decision: 'approve' | 'return' | 'reject', note: string): Promise<LeaveForm>;
   fileFor(staffId: string, fields: LeaveFormFields): Promise<LeaveForm>;
-  cancel(formId: string, note: string): Promise<CancelResult>;
+  cancel(formId: string, note: string, dates: string[]): Promise<CancelResult>;
 }
 
 // ---- the form editor (shared) ----
@@ -234,6 +234,7 @@ function formLine(f: LeaveFormView, showName: boolean, controls: string): string
   const marks = [
     f.overdue ? '<span class="tag warn">逾期申請</span>' : '',
     f.proxy ? '<span class="tag">由店長代填</span>' : '',
+    f.splitFrom ? '<span class="tag">拆單取消</span>' : '',
     `<span class="tag st-${f.status}">${f.statusLabel}</span>`,
   ].join(' ');
   const noteLabel = f.status === 'returned' ? '退回原因' : f.status === 'voided' ? '取消原因' : '原因';
@@ -384,7 +385,7 @@ export function showAdminLeaveFormPage(
   let month: string | undefined;
   let notice = '';
   let busy = false;
-  let noting: { id: string; kind: 'return' | 'reject' | 'cancel' } | null = null;
+  let noting: { id: string; kind: 'return' | 'reject' | 'cancel'; dates?: string[] } | null = null;
   /** 代填 for a colleague. */
   let proxy: { staffId: string; draft: Draft } | null = null;
   const days: Days = new Map();
@@ -406,7 +407,18 @@ export function showAdminLeaveFormPage(
     if (noting?.id !== f.id) return '';
     const label = { return: '退回原因（必填，同事會看到）', reject: '駁回原因（可不填）', cancel: '取消原因（可不填）' }[noting.kind];
     const verb = { return: '退回', reject: '駁回', cancel: '取消請假' }[noting.kind];
-    const hint = noting.kind === 'cancel' ? '<p class="fine">班表會改回：申請人回到原本的班，代理人移除；核准後被手動改過的格子不會動。</p>' : '';
+    let hint = '';
+    if (noting.kind === 'cancel') {
+      const ahead = new Set(f.cancellable);
+      const boxes = f.days
+        .map((d) => {
+          const ok = ahead.has(d.date);
+          const on = ok && (noting!.dates?.includes(d.date) ?? true);
+          return `<label class="att-check"><input type="checkbox" data-cancel-day="${d.date}" ${on ? 'checked' : ''} ${ok ? '' : 'disabled'}> ${mmdd(d.date)}（${weekday(d.date)}）${ok ? '' : '已開始，不能取消'}</label>`;
+        })
+        .join('');
+      hint = `<p class="fine">勾選要取消的日子：只取消部分日子時會拆單，其餘日子保留（之後可由主管改假別）。取消的日子班表改回：申請人回到原本的班，代理人移除；核准後被手動改過的格子不會動。</p>${boxes}`;
+    }
     return `<div class="att-note">${hint}<textarea data-note rows="2" maxlength="500" placeholder="${label}"></textarea>
       <div class="actions"><button class="primary small danger" data-note-ok ${busy ? 'disabled' : ''}>確定${verb}</button>
       <button class="link" data-note-cancel>不要</button></div></div>`;
@@ -440,21 +452,21 @@ export function showAdminLeaveFormPage(
         .join('')}</select></label>`;
       editor = `<section class="panel"><h2>代填請假單 <button class="link" data-proxy-cancel>取消</button></h2>
         ${p.staffId ? editorHtml(p.draft, days, busy, '代填送出', staffSelect) : staffSelect}
-        <p class="fine">店長代填直接算店長已核准（班表立即改），單上註明「由店長代填」，再送主管；店長本人的單會先送主管。</p></section>`;
+        <p class="fine">代填直接算店長已核准（班表立即改），單上註明「由店長代填」，再送主管；店長本人的單會先送主管。</p></section>`;
     }
 
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>請假單審核</h1><small>核准即改班表</small></div>
         ${userBadge()}</header>
-      ${isOwner ? '<section class="panel"><p class="fine">主管：請假單的主管核准（工資、全勤）在下一版開放，這裡先只能查看。</p></section>' : ''}
+      ${isOwner ? '<section class="panel"><p class="fine">主管：店長能做的這裡都能做；主管最後核准（工資、全勤）在下一版開放。</p></section>' : ''}
       ${notice ? `<section class="panel">${notice}</section>` : ''}
       ${editor}
       <section class="panel"><h2>待審核（${v.pending.length}）</h2>${pending}</section>
       <section class="panel"><div class="att-month"><button class="chip" data-month="-1">◀ 上月</button>
         <h2>${y} 年 ${Number(m)} 月</h2><button class="chip" data-month="1">下月 ▶</button></div>
         ${list}
-        ${!isOwner && !proxy ? '<div class="actions"><button class="primary small" data-proxy>代填請假單</button></div>' : ''}</section>`;
+        ${!proxy ? '<div class="actions"><button class="primary small" data-proxy>代填請假單</button></div>' : ''}</section>`;
   };
 
   const reload = async () => {
@@ -488,6 +500,10 @@ export function showAdminLeaveFormPage(
 
   app.addEventListener('change', (e) => {
     const t = e.target as HTMLSelectElement;
+    if (t.hasAttribute('data-cancel-day') && noting) {
+      noting.dates = [...app.querySelectorAll<HTMLInputElement>('[data-cancel-day]')].filter((x) => x.checked).map((x) => x.dataset.cancelDay!);
+      return;
+    }
     if (t.hasAttribute('data-proxy-staff') && proxy) {
       proxy.staffId = t.value;
       proxy.draft.subs = {};
@@ -520,9 +536,16 @@ export function showAdminLeaveFormPage(
       const { id, kind } = noting;
       const note = app.querySelector<HTMLTextAreaElement>('[data-note]')?.value ?? '';
       if (kind === 'cancel') {
+        const dates = [...app.querySelectorAll<HTMLInputElement>('[data-cancel-day]')].filter((x) => x.checked).map((x) => x.dataset.cancelDay!);
+        if (!dates.length) {
+          notice = '<p class="error">請至少勾選一天</p>';
+          render();
+          return;
+        }
         void act(async () => {
-          const out = await api.cancel(id, note);
-          return out.warnings.length ? `已取消請假。注意：${out.warnings.join('；')}` : '已取消請假，班表已改回';
+          const out = await api.cancel(id, note, dates);
+          const what = out.split ? `已取消 ${out.split.days.map((d) => mmdd(d.date)).join('、')}（拆單，其餘日子保留）` : '已取消請假';
+          return out.warnings.length ? `${what}。注意：${out.warnings.join('；')}` : `${what}，班表已改回`;
         });
       } else void act(async () => (await api.review(id, kind, note), kind === 'return' ? '已退回，等同事修改' : '已駁回，班表不動'));
     } else if (t.dataset.month) {

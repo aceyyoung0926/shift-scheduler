@@ -242,7 +242,8 @@ export const adminLeaveFormApi = (session: Session) => ({
   review: (formId: string, decision: 'approve' | 'return' | 'reject', note: string) =>
     call<LeaveForm>({ action: 'reviewLeaveForm', token: session.token, formId, decision, note }),
   fileFor: (staffId: string, f: LeaveFormFields) => call<LeaveForm>({ action: 'adminFileLeaveForm', token: session.token, staffId, ...f }),
-  cancel: (formId: string, note: string) => call<CancelResult>({ action: 'adminCancelLeaveForm', token: session.token, formId, note }),
+  cancel: (formId: string, note: string, dates: string[]) =>
+    call<CancelResult>({ action: 'adminCancelLeaveForm', token: session.token, formId, note, dates: dates.join(',') }),
 });
 
 /** Demo only: which fictional colleague to "sign in" as (?me=a2, default a1). */

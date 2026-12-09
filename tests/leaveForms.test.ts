@@ -191,14 +191,26 @@ describe('the 店長 decides', () => {
     expect(error(call('boss', 'reviewLeaveForm', { formId: f.id, decision: 'approve' }))).toMatch('已經有班');
   });
 
-  it('shows waiting forms to the 店長 only', () => {
-    const { submit, call } = setup();
+  it('the 主管 may act on the 店長\'s level too; colleagues may not', () => {
+    const { submit, call, slot } = setup();
     submit('a1');
     expect(data<Banner[]>(call('boss', 'banners')).map((b) => b.text)).toContain('有 1 張請假單待審核');
-    const view = data<LeaveFormAdminView>(call('boss', 'adminLeaveForms', { month: '2026-12' }));
+    const view = data<LeaveFormAdminView>(call('owner', 'adminLeaveForms', { month: '2026-12' }));
     expect(view.pending.map((f) => f.can.decide)).toEqual([true]);
-    expect(data<LeaveFormAdminView>(call('owner', 'adminLeaveForms')).pending).toEqual([]);
-    expect(error(call('a2', 'reviewLeaveForm', { formId: view.pending[0].id, decision: 'approve' }))).toBeTruthy();
+    expect(view.staff.length).toBeGreaterThan(0);
+    const id = view.pending[0].id;
+    expect(error(call('a2', 'reviewLeaveForm', { formId: id, decision: 'approve' }))).toBeTruthy();
+    expect(data<LeaveForm>(call('owner', 'reviewLeaveForm', { formId: id, decision: 'approve' }))).toMatchObject({
+      status: 'ownerPending',
+      managerApprovedBy: 'owner@example.com',
+    });
+    expect(slot(WED, 'early')).toEqual(['a3']);
+    const out = data<CancelResult>(call('owner', 'adminCancelLeaveForm', { formId: id }));
+    expect(out.form.status).toBe('voided');
+    expect(slot(WED, 'early')).toEqual(['a1', 'a3']);
+    const filed = data<LeaveForm>(call('owner', 'adminFileLeaveForm', { staffId: 'a1', kind: 'personal', dates: THU, proof: 'no' }));
+    expect(filed).toMatchObject({ proxy: true, status: 'ownerPending' });
+    expect(slot(THU, 'early')).toEqual([]);
   });
 
   it('a 店長代填 form is approved at once and changes the roster', () => {
@@ -268,7 +280,41 @@ describe('withdrawing and 取消請假', () => {
     clock.at(`${WED}T07:30:00+08:00`);
     expect(error(call('boss', 'adminCancelLeaveForm', { formId: f.id }))).toMatch('已經開始');
     const view = data<LeaveFormAdminView>(call('boss', 'adminLeaveForms', { month: '2026-12' }));
-    expect(view.forms[0].can.cancel).toBe(false);
+    expect(view.forms[0]).toMatchObject({ cancellable: [], can: { cancel: false } });
+  });
+
+  it('splits a form once it has started: the days ahead are taken off (拆單)', () => {
+    const { submit, call, clock, slot, repo, audits } = setup();
+    const f = submit('a1', { dates: `${WED},${THU}`, substitutes: `${WED}:a4` });
+    data(call('boss', 'reviewLeaveForm', { formId: f.id, decision: 'approve' }));
+    clock.at(`${WED}T08:00:00+08:00`);
+    const view = data<LeaveFormAdminView>(call('boss', 'adminLeaveForms', { month: '2026-12' }));
+    expect(view.forms.find((x) => x.id === f.id)!.cancellable).toEqual([THU]);
+    expect(error(call('boss', 'adminCancelLeaveForm', { formId: f.id, dates: WED }))).toMatch('已經開始');
+
+    const out = data<CancelResult>(call('boss', 'adminCancelLeaveForm', { formId: f.id, note: '提早回來' }));
+    expect(out.form).toMatchObject({ id: f.id, status: 'ownerPending', date: WED, dayCount: 1 });
+    expect(out.form.days.map((d) => d.date)).toEqual([WED]);
+    expect(out.form.rosterChanges.map((c) => c.date)).toEqual([WED]);
+    expect(out.split).toMatchObject({ status: 'voided', splitFrom: f.id, dayCount: 1, note: '提早回來' });
+    expect(out.split!.days.map((d) => d.date)).toEqual([THU]);
+    // THU back on the roster, WED still with the stand-in.
+    expect(slot(THU, 'early')).toEqual(['a1']);
+    expect(slot(WED, 'early')).toEqual(['a3', 'a4']);
+    expect(repo.listLeaveForms(WED, THU)).toHaveLength(2);
+    expect(audits()).toContain('取消請假（拆單）');
+  });
+
+  it('takes off chosen days before the leave starts', () => {
+    const { submit, call, slot } = setup();
+    const f = submit('a1', { dates: `${WED},${THU}` });
+    data(call('boss', 'reviewLeaveForm', { formId: f.id, decision: 'approve' }));
+    const out = data<CancelResult>(call('boss', 'adminCancelLeaveForm', { formId: f.id, dates: WED }));
+    expect(out.form.days.map((d) => d.date)).toEqual([THU]);
+    expect(out.form.date).toBe(THU);
+    expect(slot(WED, 'early')).toEqual(['a1', 'a3']);
+    expect(slot(THU, 'early')).toEqual([]);
+    expect(error(call('boss', 'adminCancelLeaveForm', { formId: f.id, dates: '2026-12-11' }))).toMatch('沒有');
   });
 });
 
