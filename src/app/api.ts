@@ -230,6 +230,8 @@ export function handleRequest(deps: Deps, req: ApiRequest): ApiResponse {
     return { ok: true, data: staffHandler!(deps, viewer, req) };
   } catch (err) {
     if (err instanceof AppError) return { ok: false, error: { code: err.code, message: err.message } };
+    // Unexpected: keep the details in the server log (Apps Script executions), show only a generic message.
+    console.error(`action ${req.action ?? '(none)'} failed:`, err instanceof Error ? err.stack ?? err.message : err);
     return { ok: false, error: { code: 'INTERNAL', message: 'Internal error' } };
   }
 }

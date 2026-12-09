@@ -109,3 +109,4 @@
 - One photo per request (~1600 px JPEG ≈ 0.3–0.8 MB base64), submitted after the form so photos always belong to an existing form; a failed upload leaves the form saved and says to 補傳.
 - Proof ids carry a per-form sequence number: the demo/test clock is fixed, so a timestamp alone collided.
 - Retention purge (Rules 證明照片保存（年）, default 5, counted from upload) runs in the 10-minute runSchedule trigger; files are deleted for good (DELETE, not trash).
+- 2026-12-10: Calling a Google REST API through UrlFetchApp needs that API enabled in the script's GCP project (HuminPharmacy): the Drive API was off, so the first real upload failed as INTERNAL. Unexpected errors are now logged by handleRequest (console.error → Apps Script executions) before the generic message.
