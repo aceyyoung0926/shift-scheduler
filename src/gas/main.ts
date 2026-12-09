@@ -87,7 +87,9 @@ export function setupSheets(): string {
   const ss = spreadsheet();
   const log: string[] = [];
 
-  const ensure = (def: { name: string; headers: readonly string[] }) => {
+  // plain: format the columns as text. Off for Punches, whose IMPORTRANGE values
+  // (dates, times) must keep their own types.
+  const ensure = (def: { name: string; headers: readonly string[] }, plain = true) => {
     let sheet = ss.getSheetByName(def.name);
     if (!sheet) {
       sheet = ss.insertSheet(def.name);
@@ -97,7 +99,7 @@ export function setupSheets(): string {
       sheet.getRange(1, 1, 1, def.headers.length).setValues([[...def.headers]]).setFontWeight('bold');
       sheet.setFrozenRows(1);
       // Plain text everywhere so dates stay YYYY-MM-DD and ids stay strings.
-      sheet.getRange(1, 1, sheet.getMaxRows(), def.headers.length).setNumberFormat('@');
+      if (plain) sheet.getRange(1, 1, sheet.getMaxRows(), def.headers.length).setNumberFormat('@');
     } else {
       // Existing tab: append header columns added in later versions; data stays as is.
       const width = sheet.getLastColumn();
@@ -105,7 +107,7 @@ export function setupSheets(): string {
       const missing = def.headers.filter((h) => !have.includes(h));
       if (missing.length) {
         sheet.getRange(1, width + 1, 1, missing.length).setValues([missing]).setFontWeight('bold');
-        sheet.getRange(1, width + 1, sheet.getMaxRows(), missing.length).setNumberFormat('@');
+        if (plain) sheet.getRange(1, width + 1, sheet.getMaxRows(), missing.length).setNumberFormat('@');
         log.push(`added columns to ${def.name}: ${missing.join(', ')}`);
       }
     }
@@ -129,6 +131,8 @@ export function setupSheets(): string {
   ensure(SHEETS.specialDays);
   ensure(SHEETS.overtime);
   ensure(SHEETS.attendance);
+  ensure(SHEETS.punches, false);
+  ensure(SHEETS.timeBank);
 
   const ruleNames = rulesSheet.getLastRow() > 1
     ? rulesSheet.getRange(2, 1, rulesSheet.getLastRow() - 1, 1).getValues().map((r) => String(r[0]).trim())

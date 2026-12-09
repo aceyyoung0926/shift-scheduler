@@ -86,3 +86,8 @@
 - Time groups live as a 時段組 column at the end of Shifts and Staff (not new tabs), so setupSheets can append it to the live tabs. Lookup is per shift: a group that defines only one shift borrows the default group's other shift.
 - setupSheets `ensure` now appends any header missing from an existing tab (at the right edge, text format). Code reads by header name, so column order does not matter.
 - Shift titles (grid, print, PNG) come from the server (`ShiftGrid.times`), not from web constants, so they follow the Shifts tab. Only groups of people on that table are listed; the old cached grid without `times` shows the built-in default.
+
+## V11 預存時數 (#40)
+- The ledger is computed on read, never stored: a corrected punch (IMPORTRANGE) fixes history automatically. Only manual adjustments are rows.
+- 補班 is a Roster row with source 補班, not a new tab: it shows on every roster view but `isRegular` filters it out of every count and rule check. New roster readers must decide whether to filter it.
+- Punches tab is created without the text number format so IMPORTRANGE dates/times keep their types; the adapter also reads date-time text and day fractions.

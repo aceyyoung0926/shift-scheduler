@@ -1,5 +1,5 @@
 import { addDays, datesFrom, mondayOf, weekdayIndex } from '../domain/dates';
-import type { IsoDate, Period, RosterEntry, ShiftCode, SpecialDay, Staff } from '../domain/types';
+import type { IsoDate, Period, Punch, RosterEntry, ShiftCode, SpecialDay, Staff } from '../domain/types';
 import type { MemoryData } from '../adapters/memory/InMemoryRepository';
 
 // Obviously fictional staff for demos and the T1 tracer bullet. The repo is
@@ -95,5 +95,24 @@ export function buildDemoData(anchor: IsoDate): MemoryData {
     { date: addDays(next, 20), kind: 'overtime', note: '初二', overtimeQuota: quota },
   ];
 
-  return { staff: DEMO_STAFF, periods: [period], roster, specialDays };
+  // 預存時數 demo: a1 (小鹿) banks time on two 補班 days and leaves 30 minutes
+  // early on every early shift of the first two weeks. The ledger starts at the period start.
+  const staff = DEMO_STAFF.map((s) => (s.id === 'a1' ? { ...s, timeBank: true } : s));
+  const punches: Punch[] = [];
+  const worked = new Set(roster.filter((e) => e.staffId === 'a1').map((e) => e.date));
+  const offDays = datesFrom(start, PERIOD_DAYS).filter((d) => d < addDays(start, 14) && !worked.has(d));
+  for (const date of offDays.slice(0, 2)) {
+    roster.push({ periodId: period.id, date, shift: 'early', staffId: 'a1', source: 'makeup' });
+    punches.push({ staffId: 'a1', date, clockIn: '07:25', clockOut: '12:40' });
+  }
+  for (const e of roster) {
+    if (e.staffId !== 'a1' || e.source === 'makeup' || e.date >= addDays(start, 14)) continue;
+    punches.push(
+      e.shift === 'early'
+        ? { staffId: 'a1', date: e.date, clockIn: '07:28', clockOut: '15:30' }
+        : { staffId: 'a1', date: e.date, clockIn: '14:58', clockOut: '23:02' },
+    );
+  }
+
+  return { staff, periods: [period], roster, specialDays, punches, rules: { '預存時數起算日': start } };
 }

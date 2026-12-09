@@ -6,10 +6,12 @@ import type {
   LeaveRequest,
   OvertimeSignup,
   Period,
+  Punch,
   RosterEntry,
   ShiftUnavailability,
   SpecialDay,
   Staff,
+  TimeBankAdjustment,
 } from '../domain/types';
 import {
   DAY_TYPE,
@@ -52,6 +54,7 @@ export class SheetRepository implements Repository {
         startDate: this.date(r['到職日']),
         endDate: this.date(r['離職日']),
         timeGroup: this.text(r['時段組']),
+        timeBank: this.text(r['預存時數']) === '是',
       }));
   }
 
@@ -211,6 +214,33 @@ export class SheetRepository implements Repository {
         },
       ];
     });
+  }
+
+  listPunches(from: IsoDate, to: IsoDate): Punch[] {
+    return this.rows(SHEETS.punches.name).flatMap((r) => {
+      const date = this.date(r['日期']);
+      const staffId = this.text(r['人員']);
+      if (!date || date < from || date > to || !staffId) return [];
+      return [{ staffId, date, clockIn: this.clock(r['上班打卡']), clockOut: this.clock(r['下班打卡']) }];
+    });
+  }
+
+  listTimeBankAdjustments(): TimeBankAdjustment[] {
+    return this.rows(SHEETS.timeBank.name).flatMap((r) => {
+      const id = this.text(r['id']);
+      const staffId = this.text(r['人員']);
+      const date = this.date(r['日期']);
+      const minutes = Math.round(Number(this.text(r['分鐘'])));
+      if (!id || !staffId || !date || !Number.isFinite(minutes)) return [];
+      return [{ id, staffId, date, minutes, reason: this.text(r['原因']), actor: this.text(r['操作者']), at: this.text(r['時間']) }];
+    });
+  }
+
+  addTimeBankAdjustments(items: TimeBankAdjustment[]): void {
+    this.appendRows(
+      SHEETS.timeBank,
+      items.map((a) => ({ id: a.id, 人員: a.staffId, 日期: a.date, 分鐘: String(a.minutes), 原因: a.reason, 操作者: a.actor, 時間: a.at })),
+    );
   }
 
   addAttendance(forms: AttendanceForm[]): void {
@@ -472,6 +502,22 @@ export class SheetRepository implements Repository {
     if (v instanceof Date) return Utilities.formatDate(v, this.timeZone, 'HH:mm');
     const m = this.text(v).match(/^(\d{1,2}):(\d{2})/);
     return m ? `${m[1].padStart(2, '0')}:${m[2]}` : null;
+  }
+
+  /**
+   * Punch time: a time or date-time cell (Date), or text such as "7:55",
+   * "07:55:12" or "2027-01-04 07:55". Null when blank or unreadable.
+   */
+  private clock(v: unknown): string | null {
+    if (v instanceof Date) return Utilities.formatDate(v, this.timeZone, 'HH:mm');
+    if (typeof v === 'number' && v >= 0 && v < 1) {
+      // A time value that reached us as a day fraction.
+      const m = Math.round(v * 1440) % 1440;
+      return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    }
+    const m = this.text(v).match(/(?:^|\s|T)(\d{1,2}):(\d{2})(?::\d{2})?$/);
+    if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return null;
+    return `${m[1].padStart(2, '0')}:${m[2]}`;
   }
 
   /** Sheets may hand back a Date object or text for a date cell. */

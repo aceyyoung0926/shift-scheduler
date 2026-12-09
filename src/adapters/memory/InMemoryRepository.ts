@@ -17,10 +17,12 @@ import type {
   LeaveRequest,
   OvertimeSignup,
   Period,
+  Punch,
   RosterEntry,
   ShiftUnavailability,
   SpecialDay,
   Staff,
+  TimeBankAdjustment,
 } from '../../domain/types';
 
 export interface MemoryData {
@@ -35,6 +37,8 @@ export interface MemoryData {
   overtime?: OvertimeSignup[];
   shiftTimes?: ShiftTime[];
   attendance?: AttendanceForm[];
+  punches?: Punch[];
+  timeBank?: TimeBankAdjustment[];
   audit?: AuditEntry[];
   notices?: NoticeRecord[];
 }
@@ -85,6 +89,18 @@ export class InMemoryRepository implements Repository {
 
   listAttendance(from: IsoDate, to: IsoDate): AttendanceForm[] {
     return (this.data.attendance ?? []).filter((f) => f.date >= from && f.date <= to).map((f) => ({ ...f, shifts: [...f.shifts] }));
+  }
+
+  listPunches(from: IsoDate, to: IsoDate): Punch[] {
+    return (this.data.punches ?? []).filter((p) => p.date >= from && p.date <= to).map((p) => ({ ...p }));
+  }
+
+  listTimeBankAdjustments(): TimeBankAdjustment[] {
+    return (this.data.timeBank ?? []).map((a) => ({ ...a }));
+  }
+
+  addTimeBankAdjustments(items: TimeBankAdjustment[]): void {
+    this.data.timeBank = [...(this.data.timeBank ?? []), ...items.map((a) => ({ ...a }))];
   }
 
   addAttendance(forms: AttendanceForm[]): void {

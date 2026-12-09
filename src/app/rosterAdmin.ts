@@ -1,5 +1,5 @@
 import { addDays, isIsoDate } from '../domain/dates';
-import type { IsoDate, Period, PeriodStatus, Role, RosterEntry, ShiftCode } from '../domain/types';
+import { isRegular, type IsoDate, type Period, type PeriodStatus, type Role, type RosterEntry, type ShiftCode } from '../domain/types';
 import type { ImproveOptions } from '../scheduler/improve';
 import { reviewRoster } from '../scheduler/review';
 import { checkRoster } from '../scheduler/checker';
@@ -34,6 +34,8 @@ export interface DraftStaff {
   name: string;
   role: Role;
   allowedShifts: ShiftCode[];
+  /** 預存時數 enabled: the 店長 may add 補班 days for this person. */
+  timeBank: boolean;
 }
 
 export interface DraftView {
@@ -62,6 +64,8 @@ export interface EditInput {
   from?: string;
   /** Who takes the slot (omit to remove someone). */
   to?: string;
+  /** "yes": add `to` as 補班 (預存時數), not counted as a working day. */
+  makeup?: string;
 }
 
 export interface EditResult {
@@ -117,6 +121,7 @@ export function buildSchedulerInput(deps: Deps, period: Period, seed = 1): Sched
     },
     history: deps.repo
       .listRoster(addDays(startDate, -HISTORY_DAYS), addDays(startDate, -1))
+      .filter(isRegular)
       .map((e) => ({ date: e.date, shift: e.shift, staffId: e.staffId })),
     seed,
     specialDays: deps.repo.listSpecialDays(startDate, endDate),
@@ -131,9 +136,12 @@ export function buildSchedulerInput(deps: Deps, period: Period, seed = 1): Sched
 const periodRoster = (deps: Deps, p: Period): RosterEntry[] =>
   deps.repo.listRoster(p.startDate, p.endDate).filter((e) => e.periodId === p.id);
 
+/** The slots the rules apply to: 補班 days are extra and never checked or counted. */
+const regularRoster = (deps: Deps, p: Period): RosterEntry[] => periodRoster(deps, p).filter(isRegular);
+
 function draftOf(deps: Deps, viewer: Viewer, t: Target): DraftView {
   const input = buildSchedulerInput(deps, t.period);
-  const review = reviewRoster(input, periodRoster(deps, t.period));
+  const review = reviewRoster(input, regularRoster(deps, t.period));
   const periods = windowsAround(deps, loadRules(deps.repo)).map((w) => ({ id: w.periodId, startDate: w.startDate, endDate: w.endDate }));
   return {
     period: t.period,
@@ -143,7 +151,7 @@ function draftOf(deps: Deps, viewer: Viewer, t: Target): DraftView {
     grid: buildPeriodGrid(deps, viewer, t.period, periods.length ? periods : [summary(t.period)]),
     ...review,
     pendingLeaves: input.leaves.filter((l) => l.status === 'pending').length,
-    staff: input.staff.map((s) => ({ id: s.id, name: s.name, role: s.role, allowedShifts: s.allowedShifts })),
+    staff: input.staff.map((s) => ({ id: s.id, name: s.name, role: s.role, allowedShifts: s.allowedShifts, timeBank: !!s.timeBank })),
   };
 }
 
@@ -165,16 +173,23 @@ export function autoSchedule(deps: Deps, viewer: Viewer, periodId?: string, opti
   // blocked for its duration; the preview re-checks against fresh data.
   const seed = (deps.clock.now() % 2_147_483_647) || 1;
   const startedAt = deps.clock.now();
-  const result = schedule(buildSchedulerInput(deps, t.period, seed), { timeLimitMs: AUTO_TIME_LIMIT_MS, ...options });
+  const input = buildSchedulerInput(deps, t.period, seed);
+  // A 補班 day stays a 補班 day: the scheduler leaves that person off both shifts.
+  for (const e of periodRoster(deps, t.period).filter((x) => !isRegular(x))) {
+    for (const shift of ['early', 'late'] as const) input.unavailability.push({ periodId: t.period.id, staffId: e.staffId, date: e.date, shift });
+  }
+  const result = schedule(input, { timeLimitMs: AUTO_TIME_LIMIT_MS, ...options });
 
   deps.repo.runExclusive(() => {
     const fresh = deps.repo.listPeriods().find((p) => p.id === t.period.id);
     if (fresh?.status === 'published') throw new AppError('ALREADY', '這一期剛剛已發佈');
     if (!fresh) deps.repo.savePeriod(t.period);
-    deps.repo.replacePeriodRoster(
-      t.period.id,
-      result.assignments.map((a) => ({ periodId: t.period.id, ...a, source: 'auto' as const })),
-    );
+    // 補班 days are the 店長's own additions for 預存時數: a re-run keeps them.
+    const makeup = periodRoster(deps, t.period).filter((e) => !isRegular(e));
+    deps.repo.replacePeriodRoster(t.period.id, [
+      ...result.assignments.map((a) => ({ periodId: t.period.id, ...a, source: 'auto' as const })),
+      ...makeup,
+    ]);
     const missing = result.gaps.reduce((n, g) => n + g.missing, 0);
     deps.repo.appendAudits([
       {
@@ -211,32 +226,42 @@ export function editRoster(deps: Deps, viewer: Viewer, req: EditInput): EditResu
   const to = req.to || undefined;
   if (!from && !to) throw new AppError('INVALID_INPUT', '請選擇要換下或排上的人');
   if (from === to) throw new AppError('INVALID_INPUT', '換上的人和原本的人相同');
+  const makeup = req.makeup === 'yes';
+  if (makeup && (from || !to)) throw new AppError('INVALID_INPUT', '補班只能排上一個人');
 
   const warnings = deps.repo.runExclusive(() => {
     const staff = deps.repo.listStaff();
     const nameOf = (id: string) => staff.find((s) => s.id === id)?.name ?? id;
     if (to && !staff.some((s) => s.id === to)) throw new AppError('NOT_FOUND', `名單上沒有這個人：${to}`);
+    if (makeup && !staff.find((s) => s.id === to)?.timeBank) {
+      throw new AppError('INVALID_INPUT', `${nameOf(to!)} 沒有啟用預存時數，不能排補班`);
+    }
 
     const roster = periodRoster(deps, period);
     const onSlot = (id: string) => (e: RosterEntry) => e.date === date && e.shift === shift && e.staffId === id;
     const leaving = from ? roster.find(onSlot(from)) : undefined;
     if (from && !leaving) throw new AppError('NOT_FOUND', `${nameOf(from)} 已經不在這一班了，請重新整理`);
     if (to && roster.some(onSlot(to))) throw new AppError('ALREADY', `${nameOf(to)} 已經在這一班了`);
+    if (leaving && to && !isRegular(leaving)) throw new AppError('INVALID_INPUT', '補班不能換人，請先移除再排上');
 
     const at = isoSeconds(deps.clock.now());
     const next = roster.filter((e) => e !== leaving);
-    if (to) {
+    if (to && makeup) {
+      next.push({ periodId: period.id, date, shift, staffId: to, source: 'makeup', modifiedAt: at, originalStaffId: null });
+    } else if (to) {
       // Keep the person from before the first manual change, not an intermediate one.
       const original = leaving ? (leaving.source === 'manual' && leaving.modifiedAt ? leaving.originalStaffId ?? null : leaving.staffId) : null;
       next.push({ periodId: period.id, date, shift, staffId: to, source: 'manual', modifiedAt: at, originalStaffId: original });
     }
 
     const input = buildSchedulerInput(deps, period);
-    const before = new Set(checkRoster(input, roster).map(violationKey));
-    const warnings = checkRoster(input, next).filter((v) => !before.has(violationKey(v)));
+    const before = new Set(checkRoster(input, roster.filter(isRegular)).map(violationKey));
+    const warnings = checkRoster(input, next.filter(isRegular)).filter((v) => !before.has(violationKey(v)));
 
     deps.repo.replacePeriodRoster(period.id, next);
-    const what = from && to ? `${nameOf(from)} → ${nameOf(to)}` : to ? `排上 ${nameOf(to)}` : `移除 ${nameOf(from!)}`;
+    const wasMakeup = !!leaving && !isRegular(leaving);
+    const what =
+      from && to ? `${nameOf(from)} → ${nameOf(to)}` : to ? `排上${makeup ? '補班' : ''} ${nameOf(to)}` : `移除${wasMakeup ? '補班' : ''} ${nameOf(from!)}`;
     const audit: AuditEntry = {
       at,
       actor: viewer.email,

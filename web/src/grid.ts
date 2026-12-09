@@ -33,6 +33,7 @@ export interface GridOptions {
 function cellHtml(c: GridCell, shift: 'early' | 'late', colClass: string, attrs: string, selected: boolean): string {
   const sel = selected ? ' sel' : '';
   if (c.kind === 'on') {
+    if (c.makeup) return `<td class="${colClass} on ${shift} makeup${sel}" title="補班（預存時數，不算上班天數）"${attrs}>補</td>`;
     if (c.manual) {
       const title = `手動調整 ${taipeiShort(c.manual.at)}${c.manual.originalName ? `，原本：${c.manual.originalName}` : ''}`;
       return `<td class="${colClass} on ${shift} manual${sel}" title="${esc(title)}"${attrs}>●</td>`;
@@ -112,5 +113,5 @@ export function gridHtml(grid: PeriodGrid): string {
       <button class="nav" ${next ? `data-period="${next.id}"` : 'disabled'} aria-label="下一期">▶</button>
     </header>
     ${gridTableHtml(grid)}
-    <p class="legend">● 上班　休 休假　特 特休　年 年假　× 不排此班　人數＝藥師+助理　假 國定假日　早 只開早班　加 加班日</p>`;
+    <p class="legend">● 上班　補 補班　休 休假　特 特休　年 年假　× 不排此班　人數＝藥師+助理　假 國定假日　早 只開早班　加 加班日</p>`;
 }

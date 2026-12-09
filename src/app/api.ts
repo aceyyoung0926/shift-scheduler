@@ -31,6 +31,7 @@ import {
   type AttendanceInput,
 } from './attendance';
 import { parseDecision } from './forms';
+import { adjustTimeBank, getMyTimeBank, getTimeBankAdmin } from './timeBank';
 
 const list = (raw: string | undefined) => (raw ?? '').split(',').map((d) => d.trim()).filter(Boolean);
 import type { Deps } from './ports';
@@ -75,6 +76,8 @@ const staffActions: Record<string, Handler> = {
   submitAttendance: (deps, viewer, req) => submitAttendance(deps, viewer, attendanceInput(req)),
   resubmitAttendance: (deps, viewer, req) => resubmitAttendance(deps, viewer, req.formId, attendanceInput(req)),
   withdrawAttendance: (deps, viewer, req) => withdrawAttendance(deps, viewer, req.formId),
+  // 預存時數: the viewer's own account (enabled: false when not in use).
+  myTimeBank: (deps, viewer) => getMyTimeBank(deps, viewer),
 };
 
 const attendanceInput = (req: ApiRequest): AttendanceInput => ({
@@ -98,6 +101,7 @@ const adminViewActions: Record<string, Handler> = {
   // month: YYYY-MM, default this month.
   adminAttendance: (deps, viewer, req) => getAttendanceAdmin(deps, viewer, req.month || undefined),
   adminAttendanceDay: (deps, viewer, req) => getAttendanceDay(deps, viewer, req.date, req.staffId),
+  adminTimeBank: (deps) => getTimeBankAdmin(deps),
 };
 
 /**
@@ -120,15 +124,18 @@ const adminActions: Record<string, Handler> = {
   adminCancelLeaves: (deps, viewer, req) => cancelFor(deps, viewer, list(req.leaveIds), req.periodId || undefined),
   // Roster flow. periodId defaults to the period being registered for / scheduled.
   adminAutoSchedule: (deps, viewer, req) => autoSchedule(deps, viewer, req.periodId || undefined),
-  // from / to: staff ids; replace (both), add (to only) or remove (from only).
+  // from / to: staff ids; replace (both), add (to only) or remove (from only). makeup: "yes" = add as 補班.
   adminEditRoster: (deps, viewer, req) =>
-    editRoster(deps, viewer, { periodId: req.periodId, date: req.date, shift: req.shift, from: req.from, to: req.to }),
+    editRoster(deps, viewer, { periodId: req.periodId, date: req.date, shift: req.shift, from: req.from, to: req.to, makeup: req.makeup }),
   adminPublishRoster: (deps, viewer, req) => publishRoster(deps, viewer, req.periodId || undefined),
   // payload: JSON-encoded ImportPayload; dryRun: "false" to write, anything else previews.
   adminImportPeriod: (deps, _viewer, req) =>
     importPeriod(deps, parsePayload<ImportPayload>(req.payload), req.dryRun !== 'false'),
   // 代填: approved at once (the 店長本人's own goes to the 主管).
   adminFileAttendance: (deps, viewer, req) => fileAttendanceFor(deps, viewer, req.staffId, attendanceInput(req)),
+  // 預存時數 manual change. minutes: signed integer; reason required; date defaults to today.
+  adminAdjustTimeBank: (deps, viewer, req) =>
+    adjustTimeBank(deps, viewer, { staffId: req.staffId, minutes: req.minutes, reason: req.reason, date: req.date }),
 };
 
 function parsePayload<T>(raw: string | undefined): T {

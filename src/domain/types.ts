@@ -18,6 +18,8 @@ export interface Staff {
   endDate: IsoDate | null;
   /** 時段組 (Shifts tab): only the shift start/end times differ. Blank = default group. */
   timeGroup?: string;
+  /** 預存時數 enabled by the 店長: early leave is taken from the account, 補班 adds to it. */
+  timeBank?: boolean;
 }
 
 export type PeriodStatus = 'notOpen' | 'registering' | 'scheduling' | 'published';
@@ -31,7 +33,14 @@ export interface Period {
   publishedAt?: string | null;
 }
 
-export type RosterSource = 'auto' | 'manual' | 'import';
+/**
+ * `makeup` = 補班: an extra day the 店長 adds so a 預存時數 person can bank
+ * time. Shown on the roster but never counted (headcount, week days, rules).
+ */
+export type RosterSource = 'auto' | 'manual' | 'import' | 'makeup';
+
+/** A regular roster slot (anything but 補班). */
+export const isRegular = (e: { source: RosterSource }): boolean => e.source !== 'makeup';
 
 export interface RosterEntry {
   periodId: string;
@@ -170,4 +179,28 @@ export interface AttendanceForm {
   decidedAt: string | null;
   /** Reason given when returning, rejecting or voiding. */
   note: string;
+}
+
+// ---- 預存時數 (time bank) ----
+
+/** One day of punch-clock data (Punches tab, pulled in by IMPORTRANGE). "HH:MM" Taipei time. */
+export interface Punch {
+  staffId: string;
+  date: IsoDate;
+  clockIn: string | null;
+  clockOut: string | null;
+}
+
+/** 店長's manual change to a 預存時數 account (opening balance, missed punches…). */
+export interface TimeBankAdjustment {
+  id: string;
+  staffId: string;
+  date: IsoDate;
+  /** Signed minutes: positive adds, negative takes away. */
+  minutes: number;
+  reason: string;
+  /** Email of the 店長 who made it. */
+  actor: string;
+  /** ISO 8601 with seconds. */
+  at: string;
 }

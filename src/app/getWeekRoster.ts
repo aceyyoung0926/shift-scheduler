@@ -1,5 +1,5 @@
 import { addDays, datesFrom, isIsoDate, mondayOf, weekdayIndex } from '../domain/dates';
-import type { IsoDate, Period, Role, ShiftCode, Staff } from '../domain/types';
+import { isRegular, type IsoDate, type Period, type Role, type ShiftCode, type Staff } from '../domain/types';
 import { managedWindow } from './leave';
 import { when } from './notify';
 import { AppError } from './errors';
@@ -10,6 +10,8 @@ export interface RosterPerson {
   name: string;
   role: Role;
   isMe: boolean;
+  /** 補班 (預存時數): there, but an extra day. */
+  makeup?: true;
 }
 
 export interface DayRoster {
@@ -24,8 +26,8 @@ export interface DayRoster {
 export interface MyWeek {
   staffId: string;
   name: string;
-  shifts: { date: IsoDate; weekday: number; shift: ShiftCode }[];
-  /** Number of distinct days worked this week. */
+  shifts: { date: IsoDate; weekday: number; shift: ShiftCode; makeup?: true }[];
+  /** Number of distinct days worked this week (補班 not counted). */
   days: number;
 }
 
@@ -76,11 +78,13 @@ export function getWeekRoster(deps: Deps, input: GetWeekRosterInput = {}): WeekR
     ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || staffOrder.get(a.id)! - staffOrder.get(b.id)!;
 
   const peopleOn = (date: IsoDate, shift: ShiftCode): RosterPerson[] => {
-    const ids = new Set(entries.filter((e) => e.date === date && e.shift === shift).map((e) => e.staffId));
+    const on = entries.filter((e) => e.date === date && e.shift === shift);
+    const makeup = new Set(on.filter((e) => !isRegular(e)).map((e) => e.staffId));
+    const ids = new Set(on.map((e) => e.staffId));
     return [...ids]
       .map((id) => staffById.get(id)!)
       .sort(byRoleThenSheetOrder)
-      .map((s) => ({ id: s.id, name: s.name, role: s.role, isMe: s.id === meStaff?.id }));
+      .map((s) => ({ id: s.id, name: s.name, role: s.role, isMe: s.id === meStaff?.id, ...(makeup.has(s.id) ? { makeup: true as const } : {}) }));
   };
 
   const days: DayRoster[] = datesFrom(weekStart, 7).map((date) => ({
@@ -96,13 +100,16 @@ export function getWeekRoster(deps: Deps, input: GetWeekRosterInput = {}): WeekR
     const shifts = days.flatMap((d) =>
       (['early', 'late'] as const)
         .filter((shift) => d[shift].some((p) => p.isMe))
-        .map((shift) => ({ date: d.date, weekday: d.weekday, shift })),
+        .map((shift) => {
+          const makeup = d[shift].find((p) => p.isMe)?.makeup;
+          return { date: d.date, weekday: d.weekday, shift, ...(makeup ? { makeup } : {}) };
+        }),
     );
     me = {
       staffId: meStaff.id,
       name: meStaff.name,
       shifts,
-      days: new Set(shifts.map((s) => s.date)).size,
+      days: new Set(shifts.filter((s) => !s.makeup).map((s) => s.date)).size,
     };
   }
 
