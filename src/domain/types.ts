@@ -16,6 +16,8 @@ export interface Staff {
   email: string;
   startDate: IsoDate | null;
   endDate: IsoDate | null;
+  /** 時段組 (Shifts tab): only the shift start/end times differ. Blank = default group. */
+  timeGroup?: string;
 }
 
 export type PeriodStatus = 'notOpen' | 'registering' | 'scheduling' | 'published';

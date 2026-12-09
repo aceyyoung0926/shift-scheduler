@@ -121,6 +121,53 @@ describe('submitting an attendance exception', () => {
     expect(submit('a1', { late: '08:20' }).lateMinutes).toBe(20);
   });
 
+  describe('time groups (時段組)', () => {
+    const groupTimes = [
+      { group: '', shift: 'early', start: '07:30', end: '16:00' },
+      { group: '', shift: 'late', start: '15:00', end: '23:00' },
+      { group: 'B', shift: 'early', start: '08:00', end: '16:30' },
+      { group: 'B', shift: 'late', start: '14:30', end: '22:30' },
+    ];
+    function grouped(groups: Record<string, string>) {
+      const ctx = setup();
+      const data = (ctx.repo as unknown as { data: { shiftTimes: unknown; staff: Staff[] } }).data;
+      data.shiftTimes = groupTimes.map((t) => ({ ...t }));
+      data.staff = data.staff.map((s) => ({ ...s, timeGroup: groups[s.id] ?? '' }));
+      return ctx;
+    }
+
+    it('gives each person the times of their own group on the same shift', () => {
+      const { call, submit } = grouped({ a1: 'B' });
+      expect(data<{ start: string; end: string }>(call('a1', 'attendanceDay', { date: TUE }))).toMatchObject({ start: '08:00', end: '16:30' });
+      expect(data<{ start: string; end: string }>(call('a3', 'attendanceDay', { date: TUE }))).toMatchObject({ start: '07:30', end: '16:00' });
+      const b = submit('a1', { late: '08:20', early: '16:00' });
+      expect(b).toMatchObject({ shiftStart: '08:00', shiftEnd: '16:30', lateMinutes: 20, earlyMinutes: 30 });
+      const d = submit('a3', { late: '08:20', early: '15:30' });
+      expect(d).toMatchObject({ shiftStart: '07:30', shiftEnd: '16:00', lateMinutes: 50, earlyMinutes: 30 });
+    });
+
+    it('uses the group for the late shift too', () => {
+      const { submit } = grouped({ a2: 'B' });
+      expect(submit('a2', { late: '15:00' })).toMatchObject({ shiftStart: '14:30', lateMinutes: 30 });
+    });
+
+    it('falls back to the default group when the group is blank, unknown or misses a shift', () => {
+      const { submit } = grouped({ a1: 'Z', a3: '' });
+      expect(submit('a1', { late: '08:00' })).toMatchObject({ shiftStart: '07:30', lateMinutes: 30 });
+      expect(submit('a3', { late: '08:00' })).toMatchObject({ shiftStart: '07:30', lateMinutes: 30 });
+      // Group C defines only the late shift: its early shift uses the default group.
+      const c = grouped({ a1: 'C' });
+      (c.repo as unknown as { data: { shiftTimes: unknown[] } }).data.shiftTimes.push({ group: 'C', shift: 'late', start: '16:00', end: '23:30' });
+      expect(c.submit('a1', { late: '08:00' })).toMatchObject({ shiftStart: '07:30' });
+    });
+
+    it('falls back to the built-in times when the Shifts tab has no default rows', () => {
+      const { repo, submit } = grouped({});
+      (repo as unknown as { data: { shiftTimes: unknown } }).data.shiftTimes = [{ group: 'B', shift: 'early', start: '08:00', end: '16:30' }];
+      expect(submit('a1', { late: '08:00' })).toMatchObject({ shiftStart: '07:30', lateMinutes: 30 });
+    });
+  });
+
   it('validates the input', () => {
     const { call, base } = setup();
     const bad = (p: Record<string, string>) => error(call('a1', 'submitAttendance', { ...base, ...p }));

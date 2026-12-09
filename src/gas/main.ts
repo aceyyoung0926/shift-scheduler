@@ -98,6 +98,16 @@ export function setupSheets(): string {
       sheet.setFrozenRows(1);
       // Plain text everywhere so dates stay YYYY-MM-DD and ids stay strings.
       sheet.getRange(1, 1, sheet.getMaxRows(), def.headers.length).setNumberFormat('@');
+    } else {
+      // Existing tab: append header columns added in later versions; data stays as is.
+      const width = sheet.getLastColumn();
+      const have = sheet.getRange(1, 1, 1, width).getValues()[0].map((h) => String(h).trim());
+      const missing = def.headers.filter((h) => !have.includes(h));
+      if (missing.length) {
+        sheet.getRange(1, width + 1, 1, missing.length).setValues([missing]).setFontWeight('bold');
+        sheet.getRange(1, width + 1, sheet.getMaxRows(), missing.length).setNumberFormat('@');
+        log.push(`added columns to ${def.name}: ${missing.join(', ')}`);
+      }
     }
     return sheet;
   };
