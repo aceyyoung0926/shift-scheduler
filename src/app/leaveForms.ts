@@ -6,6 +6,8 @@ import {
   type LeaveForm,
   type LeaveFormDay,
   type LeaveKind,
+  type LeavePay,
+  type LeavePayrollRow,
   type Period,
   type Reviewer,
   type RosterChange,
@@ -24,6 +26,7 @@ import {
   isLive,
   isOverdue,
   pendingStatusFor,
+  requireReviewer,
   reviewerOf,
   statusAfter,
   waitingFor,
@@ -32,13 +35,15 @@ import {
 import { taipeiInstant } from './leave';
 import type { AuditEntry, Deps } from './ports';
 import { buildSchedulerInput } from './rosterAdmin';
-import { loadRules, type Rules } from './rules';
+import { loadRules, type RuleName, type Rules } from './rules';
 
-// 請假單 (plan §10 points 2, 7, 10–14, 16, 18): absence after the roster is
-// published, or of a type 休假登記 does not offer. Two levels (店長 → 主管);
-// the 主管's level, pay and 全勤 come with V4. The 店長's approval changes the
-// published roster for whole shifts: the 職務代理人 takes the slot, or it is
-// removed and shows as a gap. 取消請假 puts it back while the time is still ahead.
+// 請假單 (plan §10 points 2, 7, 8–14, 16, 18, 20): absence after the roster is
+// published, or of a type 休假登記 does not offer. Two levels (店長 → 主管).
+// The 店長's approval changes the published roster for whole shifts: the
+// 職務代理人 takes the slot, or it is removed and shows as a gap (the 店長本人's
+// own form: at the 主管's approval). The 主管's approval sets 工資給付 and 全勤
+// (defaults per type in Rules) and puts the form on the LeavePayroll tab that
+// payroll-calculator reads. 取消請假 puts the roster back while the time is still ahead.
 
 export const LEAVE_KIND_LABEL: Record<LeaveKind, string> = {
   business: '公差',
@@ -52,6 +57,31 @@ export const LEAVE_KIND_LABEL: Record<LeaveKind, string> = {
   special: '特休',
   other: '其他',
 };
+
+export const LEAVE_PAY_LABEL: Record<LeavePay, string> = { full: '發給', half: '折半', none: '不給' };
+
+/** The 主管's choice on a form: 工資給付 and 扣全勤 (null = not chosen). */
+export interface PayChoice {
+  pay: LeavePay | null;
+  deductAttendance: boolean | null;
+}
+
+/** Defaults from the Rules row 請假預設：<假別>, e.g. "不給・扣"; blank (其他) = none. */
+export function payDefaults(rules: Rules, kind: LeaveKind): PayChoice {
+  const raw = rules.text(`請假預設：${LEAVE_KIND_LABEL[kind]}` as RuleName);
+  const pay: LeavePay | null = raw.includes('折半') ? 'half' : raw.includes('不給') ? 'none' : raw.includes('發給') ? 'full' : null;
+  const deductAttendance = raw.includes('不扣') ? false : raw.includes('扣') ? true : null;
+  return { pay, deductAttendance };
+}
+
+/** What the 主管 sends with an approval or a change: raw request strings, blank = keep / default. */
+export interface OwnerChoiceInput {
+  kind?: string;
+  /** full | half | none. */
+  pay?: string;
+  /** yes | no. */
+  deduct?: string;
+}
 
 /** Most days one form may cover. */
 const MAX_DAYS = 31;
@@ -264,8 +294,17 @@ function daysAhead(deps: Deps, form: LeaveForm): IsoDate[] {
   return [...dayStarts(deps, form)].filter(([, start]) => start > now).map(([date]) => date);
 }
 
-/** 店長已核准 and not cancelled: 取消請假 applies. */
-const managerApproved = (f: LeaveForm) => !!f.managerApprovedAt && (f.status === 'ownerPending' || f.status === 'approved');
+/**
+ * The roster already reflects the form (店長已核准, or 主管已核准 for the 店長本人's
+ * own), and it is not cancelled: 取消請假 applies. A form the 主管 returned
+ * after the 店長 approved it counts too: the roster stays changed meanwhile.
+ */
+const rosterApplied = (f: LeaveForm) =>
+  f.status === 'approved' || (!!f.managerApprovedAt && (f.status === 'ownerPending' || f.status === 'returned'));
+
+/** The applicant may still withdraw: nobody has approved it yet. */
+const withdrawable = (f: LeaveForm) =>
+  !f.managerApprovedAt && (f.status === 'managerPending' || f.status === 'returned' || f.status === 'ownerPending');
 
 /** One-line summary for the AuditLog and lists, e.g. "1/12–1/13 病假 2 天" or "1/12 事假 13:00–16:00（3 小時）". */
 export function summarize(f: Pick<LeaveForm, 'kind' | 'days' | 'from' | 'to' | 'hours'>): string {
@@ -370,33 +409,43 @@ export interface LeaveFormView extends LeaveForm {
   authority: Reviewer;
   /** Names of the 職務代理人, by Staff id. */
   names: Record<string, string>;
-  can: { withdraw: boolean; resubmit: boolean; decide: boolean; cancel: boolean };
+  /**
+   * decide: the level it waits for is open to this viewer (店長's level: 店長 or
+   * 主管; 主管's level: 主管 only). edit: the 主管 may change an approved form.
+   */
+  can: { withdraw: boolean; resubmit: boolean; decide: boolean; cancel: boolean; edit: boolean };
   /** Days 取消請假 may still take off (not started yet); empty when it cannot be cancelled. */
   cancellable: IsoDate[];
+  /** For the 主管 only: the Rules defaults of the form's type. pay / 全勤 / 主管核准 fields are hidden from everyone else. */
+  defaults: PayChoice | null;
 }
 
 function viewOf(deps: Deps, viewer: Viewer, rules: Rules, f: LeaveForm, names: Map<string, string>): LeaveFormView {
   const authority = waitingFor(f.status) ?? authorityFor(rules, f.staffId);
   const me = reviewerOf(viewer);
   const own = viewer.staffId === f.staffId;
-  const notApproved = f.status === 'managerPending' || f.status === 'returned' || (f.status === 'ownerPending' && !f.managerApprovedAt);
-  const cancellable = me && managerApproved(f) ? daysAhead(deps, f) : [];
+  const cancellable = me && rosterApplied(f) ? daysAhead(deps, f) : [];
+  const owner = me === 'owner';
+  const hidden = owner ? {} : { pay: null, deductAttendance: null, ownerApprovedBy: null, ownerApprovedAt: null };
   const ids = [f.staffId, ...f.days.map((d) => d.substitute).filter((x): x is string => !!x)];
   return {
     ...f,
+    ...hidden,
     name: names.get(f.staffId) ?? f.staffId,
     kindLabel: LEAVE_KIND_LABEL[f.kind],
     statusLabel: f.status === 'ownerPending' && f.managerApprovedAt ? '店長已核准・待主管核准' : FORM_STATUS_LABEL[f.status],
     authority,
     names: Object.fromEntries(ids.map((id) => [id, names.get(id) ?? id])),
     can: {
-      withdraw: own && notApproved,
+      withdraw: own && withdrawable(f),
       resubmit: own && f.status === 'returned',
-      // The 店長's level, open to the 主管 too; the 主管's own level comes with V4.
-      decide: f.status === 'managerPending' && !!me,
+      // The 店長's level is open to the 主管 too; the 主管's level only to the 主管.
+      decide: (f.status === 'managerPending' && !!me) || (f.status === 'ownerPending' && owner),
       cancel: cancellable.length > 0,
+      edit: f.status === 'approved' && owner,
     },
     cancellable,
+    defaults: owner ? payDefaults(rules, f.kind) : null,
   };
 }
 
@@ -425,6 +474,7 @@ function changeForm<T = undefined>(
     const saved = { ...out.form, updatedAt: now };
     deps.repo.updateLeaveForms([saved]);
     deps.repo.appendAudits([audit(now, viewer, out.action, saved, out.detail)]);
+    if (form.status === 'approved' || saved.status === 'approved') syncLeavePayroll(deps, rules);
     return { form: saved, extra: out.extra };
   });
 }
@@ -477,6 +527,10 @@ function create(deps: Deps, viewer: Viewer, staffId: string, input: LeaveFormInp
       managerApprovedBy: null,
       managerApprovedAt: null,
       rosterChanges: [],
+      pay: null,
+      deductAttendance: null,
+      ownerApprovedBy: null,
+      ownerApprovedAt: null,
     };
     let detail: string | undefined;
     // A form the 店長 fills in counts as approved by the 店長 (the 店長本人's own still goes to the 主管 first).
@@ -520,10 +574,28 @@ export function resubmitLeaveForm(deps: Deps, viewer: Viewer, id: string | undef
   return changeForm(deps, viewer, id, (form, rules) => {
     if (form.staffId !== me) throw new AppError('FORBIDDEN', '只能修改自己的請假單');
     if (form.status !== 'returned') throw new AppError('INVALID_INPUT', '只有被退回的請假單可以修改重送');
-    const { fields } = buildFields(deps, me, input, form.id);
     const to = form.returnedBy ?? authorityFor(rules, me);
+    // The 店長 already approved it, so the roster has changed: the days stay, only the type and the text may change.
+    const fields = form.managerApprovedAt ? fixedDayFields(form, input) : buildFields(deps, me, input, form.id).fields;
     return { form: { ...form, ...fields, status: pendingStatusFor(to), returnedBy: null }, action: '請假單重送' };
   }).form;
+}
+
+/** A returned form the roster already reflects: type, reason and proof may change, the days may not. */
+function fixedDayFields(form: LeaveForm, input: LeaveFormInput): Pick<LeaveForm, 'kind' | 'reason' | 'hasProof'> {
+  const kind = parseKind(input.kind ?? form.kind, form);
+  const reason = (input.reason ?? '').trim().slice(0, 500);
+  if (kind === 'other' && !reason) throw new AppError('INVALID_INPUT', '假別選「其他」時請說明原因');
+  if (input.proof !== 'yes' && input.proof !== 'no') throw new AppError('INVALID_INPUT', '請選擇證明文件有或無');
+  return { kind, reason, hasProof: input.proof === 'yes' };
+}
+
+/** A type the form may take: 特休 only for whole shifts. */
+function parseKind(raw: string, form: Pick<LeaveForm, 'from'>): LeaveKind {
+  const kind = raw as LeaveKind;
+  if (!(kind in LEAVE_KIND_LABEL)) throw new AppError('INVALID_INPUT', '請選擇假別');
+  if (kind === 'special' && form.from) throw new AppError('INVALID_INPUT', '特休只能整班請');
+  return kind;
 }
 
 /** Withdraws the colleague's own form before the 店長 approves it. */
@@ -531,8 +603,7 @@ export function withdrawLeaveForm(deps: Deps, viewer: Viewer, id: string | undef
   const me = requireStaff(viewer);
   return changeForm(deps, viewer, id, (form) => {
     if (form.staffId !== me) throw new AppError('FORBIDDEN', '只能撤回自己的請假單');
-    const open = form.status === 'managerPending' || form.status === 'returned' || (form.status === 'ownerPending' && !form.managerApprovedAt);
-    if (!open) {
+    if (!withdrawable(form)) {
       const why = form.managerApprovedAt ? '店長已核准，要取消請找店長' : `${FORM_STATUS_LABEL[form.status]}的請假單不能撤回`;
       throw new AppError('INVALID_INPUT', why);
     }
@@ -550,6 +621,8 @@ export interface LeaveFormAdminView {
   forms: LeaveFormView[];
   /** Colleagues the 店長 / 主管 may fill in for. */
   staff: { staffId: string; name: string }[];
+  /** For the 主管 only: Rules defaults of every type (to refill the choice when the type is changed). */
+  payDefaults: Record<LeaveKind, PayChoice> | null;
 }
 
 export function getLeaveFormAdmin(deps: Deps, viewer: Viewer, month?: string): LeaveFormAdminView {
@@ -561,7 +634,7 @@ export function getLeaveFormAdmin(deps: Deps, viewer: Viewer, month?: string): L
   const names = new Map(staff.map((s) => [s.id, s.name]));
   const view = (f: LeaveForm) => viewOf(deps, viewer, rules, f, names);
   const pending = recentForms(deps)
-    // Both may decide the 店長's level; the 主管 also sees what waits for the 主管.
+    // Both may decide the 店長's level; the 主管 also sees what waits for the 主管 (店長已核准, or the 店長本人's own).
     .filter((f) => f.status === 'managerPending' || (me === 'owner' && f.status === 'ownerPending'))
     .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt))
     .map(view);
@@ -572,32 +645,172 @@ export function getLeaveFormAdmin(deps: Deps, viewer: Viewer, month?: string): L
     month: m,
     forms,
     staff: staff.filter((s) => employedOn(s, today) || (s.endDate ?? '') >= addDays(today, -62)).map((s) => ({ staffId: s.id, name: s.name })),
+    payDefaults:
+      me === 'owner'
+        ? (Object.fromEntries((Object.keys(LEAVE_KIND_LABEL) as LeaveKind[]).map((k) => [k, payDefaults(rules, k)])) as Record<LeaveKind, PayChoice>)
+        : null,
   };
 }
 
 /**
- * The 店長's level: 核准 (roster changed, on to the 主管), 退回修改 (needs a
- * reason) or 駁回 (roster untouched). The 主管 may act on it too. The 主管's
- * own level comes with V4.
+ * Decides the level the form waits for. The 店長's level (店長 or 主管):
+ * 核准 (roster changed, on to the 主管), 退回修改 (needs a reason) or 駁回
+ * (roster untouched). The 主管's level (主管 only): 核准 with 工資給付 and 全勤
+ * (Rules defaults unless chosen; the type may be changed) or 退回修改; no 駁回.
+ * The 店長本人's own form changes the roster at the 主管's approval.
  */
-export function decideLeaveForm(deps: Deps, viewer: Viewer, id: string | undefined, decision: Decision, note: string | undefined): LeaveForm {
+export function decideLeaveForm(
+  deps: Deps,
+  viewer: Viewer,
+  id: string | undefined,
+  decision: Decision,
+  note: string | undefined,
+  choice: OwnerChoiceInput = {},
+): LeaveForm {
   const reason = (note ?? '').trim().slice(0, 500);
   if (decision === 'return' && !reason) throw new AppError('INVALID_INPUT', '退回時請寫原因，讓同事知道要改什麼');
-  return changeForm(deps, viewer, id, (form, _rules, now) => {
+  return changeForm(deps, viewer, id, (form, rules, now) => {
     const who = waitingFor(form.status);
     if (!who) throw new AppError('INVALID_INPUT', `這張請假單${FORM_STATUS_LABEL[form.status]}，不用再審核`);
-    if (who === 'owner') throw new AppError('INVALID_INPUT', '主管核准請假單在下一版開放');
     if (!reviewerOf(viewer)) throw new AppError('FORBIDDEN', '只有店長或主管可以審核');
+    if (who === 'owner') {
+      requireReviewer(viewer, 'owner', DECISION_LABEL[decision]);
+      if (decision === 'reject') throw new AppError('INVALID_INPUT', '主管沒有駁回：請改假別（例 其他・不給・扣）後核准，或退回修改');
+    }
     if (decision === 'approve') {
-      const out = managerApprove(deps, viewer, form, now);
-      return { form: { ...out.form, note: reason }, action: '請假單核准', detail: out.detail };
+      const out = who === 'owner' ? ownerApprove(deps, viewer, rules, form, choice, now) : managerApprove(deps, viewer, form, now);
+      return { form: { ...out.form, note: reason }, action: who === 'owner' ? '請假單主管核准' : '請假單核准', detail: out.detail };
     }
     return {
       form: { ...form, status: statusAfter(decision), returnedBy: decision === 'return' ? who : null, decidedBy: viewer.email, decidedAt: now, note: reason },
-      action: `請假單${DECISION_LABEL[decision]}`,
+      action: `請假單${who === 'owner' ? '主管' : ''}${DECISION_LABEL[decision]}`,
       detail: `${summarize(form)}${reason ? `；原因：${reason}` : ''}`,
     };
   }).form;
+}
+
+/** The 主管's type, 工資給付 and 全勤 for `form`: chosen ones, else the Rules defaults of the type. */
+function ownerFields(rules: Rules, form: LeaveForm, choice: OwnerChoiceInput): Pick<LeaveForm, 'kind' | 'pay' | 'deductAttendance'> {
+  const kind = choice.kind ? parseKind(choice.kind, form) : form.kind;
+  const defaults = payDefaults(rules, kind);
+  let pay = defaults.pay;
+  if (choice.pay) {
+    if (!(choice.pay in LEAVE_PAY_LABEL)) throw new AppError('INVALID_INPUT', '工資給付請選發給、折半或不給');
+    pay = choice.pay as LeavePay;
+  }
+  let deduct = defaults.deductAttendance;
+  if (choice.deduct) {
+    if (choice.deduct !== 'yes' && choice.deduct !== 'no') throw new AppError('INVALID_INPUT', '全勤請選扣或不扣');
+    deduct = choice.deduct === 'yes';
+  }
+  if (pay === null || deduct === null) throw new AppError('INVALID_INPUT', `${LEAVE_KIND_LABEL[kind]}沒有預設，請選擇工資給付與全勤`);
+  return { kind, pay, deductAttendance: deduct };
+}
+
+const payText = (f: Pick<LeaveForm, 'kind' | 'pay' | 'deductAttendance'>) =>
+  `${LEAVE_KIND_LABEL[f.kind]}・工資${f.pay ? LEAVE_PAY_LABEL[f.pay] : '未定'}・全勤${f.deductAttendance == null ? '未定' : f.deductAttendance ? '扣' : '不扣'}`;
+
+/** The 主管's (final) approval; the roster changes now when the 店長's level was skipped (店長本人). */
+function ownerApprove(
+  deps: Deps,
+  viewer: Viewer,
+  rules: Rules,
+  form: LeaveForm,
+  choice: OwnerChoiceInput,
+  now: string,
+): { form: LeaveForm; detail: string } {
+  const fields = ownerFields(rules, form, choice);
+  let rosterChanges = form.rosterChanges;
+  let roster = '';
+  if (!form.managerApprovedAt) {
+    const { changes, notes } = applyToRoster(deps, form, now);
+    const names = staffNames(deps);
+    rosterChanges = changes;
+    roster = `${changes.length ? `；班表：${changesText(changes, (id) => names.get(id) ?? id)}` : ''}${notes.length ? `；${notes.join('；')}` : ''}`;
+  }
+  const kindChange = fields.kind !== form.kind ? `（原 ${LEAVE_KIND_LABEL[form.kind]}）` : '';
+  return {
+    form: {
+      ...form,
+      ...fields,
+      status: 'approved',
+      returnedBy: null,
+      decidedBy: viewer.email,
+      decidedAt: now,
+      ownerApprovedBy: viewer.email,
+      ownerApprovedAt: now,
+      rosterChanges,
+    },
+    detail: `${summarize(form)}；${payText(fields)}${kindChange}${roster}`,
+  };
+}
+
+/**
+ * The 主管 changes an approved form: type, 工資給付, 全勤 (e.g. the days kept
+ * after 拆單, or a leave whose time has passed). Updates 主管最後核准時間, so
+ * payroll-calculator can list forms changed after a month was settled.
+ */
+export function changeApprovedLeaveForm(
+  deps: Deps,
+  viewer: Viewer,
+  id: string | undefined,
+  choice: OwnerChoiceInput,
+  note: string | undefined,
+): LeaveForm {
+  requireReviewer(viewer, 'owner', '修改');
+  const reason = (note ?? '').trim().slice(0, 500);
+  return changeForm(deps, viewer, id, (form, rules, now) => {
+    if (form.status !== 'approved') throw new AppError('INVALID_INPUT', `這張請假單${FORM_STATUS_LABEL[form.status]}，只有已核准的可以修改`);
+    const fields = ownerFields(rules, form, choice);
+    return {
+      form: { ...form, ...fields, decidedBy: viewer.email, decidedAt: now, ownerApprovedBy: viewer.email, ownerApprovedAt: now, note: reason || form.note },
+      action: '請假單主管修改',
+      detail: `${summarize(form)}；${payText(form)} → ${payText(fields)}${reason ? `；原因：${reason}` : ''}`,
+    };
+  }).form;
+}
+
+// ---- the LeavePayroll tab ----
+
+/**
+ * Rows for payroll-calculator: every 主管-approved form, cut by calendar month
+ * (docs/leave-payroll.md). Voided, withdrawn and not-yet-approved forms are left out.
+ */
+export function leavePayrollRows(forms: LeaveForm[], hoursPerDay: number): LeavePayrollRow[] {
+  const rows: LeavePayrollRow[] = [];
+  for (const f of forms) {
+    if (f.status !== 'approved' || !f.ownerApprovedAt || f.pay === null || f.deductAttendance === null) continue;
+    const months = new Map<string, IsoDate[]>();
+    for (const d of f.days) months.set(d.date.slice(0, 7), [...(months.get(d.date.slice(0, 7)) ?? []), d.date]);
+    for (const [month, dates] of months) {
+      dates.sort();
+      const wholeDays = f.from ? 0 : dates.length;
+      const hours = f.from ? f.hours : 0;
+      rows.push({
+        formId: f.id,
+        staffId: f.staffId,
+        month,
+        kind: f.kind,
+        firstDate: dates[0],
+        lastDate: dates[dates.length - 1],
+        from: f.from,
+        to: f.to,
+        wholeDays,
+        hours,
+        days: Math.round((wholeDays + hours / hoursPerDay) * 1000) / 1000,
+        pay: f.pay,
+        deductAttendance: f.deductAttendance,
+        ownerApprovedAt: f.ownerApprovedAt,
+      });
+    }
+  }
+  return rows.sort((a, b) => a.month.localeCompare(b.month) || a.staffId.localeCompare(b.staffId) || a.firstDate.localeCompare(b.firstDate));
+}
+
+/** Rewrites the LeavePayroll tab from every form. */
+export function syncLeavePayroll(deps: Deps, rules: Rules = loadRules(deps.repo)): void {
+  const all = deps.repo.listLeaveForms('0000-01-01', '9999-12-31');
+  deps.repo.replaceLeavePayroll(leavePayrollRows(all, rules.num('請假一天（小時）') || 8));
 }
 
 /** The 店長 (or 主管) fills in a form for a colleague: the 店長's level approved at once (the 店長本人's own goes to the 主管). */
@@ -637,7 +850,7 @@ export function cancelLeaveForm(
   return deps.repo.runExclusive(() => {
     const form = recentForms(deps).find((f) => f.id === id);
     if (!form) throw new AppError('NOT_FOUND', '找不到這張請假單');
-    if (!managerApproved(form)) throw new AppError('INVALID_INPUT', '只有店長已核准的請假單可以取消；待審的請用駁回');
+    if (!rosterApplied(form)) throw new AppError('INVALID_INPUT', '只有店長已核准的請假單可以取消；待審的請用駁回');
     const ahead = daysAhead(deps, form);
     const own = new Set(form.days.map((d) => d.date));
     const wanted = dates.length ? [...new Set(dates)] : ahead;
@@ -659,6 +872,7 @@ export function cancelLeaveForm(
       const saved = voided(form);
       deps.repo.updateLeaveForms([saved]);
       deps.repo.appendAudits([audit(now, viewer, '取消請假', saved, `${summarize(form)}${tail}`)]);
+      if (form.status === 'approved') syncLeavePayroll(deps);
       return { form: saved, split: null, warnings };
     }
 
@@ -687,13 +901,15 @@ export function cancelLeaveForm(
     deps.repo.appendAudits([
       audit(now, viewer, '取消請假（拆單）', split, `${summarize(split)}，拆自 ${form.id}，保留 ${summarize(kept)}${tail}`),
     ]);
+    if (form.status === 'approved') syncLeavePayroll(deps);
     return { form: kept, split, warnings };
   });
 }
 
-/** Forms waiting for the 店長 (the 主管's level comes with V4), for the home banner. */
+/** Forms waiting for the viewer's own level (店長: 待店長核准; 主管: 待主管核准), for the home banner. */
 export function countWaitingLeaveForms(deps: Deps, viewer: Viewer): number {
-  return reviewerOf(viewer) === 'manager' ? recentForms(deps).filter((f) => f.status === 'managerPending').length : 0;
+  const me = reviewerOf(viewer);
+  return me ? recentForms(deps).filter((f) => f.status === pendingStatusFor(me)).length : 0;
 }
 
 /** The colleague's own forms returned for fixing. */

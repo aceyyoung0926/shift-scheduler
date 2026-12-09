@@ -1,11 +1,12 @@
 import type { CancelResult, LeaveDay, LeaveFormAdminView, LeaveFormView } from '../../src/app/leaveForms';
-import type { LeaveForm, LeaveKind } from '../../src/domain/types';
+import type { LeaveForm, LeaveKind, LeavePay } from '../../src/domain/types';
 
 import { toTop, userBadge } from './ui';
 
 // 請假單 pages: the colleague's (fill in, own list, fix returned forms,
 // withdraw) and the reviewer's (店長 or 主管: pending list, month list, 核准 / 退回 /
-// 駁回, 取消請假 with 拆單, 代填; the 主管's own final level comes with V4).
+// 駁回, 取消請假 with 拆單, 代填; the 主管 also approves the final level with
+// 工資給付 and 全勤, and may change an approved form).
 
 const KINDS: [LeaveKind, string][] = [
   ['personal', '事假'],
@@ -21,6 +22,7 @@ const KINDS: [LeaveKind, string][] = [
 ];
 const KIND_LABEL = Object.fromEntries(KINDS) as Record<LeaveKind, string>;
 const SHIFT_NAME = { early: '早班', late: '晚班' } as const;
+const PAY_LABEL: Record<LeavePay, string> = { full: '發給', half: '折半', none: '不給' };
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -53,12 +55,17 @@ export interface LeaveFormApi {
   withdraw(formId: string): Promise<LeaveForm>;
 }
 
+/** The 主管's choice, as the API takes it: kind (blank = keep), pay full | half | none, deduct yes | no. */
+export type OwnerChoice = Record<'kind' | 'pay' | 'deduct', string>;
+
 export interface AdminLeaveFormApi {
   day(date: string, staffId: string): Promise<LeaveDay>;
   list(month?: string): Promise<LeaveFormAdminView>;
   review(formId: string, decision: 'approve' | 'return' | 'reject', note: string): Promise<LeaveForm>;
   fileFor(staffId: string, fields: LeaveFormFields): Promise<LeaveForm>;
   cancel(formId: string, note: string, dates: string[]): Promise<CancelResult>;
+  ownerApprove(formId: string, choice: OwnerChoice, note: string): Promise<LeaveForm>;
+  change(formId: string, choice: OwnerChoice, note: string): Promise<LeaveForm>;
 }
 
 // ---- the form editor (shared) ----
@@ -244,6 +251,7 @@ function formLine(f: LeaveFormView, showName: boolean, controls: string): string
     ${days ? `<div class="fine">${days}</div>` : ''}
     <div class="fine">${f.reason ? `事由：${esc(f.reason)}・` : ''}證明文件：${f.hasProof ? '有' : '無'}・送出 ${taipei(f.submittedAt)}</div>
     ${f.note ? `<div class="fine">${noteLabel}：${esc(f.note)}</div>` : ''}
+    ${f.pay && f.ownerApprovedAt ? `<div class="fine">工資${PAY_LABEL[f.pay]}・全勤${f.deductAttendance ? '扣' : '不扣'}・主管核准 ${taipei(f.ownerApprovedAt)}</div>` : ''}
     ${controls}
   </div>`;
 }
@@ -283,8 +291,9 @@ export function showLeaveFormPage(app: HTMLElement, api: LeaveFormApi, onDone: (
           )
           .join('')
       : '<p class="fine">還沒有請假單。</p>';
+    const locked = fixing?.managerApprovedAt ? '店長已核准、班表已改，日期與代理人不會變，只能改假別、事由、證明文件。' : '';
     const head = fixing
-      ? `<p class="notice">修改被退回的請假單（原因：${esc(fixing.note)}），送出後回到${fixing.authority === 'owner' ? '主管' : '店長'}。 <button class="link" data-fix-cancel>不改了</button></p>`
+      ? `<p class="notice">修改被退回的請假單（原因：${esc(fixing.note)}），送出後回到${fixing.authority === 'owner' ? '主管' : '店長'}。${locked} <button class="link" data-fix-cancel>不改了</button></p>`
       : '';
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
@@ -386,6 +395,8 @@ export function showAdminLeaveFormPage(
   let notice = '';
   let busy = false;
   let noting: { id: string; kind: 'return' | 'reject' | 'cancel'; dates?: string[] } | null = null;
+  /** The 主管's choice on a form being approved (主管's level) or changed (already approved). */
+  let choosing: { id: string; edit: boolean; kind: LeaveKind; pay: LeavePay | ''; deduct: 'yes' | 'no' | '' } | null = null;
   /** 代填 for a colleague. */
   let proxy: { staffId: string; draft: Draft } | null = null;
   const days: Days = new Map();
@@ -424,15 +435,48 @@ export function showAdminLeaveFormPage(
       <button class="link" data-note-cancel>不要</button></div></div>`;
   };
 
+  const choiceOf = (f: LeaveFormView, edit: boolean, kind: LeaveKind = f.kind): NonNullable<typeof choosing> => {
+    const d = kind === f.kind && edit ? { pay: f.pay, deductAttendance: f.deductAttendance } : (view?.payDefaults?.[kind] ?? f.defaults);
+    const deduct = d?.deductAttendance == null ? '' : d.deductAttendance ? 'yes' : 'no';
+    return { id: f.id, edit, kind, pay: d?.pay ?? '', deduct };
+  };
+
+  /** The 主管's panel: type, 工資給付, 全勤 (Rules defaults filled in), then 核准 / 儲存. */
+  const choiceBox = (f: LeaveFormView) => {
+    if (choosing?.id !== f.id) return '';
+    const c = choosing;
+    const kinds = KINDS.filter(([k]) => !(k === 'special' && f.from))
+      .map(([k, label]) => `<option value="${k}" ${k === c.kind ? 'selected' : ''}>${label}${k === f.kind ? '（原假別）' : ''}</option>`)
+      .join('');
+    const pays = (['full', 'half', 'none'] as LeavePay[])
+      .map((p) => `<button class="chip${c.pay === p ? ' on' : ''}" data-pay="${p}">${PAY_LABEL[p]}</button>`)
+      .join('');
+    const deducts = `<button class="chip${c.deduct === 'yes' ? ' on' : ''}" data-deduct="yes">扣</button>
+      <button class="chip${c.deduct === 'no' ? ' on' : ''}" data-deduct="no">不扣</button>`;
+    const roster = !c.edit && !f.managerApprovedAt && !f.from ? '（改班表）' : '';
+    return `<div class="att-note">
+      <label class="att-field">假別 <select data-owner-kind>${kinds}</select></label>
+      <h3>工資給付</h3><div class="chips">${pays}</div>
+      <h3>全勤</h3><div class="chips">${deducts}</div>
+      <p class="fine">預設值依 Rules 分頁「請假預設：假別」；扣全勤由薪資 App 依天數比例扣。無故缺勤可改成「其他」・不給・扣。</p>
+      <textarea data-note rows="2" maxlength="500" placeholder="${c.edit ? '修改原因（可不填）' : '備註（可不填）'}"></textarea>
+      <div class="actions"><button class="primary small" data-choice-ok ${busy || !c.pay || !c.deduct ? 'disabled' : ''}>${c.edit ? '儲存修改' : `主管核准${roster}`}</button>
+      ${c.edit ? '' : `<button class="primary small danger" data-open-note="return" data-id="${f.id}">退回修改</button>`}
+      <button class="link" data-choice-cancel>不要</button></div></div>`;
+  };
+
   const controls = (f: LeaveFormView) => {
     const b: string[] = [];
-    if (f.can.decide) {
+    if (f.can.decide && f.status === 'ownerPending') {
+      if (choosing?.id !== f.id) b.push(`<button class="primary small" data-choose="${f.id}">主管核准…</button>`);
+    } else if (f.can.decide) {
       b.push(`<button class="primary small" data-approve="${f.id}" ${busy ? 'disabled' : ''}>核准（改班表）</button>`);
       b.push(`<button class="primary small danger" data-open-note="return" data-id="${f.id}">退回修改</button>`);
       b.push(`<button class="primary small danger" data-open-note="reject" data-id="${f.id}">駁回</button>`);
     }
+    if (f.can.edit && choosing?.id !== f.id) b.push(`<button class="primary small" data-edit="${f.id}">修改假別・工資・全勤</button>`);
     if (f.can.cancel) b.push(`<button class="primary small danger" data-open-note="cancel" data-id="${f.id}">取消請假</button>`);
-    return `${b.length ? `<div class="actions">${b.join('')}</div>` : ''}${noteBox(f)}`;
+    return `${b.length ? `<div class="actions">${b.join('')}</div>` : ''}${choiceBox(f)}${noteBox(f)}`;
   };
 
   const render = () => {
@@ -459,7 +503,7 @@ export function showAdminLeaveFormPage(
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>請假單審核</h1><small>核准即改班表</small></div>
         ${userBadge()}</header>
-      ${isOwner ? '<section class="panel"><p class="fine">主管：店長能做的這裡都能做；主管最後核准（工資、全勤）在下一版開放。</p></section>' : ''}
+      ${isOwner ? '<section class="panel"><p class="fine">主管：店長能做的這裡都能做，另外做最後核准（工資給付、全勤）。主管只有核准與退回，退回的單由同事修改後直接回到主管。已核准的單會進「LeavePayroll」分頁給薪資 App。</p></section>' : ''}
       ${notice ? `<section class="panel">${notice}</section>` : ''}
       ${editor}
       <section class="panel"><h2>待審核（${v.pending.length}）</h2>${pending}</section>
@@ -483,6 +527,7 @@ export function showAdminLeaveFormPage(
     try {
       notice = `<p class="ok">${esc(await fn())}</p>`;
       noting = null;
+      choosing = null;
       proxy = null;
       days.clear();
     } catch (err) {
@@ -504,6 +549,12 @@ export function showAdminLeaveFormPage(
       noting.dates = [...app.querySelectorAll<HTMLInputElement>('[data-cancel-day]')].filter((x) => x.checked).map((x) => x.dataset.cancelDay!);
       return;
     }
+    if (t.hasAttribute('data-owner-kind') && choosing) {
+      const f = [...(view?.pending ?? []), ...(view?.forms ?? [])].find((x) => x.id === choosing!.id);
+      if (f) choosing = choiceOf(f, choosing.edit, t.value as LeaveKind);
+      render();
+      return;
+    }
     if (t.hasAttribute('data-proxy-staff') && proxy) {
       proxy.staffId = t.value;
       proxy.draft.subs = {};
@@ -522,11 +573,41 @@ export function showAdminLeaveFormPage(
       return;
     }
     if (!view) return;
+    const v = view;
+    const formById = (id: string) => [...v.pending, ...v.forms].find((x) => x.id === id);
+    if (t.dataset.choose || t.dataset.edit) {
+      const f = formById((t.dataset.choose ?? t.dataset.edit)!);
+      if (f) choosing = choiceOf(f, !!t.dataset.edit);
+      noting = null;
+      render();
+      return;
+    }
+    if (choosing && (t.dataset.pay || t.dataset.deduct)) {
+      if (t.dataset.pay) choosing.pay = t.dataset.pay as LeavePay;
+      if (t.dataset.deduct) choosing.deduct = t.dataset.deduct as 'yes' | 'no';
+      render();
+      return;
+    }
+    if (t.hasAttribute('data-choice-cancel')) {
+      choosing = null;
+      render();
+      return;
+    }
+    if (t.hasAttribute('data-choice-ok') && choosing) {
+      const c = choosing;
+      const note = app.querySelector<HTMLTextAreaElement>('[data-note]')?.value ?? '';
+      const choice = { kind: c.kind, pay: c.pay, deduct: c.deduct };
+      void act(async () =>
+        c.edit ? (await api.change(c.id, choice, note), '已修改，薪資分頁已更新') : (await api.ownerApprove(c.id, choice, note), '主管已核准，已進薪資分頁'),
+      );
+      return;
+    }
     if (t.dataset.approve) {
       const id = t.dataset.approve;
       void act(async () => (await api.review(id, 'approve', ''), '已核准，班表已更新；接著等主管核准'));
     } else if (t.dataset.openNote) {
       noting = { id: t.dataset.id!, kind: t.dataset.openNote as 'return' | 'reject' | 'cancel' };
+      choosing = null;
       render();
       app.querySelector<HTMLTextAreaElement>('[data-note]')?.focus();
     } else if (t.hasAttribute('data-note-cancel')) {

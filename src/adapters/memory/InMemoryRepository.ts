@@ -15,6 +15,7 @@ import type {
   AttendanceForm,
   IsoDate,
   LeaveForm,
+  LeavePayrollRow,
   LeaveRequest,
   OvertimeSignup,
   Period,
@@ -39,6 +40,7 @@ export interface MemoryData {
   shiftTimes?: ShiftTime[];
   attendance?: AttendanceForm[];
   leaveForms?: LeaveForm[];
+  leavePayroll?: LeavePayrollRow[];
   punches?: Punch[];
   timeBank?: TimeBankAdjustment[];
   audit?: AuditEntry[];
@@ -122,6 +124,15 @@ export class InMemoryRepository implements Repository {
   updateLeaveForms(forms: LeaveForm[]): void {
     const byId = new Map(forms.map((f) => [f.id, f]));
     this.data.leaveForms = (this.data.leaveForms ?? []).map((f) => (byId.has(f.id) ? cloneLeaveForm(byId.get(f.id)!) : f));
+  }
+
+  replaceLeavePayroll(rows: LeavePayrollRow[]): void {
+    this.data.leavePayroll = rows.map((r) => ({ ...r }));
+  }
+
+  /** The LeavePayroll tab as last written. */
+  listLeavePayroll(): LeavePayrollRow[] {
+    return (this.data.leavePayroll ?? []).map((r) => ({ ...r }));
   }
 
   addAttendance(forms: AttendanceForm[]): void {

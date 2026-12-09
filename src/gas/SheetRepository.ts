@@ -5,6 +5,7 @@ import type {
   IsoDate,
   LeaveForm,
   LeaveFormDay,
+  LeavePayrollRow,
   LeaveRequest,
   OvertimeSignup,
   Period,
@@ -19,6 +20,7 @@ import {
   DAY_TYPE,
   FORM_STATUS,
   LEAVE_KIND,
+  LEAVE_PAY,
   LEAVE_STATUS,
   LEAVE_TYPE,
   OVERTIME_STATUS,
@@ -275,6 +277,10 @@ export class SheetRepository implements Repository {
           managerApprovedAt: this.text(r['店長核准時間']) || null,
           rosterChanges,
           splitFrom: this.text(r['拆自']) || null,
+          pay: LEAVE_PAY.parse(this.text(r['工資給付'])) ?? null,
+          deductAttendance: this.text(r['全勤']) === '扣' ? true : this.text(r['全勤']) === '不扣' ? false : null,
+          ownerApprovedBy: this.text(r['主管核准人']) || null,
+          ownerApprovedAt: this.text(r['主管最後核准時間']) || null,
         },
       ];
     });
@@ -314,7 +320,34 @@ export class SheetRepository implements Repository {
       店長核准時間: f.managerApprovedAt ?? '',
       班表變更: f.rosterChanges.length ? JSON.stringify(f.rosterChanges) : '',
       拆自: f.splitFrom ?? '',
+      工資給付: f.pay ? LEAVE_PAY.label(f.pay) : '',
+      全勤: f.deductAttendance == null ? '' : f.deductAttendance ? '扣' : '不扣',
+      主管核准人: f.ownerApprovedBy ?? '',
+      主管最後核准時間: f.ownerApprovedAt ?? '',
     };
+  }
+
+  replaceLeavePayroll(rows: LeavePayrollRow[]): void {
+    this.replaceWhere(
+      SHEETS.leavePayroll,
+      () => true,
+      rows.map((r) => ({
+        請假單id: r.formId,
+        排班人員ID: r.staffId,
+        月份: r.month,
+        假別: LEAVE_KIND.label(r.kind),
+        開始日: r.firstDate,
+        結束日: r.lastDate,
+        請假開始: r.from ?? '',
+        請假結束: r.to ?? '',
+        整班天數: String(r.wholeDays),
+        時數: String(r.hours),
+        天數: String(r.days),
+        工資給付: LEAVE_PAY.label(r.pay),
+        全勤: r.deductAttendance ? '扣' : '不扣',
+        主管最後核准時間: r.ownerApprovedAt,
+      })),
+    );
   }
 
   listPunches(from: IsoDate, to: IsoDate): Punch[] {

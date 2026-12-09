@@ -33,6 +33,7 @@ import {
 import { parseDecision } from './forms';
 import {
   cancelLeaveForm,
+  changeApprovedLeaveForm,
   decideLeaveForm,
   fileLeaveFormFor,
   getLeaveDay,
@@ -42,6 +43,7 @@ import {
   submitLeaveForm,
   withdrawLeaveForm,
   type LeaveFormInput,
+  type OwnerChoiceInput,
 } from './leaveForms';
 import { adjustTimeBank, getMyTimeBank, getTimeBankAdmin } from './timeBank';
 
@@ -120,6 +122,8 @@ const leaveFormInput = (req: ApiRequest): LeaveFormInput => ({
   proof: req.proof,
 });
 
+const ownerChoice = (req: ApiRequest): OwnerChoiceInput => ({ kind: req.kind, pay: req.pay, deduct: req.deduct });
+
 /** The 店長's read-only views: the 店長 and the 主管 may call them. */
 const adminViewActions: Record<string, Handler> = {
   // Full staff list including emails.
@@ -145,8 +149,12 @@ const reviewActions: Record<string, Handler> = {
   reviewAttendance: (deps, viewer, req) => decideAttendance(deps, viewer, req.formId, parseDecision(req.decision), req.note),
   editAttendance: (deps, viewer, req) => editAttendance(deps, viewer, req.formId, attendanceInput(req)),
   voidAttendance: (deps, viewer, req) => voidAttendance(deps, viewer, req.formId, req.note),
-  // 請假單: the 店長's level, open to the 店長 and the 主管 (the 主管's own level comes with V4).
-  reviewLeaveForm: (deps, viewer, req) => decideLeaveForm(deps, viewer, req.formId, parseDecision(req.decision), req.note),
+  // 請假單: the level it waits for (店長's: 店長 or 主管; 主管's: 主管 only, no reject).
+  // 主管's approve also takes kind (change the type), pay (full | half | none), deduct (yes | no); blank = Rules default.
+  reviewLeaveForm: (deps, viewer, req) =>
+    decideLeaveForm(deps, viewer, req.formId, parseDecision(req.decision), req.note, ownerChoice(req)),
+  // 主管 changes an approved 請假單 (kind / pay / deduct as above); updates 主管最後核准時間.
+  changeLeaveForm: (deps, viewer, req) => changeApprovedLeaveForm(deps, viewer, req.formId, ownerChoice(req), req.note),
   // 請假單 代填 (店長 or 主管): the 店長's level approved at once (roster changed); the 店長本人's own goes to the 主管.
   adminFileLeaveForm: (deps, viewer, req) => fileLeaveFormFor(deps, viewer, req.staffId, leaveFormInput(req)),
   // 取消請假 (店長 or 主管). dates: comma-separated days to take off (default every day not started); some = 拆單.

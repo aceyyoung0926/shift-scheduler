@@ -5,11 +5,17 @@
 - Private Sheet holds the real staff list (12) and the imported 2026-11-30 period. Rules tab holds business rules (seeded by setupSheets).
 - **T7 #9 closed** (offline cache, phone-verified). **T12a #14 closed** (per-period stats, matches the manager's Excel). Period 2026-11-30 is published again with the manual roster.
 - **T11 #13 deployed** (GAS @12, PR #18 merged, Pages deployed, Requirements tab created by setupSheets). #13 reopened until the real-device run (auto-schedule → publish on a phone, period 2027-01-11). Then T10 #12 special days, T7 offline, T12–T14.
-- v2 next: #30 V3 請假單 built (PR open) → V4 #31 主管核准＋給薪資的分頁.
+- v2 next: #30 V3 請假單 (PR #46 open) and V4 #31 built on `v4-leave-final` (stacked on V3) → V5 #32 / V6 #33 / V7 #34 / V8 #35.
 - Email: runSchedule trigger installed (every 10 min); Rules 寄送 Email 通知 = 否 (dry run). Before real registration: revert the temporary test settings, fill staff emails, then set it to 是. Deadline for leave registration live: 2027-01-18 12:00. After that: T11 #13 (preview/adjust/publish, by 2027-02-08), T10 #12 special days, T7 offline, T12–T14.
 - **TEMPORARY test settings still on** (user asked to keep them for now): Rules 登記開放（期別第幾天）= -2 (normal 7), 每日休假上限：助理平日 = 1 (normal 2), Staff s07 email = a second test account (normally blank; since 2026-12-09 that account belongs to s10, so s07 must be blank). Test leave rows exist for period 2027-01-11 (statuses vary). Revert + clean up when the user says so, before real registration opens.
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
+
+## 2026-12-09 (V4 #31: 請假單 主管核准＋LeavePayroll)
+- Built on branch `v4-leave-final` (from `v3-leave-forms`, PR based on it). LeaveForm gained pay (發給/折半/不給), deductAttendance, ownerApprovedBy, ownerApprovedAt (主管最後核准時間); LeaveForms tab columns 工資給付 / 全勤 / 主管核准人 / 主管最後核准時間. Rules 請假預設：<假別> ×10 (事假 不給・扣, 病假 折半・扣, others 發給・不扣, 其他 blank = 主管 chooses).
+- 主管 level (主管 only): reviewLeaveForm approve with kind / pay / deduct (blank = Rules default), or return; no reject. 店長本人's own form changes the roster at the 主管's approval. Returned after the 店長 approved → resubmit keeps days/substitutes (only kind, reason, proof), goes straight to the 主管; no withdraw once the 店長 approved. changeLeaveForm: 主管 edits an approved form, ownerApprovedAt moves. Pay/全勤 hidden from 店長 and colleagues. 主管 banner counts 待主管核准. 取消請假 also works on 主管-approved forms.
+- New tab LeavePayroll, rewritten on every change of an approved form: one row per form per month (docs/leave-payroll.md). 271 tests; demo checked (主管 panel, kind change refills defaults, 其他 needs a choice, edit).
+- To go live: merge #46 then this PR, user runs `npm run deploy:gas`, run setupSheets (LeavePayroll tab, 4 LeaveForms columns, 10 Rules rows). No new OAuth scope. Then payroll-calculator#9 can read LeavePayroll.
 
 ## 2026-12-09 (V3 #30: 請假單 申請＋店長核准)
 - Built on branch `v3-leave-forms`: `src/app/leaveForms.ts`. Types 公差/公假/事假/病假/喪假/婚假/產假/補休/特休/其他. Whole shifts on one or more days, or whole hours inside one day's shift (not 特休); only days with a published regular shift; one live form per person per day. dayCount = days, or hours ÷ Rules 請假一天（小時） (8). 職務代理人 per day, optional: only same role, can work the shift, employed, not working / on leave / on another form that day; hard-rule breaks shown as warnings.

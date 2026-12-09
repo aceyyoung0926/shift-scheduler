@@ -4,6 +4,7 @@ import type {
   AttendanceReason,
   FormStatus,
   LeaveKind,
+  LeavePay,
   LeaveStatus,
   LeaveType,
   OvertimeStatus,
@@ -59,6 +60,16 @@ export const SHEETS = {
       'id', '人員', '假別', '開始日', '日期明細', '請假開始', '請假結束', '時數', '天數',
       '事由', '證明文件', '狀態', '退回者', '逾期申請', '由店長代填',
       '送出時間', '更新時間', '處理人', '處理時間', '原因', '店長核准人', '店長核准時間', '班表變更', '拆自',
+      '工資給付', '全勤', '主管核准人', '主管最後核准時間',
+    ],
+  },
+  // Written by the app on every change of a 主管-approved 請假單; read by payroll-calculator
+  // (docs/leave-payroll.md). One row per form per calendar month.
+  leavePayroll: {
+    name: 'LeavePayroll',
+    headers: [
+      '請假單id', '排班人員ID', '月份', '假別', '開始日', '結束日', '請假開始', '請假結束',
+      '整班天數', '時數', '天數', '工資給付', '全勤', '主管最後核准時間',
     ],
   },
 } as const;
@@ -104,6 +115,7 @@ export const FORM_STATUS = codec<FormStatus>({
   voided: '已作廢',
 });
 export const REVIEWER = codec<'manager' | 'owner'>({ manager: '店長', owner: '主管' });
+export const LEAVE_PAY = codec<LeavePay>({ full: '發給', half: '折半', none: '不給' });
 export const REASON = codec<AttendanceReason>({ traffic: '交通', family: '家庭', health: '身體不適', other: '其他' });
 
 export const LEAVE_KIND = codec<LeaveKind>({
