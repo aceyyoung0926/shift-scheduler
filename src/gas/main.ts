@@ -234,3 +234,28 @@ export function sendTestEmail(): string {
   console.log(message);
   return message;
 }
+
+/**
+ * Run by hand from the editor: saves, reads back and deletes a 1-pixel photo
+ * in the proof folder, logging each step, to check Drive access after a
+ * scope or API change. Leaves nothing behind.
+ */
+export function testProofStorage(): string {
+  const store = new DrivePhotoStore();
+  // 1×1 white PNG.
+  const base64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==';
+  const steps: string[] = [];
+  try {
+    const id = store.save('test-proof.png', { mimeType: 'image/png', base64 });
+    steps.push(`saved ${id}`);
+    const back = store.read(id);
+    steps.push(`read ${back.mimeType} ${back.base64.length} chars`);
+    store.remove(id);
+    steps.push('removed');
+  } catch (err) {
+    steps.push(`FAILED: ${err instanceof Error ? err.stack ?? err.message : String(err)}`);
+  }
+  const message = steps.join('; ');
+  console.log(message);
+  return message;
+}
