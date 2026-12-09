@@ -81,3 +81,7 @@
 - 代填 by the 店長 = approved at once with proxy=true, except for the 店長本人 (goes to the 主管, still proxy).
 - reviewActions map: callable by 店長 and 主管 (requireAdmin) because the service checks the per-form reviewer. Don't put a write there unless the service does that check.
 - PWA sub-pages that add listeners beyond `click` must remove them on close (AbortController signal); otherwise a later page instance gets stale listeners that re-render the old page.
+
+## V10 時段組 (#39)
+- Time groups live as a 時段組 column at the end of Shifts and Staff (not new tabs), so setupSheets can append it to the live tabs. Lookup is per shift: a group that defines only one shift borrows the default group's other shift.
+- setupSheets `ensure` now appends any header missing from an existing tab (at the right edge, text format). Code reads by header name, so column order does not matter.

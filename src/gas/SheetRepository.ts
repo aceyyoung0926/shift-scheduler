@@ -51,6 +51,7 @@ export class SheetRepository implements Repository {
         email: this.text(r['Google email']).toLowerCase(),
         startDate: this.date(r['到職日']),
         endDate: this.date(r['離職日']),
+        timeGroup: this.text(r['時段組']),
       }));
   }
 
@@ -165,7 +166,7 @@ export class SheetRepository implements Repository {
       const shift = SHIFT.parse(this.text(r['代碼']));
       const start = this.time(r['開始']);
       const end = this.time(r['結束']);
-      return shift && start && end ? [{ shift, start, end }] : [];
+      return shift && start && end ? [{ group: this.text(r['時段組']), shift, start, end }] : [];
     });
   }
 

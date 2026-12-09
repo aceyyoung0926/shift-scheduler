@@ -5,11 +5,16 @@
 - Private Sheet holds the real staff list (12) and the imported 2026-11-30 period. Rules tab holds business rules (seeded by setupSheets).
 - **T7 #9 closed** (offline cache, phone-verified). **T12a #14 closed** (per-period stats, matches the manager's Excel). Period 2026-11-30 is published again with the manual roster.
 - **T11 #13 deployed** (GAS @12, PR #18 merged, Pages deployed, Requirements tab created by setupSheets). #13 reopened until the real-device run (auto-schedule → publish on a phone, period 2027-01-11). Then T10 #12 special days, T7 offline, T12–T14.
-- v2 next: #39 時段組 → #40 預存時數 (before 2027-01-01), then V3 #30 onward.
+- v2 next: #39 時段組 (PR open, see below) → #40 預存時數 (before 2027-01-01), then V3 #30 onward.
 - Email: runSchedule trigger installed (every 10 min); Rules 寄送 Email 通知 = 否 (dry run). Before real registration: revert the temporary test settings, fill staff emails, then set it to 是. Deadline for leave registration live: 2027-01-18 12:00. After that: T11 #13 (preview/adjust/publish, by 2027-02-08), T10 #12 special days, T7 offline, T12–T14.
 - **TEMPORARY test settings still on** (user asked to keep them for now): Rules 登記開放（期別第幾天）= -2 (normal 7), 每日休假上限：助理平日 = 1 (normal 2), Staff s07 email = a second test account (normally blank; since 2026-12-09 that account belongs to s10, so s07 must be blank). Test leave rows exist for period 2027-01-11 (statuses vary). Revert + clean up when the user says so, before real registration opens.
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
+
+## 2026-12-09 (V10 #39: 時段組)
+- Built on branch `v10-time-groups`: Shifts tab column 時段組 (blank = default group), Staff column 時段組 (blank = default). `shiftTimesFor` (src/app/attendance.ts): group row → default-group row → built-in 07:30–16:00 / 15:00–23:00, per shift; unknown group = default. 出勤異常 scheduled times and late/early minutes use the person's own group (attendance page already shows the server's times). Rules 休息（分鐘）=30, 扣休息門檻（小時）=4 added (used by #40, attendance math unchanged). setupSheets now appends missing header columns to existing tabs (data untouched). 225 tests.
+- Not changed: grid / print titles still show the default group's times.
+- To go live: merge PR, user runs `npm run deploy:gas`, run setupSheets once in the editor (adds 時段組 columns to Shifts + Staff and the two Rules rows), then the 店長 fills groups (Shifts rows per group, Staff 時段組). No new OAuth scope.
 
 ## 2026-12-09 (after #29: grilling on fixed early leave)
 - PR #38 merged (#29 closed). Live: GAS @18; setupSheets run (created AttendanceForms, added Rules 申請時限（小時）, 店長本人（Staff id）). Rules 店長本人（Staff id） filled (the 店長's own Staff row).

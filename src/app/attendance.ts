@@ -79,14 +79,25 @@ export interface DayShift {
   end: string | null;
 }
 
-function shiftTimes(deps: Deps): Record<ShiftCode, ShiftTime> {
-  const rows = deps.repo.listShiftTimes();
+/**
+ * Shift times for a 時段組: the group's own row, else the default group's row
+ * (blank group), else the built-in default. An unknown group = the default group.
+ */
+export function shiftTimesFor(rows: ShiftTime[], group: string | undefined): Record<ShiftCode, ShiftTime> {
+  const g = (group ?? '').trim();
+  const valid = (r: ShiftTime) => !!(parseTime(r.start) && parseTime(r.end));
   const out = {} as Record<ShiftCode, ShiftTime>;
   for (const d of DEFAULT_SHIFT_TIMES) {
-    const row = rows.find((r) => r.shift === d.shift && parseTime(r.start) && parseTime(r.end));
-    out[d.shift] = row ? { shift: d.shift, start: parseTime(row.start)!, end: parseTime(row.end)! } : d;
+    const ofShift = rows.filter((r) => r.shift === d.shift && valid(r));
+    const row = (g && ofShift.find((r) => (r.group ?? '').trim() === g)) || ofShift.find((r) => !(r.group ?? '').trim());
+    out[d.shift] = row ? { group: (row.group ?? '').trim(), shift: d.shift, start: parseTime(row.start)!, end: parseTime(row.end)! } : { ...d, group: '' };
   }
   return out;
+}
+
+function shiftTimes(deps: Deps, staffId: string): Record<ShiftCode, ShiftTime> {
+  const group = deps.repo.listStaff().find((s) => s.id === staffId)?.timeGroup;
+  return shiftTimesFor(deps.repo.listShiftTimes(), group);
 }
 
 /** A person's published shifts on a day, with the scheduled start and end. */
@@ -97,7 +108,7 @@ export function dayShift(deps: Deps, staffId: string, date: IsoDate): DayShift {
   );
   const shifts = SHIFT_CODES.filter((s) => mine.has(s));
   if (!shifts.length) return { date, shifts, start: null, end: null };
-  const times = shiftTimes(deps);
+  const times = shiftTimes(deps, staffId);
   const starts = shifts.map((s) => times[s].start).sort();
   const ends = shifts.map((s) => times[s].end).sort();
   return { date, shifts, start: starts[0], end: ends[ends.length - 1] };

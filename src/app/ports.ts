@@ -63,6 +63,8 @@ export interface Repository {
 
 /** One row of the Shifts tab: "HH:MM" Taipei time. */
 export interface ShiftTime {
+  /** 時段組; blank (or missing) = the default group. */
+  group?: string;
   shift: ShiftCode;
   start: string;
   end: string;
