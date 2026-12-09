@@ -72,3 +72,12 @@
 - Rules key resolution (`accountEmails`): if a 「店長 email」 row exists (even blank) the new scheme applies; otherwise 「主管 email」 is the v1 store-manager row and there is no 主管. So renaming the row is the switch; adding a 主管 before renaming would make that person the 店長.
 - Stored PWA sessions hold a copy of the viewer for 30 days; the app re-reads `me` at start so renames / rights show without re-login.
 - 2026-12-09: Staff ids stay s01–s12 (user confirmed). Employee numbers live only in payroll-calculator (Employees 「排班人員ID」 maps to the Staff id). Never rename a Staff id by hand: Roster, LeaveRequests (ids embed it), OvertimeSignups, Notifications keys and AuditLog all reference it; a rename needs a migration across every tab.
+
+## V2 出勤異常申請 (#29)
+- One reviewer at a time: a form's status says whom it waits for (managerPending / ownerPending). The 店長本人 is named by Rules 「店長本人（Staff id）」 (the 店長 account is not a Staff row); that person's forms go to the 主管, and only the 主管 may edit/void them once approved. Blank row = every form goes to the 店長.
+- A returned form remembers who returned it (returnedBy) and goes back to that reviewer when resent; submittedAt keeps the first submission (overdue is judged once, at first submission).
+- Overdue start = earliest of: shift start (late), departure (early), make-up start. Marked only, never refused.
+- Late/early need a *published* roster shift that day; make-up time is allowed on any day. One live late (and one live early) form per person per day.
+- 代填 by the 店長 = approved at once with proxy=true, except for the 店長本人 (goes to the 主管, still proxy).
+- reviewActions map: callable by 店長 and 主管 (requireAdmin) because the service checks the per-form reviewer. Don't put a write there unless the service does that check.
+- PWA sub-pages that add listeners beyond `click` must remove them on close (AbortController signal); otherwise a later page instance gets stale listeners that re-render the old page.

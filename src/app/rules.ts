@@ -17,6 +17,8 @@ export const RULE_DEFAULTS = {
   '每週上班上限': 6,
   '連續上班上限': 6,
   '寄送 Email 通知': '否',
+  '申請時限（小時）': 24,
+  '店長本人（Staff id）': '',
 } as const;
 
 export type RuleName = keyof typeof RULE_DEFAULTS;
@@ -35,6 +37,8 @@ export const RULE_NOTES: Record<RuleName, string> = {
   '每週上班上限': '每週最多上幾天',
   '連續上班上限': '最多連續上幾天（跨期也算）',
   '寄送 Email 通知': '「是」才真的寄信；其他值只記錄會寄什麼（試跑）',
+  '申請時限（小時）': '出勤異常／請假在開始後超過幾小時才送出，標記「逾期申請」（不擋）',
+  '店長本人（Staff id）': '店長本人在 Staff 分頁的 id（例 s03）：他的申請單直接送主管核准',
 };
 
 export interface Rules {

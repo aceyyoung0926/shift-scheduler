@@ -156,6 +156,10 @@ const READ_ACTIONS = new Set([
   'dayOvertime',
   'adminLeaveOverview',
   'adminDraft',
+  'attendanceDay',
+  'myAttendance',
+  'adminAttendance',
+  'adminAttendanceDay',
 ]);
 
 export function isWriteAction(action: string): boolean {

@@ -107,3 +107,65 @@ export interface OvertimeSignup {
   submittedAt: string;
   cancelledAt: string | null;
 }
+
+// ---- v2 forms (出勤異常申請; 請假單 reuses the same workflow) ----
+
+/**
+ * 待店長核准 / 待主管核准 / 退回修改 / 已核准 / 已駁回 / 已撤回 / 已作廢.
+ * Pending forms wait for one reviewer; approved is final until voided.
+ */
+export type FormStatus = 'managerPending' | 'ownerPending' | 'returned' | 'approved' | 'rejected' | 'withdrawn' | 'voided';
+
+/** Who decides a form: the 店長 (store manager) or the 主管 (owner). */
+export type Reviewer = 'manager' | 'owner';
+
+/** Quick picks for the reason: 交通 / 家庭 / 身體不適 / 其他. */
+export type AttendanceReason = 'traffic' | 'family' | 'health' | 'other';
+
+/**
+ * 出勤異常申請: late arrival, early leave and/or make-up time (any mix),
+ * all in minutes. Never touches the roster or pay; counted for review only.
+ * Times are "HH:MM" Taipei time.
+ */
+export interface AttendanceForm {
+  id: string;
+  staffId: string;
+  /** Day of the late arrival / early leave (or of the make-up time when that is all). */
+  date: IsoDate;
+  /** The person's published shifts that day, when the form was filled in. */
+  shifts: ShiftCode[];
+  /** Scheduled start / end that day ("HH:MM"), null when not scheduled. */
+  shiftStart: string | null;
+  shiftEnd: string | null;
+  /** 遲到: actual arrival. */
+  lateArrival: string | null;
+  lateMinutes: number;
+  /** 早退: actual or planned departure. */
+  earlyLeave: string | null;
+  earlyMinutes: number;
+  /** 補時數: its own date and time span (before or after a shift, or a day off). */
+  makeupDate: IsoDate | null;
+  makeupFrom: string | null;
+  makeupTo: string | null;
+  makeupMinutes: number;
+  reasonKind: AttendanceReason;
+  reason: string;
+  /** 證明文件 有／無 (photos come with V5). */
+  hasProof: boolean;
+  status: FormStatus;
+  /** Who returned it, so a fixed form goes back to the same reviewer. */
+  returnedBy: Reviewer | null;
+  /** Sent more than the Rules time limit after the exception started (marked, never refused). */
+  overdue: boolean;
+  /** 由店長代填: filled in by the 店長 on the colleague's behalf. */
+  proxy: boolean;
+  /** First submission, ISO 8601 with seconds. */
+  submittedAt: string;
+  /** Last change of any kind, ISO 8601 with seconds. */
+  updatedAt: string;
+  /** Email of whoever last approved / returned / rejected / voided it. */
+  decidedBy: string | null;
+  decidedAt: string | null;
+  /** Reason given when returning, rejecting or voiding. */
+  note: string;
+}

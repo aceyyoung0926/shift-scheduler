@@ -10,6 +10,11 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-09 (V2 #29: 出勤異常申請)
+- Built on branch `v2-attendance`: shared form workflow `src/app/forms.ts` (statuses 待店長核准/待主管核准/退回修改/已核准/已駁回/已撤回/已作廢, reviewer routing) + `src/app/attendance.ts` (submit, resubmit, withdraw, review approve/return/reject, 代填, edit/void approved). New tab AttendanceForms; Repository gained listShiftTimes (Shifts tab, defaults 07:30–16:30 / 15:00–23:00) and list/add/updateAttendance. Rules: 申請時限（小時）=24, 店長本人（Staff id）(user chose a Rules row). API: staff actions, adminAttendance(+Day) views, reviewActions (店長 or 主管, per-form check), adminFileAttendance. Banners: waiting count (店長 / 主管), returned count (colleague). PWA pages 出勤異常申請 / 出勤異常審核. 221 tests; demo run checked (submit, 代填, 店長本人 → 主管, void).
+- To go live: merge PR, user runs `npm run deploy:gas`, run setupSheets once in the editor (adds AttendanceForms tab + the two Rules rows), fill 店長本人（Staff id）. No new OAuth scope.
+- Out of scope here (later tickets): emails (V6), photos (V5), stats (V7), print (V8).
+
 ## 2026-12-09 (V1 #28: 店長 rename + 主管 account)
 - User chose to start #28 before #13 (blocked-by #13 edge removed; #13 still waits for the real 1/11 leave).
 - Built: Viewer.isOwner; Rules 「店長 email」 (店長) + 「主管 email」 (主管). While no 「店長 email」 row exists, 「主管 email」 still means the 店長 (accountEmails). API: adminViewActions (adminListStaff / adminLeaveOverview / adminDraft) open to both; every other admin action needs requireManager; staff writes already need a staffId. 主管 gets no pending-approval banner, no import link; admin leave / roster pages take readOnly (no checkboxes, proxy, approve, auto, publish, cell edits; print/PNG kept). UI, mails, AuditLog actions (店長代登記 / 店長代取消) say 店長. PWA re-reads `me` at start so a stored session picks up the new name. setupSheets seeds 店長 email + blank 主管 email on a fresh sheet; adds 主管 email only once 店長 email exists. Demo: ?me=owner. 199 tests.

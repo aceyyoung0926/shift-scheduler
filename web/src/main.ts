@@ -13,6 +13,8 @@ import {
   importPeriod,
   leaveApi,
   adminLeaveApi,
+  adminAttendanceApi,
+  attendanceApi,
   adminRosterApi,
   isDemo,
   isOffline,
@@ -33,6 +35,7 @@ import { showImportPage } from './importPage';
 import { showLeavePage } from './leavePage';
 import { showAdminLeavePage } from './adminLeavePage';
 import { showAdminRosterPage } from './adminRosterPage';
+import { showAdminAttendancePage, showAttendancePage } from './attendancePage';
 import { installPullToRefresh } from './pullRefresh';
 import { setUserName, toTop, userBadge } from './ui';
 import { freshenWeek, gridKey, gridKeysFor, lastUpdatedText, weekKey } from './offline';
@@ -73,7 +76,13 @@ function esc(s: string): string {
 
 // ---- screens ----
 
-const BANNER_OPENS = { leave: 'data-leave', adminLeave: 'data-admin-leave', adminRoster: 'data-admin-roster' } as const;
+const BANNER_OPENS = {
+  leave: 'data-leave',
+  adminLeave: 'data-admin-leave',
+  adminRoster: 'data-admin-roster',
+  attendance: 'data-attendance',
+  adminAttendance: 'data-admin-attendance',
+} as const;
 
 function bannersHtml(): string {
   if (!banners.length) return '<div class="banners" data-banners></div>';
@@ -199,9 +208,10 @@ function footerHtml(): string {
   const v = session!.viewer;
   const admin = v.isAdmin && !v.isOwner ? ' · <button class="link" data-import>匯入班表</button>' : '';
   const leave = v.staffId
-    ? '<button class="primary small" data-leave>休假登記</button>'
+    ? '<button class="primary small" data-leave>休假登記</button><button class="primary small" data-attendance>出勤異常申請</button>'
     : v.isAdmin
-      ? '<button class="primary small" data-admin-roster>排班</button><button class="primary small" data-admin-leave>休假管理</button>'
+      ? '<button class="primary small" data-admin-roster>排班</button><button class="primary small" data-admin-leave>休假管理</button>' +
+        '<button class="primary small" data-admin-attendance>出勤異常審核</button>'
       : '';
   // Wide screens show the stats under the grid; portrait phones open them on their own page.
   const stats =
@@ -454,10 +464,12 @@ function step(days: number): void {
 app.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   if (importing) return; // the import page handles its own clicks
-  const opensPage = ['data-leave', 'data-admin-leave', 'data-admin-roster', 'data-import'].some((a) => t.hasAttribute(a));
+  const opensPage = ['data-leave', 'data-admin-leave', 'data-admin-roster', 'data-import', 'data-attendance', 'data-admin-attendance'].some(
+    (a) => t.hasAttribute(a),
+  );
   if (opensPage && (offline || isOffline())) {
     setOffline(true);
-    offlineNote = '離線中：休假登記、加班報名與排班都需要網路，連上後再試。';
+    offlineNote = '離線中：休假登記、加班報名、出勤異常申請與排班都需要網路，連上後再試。';
     patchSync();
     return;
   }
@@ -475,6 +487,12 @@ app.addEventListener('click', (e) => {
   } else if (t.hasAttribute('data-admin-roster') && session) {
     const s = session;
     openSubPage((done) => showAdminRosterPage(app, adminRosterApi(s), done, s.viewer.isOwner).refresh);
+  } else if (t.hasAttribute('data-attendance') && session) {
+    const s = session;
+    openSubPage((done) => showAttendancePage(app, attendanceApi(s), done).refresh);
+  } else if (t.hasAttribute('data-admin-attendance') && session) {
+    const s = session;
+    openSubPage((done) => showAdminAttendancePage(app, adminAttendanceApi(s), done, s.viewer.isOwner).refresh);
   } else if (t.hasAttribute('data-stats') && session) {
     const s = session;
     openSubPage((done) => showStatsPage(app, statsLoader(s), done).refresh);

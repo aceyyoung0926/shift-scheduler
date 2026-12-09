@@ -1,5 +1,8 @@
 import type { DayType } from '../scheduler/types';
+import { DEFAULT_SHIFT_TIMES } from '../app/attendance';
 import type {
+  AttendanceReason,
+  FormStatus,
   LeaveStatus,
   LeaveType,
   OvertimeStatus,
@@ -35,12 +38,17 @@ export const SHEETS = {
   },
   rules: { name: 'Rules', headers: ['名稱', '數值', '說明'] },
   notices: { name: 'Notifications', headers: ['鍵', '寄出時間', '主旨'] },
+  attendance: {
+    name: 'AttendanceForms',
+    headers: [
+      'id', '人員', '日期', '班別', '表定上班', '表定下班',
+      '遲到到達', '遲到分鐘', '早退離開', '早退分鐘',
+      '補時數日期', '補時數開始', '補時數結束', '補時數分鐘',
+      '事由類別', '事由', '證明文件', '狀態', '退回者', '逾期申請', '由店長代填',
+      '送出時間', '更新時間', '處理人', '處理時間', '原因',
+    ],
+  },
 } as const;
-
-export const SHIFT_ROWS: [string, string, string, string][] = [
-  ['早', '早班', '07:30', '16:30'],
-  ['晚', '晚班', '15:00', '23:00'],
-];
 
 // Bidirectional maps between Sheet labels and domain codes.
 function codec<D extends string>(pairs: Record<D, string>) {
@@ -73,6 +81,17 @@ export const LEAVE_STATUS = codec<LeaveStatus>({
 
 export const SPECIAL_KIND = codec<SpecialDayKind>({ holiday: '國定假日', earlyOnly: '只開早班', overtime: '加班日' });
 export const OVERTIME_STATUS = codec<OvertimeStatus>({ active: '有效', cancelled: '已取消' });
+export const FORM_STATUS = codec<FormStatus>({
+  managerPending: '待店長核准',
+  ownerPending: '待主管核准',
+  returned: '退回修改',
+  approved: '已核准',
+  rejected: '已駁回',
+  withdrawn: '已撤回',
+  voided: '已作廢',
+});
+export const REVIEWER = codec<'manager' | 'owner'>({ manager: '店長', owner: '主管' });
+export const REASON = codec<AttendanceReason>({ traffic: '交通', family: '家庭', health: '身體不適', other: '其他' });
 
 /** 可上班別 cell: "早晚" = both, "早" = early only, "晚" = late only. */
 export function parseAllowedShifts(cell: string): ShiftCode[] {
@@ -83,3 +102,11 @@ export function parseAllowedShifts(cell: string): ShiftCode[] {
 export function formatAllowedShifts(shifts: ShiftCode[]): string {
   return shifts.map((s) => SHIFT.label(s)).join('');
 }
+
+const SHIFT_NAMES: Record<ShiftCode, string> = { early: '早班', late: '晚班' };
+export const SHIFT_ROWS: [string, string, string, string][] = DEFAULT_SHIFT_TIMES.map((t) => [
+  SHIFT.label(t.shift),
+  SHIFT_NAMES[t.shift],
+  t.start,
+  t.end,
+]);
