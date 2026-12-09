@@ -1,6 +1,7 @@
-import type { AuditEntry, NoticeRecord, Repository, RequirementRow } from '../app/ports';
+import type { AuditEntry, NoticeRecord, Repository, RequirementRow, ShiftTime } from '../app/ports';
 import { DEFAULT_OVERTIME_QUOTA } from '../app/overtime';
 import type {
+  AttendanceForm,
   IsoDate,
   LeaveRequest,
   OvertimeSignup,
@@ -12,10 +13,13 @@ import type {
 } from '../domain/types';
 import {
   DAY_TYPE,
+  FORM_STATUS,
   LEAVE_STATUS,
   LEAVE_TYPE,
   OVERTIME_STATUS,
   PERIOD_STATUS,
+  REASON,
+  REVIEWER,
   ROSTER_SOURCE,
   ROLE,
   SHEETS,
@@ -154,6 +158,98 @@ export class SheetRepository implements Repository {
         },
       ];
     });
+  }
+
+  listShiftTimes(): ShiftTime[] {
+    return this.rows(SHEETS.shifts.name).flatMap((r) => {
+      const shift = SHIFT.parse(this.text(r['代碼']));
+      const start = this.time(r['開始']);
+      const end = this.time(r['結束']);
+      return shift && start && end ? [{ shift, start, end }] : [];
+    });
+  }
+
+  listAttendance(from: IsoDate, to: IsoDate): AttendanceForm[] {
+    const num = (v: unknown) => Math.max(0, Math.round(Number(this.text(v)) || 0));
+    const yes = (v: unknown) => this.text(v) === '是' || this.text(v) === '有';
+    return this.rows(SHEETS.attendance.name).flatMap((r) => {
+      const id = this.text(r['id']);
+      const date = this.date(r['日期']);
+      const staffId = this.text(r['人員']);
+      const status = FORM_STATUS.parse(this.text(r['狀態']));
+      if (!id || !date || date < from || date > to || !staffId || !status) return [];
+      const shiftCell = this.text(r['班別']);
+      return [
+        {
+          id,
+          staffId,
+          date,
+          shifts: (['early', 'late'] as const).filter((s) => shiftCell.includes(SHIFT.label(s))),
+          shiftStart: this.time(r['表定上班']),
+          shiftEnd: this.time(r['表定下班']),
+          lateArrival: this.time(r['遲到到達']),
+          lateMinutes: num(r['遲到分鐘']),
+          earlyLeave: this.time(r['早退離開']),
+          earlyMinutes: num(r['早退分鐘']),
+          makeupDate: this.date(r['補時數日期']),
+          makeupFrom: this.time(r['補時數開始']),
+          makeupTo: this.time(r['補時數結束']),
+          makeupMinutes: num(r['補時數分鐘']),
+          reasonKind: REASON.parse(this.text(r['事由類別'])) ?? 'other',
+          reason: this.text(r['事由']),
+          hasProof: yes(r['證明文件']),
+          status,
+          returnedBy: REVIEWER.parse(this.text(r['退回者'])) ?? null,
+          overdue: yes(r['逾期申請']),
+          proxy: yes(r['由店長代填']),
+          submittedAt: this.text(r['送出時間']),
+          updatedAt: this.text(r['更新時間']),
+          decidedBy: this.text(r['處理人']) || null,
+          decidedAt: this.text(r['處理時間']) || null,
+          note: this.text(r['原因']),
+        },
+      ];
+    });
+  }
+
+  addAttendance(forms: AttendanceForm[]): void {
+    this.appendRows(SHEETS.attendance, forms.map((f) => this.attendanceRow(f)));
+  }
+
+  updateAttendance(forms: AttendanceForm[]): void {
+    this.updateById(SHEETS.attendance, forms.map((f) => ({ id: f.id, row: this.attendanceRow(f) })));
+  }
+
+  private attendanceRow(f: AttendanceForm): Row {
+    const mins = (n: number) => (n ? String(n) : '');
+    return {
+      id: f.id,
+      人員: f.staffId,
+      日期: f.date,
+      班別: f.shifts.map((s) => SHIFT.label(s)).join(''),
+      表定上班: f.shiftStart ?? '',
+      表定下班: f.shiftEnd ?? '',
+      遲到到達: f.lateArrival ?? '',
+      遲到分鐘: mins(f.lateMinutes),
+      早退離開: f.earlyLeave ?? '',
+      早退分鐘: mins(f.earlyMinutes),
+      補時數日期: f.makeupDate ?? '',
+      補時數開始: f.makeupFrom ?? '',
+      補時數結束: f.makeupTo ?? '',
+      補時數分鐘: mins(f.makeupMinutes),
+      事由類別: REASON.label(f.reasonKind),
+      事由: f.reason,
+      證明文件: f.hasProof ? '有' : '無',
+      狀態: FORM_STATUS.label(f.status),
+      退回者: f.returnedBy ? REVIEWER.label(f.returnedBy) : '',
+      逾期申請: f.overdue ? '是' : '',
+      由店長代填: f.proxy ? '是' : '',
+      送出時間: f.submittedAt,
+      更新時間: f.updatedAt,
+      處理人: f.decidedBy ?? '',
+      處理時間: f.decidedAt ?? '',
+      原因: f.note,
+    };
   }
 
   addOvertime(signups: OvertimeSignup[]): void {
@@ -368,6 +464,13 @@ export class SheetRepository implements Repository {
 
   private text(v: unknown): string {
     return v == null ? '' : String(v).trim();
+  }
+
+  /** "HH:MM" from a text cell ("7:30") or a time-formatted cell (Date); null when blank or malformed. */
+  private time(v: unknown): string | null {
+    if (v instanceof Date) return Utilities.formatDate(v, this.timeZone, 'HH:mm');
+    const m = this.text(v).match(/^(\d{1,2}):(\d{2})/);
+    return m ? `${m[1].padStart(2, '0')}:${m[2]}` : null;
   }
 
   /** Sheets may hand back a Date object or text for a date cell. */

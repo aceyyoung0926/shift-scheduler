@@ -17,6 +17,20 @@ import { cancelOvertime, getDayOvertime, signupOvertime } from './overtime';
 import { cancelFor, decideLeaves, getLeaveOverview, registerFor } from './leaveAdmin';
 import { autoSchedule, editRoster, getDraft, publishRoster } from './rosterAdmin';
 import { getYearStats } from './yearStats';
+import {
+  decideAttendance,
+  editAttendance,
+  fileAttendanceFor,
+  getAttendanceAdmin,
+  getAttendanceDay,
+  getMyAttendance,
+  resubmitAttendance,
+  submitAttendance,
+  voidAttendance,
+  withdrawAttendance,
+  type AttendanceInput,
+} from './attendance';
+import { parseDecision } from './forms';
 
 const list = (raw: string | undefined) => (raw ?? '').split(',').map((d) => d.trim()).filter(Boolean);
 import type { Deps } from './ports';
@@ -55,7 +69,25 @@ const staffActions: Record<string, Handler> = {
   // shift: early | late.
   signupOvertime: (deps, viewer, req) => signupOvertime(deps, viewer, req.date, req.shift),
   cancelOvertime: (deps, viewer, req) => cancelOvertime(deps, viewer, req.signupId),
+  // 出勤異常申請. Form fields: see attendanceInput.
+  attendanceDay: (deps, viewer, req) => getAttendanceDay(deps, viewer, req.date),
+  myAttendance: (deps, viewer) => getMyAttendance(deps, viewer),
+  submitAttendance: (deps, viewer, req) => submitAttendance(deps, viewer, attendanceInput(req)),
+  resubmitAttendance: (deps, viewer, req) => resubmitAttendance(deps, viewer, req.formId, attendanceInput(req)),
+  withdrawAttendance: (deps, viewer, req) => withdrawAttendance(deps, viewer, req.formId),
 };
+
+const attendanceInput = (req: ApiRequest): AttendanceInput => ({
+  date: req.date,
+  late: req.late,
+  early: req.early,
+  makeupDate: req.makeupDate,
+  makeupFrom: req.makeupFrom,
+  makeupTo: req.makeupTo,
+  reasonKind: req.reasonKind,
+  reason: req.reason,
+  proof: req.proof,
+});
 
 /** The 店長's read-only views: the 店長 and the 主管 may call them. */
 const adminViewActions: Record<string, Handler> = {
@@ -63,6 +95,20 @@ const adminViewActions: Record<string, Handler> = {
   adminListStaff: (deps) => deps.repo.listStaff(),
   adminLeaveOverview: (deps, _viewer, req) => getLeaveOverview(deps, req.periodId || undefined),
   adminDraft: (deps, viewer, req) => getDraft(deps, viewer, req.periodId || undefined),
+  // month: YYYY-MM, default this month.
+  adminAttendance: (deps, viewer, req) => getAttendanceAdmin(deps, viewer, req.month || undefined),
+  adminAttendanceDay: (deps, viewer, req) => getAttendanceDay(deps, viewer, req.date, req.staffId),
+};
+
+/**
+ * Form reviews, open to the 店長 and the 主管: each form names its own reviewer
+ * (the 主管 only for the 店長本人's forms), and the service checks it.
+ */
+const reviewActions: Record<string, Handler> = {
+  // decision: approve | return | reject; note: reason (needed to return).
+  reviewAttendance: (deps, viewer, req) => decideAttendance(deps, viewer, req.formId, parseDecision(req.decision), req.note),
+  editAttendance: (deps, viewer, req) => editAttendance(deps, viewer, req.formId, attendanceInput(req)),
+  voidAttendance: (deps, viewer, req) => voidAttendance(deps, viewer, req.formId, req.note),
 };
 
 /** Changes only the 店長 may make (refused to the 主管). */
@@ -81,6 +127,8 @@ const adminActions: Record<string, Handler> = {
   // payload: JSON-encoded ImportPayload; dryRun: "false" to write, anything else previews.
   adminImportPeriod: (deps, _viewer, req) =>
     importPeriod(deps, parsePayload<ImportPayload>(req.payload), req.dryRun !== 'false'),
+  // 代填: approved at once (the 店長本人's own goes to the 主管).
+  adminFileAttendance: (deps, viewer, req) => fileAttendanceFor(deps, viewer, req.staffId, attendanceInput(req)),
 };
 
 function parsePayload<T>(raw: string | undefined): T {
@@ -102,7 +150,8 @@ export function handleRequest(deps: Deps, req: ApiRequest): ApiResponse {
     const staffHandler = action ? staffActions[action] : undefined;
     const viewHandler = action ? adminViewActions[action] : undefined;
     const adminHandler = action ? adminActions[action] : undefined;
-    if (!staffHandler && !viewHandler && !adminHandler) {
+    const reviewHandler = action ? reviewActions[action] : undefined;
+    if (!staffHandler && !viewHandler && !adminHandler && !reviewHandler) {
       throw new AppError('UNKNOWN_ACTION', `Unknown action: ${action ?? '(none)'}`);
     }
 
@@ -110,6 +159,10 @@ export function handleRequest(deps: Deps, req: ApiRequest): ApiResponse {
     if (viewHandler) {
       requireAdmin(viewer);
       return { ok: true, data: viewHandler(deps, viewer, req) };
+    }
+    if (reviewHandler) {
+      requireAdmin(viewer);
+      return { ok: true, data: reviewHandler(deps, viewer, req) };
     }
     if (adminHandler) {
       requireManager(viewer);

@@ -438,3 +438,30 @@ body.offline.subpage #app::before {
   #print-root { display: block; }
   #print-root img { display: block; }
 }
+
+/* 出勤異常申請 (attendance exceptions) */
+button.banner.returned { background: #c0392b; }
+.att-form h3 { margin: 14px 0 6px; }
+.att-field { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+.att-form input[type='date'], .att-form input[type='time'], .att-field select {
+  padding: 6px 8px; border: 1px solid rgb(127 127 127 / 0.4); border-radius: 8px; font: inherit; background: var(--card); color: inherit;
+}
+.att-check { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-weight: 600; }
+.att-check input { width: 18px; height: 18px; }
+.att-check:has(input:disabled) { opacity: 0.45; }
+.att-sub { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 6px 0 0 26px; }
+.att-min { font-size: 0.85rem; color: var(--accent); font-weight: 600; }
+.att-form textarea, .att-note textarea {
+  width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid rgb(127 127 127 / 0.4); border-radius: 8px;
+  font: inherit; background: var(--card); color: inherit;
+}
+.att-line { padding: 10px 0; border-bottom: 1px solid rgb(127 127 127 / 0.15); }
+.att-line:last-child { border-bottom: 0; }
+.att-line .tag { font-size: 0.75rem; padding: 1px 8px; }
+.tag.warn { background: #c0392b; color: #fff; }
+.tag.st-managerPending, .tag.st-ownerPending { background: #d35400; color: #fff; }
+.tag.st-returned { background: #c0392b; color: #fff; }
+.tag.st-approved { background: var(--accent); color: #fff; }
+.att-note { margin-top: 8px; }
+.att-month { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.att-month h2 { margin: 0; }

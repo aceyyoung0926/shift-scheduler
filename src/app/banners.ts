@@ -1,3 +1,4 @@
+import { countReturned, countWaiting } from './attendance';
 import type { Viewer } from './auth';
 import { currentWindow, managedWindow } from './leave';
 import { getLeaveOverview } from './leaveAdmin';
@@ -6,10 +7,10 @@ import type { Deps } from './ports';
 import { loadRules } from './rules';
 
 export interface Banner {
-  kind: 'registering' | 'confirming' | 'upcoming' | 'pending';
+  kind: 'registering' | 'confirming' | 'upcoming' | 'pending' | 'returned';
   text: string;
   /** Page the banner opens when tapped. */
-  opens: 'leave' | 'adminLeave' | 'adminRoster' | null;
+  opens: 'leave' | 'adminLeave' | 'adminRoster' | 'attendance' | 'adminAttendance' | null;
 }
 
 const md = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
@@ -54,5 +55,10 @@ export function getBanners(deps: Deps, viewer: Viewer): Banner[] {
     const pending = getLeaveOverview(deps, mw.periodId).pending.length;
     if (pending) out.push({ kind: 'pending', text: `有 ${pending} 筆休假待核准`, opens: 'adminLeave' });
   }
+  // 出勤異常申請: the 店長 (and the 主管, for the 店長本人's own) reviews; colleagues fix returned ones.
+  const waiting = countWaiting(deps, viewer);
+  if (waiting) out.push({ kind: 'pending', text: `有 ${waiting} 張出勤異常申請待審核`, opens: 'adminAttendance' });
+  const returned = countReturned(deps, viewer);
+  if (returned) out.push({ kind: 'returned', text: `有 ${returned} 張出勤異常申請被退回，請修改後重送`, opens: 'attendance' });
   return out;
 }

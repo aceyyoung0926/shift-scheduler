@@ -1,4 +1,5 @@
 import type {
+  AttendanceForm,
   IsoDate,
   LeaveRequest,
   OvertimeSignup,
@@ -30,6 +31,10 @@ export interface Repository {
   listSpecialDays(from: IsoDate, to: IsoDate): SpecialDay[];
   /** Overtime sign-ups (any status) with from <= date <= to (inclusive). */
   listOvertime(from: IsoDate, to: IsoDate): OvertimeSignup[];
+  /** Shifts tab: start / end time of each shift (missing shifts use the defaults). */
+  listShiftTimes(): ShiftTime[];
+  /** 出勤異常申請 (any status) whose date is within from..to (inclusive). */
+  listAttendance(from: IsoDate, to: IsoDate): AttendanceForm[];
 
   /** Inserts or replaces the period with the same id. */
   savePeriod(period: Period): void;
@@ -45,12 +50,22 @@ export interface Repository {
   addOvertime(signups: OvertimeSignup[]): void;
   /** Overwrites the sign-ups with the same ids. */
   updateOvertime(signups: OvertimeSignup[]): void;
+  addAttendance(forms: AttendanceForm[]): void;
+  /** Overwrites the forms with the same ids. */
+  updateAttendance(forms: AttendanceForm[]): void;
   appendAudits(entries: AuditEntry[]): void;
   /** Keys of every notification already sent (Notifications tab). */
   listNoticeKeys(): string[];
   appendNotices(entries: NoticeRecord[]): void;
   /** Runs `fn` while holding the store-wide write lock. */
   runExclusive<T>(fn: () => T): T;
+}
+
+/** One row of the Shifts tab: "HH:MM" Taipei time. */
+export interface ShiftTime {
+  shift: ShiftCode;
+  start: string;
+  end: string;
 }
 
 /** One row of the Requirements tab. */

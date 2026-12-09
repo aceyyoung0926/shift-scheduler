@@ -16,6 +16,9 @@ import type { LeaveOverview } from '../../src/app/leaveAdmin';
 import type { DraftView, EditResult, PublishResult } from '../../src/app/rosterAdmin';
 import type { WeekRoster } from '../../src/app/getWeekRoster';
 import type { YearStats } from '../../src/app/yearStats';
+import type { AttendanceAdminView, AttendanceView, DayShift } from '../../src/app/attendance';
+import type { AttendanceForm } from '../../src/domain/types';
+import type { AttendanceFields } from './attendancePage';
 import type { Deps } from '../../src/app/ports';
 import { addDays } from '../../src/domain/dates';
 import type { LeaveType, OvertimeSignup, ShiftCode } from '../../src/domain/types';
@@ -86,7 +89,7 @@ async function call<T>(req: ApiRequest): Promise<T> {
       // Demo period started 10 days ago, so next period's registration is open.
       repo: new InMemoryRepository({
         ...buildDemoData(addDays(today, -10)),
-        rules: { '店長 email': 'manager@example.com', '主管 email': 'owner@example.com' },
+        rules: { '店長 email': 'manager@example.com', '主管 email': 'owner@example.com', '店長本人（Staff id）': 'p1' },
       }),
       clock: new FixedClock(today),
       identity: new FakeIdentityVerifier(),
@@ -192,6 +195,26 @@ export const adminRosterApi = (session: Session) => ({
   edit: (p: { periodId: string; date: string; shift: ShiftCode; from?: string; to?: string }) =>
     call<EditResult>({ action: 'adminEditRoster', token: session.token, ...p }),
   publish: (periodId: string) => call<PublishResult>({ action: 'adminPublishRoster', token: session.token, periodId }),
+});
+
+export const attendanceApi = (session: Session) => ({
+  day: (date: string) => call<DayShift>({ action: 'attendanceDay', token: session.token, date }),
+  mine: () => call<AttendanceView[]>({ action: 'myAttendance', token: session.token }),
+  submit: (f: AttendanceFields) => call<AttendanceForm>({ action: 'submitAttendance', token: session.token, ...f }),
+  resubmit: (formId: string, f: AttendanceFields) =>
+    call<AttendanceForm>({ action: 'resubmitAttendance', token: session.token, formId, ...f }),
+  withdraw: (formId: string) => call<AttendanceForm>({ action: 'withdrawAttendance', token: session.token, formId }),
+});
+
+export const adminAttendanceApi = (session: Session) => ({
+  day: (date: string, staffId: string) => call<DayShift>({ action: 'adminAttendanceDay', token: session.token, date, staffId }),
+  list: (month?: string) => call<AttendanceAdminView>({ action: 'adminAttendance', token: session.token, month }),
+  review: (formId: string, decision: 'approve' | 'return' | 'reject', note: string) =>
+    call<AttendanceForm>({ action: 'reviewAttendance', token: session.token, formId, decision, note }),
+  fileFor: (staffId: string, f: AttendanceFields) =>
+    call<AttendanceForm>({ action: 'adminFileAttendance', token: session.token, staffId, ...f }),
+  edit: (formId: string, f: AttendanceFields) => call<AttendanceForm>({ action: 'editAttendance', token: session.token, formId, ...f }),
+  void: (formId: string, note: string) => call<AttendanceForm>({ action: 'voidAttendance', token: session.token, formId, note }),
 });
 
 /** Demo only: which fictional colleague to "sign in" as (?me=a2, default a1). */

@@ -8,9 +8,11 @@ import type {
   Repository,
   RequirementRow,
   SessionClaims,
+  ShiftTime,
   TokenService,
 } from '../../app/ports';
 import type {
+  AttendanceForm,
   IsoDate,
   LeaveRequest,
   OvertimeSignup,
@@ -31,6 +33,8 @@ export interface MemoryData {
   requirements?: RequirementRow[];
   specialDays?: SpecialDay[];
   overtime?: OvertimeSignup[];
+  shiftTimes?: ShiftTime[];
+  attendance?: AttendanceForm[];
   audit?: AuditEntry[];
   notices?: NoticeRecord[];
 }
@@ -73,6 +77,23 @@ export class InMemoryRepository implements Repository {
 
   listOvertime(from: IsoDate, to: IsoDate): OvertimeSignup[] {
     return (this.data.overtime ?? []).filter((o) => o.date >= from && o.date <= to).map((o) => ({ ...o }));
+  }
+
+  listShiftTimes(): ShiftTime[] {
+    return [...(this.data.shiftTimes ?? [])];
+  }
+
+  listAttendance(from: IsoDate, to: IsoDate): AttendanceForm[] {
+    return (this.data.attendance ?? []).filter((f) => f.date >= from && f.date <= to).map((f) => ({ ...f, shifts: [...f.shifts] }));
+  }
+
+  addAttendance(forms: AttendanceForm[]): void {
+    this.data.attendance = [...(this.data.attendance ?? []), ...forms.map((f) => ({ ...f }))];
+  }
+
+  updateAttendance(forms: AttendanceForm[]): void {
+    const byId = new Map(forms.map((f) => [f.id, f]));
+    this.data.attendance = (this.data.attendance ?? []).map((f) => (byId.has(f.id) ? { ...byId.get(f.id)! } : f));
   }
 
   addOvertime(signups: OvertimeSignup[]): void {
