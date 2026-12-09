@@ -12,7 +12,7 @@
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
 ## 2026-12-09 (after #29: grilling on fixed early leave)
-- PR #38 merged (#29 closed). GAS not yet deployed: user runs `npm run deploy:gas`, then `setupSheets` once in the editor (AttendanceForms tab + Rules 申請時限（小時） / 店長本人（Staff id）), then fills 店長本人（Staff id）.
+- PR #38 merged (#29 closed). Live: GAS @18; setupSheets run (created AttendanceForms, added Rules 申請時限（小時）, 店長本人（Staff id）). Still to do: fill 店長本人（Staff id） (blank = every form goes to the 店長).
 - Fixed: early shift is 07:30–16:00 (code default, grid/print titles, plan; live Shifts tab D2 changed via connector). Late 15:00–23:00 confirmed.
 - Grilling (plan §10 points 31–39): one colleague's agreed daily early leave → time bank, not 出勤異常. New tickets: #39 V10 時段組 (next) → #40 V11 預存時數 (blocked by #39; ledger starts 2027-01-01 when the punch system switches; Punches tab via IMPORTRANGE, rows by Staff id).
 - Note: two scheduler speed tests (5 s limit) fail on this machine when the whole suite runs while it is under load (also without any change); they pass alone.
