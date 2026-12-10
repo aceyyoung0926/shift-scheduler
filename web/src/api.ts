@@ -96,7 +96,7 @@ async function call<T>(req: ApiRequest): Promise<T> {
       // Demo period started 10 days ago, so next period's registration is open.
       repo: new InMemoryRepository({
         ...buildDemoData(addDays(today, -10)),
-        rules: { ...buildDemoData(addDays(today, -10)).rules, '店長 email': 'manager@example.com', '主管 email': 'owner@example.com', '店長本人（Staff id）': 'p1' },
+        rules: { ...buildDemoData(addDays(today, -10)).rules, '店長 email': 'manager@example.com', '主管 email': 'owner@example.com', '店長本人（Staff id）': 'p1', '主管姓名': '示範主管' },
       }),
       clock: new FixedClock(today),
       identity: new FakeIdentityVerifier(),

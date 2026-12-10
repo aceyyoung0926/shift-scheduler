@@ -1,6 +1,7 @@
 import type { AttendanceAdminView, AttendanceView, DayShift } from '../../src/app/attendance';
 import type { AttendanceForm, AttendanceReason } from '../../src/domain/types';
 
+import { attendancePrint, batchButton, bindFormPrint, byDateThenName, printButton } from './formPrint';
 import { MAX_PROOFS, bindProofs, pickerHtml, proofsHtml, uploadAll, type PendingPhoto, type ProofApi } from './proofPhotos';
 import { toTop, userBadge } from './ui';
 
@@ -228,7 +229,7 @@ function formLine(f: AttendanceView, showName: boolean, controls: string, busy =
     `<span class="tag st-${f.status}">${f.statusLabel}</span>`,
   ].join(' ');
   return `<div class="att-line">
-    <div><strong>${showName ? `${esc(f.name)}　` : ''}${mmdd(f.date)}（${weekday(f.date)}）</strong> ${marks}</div>
+    <div><strong>${showName ? `${esc(f.name)}　` : ''}${mmdd(f.date)}（${weekday(f.date)}）</strong> ${marks} ${printButton(f.id)}</div>
     <div>${parts.join('・')}</div>
     <div class="fine">${shift}・事由：${reason}${f.reason ? `，${esc(f.reason)}` : ''}・送出 ${taipei(f.submittedAt)}${f.proofSeen ? '・店長已看過證明' : ''}</div>
     ${proofsHtml('attendance', f, busy)}
@@ -328,6 +329,16 @@ export function showAttendancePage(
   // Every listener of this page goes when it closes, so a later page never sees them.
   const page = new AbortController();
   const { signal } = page;
+  bindFormPrint(app, signal, proofApi, {
+    find: (id) => {
+      const f = forms.find((x) => x.id === id);
+      return f ? attendancePrint(f) : undefined;
+    },
+    say: (html) => {
+      notice = html ?? '';
+      render();
+    },
+  });
   bindEditor(app, () => ({ draft, day }), render, (date) => void loadDay(date), signal);
   bindProofs(app, proofApi, signal, {
     pending: () => draft.photos,
@@ -396,6 +407,9 @@ const shiftMonth = (month: string, by: number) => {
   d.setUTCMonth(d.getUTCMonth() + by);
   return d.toISOString().slice(0, 7);
 };
+
+/** The 主管's batch: every approved form dated in the month, by date then name. */
+const approvedInMonth = (v: AttendanceAdminView) => v.forms.filter((f) => f.status === 'approved').sort(byDateThenName);
 
 export function showAdminAttendancePage(
   app: HTMLElement,
@@ -487,7 +501,7 @@ export function showAdminAttendancePage(
       <section class="panel"><div class="att-month"><button class="chip" data-month="-1">◀ 上月</button>
         <h2>${y} 年 ${Number(m)} 月</h2><button class="chip" data-month="1">下月 ▶</button></div>
         ${list}
-        ${!isOwner && !editing ? '<div class="actions"><button class="primary small" data-proxy>代填申請</button></div>' : ''}</section>`;
+        <div class="actions">${!isOwner && !editing ? '<button class="primary small" data-proxy>代填申請</button>' : ''}${isOwner ? batchButton(approvedInMonth(v).length) : ''}</div></section>`;
   };
 
   const reload = async () => {
@@ -517,6 +531,17 @@ export function showAdminAttendancePage(
 
   const page = new AbortController();
   const { signal } = page;
+  bindFormPrint(app, signal, proofApi, {
+    find: (id) => {
+      const f = view && [...view.pending, ...view.forms].find((x) => x.id === id);
+      return f ? attendancePrint(f) : undefined;
+    },
+    batch: () => (view ? approvedInMonth(view).map(attendancePrint) : []),
+    say: (html) => {
+      notice = html ?? '';
+      render();
+    },
+  });
   bindEditor(app, () => editing, render, (date) => void loadDay(date), signal);
   bindProofs(app, proofApi, signal, {
     pending: () => (editing?.mode === 'proxy' ? editing.draft.photos : null),

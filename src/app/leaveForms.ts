@@ -33,6 +33,7 @@ import {
   type Decision,
 } from './forms';
 import { taipeiInstant } from './leave';
+import { leaveSpan, leaveTrail, signOffNames, type SignOff } from './formPrint';
 import type { AuditEntry, Deps } from './ports';
 import { canAttachProof, proofsByForm, type ProofInfo } from './proofs';
 import { buildSchedulerInput } from './rosterAdmin';
@@ -417,6 +418,16 @@ export interface LeaveFormView extends LeaveForm {
   cancellable: IsoDate[];
   /** For the 主管 only: the Rules defaults of the form's type. pay / 全勤 / 主管核准 fields are hidden from everyone else. */
   defaults: PayChoice | null;
+  /** For the printed form: 電子簽核紀錄 and the 自…至… times ("HH:MM", the person's 時段組). */
+  print: { trail: SignOff[]; from: string; to: string };
+}
+
+/** Builds the printed-form part of each view (names and shift times read once). */
+function printer(deps: Deps, rules: Rules): (f: LeaveForm) => LeaveFormView['print'] {
+  const names = signOffNames(deps, rules);
+  const rows = deps.repo.listShiftTimes();
+  const groups = new Map(deps.repo.listStaff().map((s) => [s.id, s.timeGroup]));
+  return (f) => ({ trail: leaveTrail(f, names, rules), ...leaveSpan(f, shiftTimesFor(rows, groups.get(f.staffId))) });
 }
 
 function viewOf(
@@ -426,6 +437,7 @@ function viewOf(
   f: LeaveForm,
   names: Map<string, string>,
   proofs: Map<string, ProofInfo[]>,
+  print: (f: LeaveForm) => LeaveFormView['print'],
 ): LeaveFormView {
   const authority = waitingFor(f.status) ?? authorityFor(rules, f.staffId);
   const me = reviewerOf(viewer);
@@ -454,6 +466,7 @@ function viewOf(
     },
     cancellable,
     defaults: owner ? payDefaults(rules, f.kind) : null,
+    print: print(f),
   };
 }
 
@@ -569,10 +582,11 @@ export function getMyLeaveForms(deps: Deps, viewer: Viewer): LeaveFormView[] {
   const rules = loadRules(deps.repo);
   const names = staffNames(deps);
   const proofs = proofsByForm(deps);
+  const print = printer(deps, rules);
   return recentForms(deps)
     .filter((f) => f.staffId === me)
     .sort(newest)
-    .map((f) => viewOf(deps, viewer, rules, f, names, proofs));
+    .map((f) => viewOf(deps, viewer, rules, f, names, proofs, print));
 }
 
 export function submitLeaveForm(deps: Deps, viewer: Viewer, input: LeaveFormInput): LeaveForm {
@@ -643,7 +657,8 @@ export function getLeaveFormAdmin(deps: Deps, viewer: Viewer, month?: string): L
   const staff = deps.repo.listStaff();
   const names = new Map(staff.map((s) => [s.id, s.name]));
   const proofs = proofsByForm(deps);
-  const view = (f: LeaveForm) => viewOf(deps, viewer, rules, f, names, proofs);
+  const print = printer(deps, rules);
+  const view = (f: LeaveForm) => viewOf(deps, viewer, rules, f, names, proofs, print);
   const pending = recentForms(deps)
     // Both may decide the 店長's level; the 主管 also sees what waits for the 主管 (店長已核准, or the 店長本人's own).
     .filter((f) => f.status === 'managerPending' || (me === 'owner' && f.status === 'ownerPending'))

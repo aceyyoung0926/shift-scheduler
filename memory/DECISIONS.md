@@ -118,3 +118,9 @@
 - `formNotices.ts` ↔ `notify.ts` import each other (deliver / ownerDigest); functions only, esbuild bundles it fine.
 - 2026-12-10 (V7): Stats count a 請假單 only at status approved (主管 final), not ownerPending. A partial-hours form counts its hours in the month of its single day; whole shifts count one day per date in range. 病假's under-10 mark always uses the whole calendar year. Pay / 全勤 fields are nulled on the server for anyone but the 主管 (not just hidden in the UI).
 - 2026-12-10: `pkill -f` / `pgrep -f` with a plain pattern matches the Bash tool's own shell and kills it (exit 144). Use a bracket pattern like `[v]ite`.
+
+## V8 表單列印 (2026-12-10)
+- Sign-off record comes from the form's own fields (submittedAt, managerApprovedBy/At, ownerApprovedBy/At, decidedBy/At), not the AuditLog: no new repository read, and the final state is what a printed form must show. Return → resend history is not printed.
+- Printing is HTML (not the T13 canvas picture) in #print-root with an A4 portrait @page; `bindFormPrint` adds its own click listener so the page handlers stay unchanged.
+- To check print layouts with the Chrome extension, stub `window.print` (the dialog blocks the extension) and show #print-root with a temporary screen style.
+- `npx vite` picks up GAS_URL from .env and talks to the live API; run the demo with `VITE_DEMO=1`.

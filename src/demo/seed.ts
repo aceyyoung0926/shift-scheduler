@@ -133,10 +133,19 @@ export function buildDemoData(anchor: IsoDate): MemoryData {
   const leaveForms = [hourly('LF-demo-1', 'a1', 0, 'personal', 4, 'none', true), hourly('LF-demo-2', 'a1', 1, 'sick', 3, 'half', true), hourly('LF-demo-3', 'p2', 0, 'compTime', 2, 'full', false)];
   const exception = (id: string, staffId: string, nth: number, m: { late?: number; early?: number; makeup?: number }): AttendanceForm => {
     const e = firstDay(staffId, nth);
+    // Default 時段組 times; "HH:MM" plus minutes.
+    const [start, end] = e.shift === 'early' ? ['07:30', '16:00'] : ['15:00', '23:00'];
+    const plus = (t: string, n: number) => {
+      const x = Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) + n;
+      return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`;
+    };
     return {
-      id, staffId, date: e.date, shifts: [e.shift], shiftStart: null, shiftEnd: null,
-      lateArrival: m.late ? '07:40' : null, lateMinutes: m.late ?? 0, earlyLeave: m.early ? '15:30' : null, earlyMinutes: m.early ?? 0,
-      makeupDate: m.makeup ? e.date : null, makeupFrom: null, makeupTo: null, makeupMinutes: m.makeup ?? 0,
+      id, staffId, date: e.date, shifts: [e.shift], shiftStart: start, shiftEnd: end,
+      lateArrival: m.late ? plus(start, m.late) : null, lateMinutes: m.late ?? 0,
+      earlyLeave: m.early ? plus(end, -m.early) : null, earlyMinutes: m.early ?? 0,
+      // Made up the next day, after the same shift.
+      makeupDate: m.makeup ? addDays(e.date, 1) : null, makeupFrom: m.makeup ? end : null, makeupTo: m.makeup ? plus(end, m.makeup) : null,
+      makeupMinutes: m.makeup ?? 0,
       reasonKind: 'traffic', reason: '示範', ...decided,
     };
   };

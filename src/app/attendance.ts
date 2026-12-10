@@ -27,6 +27,7 @@ import {
 } from './forms';
 import { taipeiInstant } from './leave';
 import { canAttachProof, proofsByForm, type ProofInfo } from './proofs';
+import { attendanceTrail, signOffNames, type SignOff, type SignOffNames } from './formPrint';
 import type { AuditEntry, Deps, ShiftTime } from './ports';
 import { loadRules, type Rules } from './rules';
 
@@ -222,6 +223,8 @@ export interface AttendanceView extends AttendanceForm {
   proofs: ProofInfo[];
   /** What the viewer may do with it now. proof: add / remove photos. */
   can: { withdraw: boolean; resubmit: boolean; decide: boolean; edit: boolean; void: boolean; proof: boolean };
+  /** For the printed form: 電子簽核紀錄 (replaces the signature boxes). */
+  trail: SignOff[];
 }
 
 function viewOf(
@@ -231,6 +234,7 @@ function viewOf(
   names: Map<string, string>,
   proofs: Map<string, ProofInfo[]>,
   nowMs: number,
+  signOff: SignOffNames,
 ): AttendanceView {
   const authority = waitingFor(f.status) ?? authorityFor(rules, f.staffId);
   const me = reviewerOf(viewer);
@@ -249,6 +253,7 @@ function viewOf(
       edit: f.status === 'approved' && me === authority,
       void: f.status === 'approved' && me === authority,
     },
+    trail: attendanceTrail(f, signOff, rules),
   };
 }
 
@@ -358,10 +363,11 @@ export function getMyAttendance(deps: Deps, viewer: Viewer): AttendanceView[] {
   const names = new Map([[me, viewer.name]]);
   const proofs = proofsByForm(deps);
   const nowMs = deps.clock.now();
+  const signOff = signOffNames(deps, rules);
   return recentForms(deps)
     .filter((f) => f.staffId === me)
     .sort(newest)
-    .map((f) => viewOf(viewer, rules, f, names, proofs, nowMs));
+    .map((f) => viewOf(viewer, rules, f, names, proofs, nowMs, signOff));
 }
 
 export function submitAttendance(deps: Deps, viewer: Viewer, input: AttendanceInput): AttendanceForm {
@@ -415,7 +421,8 @@ export function getAttendanceAdmin(deps: Deps, viewer: Viewer, month?: string): 
   const names = new Map(staff.map((s) => [s.id, s.name]));
   const proofs = proofsByForm(deps);
   const nowMs = deps.clock.now();
-  const view = (f: AttendanceForm) => viewOf(viewer, rules, f, names, proofs, nowMs);
+  const signOff = signOffNames(deps, rules);
+  const view = (f: AttendanceForm) => viewOf(viewer, rules, f, names, proofs, nowMs, signOff);
   const pending = recentForms(deps)
     .filter((f) => waitingFor(f.status) === me)
     .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt))

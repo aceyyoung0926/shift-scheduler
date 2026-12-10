@@ -439,6 +439,38 @@ body.offline.subpage #app::before {
   #print-root img { display: block; }
 }
 
+/* ---- printed forms (V8): 員工請假單・出勤異常申請表, A4 portrait ---- */
+.pf-root { color: #000; background: #fff; font-family: "Noto Serif TC", "PMingLiU", "Songti TC", serif; font-size: 11pt; line-height: 1.45; }
+.pf-page { break-after: page; page-break-after: always; }
+.pf-page:last-child { break-after: auto; page-break-after: auto; }
+.pf-title { text-align: center; font-size: 18pt; margin: 0 0 8pt; letter-spacing: 2pt; }
+.pf-head { display: flex; justify-content: space-between; margin-bottom: 4pt; }
+.pf-id { font-size: 8pt; color: #555; }
+.pf-marks { display: flex; gap: 10pt; margin-bottom: 4pt; font-size: 10pt; }
+.pf-marks span { border: 1px solid #000; padding: 0 4pt; }
+.pf-marks .pf-status { font-weight: 700; }
+.pf-table { width: 100%; border-collapse: collapse; margin: 0 0 8pt; }
+.pf-table th, .pf-table td { border: 1px solid #000; padding: 4pt 6pt; vertical-align: middle; text-align: left; }
+.pf-table th { white-space: nowrap; font-weight: 700; width: 1%; }
+.pf-times th, .pf-times td, .pf-signs th { text-align: center; white-space: nowrap; }
+.pf-signs th { width: 33%; }
+.pf-signs td { vertical-align: top; height: 72pt; width: 33%; }
+.pf-kinds { line-height: 1.8; }
+.pf-box { white-space: nowrap; margin-right: 6pt; }
+.pf-total { text-align: center !important; white-space: nowrap; }
+.pf-reason { min-height: 40pt; white-space: pre-wrap; }
+.pf-boxed { border: 1px solid #000; padding: 6pt; margin-bottom: 6pt; }
+.pf-small { font-size: 9pt; }
+.pf-h2 { font-size: 12pt; margin: 8pt 0 4pt; }
+.pf-sign + .pf-sign { border-top: 1px dashed #777; margin-top: 4pt; padding-top: 4pt; }
+.pf-act { font-weight: 700; }
+.pf-note { font-size: 9pt; }
+.pf-empty { color: #555; text-align: center; padding-top: 18pt; }
+.pf-foot { font-size: 8pt; color: #555; margin-top: 6pt; }
+.pf-photo { margin: 0 0 8pt; break-inside: avoid; page-break-inside: avoid; }
+.pf-photo img { max-width: 100%; max-height: 72mm; object-fit: contain; display: block; margin: 0 auto; }
+.pf-photo figcaption { text-align: center; font-size: 9pt; }
+
 /* 出勤異常申請 (attendance exceptions) */
 button.banner.returned { background: #c0392b; }
 .att-form h3 { margin: 14px 0 6px; }
