@@ -6,6 +6,7 @@
 - **T7 #9 closed** (offline cache, phone-verified). **T12a #14 closed** (per-period stats, matches the manager's Excel). Period 2026-11-30 is published again with the manual roster.
 - **T11 #13 deployed** (GAS @12, PR #18 merged, Pages deployed, Requirements tab created by setupSheets). #13 reopened until the real-device run (auto-schedule → publish on a phone, period 2027-01-11). Then T10 #12 special days, T7 offline, T12–T14.
 - v2: V3 #30 + V4 #31 live (PRs #46, #47 merged, GAS @22, setupSheets run 2026-12-09). Next: payroll-calculator#9 reads LeavePayroll; V5 #32 / V6 #33 / V7 #34 / V8 #35.
+- **V8 #35 built** (2026-12-10, branch `v8-form-print`, PR based on `v7-form-stats` / #50): single + batch print of 請假單 / 出勤異常; see dated entry. Next: V9 #36. Needs a real browser print preview by the user after deploy.
 - **V7 #34 built** (2026-12-10, branch `v7-form-stats`, PR based on `v6-form-notices` / #49): month switch + 請假 / 出勤異常 tabs on the year stats page; see dated entry. Next: V8 #35 / V9 #36.
 - **V6 #33 built** (2026-12-10, branch `v6-form-notices`): form emails + 主管每日摘要; see dated entry. Next after it: V7 #34 / V8 #35.
 - **V5 #32 closed** (2026-12-10): proof photos live (GAS @26). Real-device upload and 店長 approval verified. Drive needed the Drive advanced service in appsscript.json (default GCP project). Next: V6 #33 通知 / V7 #34 / V8 #35; payroll-calculator#9 reads LeavePayroll.
@@ -13,6 +14,13 @@
 - **TEMPORARY test settings still on** (user asked to keep them for now): Rules 登記開放（期別第幾天）= -2 (normal 7), 每日休假上限：助理平日 = 1 (normal 2), Staff s07 email = a second test account (normally blank; since 2026-12-09 that account belongs to s10, so s07 must be blank). Test leave rows exist for period 2027-01-11 (statuses vary). Revert + clean up when the user says so, before real registration opens.
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
+
+## 2026-12-10 (V8 #35: 表單列印)
+- Built on branch `v8-form-print` (from `v7-form-stats`). Server: `src/app/formPrint.ts` builds the 電子簽核紀錄 from form fields (no AuditLog read): applicant 送出申請 / 由店長代填; 店長 box = managerApprovedBy/At (核准 or 代填・核准; the 主管 standing in signs this box as 主管), or 本人申請，直送主管 for the 店長本人; 主管 box = ownerApprovedBy/At; then returned / rejected / voided (取消請假, 拆單) / withdrawn with reason. 出勤異常: the one decision, in the 主管 box when the 主管 made it. Views carry it: LeaveFormView.print { trail, from, to } (自…至… in the person's 時段組), AttendanceView.trail.
+- New Rules 主管姓名 (blank = role only), since the 主管 account is not a Staff row. 店長 name = Staff row of Rules 店長本人.
+- Web: `web/src/formPrint.ts` renders A4 portrait HTML like the paper forms (假別 boxes incl. 休假 never ticked; 工資給付 / 全勤 ticked only in the 主管's view; 出勤異常 rows 遲到 / 早退 / 預計補時, 員工編號 = Staff id, no 人資 box). Photos on the next page (max 3, fetched 4 at a time); not final forms print their status. 列印 link on every form line (own pages and review pages); 主管 only: 批次列印本月已核准 on both review pages (請假單: any day in the month, so a cross-month form appears in both months; 出勤異常: dated in the month), one form per page.
+- Checked in the demo with window.print stubbed (screen simulation of the print root): both layouts, batch, photo page. Demo seed: 主管姓名 示範主管; demo 出勤異常 rows now have real times. 326 tests.
+- To go live: merge #49, #50, then this PR; `npm run deploy:gas`; run setupSheets (adds Rules 主管姓名) and fill it; Pages deploys on merge. Then the user checks a real print preview (A4, one form per page) and closes #35.
 
 ## 2026-12-10 (V7 #34: 月度／年度請假與出勤異常統計)
 - Built on branch `v7-form-stats` (from `v6-form-notices`): `src/app/formStats.ts` (pure totals) used by `getYearStats`, which now takes `month` (1–12, blank = whole year) and returns `leave`, `attendance`, `month`, `owner`. Work stats (上班) are cut to the month too.

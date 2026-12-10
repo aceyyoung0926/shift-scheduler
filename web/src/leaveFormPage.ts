@@ -1,6 +1,7 @@
 import type { CancelResult, LeaveDay, LeaveFormAdminView, LeaveFormView } from '../../src/app/leaveForms';
 import type { LeaveForm, LeaveKind, LeavePay } from '../../src/domain/types';
 
+import { batchButton, bindFormPrint, byDateThenName, leavePrint, printButton } from './formPrint';
 import { MAX_PROOFS, bindProofs, pickerHtml, proofsHtml, uploadAll, type PendingPhoto, type ProofApi } from './proofPhotos';
 import { toTop, userBadge } from './ui';
 
@@ -240,7 +241,7 @@ function formLine(f: LeaveFormView, showName: boolean, controls: string, busy = 
   ].join(' ');
   const noteLabel = f.status === 'returned' ? '退回原因' : f.status === 'voided' ? '取消原因' : '原因';
   return `<div class="att-line">
-    <div><strong>${showName ? `${esc(f.name)}　` : ''}${when}</strong> ${KIND_LABEL[f.kind]} ${marks}</div>
+    <div><strong>${showName ? `${esc(f.name)}　` : ''}${when}</strong> ${KIND_LABEL[f.kind]} ${marks} ${printButton(f.id)}</div>
     <div>${size}</div>
     ${days ? `<div class="fine">${days}</div>` : ''}
     <div class="fine">${f.reason ? `事由：${esc(f.reason)}・` : ''}送出 ${taipei(f.submittedAt)}${f.proofSeen ? '・店長已看過證明' : ''}</div>
@@ -337,6 +338,16 @@ export function showLeaveFormPage(
 
   const page = new AbortController();
   const { signal } = page;
+  bindFormPrint(app, signal, proofApi, {
+    find: (id) => {
+      const f = forms.find((x) => x.id === id);
+      return f ? leavePrint(f) : undefined;
+    },
+    say: (html) => {
+      notice = html ?? '';
+      render();
+    },
+  });
   bindEditor(app, () => ({ draft }), render, (date) => void loadDay(date), signal);
   bindProofs(app, proofApi, signal, {
     pending: () => draft.photos,
@@ -396,6 +407,9 @@ export function showLeaveFormPage(
 }
 
 // ---- the 店長 / 主管 page ----
+
+/** The 主管's batch: every 主管-approved form with a day in the month, by first day then name. */
+const approvedInMonth = (v: LeaveFormAdminView) => v.forms.filter((f) => f.status === 'approved').sort(byDateThenName);
 
 const shiftMonth = (month: string, by: number) => {
   const d = new Date(`${month}-01T00:00:00Z`);
@@ -533,7 +547,7 @@ export function showAdminLeaveFormPage(
       <section class="panel"><div class="att-month"><button class="chip" data-month="-1">◀ 上月</button>
         <h2>${y} 年 ${Number(m)} 月</h2><button class="chip" data-month="1">下月 ▶</button></div>
         ${list}
-        ${!proxy ? '<div class="actions"><button class="primary small" data-proxy>代填請假單</button></div>' : ''}</section>`;
+        <div class="actions">${!proxy ? '<button class="primary small" data-proxy>代填請假單</button>' : ''}${isOwner ? batchButton(approvedInMonth(v).length) : ''}</div></section>`;
   };
 
   const reload = async () => {
@@ -565,6 +579,17 @@ export function showAdminLeaveFormPage(
 
   const page = new AbortController();
   const { signal } = page;
+  bindFormPrint(app, signal, proofApi, {
+    find: (id) => {
+      const f = view && [...view.pending, ...view.forms].find((x) => x.id === id);
+      return f ? leavePrint(f) : undefined;
+    },
+    batch: () => (view ? approvedInMonth(view).map(leavePrint) : []),
+    say: (html) => {
+      notice = html ?? '';
+      render();
+    },
+  });
   bindEditor(app, () => proxy, render, (date) => void loadDay(date), signal);
   bindProofs(app, proofApi, signal, {
     pending: () => proxy?.draft.photos ?? null,
