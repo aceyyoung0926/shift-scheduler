@@ -116,3 +116,5 @@
 - Notice keys carry the resulting status as well as updatedAt: with the frozen test clock (and, rarely, two actions in one second) an event keyed only by time collided with the next one.
 - Dry run writes 通知（試跑） AuditLog lines (recipient name + subject, no email address) instead of nothing, so the live switch-off period can be checked in the Sheet.
 - `formNotices.ts` ↔ `notify.ts` import each other (deliver / ownerDigest); functions only, esbuild bundles it fine.
+- 2026-12-10 (V7): Stats count a 請假單 only at status approved (主管 final), not ownerPending. A partial-hours form counts its hours in the month of its single day; whole shifts count one day per date in range. 病假's under-10 mark always uses the whole calendar year. Pay / 全勤 fields are nulled on the server for anyone but the 主管 (not just hidden in the UI).
+- 2026-12-10: `pkill -f` / `pgrep -f` with a plain pattern matches the Bash tool's own shell and kills it (exit 144). Use a bracket pattern like `[v]ite`.

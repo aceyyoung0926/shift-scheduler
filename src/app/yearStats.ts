@@ -2,7 +2,20 @@ import { isRegular, type IsoDate, type LeaveStatus, type LeaveType, type Role, t
 import { countsAsWeekend } from '../scheduler/days';
 import type { Viewer } from './auth';
 import { AppError } from './errors';
+import {
+  attendanceTotals,
+  LEAVE_STAT_KINDS,
+  LEAVE_STAT_LABEL,
+  leaveTotals,
+  sickTotals,
+  type AttendanceTotals,
+  type LeaveAmount,
+  type LeavePaySummary,
+  type LeaveStatKind,
+  type SickTotals,
+} from './formStats';
 import type { Deps } from './ports';
+import { loadRules } from './rules';
 
 export interface YearRow {
   staffId: string;
@@ -23,8 +36,35 @@ export interface YearRow {
   otherLeave: number;
 }
 
+/** One person's leave in the range: 休假登記 in effect plus 主管-approved 請假單 (plan §10 point 22). */
+export interface LeaveStatRow {
+  staffId: string;
+  name: string;
+  role: Role;
+  isMe: boolean;
+  byKind: Record<LeaveStatKind, LeaveAmount>;
+  /** 補休已用時數. */
+  compTimeHours: number;
+  /** 病假, apart from everything else; the under-10 mark is for the whole year. */
+  sick: SickTotals;
+  /** 工資給付 and 全勤: the 主管 only (null for the 店長 and colleagues). */
+  pay: LeavePaySummary | null;
+}
+
+/** One person's approved 出勤異常 in the range (plan §10 point 27). */
+export interface AttendanceStatRow extends AttendanceTotals {
+  staffId: string;
+  name: string;
+  role: Role;
+  isMe: boolean;
+}
+
 export interface YearStats {
   year: number;
+  /** 1–12 when one month is shown, null for the whole year. */
+  month: number | null;
+  /** The viewer is the 主管: pay / 全勤 columns are filled and leave / attendance CSVs offered. */
+  owner: boolean;
   /** Years the viewer may open (those with a published roster, plus this year), ascending. */
   years: number[];
   /** Last date of the year covered by a published roster, or null if none yet. */
@@ -34,6 +74,9 @@ export interface YearStats {
    * Manager: everyone, ranked by holiday days, then overtime days, then total days.
    */
   rows: YearRow[];
+  /** Same people as rows, in Staff-sheet order (pharmacists first). */
+  leave: LeaveStatRow[];
+  attendance: AttendanceStatRow[];
 }
 
 const ROLE_ORDER: Record<Role, number> = { pharmacist: 0, assistant: 1 };
@@ -45,10 +88,12 @@ const IN_EFFECT: readonly LeaveStatus[] = ['active', 'approved'];
  * overtime days, weekend days and total days, plus leave days by kind,
  * counted from published periods only. A period that spans New Year is split by date.
  */
-export function getYearStats(deps: Deps, viewer: Viewer, input: { year?: string } = {}): YearStats {
+export function getYearStats(deps: Deps, viewer: Viewer, input: { year?: string; month?: string } = {}): YearStats {
   const thisYear = Number(deps.clock.today().slice(0, 4));
   const year = input.year ? Number(input.year) : thisYear;
   if (!Number.isInteger(year) || year < 2000 || year > 2100) throw new AppError('INVALID_INPUT', '年份格式不正確');
+  const month = input.month ? Number(input.month) : null;
+  if (month !== null && (!Number.isInteger(month) || month < 1 || month > 12)) throw new AppError('INVALID_INPUT', '月份格式不正確');
 
   const published = deps.repo.listPeriods().filter((p) => p.status === 'published');
   const years = new Set<number>([thisYear]);
@@ -56,11 +101,13 @@ export function getYearStats(deps: Deps, viewer: Viewer, input: { year?: string 
     for (let y = Number(p.startDate.slice(0, 4)); y <= Number(p.endDate.slice(0, 4)); y++) years.add(y);
   }
 
-  const from = `${year}-01-01`;
-  const to = `${year}-12-31`;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const from = month ? `${year}-${pad(month)}-01` : `${year}-01-01`;
+  const to = month ? `${year}-${pad(month)}-${pad(new Date(Date.UTC(year, month, 0)).getUTCDate())}` : `${year}-12-31`;
   const publishedIds = new Set(published.map((p) => p.id));
   const roster = deps.repo.listRoster(from, to).filter((e) => publishedIds.has(e.periodId) && isRegular(e));
   const specials = new Map(deps.repo.listSpecialDays(from, to).map((d) => [d.date, d]));
+  /** Per person, one 休假登記 type per date. */
   const leaveDays = new Map<string, Map<IsoDate, LeaveType>>();
   for (const l of deps.repo.listLeaves(from, to)) {
     if (!publishedIds.has(l.periodId) || !IN_EFFECT.includes(l.status)) continue;
@@ -107,19 +154,53 @@ export function getYearStats(deps: Deps, viewer: Viewer, input: { year?: string 
       sheetOrder.get(a.staffId)! - sheetOrder.get(b.staffId)!,
   );
 
+  const yearFrom = `${year}-01-01`;
+  const yearTo = `${year}-12-31`;
+  const hoursPerDay = loadRules(deps.repo).num('請假一天（小時）') || 8;
+  const leaveForms = deps.repo.listLeaveForms(yearFrom, yearTo);
+  // 補時數 may sit on another day than the form's: look a little past the year.
+  const attendanceForms = deps.repo.listAttendance(`${year - 1}-11-01`, `${year + 1}-02-28`);
+  const people = [...listed].sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || sheetOrder.get(a.id)! - sheetOrder.get(b.id)!);
+  const who = (s: Staff) => ({ staffId: s.id, name: s.name, role: s.role, isMe: s.id === viewer.staffId });
+  const leave = people.map((s): LeaveStatRow => {
+    const mine = leaveForms.filter((f) => f.staffId === s.id);
+    const registered = [...(leaveDays.get(s.id)?.entries() ?? [])].map(([date, type]) => ({ date, type }));
+    const t = leaveTotals(registered, mine, from, to, hoursPerDay);
+    return {
+      ...who(s),
+      byKind: t.byKind,
+      compTimeHours: t.compTimeHours,
+      sick: sickTotals(mine, from, to, year, hoursPerDay),
+      pay: viewer.isOwner ? t.pay : null,
+    };
+  });
+  const attendance = people.map((s): AttendanceStatRow => ({
+    ...who(s),
+    ...attendanceTotals(
+      attendanceForms.filter((f) => f.staffId === s.id),
+      from,
+      to,
+    ),
+  }));
+
   const through = roster.reduce<IsoDate | null>((max, e) => (max === null || e.date > max ? e.date : max), null);
-  return { year, years: [...years].sort((a, b) => a - b), through, rows };
+  return { year, month, owner: viewer.isOwner, years: [...years].sort((a, b) => a - b), through, rows, leave, attendance };
 }
 
 const ROLE_LABEL: Record<Role, string> = { pharmacist: '藥師', assistant: '助理' };
 
-/** The manager's download: one row per person, UTF-8 with a BOM so Excel reads the Chinese. */
-export function yearStatsCsv(stats: YearStats): string {
+/** UTF-8 with a BOM so Excel reads the Chinese. */
+function toCsv(lines: (string | number)[][]): string {
   const cell = (v: string | number) => {
     const s = String(v);
     return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const lines = [
+  return '\uFEFF' + lines.map((l) => l.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+
+/** The manager's download: one row per person. */
+export function yearStatsCsv(stats: YearStats): string {
+  return toCsv([
     ['排名', '姓名', '職務', '國定假日上班', '加班天數', '週末天數', '總上班天數', '特休', '年假', '其他假別'],
     ...stats.rows.map((r, i) => [
       i + 1,
@@ -133,6 +214,51 @@ export function yearStatsCsv(stats: YearStats): string {
       r.annualLeave,
       r.otherLeave,
     ]),
+  ]);
+}
+
+/** The 主管's leave download: days and hours per kind, 補休 hours, 病假 apart, then pay and 全勤. */
+export function leaveStatsCsv(stats: YearStats): string {
+  const head = [
+    '姓名',
+    '職務',
+    ...LEAVE_STAT_KINDS.flatMap((k) => [`${LEAVE_STAT_LABEL[k]}（天）`, `${LEAVE_STAT_LABEL[k]}（時）`]),
+    '補休已用（時）',
+    '病假（天）',
+    '病假（時）',
+    '年度病假（天）',
+    '年度病假未滿10日',
+    ...(stats.owner ? ['工資折半（天）', '工資不給（天）', '扣全勤（天）'] : []),
   ];
-  return '\uFEFF' + lines.map((l) => l.map(cell).join(',')).join('\r\n') + '\r\n';
+  return toCsv([
+    head,
+    ...stats.leave.map((r) => [
+      r.name,
+      ROLE_LABEL[r.role],
+      ...LEAVE_STAT_KINDS.flatMap((k) => [r.byKind[k].days, r.byKind[k].hours]),
+      r.compTimeHours,
+      r.sick.range.days,
+      r.sick.range.hours,
+      r.sick.yearDays,
+      r.sick.underTen ? '是' : '否',
+      ...(r.pay ? [r.pay.halfPayDays, r.pay.noPayDays, r.pay.deductDays] : []),
+    ]),
+  ]);
+}
+
+/** The 主管's 出勤異常 download. */
+export function attendanceStatsCsv(stats: YearStats): string {
+  return toCsv([
+    ['姓名', '職務', '遲到次數', '遲到分鐘', '早退次數', '早退分鐘', '補時數分鐘', '淨缺少分鐘'],
+    ...stats.attendance.map((r) => [
+      r.name,
+      ROLE_LABEL[r.role],
+      r.lateCount,
+      r.lateMinutes,
+      r.earlyCount,
+      r.earlyMinutes,
+      r.makeupMinutes,
+      r.netMissingMinutes,
+    ]),
+  ]);
 }

@@ -6,12 +6,21 @@
 - **T7 #9 closed** (offline cache, phone-verified). **T12a #14 closed** (per-period stats, matches the manager's Excel). Period 2026-11-30 is published again with the manual roster.
 - **T11 #13 deployed** (GAS @12, PR #18 merged, Pages deployed, Requirements tab created by setupSheets). #13 reopened until the real-device run (auto-schedule → publish on a phone, period 2027-01-11). Then T10 #12 special days, T7 offline, T12–T14.
 - v2: V3 #30 + V4 #31 live (PRs #46, #47 merged, GAS @22, setupSheets run 2026-12-09). Next: payroll-calculator#9 reads LeavePayroll; V5 #32 / V6 #33 / V7 #34 / V8 #35.
+- **V7 #34 built** (2026-12-10, branch `v7-form-stats`, PR based on `v6-form-notices` / #49): month switch + 請假 / 出勤異常 tabs on the year stats page; see dated entry. Next: V8 #35 / V9 #36.
 - **V6 #33 built** (2026-12-10, branch `v6-form-notices`): form emails + 主管每日摘要; see dated entry. Next after it: V7 #34 / V8 #35.
 - **V5 #32 closed** (2026-12-10): proof photos live (GAS @26). Real-device upload and 店長 approval verified. Drive needed the Drive advanced service in appsscript.json (default GCP project). Next: V6 #33 通知 / V7 #34 / V8 #35; payroll-calculator#9 reads LeavePayroll.
 - Email: runSchedule trigger installed (every 10 min); Rules 寄送 Email 通知 = 否 (dry run). Before real registration: revert the temporary test settings, fill staff emails, then set it to 是. Deadline for leave registration live: 2027-01-18 12:00. After that: T11 #13 (preview/adjust/publish, by 2027-02-08), T10 #12 special days, T7 offline, T12–T14.
 - **TEMPORARY test settings still on** (user asked to keep them for now): Rules 登記開放（期別第幾天）= -2 (normal 7), 每日休假上限：助理平日 = 1 (normal 2), Staff s07 email = a second test account (normally blank; since 2026-12-09 that account belongs to s10, so s07 must be blank). Test leave rows exist for period 2027-01-11 (statuses vary). Revert + clean up when the user says so, before real registration opens.
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
+
+## 2026-12-10 (V7 #34: 月度／年度請假與出勤異常統計)
+- Built on branch `v7-form-stats` (from `v6-form-notices`): `src/app/formStats.ts` (pure totals) used by `getYearStats`, which now takes `month` (1–12, blank = whole year) and returns `leave`, `attendance`, `month`, `owner`. Work stats (上班) are cut to the month too.
+- 請假: per person per kind, whole days and partial hours kept apart; 休假登記 in effect (published periods) + 請假單 with status approved (主管 final), split by date. 特休 shared by both. 補休 also as hours used (days × Rules 請假一天（小時） + hours). 病假 in its own table: range amount + whole-year days + under-10 mark (judged on the year even in a month view). Pay (折半 / 不給 days) and 扣全勤 days: `pay` is null unless the viewer is the 主管 (server side); 病假 counts toward them.
+- 出勤異常: approved forms only; 遲到 / 早退 on the form's date, 補時數 on makeupDate; net = max(0, late + early − makeup); counts never offset.
+- Who: colleague own rows only; 店長 everyone, pay null; 主管 everything + leave / attendance CSVs (`leaveStatsCsv`, `attendanceStatsCsv`). The old work CSV stays for both admins. The work table no longer shows the three 休假登記 columns (now on the 請假 tab); the work CSV keeps them.
+- PWA: month chips (全年 / 1–12月) and tab chips 上班 / 請假 / 出勤異常; offline cache key per year+month. Demo seed has a few approved hourly 請假單 and 出勤異常 so the tabs show data. 313 tests; demo checked as 主管 and as a colleague.
+- To go live: merge #49 then this PR, `npm run deploy:gas`. No setupSheets change, no new OAuth scope.
 
 ## 2026-12-10 (V6 #33: 表單通知)
 - Built on branch `v6-form-notices`: `src/app/formNotices.ts`. The API layer calls notify* after each form action succeeds (submit / resubmit / 代填 / review / 取消請假); mail goes out at once via `deliver`, keyed `form:<id>:<event>-<status>:<updatedAt>:<recipient>` in Notifications. Sender (viewer) is never mailed; staff without an email are skipped. A failed send is logged (console.error) and never undoes the action.
