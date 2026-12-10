@@ -1,5 +1,5 @@
 import { addDays, datesFrom, mondayOf, weekdayIndex } from '../domain/dates';
-import type { IsoDate, Period, Punch, RosterEntry, ShiftCode, SpecialDay, Staff } from '../domain/types';
+import type { AttendanceForm, IsoDate, LeaveForm, LeaveKind, Period, Punch, RosterEntry, ShiftCode, SpecialDay, Staff } from '../domain/types';
 import type { MemoryData } from '../adapters/memory/InMemoryRepository';
 
 // Obviously fictional staff for demos and the T1 tracer bullet. The repo is
@@ -114,5 +114,33 @@ export function buildDemoData(anchor: IsoDate): MemoryData {
     );
   }
 
-  return { staff, periods: [period], roster, specialDays, punches, rules: { '預存時數起算日': start } };
+  // Stats demo (V7): a few decided forms in the first two weeks. Hourly leave only,
+  // so the roster needs no change.
+  const firstDay = (staffId: string, nth: number) =>
+    roster.filter((e) => e.staffId === staffId && e.source !== 'makeup' && e.date < addDays(start, 14))[nth];
+  const stamp = `${start}T09:00:00+08:00`;
+  const decided = { hasProof: false, status: 'approved' as const, returnedBy: null, overdue: false, proxy: false, submittedAt: stamp, updatedAt: stamp, decidedBy: 'manager@example.com', decidedAt: stamp, note: '' };
+  const hourly = (id: string, staffId: string, nth: number, kind: LeaveKind, hours: number, pay: LeaveForm['pay'], deduct: boolean): LeaveForm => {
+    const e = firstDay(staffId, nth);
+    const from = e.shift === 'early' ? '08:00' : '15:00';
+    const to = `${String(Number(from.slice(0, 2)) + hours).padStart(2, '0')}:00`;
+    return {
+      id, staffId, kind, date: e.date, days: [{ date: e.date, shifts: [e.shift], substitute: null }], from, to, hours, dayCount: hours / 8, reason: '示範',
+      ...decided, managerApprovedBy: 'manager@example.com', managerApprovedAt: stamp, rosterChanges: [],
+      pay, deductAttendance: deduct, ownerApprovedBy: 'owner@example.com', ownerApprovedAt: stamp,
+    };
+  };
+  const leaveForms = [hourly('LF-demo-1', 'a1', 0, 'personal', 4, 'none', true), hourly('LF-demo-2', 'a1', 1, 'sick', 3, 'half', true), hourly('LF-demo-3', 'p2', 0, 'compTime', 2, 'full', false)];
+  const exception = (id: string, staffId: string, nth: number, m: { late?: number; early?: number; makeup?: number }): AttendanceForm => {
+    const e = firstDay(staffId, nth);
+    return {
+      id, staffId, date: e.date, shifts: [e.shift], shiftStart: null, shiftEnd: null,
+      lateArrival: m.late ? '07:40' : null, lateMinutes: m.late ?? 0, earlyLeave: m.early ? '15:30' : null, earlyMinutes: m.early ?? 0,
+      makeupDate: m.makeup ? e.date : null, makeupFrom: null, makeupTo: null, makeupMinutes: m.makeup ?? 0,
+      reasonKind: 'traffic', reason: '示範', ...decided,
+    };
+  };
+  const attendance = [exception('AT-demo-1', 'a1', 2, { late: 10 }), exception('AT-demo-2', 'a3', 0, { early: 30, makeup: 20 })];
+
+  return { staff, periods: [period], roster, specialDays, punches, leaveForms, attendance, rules: { '預存時數起算日': start } };
 }

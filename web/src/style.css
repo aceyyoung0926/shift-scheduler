@@ -499,3 +499,8 @@ button.banner.returned { background: #c0392b; }
 }
 .proof-viewer img { max-width: 100%; max-height: calc(100% - 40px); object-fit: contain; }
 .proof-viewer .fine { color: #ddd; }
+
+/* year / month stats (V7): month and tab chips */
+.year-months, .year-tabs { margin: 12px 12px 0; }
+.year-months { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+.year-months .chip { flex: none; padding: 4px 10px; }

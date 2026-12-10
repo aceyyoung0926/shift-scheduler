@@ -162,8 +162,13 @@ export function fetchPeriodGrid(session: Session, periodId: string | undefined):
   return call<PeriodGrid>({ action: 'periodGrid', token: session.token, periodId });
 }
 
-export function fetchYearStats(session: Session, year: number | undefined): Promise<YearStats> {
-  return call<YearStats>({ action: 'yearStats', token: session.token, year: year ? String(year) : undefined });
+export function fetchYearStats(session: Session, year: number | undefined, month: number | null): Promise<YearStats> {
+  return call<YearStats>({
+    action: 'yearStats',
+    token: session.token,
+    year: year ? String(year) : undefined,
+    month: month ? String(month) : undefined,
+  });
 }
 
 export function importPeriod(session: Session, payload: ImportPayload, dryRun: boolean): Promise<ImportResult> {

@@ -275,11 +275,11 @@ function statsLoader(s: Session): StatsLoader {
 
 /** Year stats page data: from the server, or this device's copy when offline. */
 function yearStatsLoader(s: Session): YearStatsLoader {
-  return async (year) => {
+  return async (year, month) => {
     const cache = rosterCache(s);
-    const key = (y: number | undefined) => `year:${y ?? 'current'}`;
+    const key = (y: number | undefined) => `year:${y ?? 'current'}${month ? `-${month}` : ''}`;
     try {
-      const stats = await fetchYearStats(s, year);
+      const stats = await fetchYearStats(s, year, month);
       cache.save(key(year), stats, Date.now());
       if (year === undefined) cache.save(key(stats.year), stats, Date.now());
       setOffline(false);
@@ -288,7 +288,7 @@ function yearStatsLoader(s: Session): YearStatsLoader {
       if (!isNetworkError(err)) throw err;
       setOffline(true);
       const hit = cache.load<YearStats>(key(year));
-      if (!hit) throw new Error('離線中：這一年的統計沒有存在這台裝置上，連上網路後再看。');
+      if (!hit?.data.leave) throw new Error('離線中：這段期間的統計沒有存在這台裝置上，連上網路後再看。');
       return { stats: hit.data, note: `離線中 · ${lastUpdatedText(hit.savedAt)}` };
     }
   };
