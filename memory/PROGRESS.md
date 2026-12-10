@@ -6,11 +6,20 @@
 - **T7 #9 closed** (offline cache, phone-verified). **T12a #14 closed** (per-period stats, matches the manager's Excel). Period 2026-11-30 is published again with the manual roster.
 - **T11 #13 deployed** (GAS @12, PR #18 merged, Pages deployed, Requirements tab created by setupSheets). #13 reopened until the real-device run (auto-schedule → publish on a phone, period 2027-01-11). Then T10 #12 special days, T7 offline, T12–T14.
 - v2: V3 #30 + V4 #31 live (PRs #46, #47 merged, GAS @22, setupSheets run 2026-12-09). Next: payroll-calculator#9 reads LeavePayroll; V5 #32 / V6 #33 / V7 #34 / V8 #35.
+- **V6 #33 built** (2026-12-10, branch `v6-form-notices`): form emails + 主管每日摘要; see dated entry. Next after it: V7 #34 / V8 #35.
 - **V5 #32 closed** (2026-12-10): proof photos live (GAS @26). Real-device upload and 店長 approval verified. Drive needed the Drive advanced service in appsscript.json (default GCP project). Next: V6 #33 通知 / V7 #34 / V8 #35; payroll-calculator#9 reads LeavePayroll.
 - Email: runSchedule trigger installed (every 10 min); Rules 寄送 Email 通知 = 否 (dry run). Before real registration: revert the temporary test settings, fill staff emails, then set it to 是. Deadline for leave registration live: 2027-01-18 12:00. After that: T11 #13 (preview/adjust/publish, by 2027-02-08), T10 #12 special days, T7 offline, T12–T14.
 - **TEMPORARY test settings still on** (user asked to keep them for now): Rules 登記開放（期別第幾天）= -2 (normal 7), 每日休假上限：助理平日 = 1 (normal 2), Staff s07 email = a second test account (normally blank; since 2026-12-09 that account belongs to s10, so s07 must be blank). Test leave rows exist for period 2027-01-11 (statuses vary). Revert + clean up when the user says so, before real registration opens.
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
+
+## 2026-12-10 (V6 #33: 表單通知)
+- Built on branch `v6-form-notices`: `src/app/formNotices.ts`. The API layer calls notify* after each form action succeeds (submit / resubmit / 代填 / review / 取消請假); mail goes out at once via `deliver`, keyed `form:<id>:<event>-<status>:<updatedAt>:<recipient>` in Notifications. Sender (viewer) is never mailed; staff without an email are skipped. A failed send is logged (console.error) and never undoes the action.
+- Who: new or fixed form waiting for the 店長 → 店長. 請假單 店長 approval (or 代填) → applicant + 職務代理人 (one mail per substitute, listing days/shifts). 主管 approval → applicant (+ substitutes when it is the 店長本人's form, whose roster changes now). Return / reject → applicant with reason. 取消請假 → applicant + substitutes of the days taken off (拆單 says which days stay). 出勤異常 decisions / 代填 → applicant. 店長本人's own forms waiting for the 主管: no mail, digest only. Withdraw / 主管修改 / 作廢: no mail (not in spec).
+- 主管每日摘要 in runSchedule: from Rules 主管摘要時間 (default 08:00), once a day (key ownerDigest:<date>), only when something to say: 請假單 ownerPending, 出勤異常 ownerPending (店長本人), 出勤異常 approved the day before (Taipei). Goes to Rules 主管 email.
+- Dry run (寄送 Email 通知 ≠ 是): nothing sent or recorded; each would-be mail writes an AuditLog line 通知（試跑） 「給 <name>：<subject>」 so it can be checked in the Sheet.
+- Banners were already there (V2/V3): 店長 / 主管 待審核 → adminLeaveForms / adminAttendance; covered by a test. 297 tests.
+- To go live: merge PR, `npm run deploy:gas`, run setupSheets (adds Rules 主管摘要時間). No new OAuth scope (MailApp already authorized).
 
 ## 2026-12-09 (V4 #31: 請假單 主管核准＋LeavePayroll)
 - 2026-12-09 live: PR #46 then #47 merged (main), GAS @22 deployed, setupSheets run: created LeaveForms (V3 had not been set up yet, so it was created with the V4 columns), created LeavePayroll, added Rules 請假一天（小時） + 10 請假預設 rows. No new OAuth scope.

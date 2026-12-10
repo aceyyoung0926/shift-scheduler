@@ -110,3 +110,9 @@
 - Proof ids carry a per-form sequence number: the demo/test clock is fixed, so a timestamp alone collided.
 - Retention purge (Rules 證明照片保存（年）, default 5, counted from upload) runs in the 10-minute runSchedule trigger; files are deleted for good (DELETE, not trash).
 - 2026-12-10: Calling a Google REST API through UrlFetchApp needs that API enabled in the script's GCP project. The script uses the hidden *default* GCP project (not HuminPharmacy; enabling the API there did nothing), so the Drive advanced service is listed in appsscript.json `dependencies`: that enables the Drive API in the default project; no extra scope. Editor function `testProofStorage` checks save/read/delete in Drive. Unexpected errors are now logged by handleRequest (console.error → Apps Script executions) before the generic message.
+
+## V6 form notices (2026-12-10)
+- Form emails are sent at the event, from the API layer (`formNotices.ts` wraps the form actions), not derived later by runSchedule: a form's history (returned → resent → returned) is not recoverable from its current state. The form services stay mail-free.
+- Notice keys carry the resulting status as well as updatedAt: with the frozen test clock (and, rarely, two actions in one second) an event keyed only by time collided with the next one.
+- Dry run writes 通知（試跑） AuditLog lines (recipient name + subject, no email address) instead of nothing, so the live switch-off period can be checked in the Sheet.
+- `formNotices.ts` ↔ `notify.ts` import each other (deliver / ownerDigest); functions only, esbuild bundles it fine.
