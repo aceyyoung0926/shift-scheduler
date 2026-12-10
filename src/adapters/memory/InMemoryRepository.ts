@@ -18,6 +18,7 @@ import type {
   IsoDate,
   LeaveForm,
   LeavePayrollRow,
+  OwnerAway,
   LeaveRequest,
   OvertimeSignup,
   Period,
@@ -44,6 +45,7 @@ export interface MemoryData {
   attendance?: AttendanceForm[];
   leaveForms?: LeaveForm[];
   leavePayroll?: LeavePayrollRow[];
+  ownerAway?: OwnerAway[];
   punches?: Punch[];
   timeBank?: TimeBankAdjustment[];
   proofs?: ProofPhoto[];
@@ -120,6 +122,14 @@ export class InMemoryRepository implements Repository {
   updateProofs(items: ProofPhoto[]): void {
     const byId = new Map(items.map((p) => [p.id, p]));
     this.data.proofs = (this.data.proofs ?? []).map((p) => ({ ...(byId.get(p.id) ?? p) }));
+  }
+
+  listOwnerAway(): OwnerAway[] {
+    return (this.data.ownerAway ?? []).map((a) => ({ ...a }));
+  }
+
+  replaceOwnerAway(items: OwnerAway[]): void {
+    this.data.ownerAway = items.map((a) => ({ ...a }));
   }
 
   listTimeBankAdjustments(): TimeBankAdjustment[] {

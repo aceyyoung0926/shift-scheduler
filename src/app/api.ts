@@ -1,4 +1,4 @@
-import { authenticate, login, requireAdmin, requireManager, type Viewer } from './auth';
+import { authenticate, login, requireAdmin, requireManager, requireOwner, type Viewer } from './auth';
 import { getBanners } from './banners';
 import { AppError, type ErrorCode } from './errors';
 import { getPeriodGrid } from './getPeriodGrid';
@@ -54,6 +54,7 @@ import {
 } from './leaveForms';
 import { adjustTimeBank, getMyTimeBank, getTimeBankAdmin } from './timeBank';
 import { addProof, getProof, removeProof } from './proofs';
+import { deleteOwnerAway, getOwnerAway, saveOwnerAway } from './ownerAway';
 
 const list = (raw: string | undefined) => (raw ?? '').split(',').map((d) => d.trim()).filter(Boolean);
 import type { Deps } from './ports';
@@ -206,6 +207,14 @@ const adminActions: Record<string, Handler> = {
     adjustTimeBank(deps, viewer, { staffId: req.staffId, minutes: req.minutes, reason: req.reason, date: req.date }),
 };
 
+/** The 主管's own pages (refused to everyone else, the 店長 included). */
+const ownerActions: Record<string, Handler> = {
+  ownerAway: (deps) => getOwnerAway(deps),
+  // id: blank = add; date: YYYY-MM-DD; from / to: HH:MM, both blank = the whole day; note: optional.
+  saveOwnerAway: (deps, viewer, req) => saveOwnerAway(deps, viewer, { id: req.id, date: req.date, from: req.from, to: req.to, note: req.note }),
+  deleteOwnerAway: (deps, viewer, req) => deleteOwnerAway(deps, viewer, req.id),
+};
+
 function parsePayload<T>(raw: string | undefined): T {
   try {
     const value = JSON.parse(raw ?? '');
@@ -226,7 +235,8 @@ export function handleRequest(deps: Deps, req: ApiRequest): ApiResponse {
     const viewHandler = action ? adminViewActions[action] : undefined;
     const adminHandler = action ? adminActions[action] : undefined;
     const reviewHandler = action ? reviewActions[action] : undefined;
-    if (!staffHandler && !viewHandler && !adminHandler && !reviewHandler) {
+    const ownerHandler = action ? ownerActions[action] : undefined;
+    if (!staffHandler && !viewHandler && !adminHandler && !reviewHandler && !ownerHandler) {
       throw new AppError('UNKNOWN_ACTION', `Unknown action: ${action ?? '(none)'}`);
     }
 
@@ -238,6 +248,10 @@ export function handleRequest(deps: Deps, req: ApiRequest): ApiResponse {
     if (reviewHandler) {
       requireAdmin(viewer);
       return { ok: true, data: reviewHandler(deps, viewer, req) };
+    }
+    if (ownerHandler) {
+      requireOwner(viewer);
+      return { ok: true, data: ownerHandler(deps, viewer, req) };
     }
     if (adminHandler) {
       requireManager(viewer);

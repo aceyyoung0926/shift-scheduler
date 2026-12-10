@@ -3,6 +3,7 @@ import type {
   IsoDate,
   LeaveForm,
   LeavePayrollRow,
+  OwnerAway,
   LeaveRequest,
   OvertimeSignup,
   Period,
@@ -48,6 +49,8 @@ export interface Repository {
   listTimeBankAdjustments(): TimeBankAdjustment[];
   /** Every proof photo row (ProofPhotos tab), deleted ones included. */
   listProofs(): ProofPhoto[];
+  /** Every 主管不在 row (OwnerAway tab). */
+  listOwnerAway(): OwnerAway[];
 
   /** Inserts or replaces the period with the same id. */
   savePeriod(period: Period): void;
@@ -75,6 +78,8 @@ export interface Repository {
   addProofs(items: ProofPhoto[]): void;
   /** Overwrites the rows with the same ids. */
   updateProofs(items: ProofPhoto[]): void;
+  /** Rewrites the OwnerAway tab with `items` (sorted by date and time). */
+  replaceOwnerAway(items: OwnerAway[]): void;
   appendAudits(entries: AuditEntry[]): void;
   /** Keys of every notification already sent (Notifications tab). */
   listNoticeKeys(): string[];

@@ -6,6 +6,7 @@
 - **T7 #9 closed** (offline cache, phone-verified). **T12a #14 closed** (per-period stats, matches the manager's Excel). Period 2026-11-30 is published again with the manual roster.
 - **T11 #13 deployed** (GAS @12, PR #18 merged, Pages deployed, Requirements tab created by setupSheets). #13 reopened until the real-device run (auto-schedule → publish on a phone, period 2027-01-11). Then T10 #12 special days, T7 offline, T12–T14.
 - v2: V3 #30 + V4 #31 live (PRs #46, #47 merged, GAS @22, setupSheets run 2026-12-09). Next: payroll-calculator#9 reads LeavePayroll; V5 #32 / V6 #33 / V7 #34 / V8 #35.
+- **V9 #36 built** (2026-12-10, branch `v9-owner-away`, PR based on `v8-form-print` / #51): 主管不在 page + OwnerAway tab; see dated entry. Next: the 主管不在 display on the roster (separate ticket, not yet written), #42 / #45 triage.
 - **V8 #35 built** (2026-12-10, branch `v8-form-print`, PR based on `v7-form-stats` / #50): single + batch print of 請假單 / 出勤異常; see dated entry. Next: V9 #36. Needs a real browser print preview by the user after deploy.
 - **V7 #34 built** (2026-12-10, branch `v7-form-stats`, PR based on `v6-form-notices` / #49): month switch + 請假 / 出勤異常 tabs on the year stats page; see dated entry. Next: V8 #35 / V9 #36.
 - **V6 #33 built** (2026-12-10, branch `v6-form-notices`): form emails + 主管每日摘要; see dated entry. Next after it: V7 #34 / V8 #35.
@@ -14,6 +15,13 @@
 - **TEMPORARY test settings still on** (user asked to keep them for now): Rules 登記開放（期別第幾天）= -2 (normal 7), 每日休假上限：助理平日 = 1 (normal 2), Staff s07 email = a second test account (normally blank; since 2026-12-09 that account belongs to s10, so s07 must be blank). Test leave rows exist for period 2027-01-11 (statuses vary). Revert + clean up when the user says so, before real registration opens.
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
+
+## 2026-12-10 (V9 #36: 主管不在)
+- Built on branch `v9-owner-away` (from `v8-form-print`). `src/app/ownerAway.ts`: getOwnerAway (upcoming from today, past most recent first, max 20), saveOwnerAway (add or change by id; whole day = both times blank; overlaps on the same day refused, touching spans allowed), deleteOwnerAway (row removed). AuditLog lines 主管不在新增 / 修改 / 刪除.
+- API: new `ownerActions` map guarded by `requireOwner` (主管 only; the 店長 and colleagues get FORBIDDEN): ownerAway, saveOwnerAway, deleteOwnerAway.
+- Sheet: new tab `OwnerAway` (id, 日期, 開始, 結束, 備註, 更新時間), rewritten whole on each change; setupSheets creates it. Column doc for other apps: `docs/owner-away.md`.
+- PWA: 主管 footer button 主管不在 → `web/src/ownerAwayPage.ts` (list, add / change form, two-step delete). Demo seed has three entries. 333 tests (7 new); checked in the demo as 主管 (add, overlap error, edit, delete).
+- To go live: merge #49, #50, #51, then this PR; `npm run deploy:gas`; run setupSheets (creates OwnerAway). No new OAuth scope. Then the user checks the page as 主管 and closes #36.
 
 ## 2026-12-10 (V8 #35: 表單列印)
 - Built on branch `v8-form-print` (from `v7-form-stats`). Server: `src/app/formPrint.ts` builds the 電子簽核紀錄 from form fields (no AuditLog read): applicant 送出申請 / 由店長代填; 店長 box = managerApprovedBy/At (核准 or 代填・核准; the 主管 standing in signs this box as 主管), or 本人申請，直送主管 for the 店長本人; 主管 box = ownerApprovedBy/At; then returned / rejected / voided (取消請假, 拆單) / withdrawn with reason. 出勤異常: the one decision, in the 主管 box when the 主管 made it. Views carry it: LeaveFormView.print { trail, from, to } (自…至… in the person's 時段組), AttendanceView.trail.

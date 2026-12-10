@@ -207,6 +207,23 @@ export interface TimeBankAdjustment {
   at: string;
 }
 
+// ---- 主管不在 (owner away, V9) ----
+
+/**
+ * A time the 主管 is out of the pharmacy. No approval, no stats, no payroll.
+ * Read cross-sheet by other apps: see docs/owner-away.md.
+ */
+export interface OwnerAway {
+  id: string;
+  date: IsoDate;
+  /** "HH:MM" Taipei time; both null = the whole day. */
+  from: string | null;
+  to: string | null;
+  note: string;
+  /** ISO 8601 with seconds: when it was last added or changed. */
+  updatedAt: string;
+}
+
 // ---- 請假單 (leave application, V3) ----
 
 /** 公差 / 公假 / 事假 / 病假 / 喪假 / 婚假 / 產假 / 補休 / 特休 / 其他（含曠職）. */

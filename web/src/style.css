@@ -536,3 +536,4 @@ button.banner.returned { background: #c0392b; }
 .year-months, .year-tabs { margin: 12px 12px 0; }
 .year-months { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
 .year-months .chip { flex: none; padding: 4px 10px; }
+.away-list .away-actions { white-space: nowrap; text-align: right; }

@@ -139,6 +139,7 @@ export function setupSheets(): string {
   ensure(SHEETS.punches, false);
   ensure(SHEETS.timeBank);
   ensure(SHEETS.proofs);
+  ensure(SHEETS.ownerAway);
 
   const ruleNames = rulesSheet.getLastRow() > 1
     ? rulesSheet.getRange(2, 1, rulesSheet.getLastRow() - 1, 1).getValues().map((r) => String(r[0]).trim())

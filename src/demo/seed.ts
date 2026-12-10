@@ -151,5 +151,13 @@ export function buildDemoData(anchor: IsoDate): MemoryData {
   };
   const attendance = [exception('AT-demo-1', 'a1', 2, { late: 10 }), exception('AT-demo-2', 'a3', 0, { early: 30, makeup: 20 })];
 
-  return { staff, periods: [period], roster, specialDays, punches, leaveForms, attendance, rules: { '預存時數起算日': start } };
+  // 主管不在: one past day, a whole day and an afternoon ahead.
+  const away = (date: string, from: string | null, to: string | null, note: string, n: number) =>
+    ({ id: `away-${date}-${n}`, date, from, to, note, updatedAt: `${start}T00:00:00Z` });
+  const ownerAway = [
+    away(addDays(start, 5), null, null, '進修課程', 1),
+    away(addDays(start, 12), null, null, '', 1),
+    away(addDays(start, 15), '14:00', '17:30', '拜訪廠商', 1),
+  ];
+  return { staff, periods: [period], roster, specialDays, punches, leaveForms, attendance, ownerAway, rules: { '預存時數起算日': start } };
 }
