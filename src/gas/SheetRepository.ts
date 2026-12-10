@@ -6,6 +6,7 @@ import type {
   LeaveForm,
   LeaveFormDay,
   LeavePayrollRow,
+  OwnerAway,
   LeaveRequest,
   OvertimeSignup,
   Period,
@@ -363,6 +364,26 @@ export class SheetRepository implements Repository {
       if (!date || date < from || date > to || !staffId) return [];
       return [{ staffId, date, clockIn: this.clock(r['上班打卡']), clockOut: this.clock(r['下班打卡']) }];
     });
+  }
+
+  listOwnerAway(): OwnerAway[] {
+    return this.rows(SHEETS.ownerAway.name).flatMap((r) => {
+      const id = this.text(r['id']);
+      const date = this.date(r['日期']);
+      if (!id || !date) return [];
+      const from = this.time(r['開始']);
+      const to = this.time(r['結束']);
+      const whole = !from || !to;
+      return [{ id, date, from: whole ? null : from, to: whole ? null : to, note: this.text(r['備註']), updatedAt: this.text(r['更新時間']) }];
+    });
+  }
+
+  replaceOwnerAway(items: OwnerAway[]): void {
+    this.replaceWhere(
+      SHEETS.ownerAway,
+      () => true,
+      items.map((a) => ({ id: a.id, 日期: a.date, 開始: a.from ?? '', 結束: a.to ?? '', 備註: a.note, 更新時間: a.updatedAt })),
+    );
   }
 
   listTimeBankAdjustments(): TimeBankAdjustment[] {

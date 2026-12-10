@@ -77,6 +77,8 @@ export const SHEETS = {
       '整班天數', '時數', '天數', '工資給付', '全勤', '主管最後核准時間',
     ],
   },
+  // 主管不在: written by the 主管's page only; read cross-sheet by other apps (docs/owner-away.md).
+  ownerAway: { name: 'OwnerAway', headers: ['id', '日期', '開始', '結束', '備註', '更新時間'] },
 } as const;
 
 // Bidirectional maps between Sheet labels and domain codes.

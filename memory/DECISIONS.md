@@ -124,3 +124,8 @@
 - Printing is HTML (not the T13 canvas picture) in #print-root with an A4 portrait @page; `bindFormPrint` adds its own click listener so the page handlers stay unchanged.
 - To check print layouts with the Chrome extension, stub `window.print` (the dialog blocks the extension) and show #print-root with a temporary screen style.
 - `npx vite` picks up GAS_URL from .env and talks to the live API; run the demo with `VITE_DEMO=1`.
+
+## V9 主管不在 (2026-12-10)
+- OwnerAway is rewritten whole on each change (replaceWhere, like LeavePayroll), and a delete removes the row: cross-sheet readers see only entries in effect, no status column to filter. The AuditLog keeps the history.
+- One row per day (no multi-day entries); blank 開始 and 結束 = whole day. Overlaps on the same day are refused so a reader never has to merge spans.
+- 主管-only actions get their own `ownerActions` map + `requireOwner`; `adminActions` (requireManager) refuse the 主管, and `adminViewActions` let the 店長 in, so neither fits.

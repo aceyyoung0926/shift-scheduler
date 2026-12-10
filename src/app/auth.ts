@@ -109,3 +109,8 @@ export function requireManager(viewer: Viewer): void {
   requireAdmin(viewer);
   if (viewer.isOwner) throw new AppError('FORBIDDEN', '主管只能檢視，不能修改店長的排班或休假');
 }
+
+/** The 主管's own pages (主管不在): the 主管 only. */
+export function requireOwner(viewer: Viewer): void {
+  if (!viewer.isOwner) throw new AppError('FORBIDDEN', '只有主管可以執行這個動作');
+}

@@ -20,6 +20,7 @@ import type { YearStats } from '../../src/app/yearStats';
 import type { AttendanceAdminView, AttendanceView, DayShift } from '../../src/app/attendance';
 import type { AttendanceForm } from '../../src/domain/types';
 import type { TimeBankAdminView, TimeBankView } from '../../src/app/timeBank';
+import type { OwnerAwayInput, OwnerAwayView } from '../../src/app/ownerAway';
 import type { AttendanceFields } from './attendancePage';
 import type { CancelResult, LeaveDay, LeaveFormAdminView, LeaveFormView } from '../../src/app/leaveForms';
 import type { LeaveForm } from '../../src/domain/types';
@@ -224,6 +225,12 @@ export const timeBankApi = (session: Session) => ({
   all: () => call<TimeBankAdminView>({ action: 'adminTimeBank', token: session.token }),
   adjust: (p: { staffId: string; minutes: string; reason: string; date: string }) =>
     call<TimeBankAdminView>({ action: 'adminAdjustTimeBank', token: session.token, ...p }),
+});
+
+export const ownerAwayApi = (session: Session) => ({
+  list: () => call<OwnerAwayView>({ action: 'ownerAway', token: session.token }),
+  save: (p: OwnerAwayInput) => call<OwnerAwayView>({ action: 'saveOwnerAway', token: session.token, ...p }),
+  remove: (id: string) => call<OwnerAwayView>({ action: 'deleteOwnerAway', token: session.token, id }),
 });
 
 export const adminAttendanceApi = (session: Session) => ({
