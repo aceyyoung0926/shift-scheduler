@@ -4,6 +4,8 @@ import type { LeaveFormView } from '../../src/app/leaveForms';
 import type { ProofInfo } from '../../src/app/proofs';
 import type { LeaveKind } from '../../src/domain/types';
 import type { ProofApi } from './proofPhotos';
+import { personalize } from '../../src/app/titleNames';
+import { applyTitleNames, currentTitleNames } from './titleNames';
 
 // V8 #35: the printed 員工請假單 and 出勤異常申請表, laid out like the paper
 // forms. The signature boxes hold the 電子簽核紀錄 (角色、姓名、時間、動作);
@@ -42,12 +44,18 @@ export function stamp(iso: string): string {
 }
 
 /** One signature box: every sign-off of that level, or a dash. */
+/** 角色 + 姓名, or the full name alone once the page shows names for 店長 / 主管 (e.g. not 「小美 王小美」). */
+function signer(t: SignOff): string {
+  const role = personalize(t.role, currentTitleNames());
+  return role !== t.role && t.name.includes(role) ? t.name : [role, t.name].filter(Boolean).join(' ');
+}
+
 function signBox(trail: SignOff[], level: SignOffLevel, empty = '—'): string {
   const lines = trail
     .filter((t) => t.level === level)
     .map(
       (t) => `<div class="pf-sign">
-        <div><b>${esc([t.role, t.name].filter(Boolean).join(' '))}</b></div>
+        <div><b>${esc(signer(t))}</b></div>
         <div>${stamp(t.at)}</div>
         <div class="pf-act">${esc(t.action)}</div>
         ${t.note ? `<div class="pf-note">原因：${esc(t.note)}</div>` : ''}
@@ -251,6 +259,7 @@ export async function printForms(forms: PrintForm[], proofApi: ProofApi, progres
   };
   window.addEventListener('afterprint', cleanup);
   await Promise.all([...root.querySelectorAll('img')].map((img) => img.decode().catch(() => undefined)));
+  applyTitleNames(root);
   window.print();
 }
 

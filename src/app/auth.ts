@@ -1,3 +1,4 @@
+import { titleNames, type TitleNames } from './titleNames';
 import type { Staff } from '../domain/types';
 import { AppError } from './errors';
 import type { Deps } from './ports';
@@ -25,6 +26,8 @@ export interface Viewer {
   isOwner: boolean;
   /** A colleague with 預存時數 enabled (set only when true). */
   timeBank?: true;
+  /** Names the pages show instead of 店長 / 主管 (blank = keep the title). */
+  titles?: TitleNames;
 }
 
 /** The 店長 and 主管 emails from the Rules tab, lower-cased ('' when unset). */
@@ -47,6 +50,10 @@ export interface LoginResult {
  * Rules tab, or an active row in the Staff tab. Throws NOT_ON_LIST otherwise.
  */
 function resolveViewer(deps: Deps, email: string): Viewer {
+  return { ...resolveAccount(deps, email), titles: titleNames(deps.repo) };
+}
+
+function resolveAccount(deps: Deps, email: string): Omit<Viewer, 'titles'> {
   const normalized = email.trim().toLowerCase();
   const { manager, owner } = accountEmails(deps.repo.getRules());
   if (manager && normalized === manager) {

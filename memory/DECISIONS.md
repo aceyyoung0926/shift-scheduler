@@ -129,3 +129,7 @@
 - OwnerAway is rewritten whole on each change (replaceWhere, like LeavePayroll), and a delete removes the row: cross-sheet readers see only entries in effect, no status column to filter. The AuditLog keeps the history.
 - One row per day (no multi-day entries); blank 開始 and 結束 = whole day. Overlaps on the same day are refused so a reader never has to merge spans.
 - 主管-only actions get their own `ownerActions` map + `requireOwner`; `adminActions` (requireManager) refuse the 主管, and `adminViewActions` let the 店長 in, so neither fits.
+
+## 2026-12-11: display names for 店長 / 主管
+- People see names, code keeps titles. Substitution happens at the edges only (mail via namedMailer, pages via a DOM watcher), so server labels, error messages and stored values never change. Real names never go in code, tests or memory notes: they live in Rules 店長姓名 / 主管姓名.
+- Pitfall: a name that contains a title (示範主管) made the DOM watcher loop (each rewrite re-triggered it). personalize() now skips existing names, and the watcher remembers what it wrote.

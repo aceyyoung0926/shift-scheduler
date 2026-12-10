@@ -46,6 +46,7 @@ import { showOwnerAwayPage } from './ownerAwayPage';
 import { showAdminLeaveFormPage, showLeaveFormPage } from './leaveFormPage';
 import { installPullToRefresh } from './pullRefresh';
 import { setUserName, toTop, userBadge } from './ui';
+import { setTitleNames } from './titleNames';
 import { freshenWeek, gridKey, gridKeysFor, lastUpdatedText, weekKey } from './offline';
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
 
@@ -338,6 +339,7 @@ const isNetworkError = (err: unknown) => err instanceof ApiError && err.code ===
 async function loadGrid(periodId: string | undefined): Promise<void> {
   if (!session) return;
   setUserName(session.viewer.name);
+  setTitleNames(session.viewer.titles);
   gridPeriod = periodId;
   offlineNote = '';
   const cache = rosterCache(session);
@@ -389,6 +391,7 @@ async function loadGrid(periodId: string | undefined): Promise<void> {
 async function loadWeek(week: string | undefined): Promise<void> {
   if (!session) return;
   setUserName(session.viewer.name);
+  setTitleNames(session.viewer.titles);
   requested = week;
   offlineNote = '';
   const cache = rosterCache(session);
