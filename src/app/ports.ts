@@ -139,6 +139,25 @@ export interface Mailer {
   remainingQuota(): number;
 }
 
+/** One form notice waiting to be sent (see formNotices.ts flushOutbox). */
+export interface QueuedMail {
+  /** Notifications keys: a mail whose keys are all there was sent already. */
+  keys: string[];
+  mail: Mail;
+  /** The AuditLog line written instead of sending when 寄送 Email 通知 ≠ 是. */
+  audit: AuditEntry;
+}
+
+/**
+ * Form notices waiting to be sent, so a request answers without waiting for
+ * MailApp. Durable (survives the request); each push is atomic on its own.
+ */
+export interface MailOutbox {
+  push(items: QueuedMail[]): void;
+  list(): { id: string; item: QueuedMail }[];
+  remove(ids: string[]): void;
+}
+
 /** A stored photo: MIME type and base64 bytes. */
 export interface StoredPhoto {
   mimeType: string;
@@ -191,4 +210,6 @@ export interface Deps {
   appUrl?: string;
   /** Needed only by the proof-photo actions. */
   photos?: PhotoStore;
+  /** Form notices are queued here and sent later; none = sent within the request. */
+  outbox?: MailOutbox;
 }

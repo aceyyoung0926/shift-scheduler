@@ -5,7 +5,7 @@ import { accountEmails, type Viewer } from './auth';
 import type { Decision } from './forms';
 import { summarize as summarizeLeave, type CancelResult } from './leaveForms';
 import { deliver, isDryRun, taipeiDate, when, type Outgoing } from './notify';
-import type { Deps } from './ports';
+import type { Deps, Mailer, QueuedMail } from './ports';
 import { loadRules } from './rules';
 
 // Emails about 請假單 and 出勤異常申請 (plan §10 points 19, 25, 28). Each form
@@ -13,6 +13,8 @@ import { loadRules } from './rules';
 // succeeds); the 主管 gets no per-form email, only the daily digest built by
 // runSchedule. Same switch as v1: 寄送 Email 通知 ≠ 是 only writes an AuditLog
 // line naming who would get what. A failed send never undoes the action.
+// On Apps Script the mails go through an outbox (sent within about a minute)
+// so a form action does not wait for MailApp.
 
 const SHIFT_NAME: Record<ShiftCode, string> = { early: '早班', late: '晚班' };
 const md = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
@@ -47,7 +49,8 @@ function managerRecipient(deps: Deps): Recipient | null {
 /**
  * Sends `notices` about form `formId` (event `tag`, at `at`), skipping
  * whoever did the action. Keys are per event and recipient, so a retried
- * request does not mail twice.
+ * request does not mail twice. With an outbox the mails are only queued here
+ * (the request answers at once) and flushOutbox sends them shortly after.
  */
 function send(deps: Deps, viewer: Viewer, form: { id: string; status: string; updatedAt: string }, tag: string, notices: Notice[]): void {
   const { id: formId, updatedAt: at } = form;
@@ -55,26 +58,60 @@ function send(deps: Deps, viewer: Viewer, form: { id: string; status: string; up
   if (!mailer || !appUrl) return;
   const due = notices.filter((n) => n.to.email !== viewer.email.toLowerCase());
   if (!due.length) return;
+  const items: QueuedMail[] = due.map((n) => ({
+    keys: [`form:${formId}:${tag}-${form.status}:${at}:${n.to.id}`],
+    mail: {
+      to: n.to.email,
+      subject: n.subject,
+      body: [`${n.to.name} 你好：`, '', ...n.lines, '', `到 App 查看：${appUrl}`].join('\n'),
+    },
+    audit: { at, actor: viewer.email, action: '通知（試跑）', target: formId, detail: `給 ${n.to.name}：${n.subject}` },
+  }));
   try {
-    deps.repo.runExclusive(() => {
-      const dryRun = isDryRun(deps);
-      const outgoing: Outgoing[] = due.map((n) => ({
-        keys: [`form:${formId}:${tag}-${form.status}:${at}:${n.to.id}`],
-        mail: {
-          to: n.to.email,
-          subject: n.subject,
-          body: [`${n.to.name} 你好：`, '', ...n.lines, '', `到 App 查看：${appUrl}`].join('\n'),
-        },
-      }));
-      deliver(deps, mailer, outgoing, dryRun);
-      if (dryRun) {
-        deps.repo.appendAudits(
-          due.map((n) => ({ at, actor: viewer.email, action: '通知（試跑）', target: formId, detail: `給 ${n.to.name}：${n.subject}` })),
-        );
-      }
-    });
+    try {
+      if (!deps.outbox) throw new Error('no outbox');
+      deps.outbox.push(items);
+    } catch {
+      sendNow(deps, mailer, items); // no outbox, or it refused the mail: send now as before
+    }
   } catch (err) {
     console.error(`form notice ${formId} ${tag} failed:`, err instanceof Error ? err.stack ?? err.message : err);
+  }
+}
+
+/**
+ * Sends (or, in a dry run, logs) form notices under the script lock. Returns
+ * the ones left unsent because the daily mail quota ran out.
+ */
+function sendNow(deps: Deps, mailer: Mailer, items: QueuedMail[]): QueuedMail[] {
+  return deps.repo.runExclusive(() => {
+    const dryRun = isDryRun(deps);
+    const report = deliver(deps, mailer, items, dryRun);
+    if (dryRun) deps.repo.appendAudits(items.map((i) => i.audit));
+    const deferred = new Set(report.deferred);
+    return items.filter((i) => deferred.has(`${i.keys[0]} ${i.mail.subject}`));
+  });
+}
+
+/**
+ * Sends what the requests queued (time-driven trigger, every minute, and at
+ * the start of runSchedule). A queued mail leaves the outbox once handled;
+ * when sending fails or the daily quota is used up it stays for the next run,
+ * and the Notifications keys keep the ones that did go out from going twice.
+ */
+export function flushOutbox(deps: Deps): { sent: number; failed: number } {
+  const { outbox, mailer } = deps;
+  if (!outbox || !mailer) return { sent: 0, failed: 0 };
+  const queued = outbox.list();
+  if (!queued.length) return { sent: 0, failed: 0 };
+  try {
+    const left = new Set(sendNow(deps, mailer, queued.map((q) => q.item)));
+    const done = queued.filter((q) => !left.has(q.item));
+    outbox.remove(done.map((q) => q.id));
+    return { sent: done.length, failed: queued.length - done.length };
+  } catch (err) {
+    console.error('outbox flush failed:', err instanceof Error ? err.stack ?? err.message : err);
+    return { sent: 0, failed: queued.length };
   }
 }
 

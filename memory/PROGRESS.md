@@ -17,9 +17,13 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-11 (#54: form mail through an outbox)
+- Branch `mail-outbox`: form notices (formNotices.ts `send`) are queued in a MailOutbox port instead of sent in the request; `PropertiesOutbox` keeps one Script Property per mail (`outbox:<id>`, atomic, no lock). `flushOutbox` (new trigger, every minute; also at the start of runSchedule) sends them under the lock via deliver; a mail stays queued when sending throws or the daily quota is used up (found by a test: quota-deferred mails were dropped at first); Notifications keys prevent doubles. Dry run: the flush writes the 通知（試跑） AuditLog lines. No outbox (tests, demo) or a refused push → sent at once as before. Roster publish mail unchanged.
+- To go live: merge, `npm run deploy:gas`, then run installTriggers once in the editor (recreates runSchedule + new flushOutbox trigger; also runs setupSheets, idempotent). No new scope. Until then queued mail goes out with runSchedule (≤ 10 min).
+
 ## 2026-12-11 (#54 results after the shared cache, GAS @32)
 - showPerfLog (34 requests on @32) vs before: weekRoster 1575 → 565 ms, myAttendance → 352, attendanceDay → 273, registration 2540 → 1098, myLeaveForms 1484 → 1335, banners 2780 → 2162, submitLeaveForm 4334 → 5065 (writes + mail, reads under the lock go to the Sheet). A cached tab costs ~40–60 ms.
-- banners still read Punches every time (never cached, ~0.7–1 s): now only for people with 預存時數 and the 店長 (branch `perf-banners-punches`). showPerfLog rewritten compact (only lines with `shared`, per tab sheet/cache counts, last 25 lines), since the editor log cuts long output; already pushed to HEAD (editor), not yet in a deployment.
+- banners still read Punches every time (never cached, ~0.7–1 s): now only for people with 預存時數 and the 店長. Live: PR #60, GAS @33. showPerfLog rewritten compact (only lines with `shared`, per tab sheet/cache counts, last 25 lines), since the editor log cuts long output; already pushed to HEAD (editor), not yet in a deployment.
 - Still slow: submits (~5 s: lock-held Sheet reads + writes + mail in the request). Next candidates: send form mail outside the request; cache Punches with a short TTL.
 
 ## 2026-12-11 (phone font +2 px)
