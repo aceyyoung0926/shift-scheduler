@@ -23,6 +23,7 @@ import { purgeExpiredProofs } from '../app/proofs';
 import { runSchedule as runScheduleService, sendTestNotice } from '../app/notify';
 import { GoogleIdentityVerifier, HmacTokenService } from './googleAuth';
 import { SheetRepository, type ReadStats } from './SheetRepository';
+import { TabCache, forgetTab } from './tabCache';
 
 const MANAGER_EMAIL_NOTE = '這個 Google 帳號登入後有店長權限（排班、休假管理、核准）';
 const OWNER_EMAIL_NOTE = '這個 Google 帳號登入後是主管：可檢視店長的排班與休假管理頁，不能修改';
@@ -50,8 +51,15 @@ function mailer(repo: Deps['repo']): Mailer {
   return namedMailer(new GasMailer(), () => titleNames(repo));
 }
 
+const ALL_TABS = Object.values(SHEETS).map((d) => d.name);
+
+/** Tab values shared between requests (see tabCache.ts). */
+function tabCache(): TabCache {
+  return new TabCache(CacheService.getScriptCache(), ALL_TABS);
+}
+
 function deps(): Deps {
-  const repo = new SheetRepository(spreadsheet(), timeZone());
+  const repo = new SheetRepository(spreadsheet(), timeZone(), tabCache());
   return {
     repo,
     clock: gasClock,
@@ -102,7 +110,9 @@ function logRequest(action: string | undefined, res: ApiResponse, ms: number, re
   const reads = Object.values(tabs).reduce((n, t) => n + t.reads, 0);
   const readMs = Object.values(tabs).reduce((n, t) => n + t.ms, 0);
   const hits = Object.values(tabs).reduce((n, t) => n + t.hits, 0);
-  const line = JSON.stringify({ perf: action ?? '', ok: res.ok, ms, reads, readMs, hits, tabs, at: new Date().toISOString() });
+  const shared = Object.values(tabs).reduce((n, t) => n + t.shared, 0);
+  const sharedMs = Object.values(tabs).reduce((n, t) => n + t.sharedMs, 0);
+  const line = JSON.stringify({ perf: action ?? '', ok: res.ok, ms, reads, readMs, shared, sharedMs, hits, tabs, at: new Date().toISOString() });
   console.log(line);
   rememberPerf(line);
 }
@@ -126,7 +136,9 @@ function rememberPerf(line: string): void {
   }
 }
 
-type PerfLine = { perf: string; ok: boolean; ms: number; reads: number; readMs: number; hits: number; tabs: ReadStats; at: string };
+type PerfLine = {
+  perf: string; ok: boolean; ms: number; reads: number; readMs: number; shared?: number; sharedMs?: number; hits: number; tabs: ReadStats; at: string;
+};
 
 /** Run by hand from the editor: averages per action of the kept request timings, then the raw lines. */
 export function showPerfLog(): string {
@@ -142,7 +154,8 @@ export function showPerfLog(): string {
       .slice(0, 4)
       .map(([t, ms]) => `${t} ${Math.round(ms / ls.length)}`)
       .join(', ');
-    return `${action} ×${ls.length}: ms ${avg(ls, (l) => l.ms)}, reads ${avg(ls, (l) => l.reads)}, readMs ${avg(ls, (l) => l.readMs)}, hits ${avg(ls, (l) => l.hits)} | ${slowTabs}`;
+    return `${action} ×${ls.length}: ms ${avg(ls, (l) => l.ms)}, reads ${avg(ls, (l) => l.reads)}, readMs ${avg(ls, (l) => l.readMs)}, ` +
+      `shared ${avg(ls, (l) => l.shared ?? 0)} (${avg(ls, (l) => l.sharedMs ?? 0)} ms), hits ${avg(ls, (l) => l.hits)} | ${slowTabs}`;
   });
   const message = [`${lines.length} requests`, ...table, '--- raw ---', ...lines.map((l) => JSON.stringify(l))].join('\n');
   console.log(message);
@@ -258,9 +271,26 @@ export function setupSheets(): string {
     log.push(`seeded demo: ${demo.staff.length} staff, ${demo.roster.length} roster rows`);
   }
 
+  // setupSheets writes around the repository: no request may keep old values.
+  const cache = CacheService.getScriptCache();
+  for (const tab of ALL_TABS) forgetTab(cache, tab);
+
   const message = log.length ? log.join('; ') : 'nothing to do';
   console.log(message);
   return message;
+}
+
+/**
+ * Simple trigger: a hand edit in the Sheet (e.g. a Rules value) reaches the
+ * app at once instead of after the shared cache expires. Edits the trigger
+ * does not see (deleting rows, sorting) show within TTL_SECONDS.
+ */
+export function onEdit(e: GoogleAppsScript.Events.SheetsOnEdit): void {
+  try {
+    forgetTab(CacheService.getScriptCache(), e.range.getSheet().getName());
+  } catch {
+    // never block an edit
+  }
 }
 
 /**

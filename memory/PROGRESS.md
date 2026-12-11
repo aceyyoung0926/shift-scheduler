@@ -17,11 +17,16 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-11 (#54 B: tab values shared between requests)
+- User chose B (no scope change). `src/gas/tabCache.ts`: tab values in the script cache under `tab:<name>:<gen>` (chunked at 30k chars, TTL 10 min); every repository write and every hand edit (new simple trigger `onEdit`) sets a new generation, so stale entries are never read; reads under runExclusive always go to the Sheet (and refresh the cache). Punches never shared (IMPORTRANGE). setupSheets forgets all tabs. Edits without an onEdit event (row delete, sort) show within 10 min.
+- perf lines now carry `shared` / `sharedMs`; showPerfLog prints them. Branch `shared-tab-cache`, 352 tests.
+- To go live: merge, `npm run deploy:gas`. No setupSheets needed, no new scope. Then the user tests again and Claude runs showPerfLog.
+
 ## 2026-12-11 (perf numbers; 店長 own forms; big success line)
 - showPerfLog after the user's test (40 requests): almost all server time is Sheet reads, ~150–600 ms per tab (Rules first read ~450–950 ms incl. opening the file). weekRoster 1.6 s (4 reads), banners 2.8 s (10 reads, 7 cache hits), periodGrid 2.7 s, registration 2.5 s, submitLeaveForm 4.3 s (2.4 s reads + ~1.9 s writes / mail). Next speed step candidates: one Sheets API batchGet for all tabs (needs the spreadsheets scope instead of currentonly → re-auth), or CacheService for Rules / Staff / Shifts / Periods.
 - 店長 account now carries the Rules 店長本人 Staff row as staffId (auth.ts), so the 店長 files their own 休假登記 / 請假單 / 出勤異常 (forms go to the 主管 as before). 主管 still has none.
 - Footer: two groups, 我的申請 (green) and 管理功能 (purple); titles only when both show. Success lines (`.panel.result > p.ok`) are a full-width orange 1.5rem bar; the page jumps to the top when one newly appears. Submit message / hint say 主管 for the 店長's own forms.
-- Branch `manager-own-forms`; 345 tests; checked in the demo as 店長.
+- Live 2026-12-11: PR #57 merged, GAS @31, Pages deployed.
 
 ## 2026-12-11 (#54 speed: read each tab once per request)
 - User found page switches and form submits slow. Measured: Apps Script round trip with no Sheet read = 1.2–2.3 s (fixed). Per request the app read 7–19 tabs, about half repeats (banners as 店長: 19 reads, Rules ×5, Periods ×4; myLeaveForms 12, Staff ×5).
