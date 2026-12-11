@@ -22,7 +22,7 @@ import { DrivePhotoStore } from './DrivePhotoStore';
 import { purgeExpiredProofs } from '../app/proofs';
 import { runSchedule as runScheduleService, sendTestNotice } from '../app/notify';
 import { GoogleIdentityVerifier, HmacTokenService } from './googleAuth';
-import { SheetRepository } from './SheetRepository';
+import { SheetRepository, type ReadStats } from './SheetRepository';
 
 const MANAGER_EMAIL_NOTE = '這個 Google 帳號登入後有店長權限（排班、休假管理、核准）';
 const OWNER_EMAIL_NOTE = '這個 Google 帳號登入後是主管：可檢視店長的排班與休假管理頁，不能修改';
@@ -102,7 +102,51 @@ function logRequest(action: string | undefined, res: ApiResponse, ms: number, re
   const reads = Object.values(tabs).reduce((n, t) => n + t.reads, 0);
   const readMs = Object.values(tabs).reduce((n, t) => n + t.ms, 0);
   const hits = Object.values(tabs).reduce((n, t) => n + t.hits, 0);
-  console.log(JSON.stringify({ perf: action ?? '', ok: res.ok, ms, reads, readMs, hits, tabs }));
+  const line = JSON.stringify({ perf: action ?? '', ok: res.ok, ms, reads, readMs, hits, tabs, at: new Date().toISOString() });
+  console.log(line);
+  rememberPerf(line);
+}
+
+const PERF_KEY = 'perfLog';
+const PERF_KEEP = 150;
+
+/**
+ * The execution log hides console output of web-app requests made by other
+ * people, so the last request timings are also kept in the script cache (6 h)
+ * for showPerfLog. Concurrent requests may drop a line; that is fine here.
+ */
+function rememberPerf(line: string): void {
+  try {
+    const cache = CacheService.getScriptCache();
+    const lines = JSON.parse(cache.get(PERF_KEY) ?? '[]') as string[];
+    lines.push(line);
+    cache.put(PERF_KEY, JSON.stringify(lines.slice(-PERF_KEEP)), 21600);
+  } catch {
+    // timing is best effort
+  }
+}
+
+type PerfLine = { perf: string; ok: boolean; ms: number; reads: number; readMs: number; hits: number; tabs: ReadStats; at: string };
+
+/** Run by hand from the editor: averages per action of the kept request timings, then the raw lines. */
+export function showPerfLog(): string {
+  const lines = (JSON.parse(CacheService.getScriptCache().get(PERF_KEY) ?? '[]') as string[]).map((l) => JSON.parse(l) as PerfLine);
+  const by = new Map<string, PerfLine[]>();
+  for (const l of lines) by.set(l.perf, [...(by.get(l.perf) ?? []), l]);
+  const avg = (ls: PerfLine[], f: (l: PerfLine) => number) => Math.round(ls.reduce((n, l) => n + f(l), 0) / ls.length);
+  const table = [...by.entries()].map(([action, ls]) => {
+    const tabMs: Record<string, number> = {};
+    for (const l of ls) for (const [t, s] of Object.entries(l.tabs)) tabMs[t] = (tabMs[t] ?? 0) + s.ms;
+    const slowTabs = Object.entries(tabMs)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4)
+      .map(([t, ms]) => `${t} ${Math.round(ms / ls.length)}`)
+      .join(', ');
+    return `${action} ×${ls.length}: ms ${avg(ls, (l) => l.ms)}, reads ${avg(ls, (l) => l.reads)}, readMs ${avg(ls, (l) => l.readMs)}, hits ${avg(ls, (l) => l.hits)} | ${slowTabs}`;
+  });
+  const message = [`${lines.length} requests`, ...table, '--- raw ---', ...lines.map((l) => JSON.stringify(l))].join('\n');
+  console.log(message);
+  return message;
 }
 
 /**
