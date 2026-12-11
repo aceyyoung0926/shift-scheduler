@@ -4,8 +4,10 @@ import type {
   IdentityVerifier,
   Mail,
   Mailer,
+  MailOutbox,
   NoticeRecord,
   PhotoStore,
+  QueuedMail,
   Repository,
   RequirementRow,
   SessionClaims,
@@ -300,6 +302,24 @@ export class RecordingMailer implements Mailer {
 
   remainingQuota(): number {
     return this.quota;
+  }
+}
+
+/** Outbox in memory: tests. */
+export class MemoryOutbox implements MailOutbox {
+  private readonly items = new Map<string, QueuedMail>();
+  private next = 0;
+
+  push(items: QueuedMail[]): void {
+    for (const item of items) this.items.set(`m${++this.next}`, structuredClone(item));
+  }
+
+  list(): { id: string; item: QueuedMail }[] {
+    return [...this.items].map(([id, item]) => ({ id, item: structuredClone(item) }));
+  }
+
+  remove(ids: string[]): void {
+    for (const id of ids) this.items.delete(id);
   }
 }
 

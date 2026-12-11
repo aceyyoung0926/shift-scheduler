@@ -3,6 +3,7 @@ import {
   FakeIdentityVerifier,
   FixedClock,
   InMemoryRepository,
+  MemoryOutbox,
   MemoryTokenService,
   RecordingMailer,
 } from '../src/adapters/memory/InMemoryRepository';
@@ -10,6 +11,7 @@ import { handleRequest, type ApiResponse } from '../src/app/api';
 import { MANAGER_EMAIL_RULE, OWNER_EMAIL_RULE, type LoginResult } from '../src/app/auth';
 import type { Banner } from '../src/app/banners';
 import { runSchedule } from '../src/app/notify';
+import { flushOutbox } from '../src/app/formNotices';
 import type { Deps, Mail, Mailer } from '../src/app/ports';
 import type { AttendanceForm, LeaveForm, RosterEntry, Staff } from '../src/domain/types';
 
@@ -33,7 +35,7 @@ const person = (id: string, extra: Partial<Staff> = {}): Staff => ({
 
 const shift = (staffId: string, date: string, s: RosterEntry['shift']): RosterEntry => ({ periodId: PERIOD, date, shift: s, staffId, source: 'auto' });
 
-function setup(opts: { rules?: Record<string, string>; mailer?: Mailer } = {}) {
+function setup(opts: { rules?: Record<string, string>; mailer?: Mailer; outbox?: MemoryOutbox } = {}) {
   const clock = new FixedClock(TUE);
   clock.at(`${TUE}T09:00:00+08:00`);
   const repo = new InMemoryRepository({
@@ -50,7 +52,7 @@ function setup(opts: { rules?: Record<string, string>; mailer?: Mailer } = {}) {
     },
   });
   const mailer = new RecordingMailer();
-  const deps: Deps = { repo, clock, identity: new FakeIdentityVerifier(), tokens: new MemoryTokenService(), mailer: opts.mailer ?? mailer, appUrl: APP };
+  const deps: Deps = { repo, clock, identity: new FakeIdentityVerifier(), tokens: new MemoryTokenService(), mailer: opts.mailer ?? mailer, appUrl: APP, outbox: opts.outbox };
   const tokens = new Map<string, string>();
   const call = (who: string, action: string, params: Record<string, string> = {}) => {
     if (!tokens.has(who)) tokens.set(who, (handleRequest(deps, { action: 'login', idToken: `${who}@example.com` }) as { data: LoginResult }).data.token);
@@ -267,5 +269,49 @@ describe('home banners', () => {
     review('boss', f.id, 'approve');
     const owner = data<Banner[]>(call('owner', 'banners')).filter((b) => b.kind === 'pending');
     expect(owner).toEqual([{ kind: 'pending', text: '有 1 張請假單待審核', opens: 'adminLeaveForms' }]);
+  });
+});
+
+describe('outbox (the request does not wait for MailApp)', () => {
+  it('queues the mail in the request and sends it on the next flush, once', () => {
+    const outbox = new MemoryOutbox();
+    const { deps, leave, fresh } = setup({ outbox });
+    leave('a1');
+    expect(fresh()).toEqual([]); // nothing sent within the request
+    expect(outbox.list()).toHaveLength(1);
+    expect(flushOutbox(deps)).toEqual({ sent: 1, failed: 0 });
+    expect(fresh()).toEqual(['boss 【藥局排班】A1 的請假單待審核']);
+    expect(outbox.list()).toEqual([]);
+    expect(flushOutbox(deps)).toEqual({ sent: 0, failed: 0 });
+    expect(fresh()).toEqual([]);
+  });
+
+  it('in a dry run the flush writes the AuditLog lines instead of sending', () => {
+    const outbox = new MemoryOutbox();
+    const { deps, repo, leave, fresh } = setup({ outbox, rules: { '寄送 Email 通知': '否' } });
+    leave('a1');
+    expect(repo.listAudit().filter((a) => a.action === '通知（試跑）')).toEqual([]);
+    flushOutbox(deps);
+    expect(fresh()).toEqual([]);
+    expect(repo.listAudit().filter((a) => a.action === '通知（試跑）').map((a) => a.detail)).toEqual(['給 店長：【藥局排班】A1 的請假單待審核']);
+    expect(outbox.list()).toEqual([]);
+  });
+
+  it('keeps what failed for the next flush, without sending twice what did go out', () => {
+    const outbox = new MemoryOutbox();
+    const flaky = new RecordingMailer(1); // one mail left today, then it throws
+    const { deps, leave, review } = setup({ outbox, mailer: flaky });
+    const f = leave('a1', { substitutes: `${WED}:a2` });
+    flushOutbox(deps); // to the 店長
+    review('boss', f.id, 'approve'); // applicant + substitute
+    expect(outbox.list()).toHaveLength(2);
+    flaky.quota = 1;
+    const first = flushOutbox(deps); // one goes, the other is deferred (quota) and stays recorded as not sent
+    expect(first.failed + first.sent).toBe(2);
+    flaky.quota = 10;
+    flushOutbox(deps);
+    const toApplicant = flaky.sent.filter((m) => m.to === 'a1@example.com');
+    const toSubstitute = flaky.sent.filter((m) => m.to === 'a2@example.com');
+    expect([toApplicant.length, toSubstitute.length]).toEqual([1, 1]);
   });
 });

@@ -19,6 +19,8 @@ import { ADMIN_EMAIL_SEED, APP_URL, GOOGLE_CLIENT_ID } from './config';
 import { GasMailer } from './GasMailer';
 import { namedMailer, titleNames } from '../app/titleNames';
 import { DrivePhotoStore } from './DrivePhotoStore';
+import { PropertiesOutbox } from './PropertiesOutbox';
+import { flushOutbox as flushOutboxService } from '../app/formNotices';
 import { purgeExpiredProofs } from '../app/proofs';
 import { runSchedule as runScheduleService, sendTestNotice } from '../app/notify';
 import { GoogleIdentityVerifier, HmacTokenService } from './googleAuth';
@@ -68,6 +70,7 @@ function deps(): Deps {
     mailer: mailer(repo),
     appUrl: APP_URL,
     photos: new DrivePhotoStore(),
+    outbox: new PropertiesOutbox(),
   };
 }
 
@@ -316,6 +319,7 @@ export function onEdit(e: GoogleAppsScript.Events.SheetsOnEdit): void {
  */
 export function runSchedule(): string {
   const d = deps();
+  flushOutboxService(d); // backup for the every-minute flushOutbox trigger
   const report = runScheduleService(d, mailer(d.repo), { appUrl: APP_URL });
   // Proof photos past Rules 證明照片保存（年） are deleted (the forms stay).
   const expiredProofs = purgeExpiredProofs(d);
@@ -325,19 +329,32 @@ export function runSchedule(): string {
 }
 
 const TRIGGER_MINUTES = 10;
+const OUTBOX_MINUTES = 1;
+
+/**
+ * Time-driven trigger handler (every minute, see installTriggers): sends the
+ * form notices requests queued. Opens nothing else when the queue is empty.
+ */
+export function flushOutbox(): string {
+  if (!new PropertiesOutbox().list().length) return 'outbox empty';
+  const message = JSON.stringify(flushOutboxService(deps()));
+  console.log(message);
+  return message;
+}
 
 /**
  * Run once by hand from the editor (it asks for the mail and trigger
- * permissions). Adds missing tabs and rules, then (re)creates the single
- * runSchedule trigger. Does not send anything by itself.
+ * permissions). Adds missing tabs and rules, then (re)creates the
+ * runSchedule and flushOutbox triggers. Does not send anything by itself.
  */
 export function installTriggers(): string {
   const setup = setupSheets();
   for (const t of ScriptApp.getProjectTriggers()) {
-    if (t.getHandlerFunction() === 'runSchedule') ScriptApp.deleteTrigger(t);
+    if (['runSchedule', 'flushOutbox'].includes(t.getHandlerFunction())) ScriptApp.deleteTrigger(t);
   }
   ScriptApp.newTrigger('runSchedule').timeBased().everyMinutes(TRIGGER_MINUTES).create();
-  const message = `${setup}; runSchedule trigger every ${TRIGGER_MINUTES} min`;
+  ScriptApp.newTrigger('flushOutbox').timeBased().everyMinutes(OUTBOX_MINUTES).create();
+  const message = `${setup}; runSchedule trigger every ${TRIGGER_MINUTES} min; flushOutbox every ${OUTBOX_MINUTES} min`;
   console.log(message);
   return message;
 }
