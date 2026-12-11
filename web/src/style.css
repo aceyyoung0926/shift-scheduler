@@ -537,3 +537,27 @@ button.banner.returned { background: #c0392b; }
 .year-months { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
 .year-months .chip { flex: none; padding: 4px 10px; }
 .away-list .away-actions { white-space: nowrap; text-align: right; }
+
+/*
+ * User (2026-12-11): after a form is sent, the success line at the top is as
+ * big as it gets, spans the whole screen width and uses a loud colour.
+ */
+.panel.result:has(> p.ok) { margin: 0 0 12px; padding: 0; border-radius: 0; background: none; }
+.panel.result > p.ok {
+  margin: 0;
+  padding: 22px 16px;
+  background: #e8590c;
+  color: #fff;
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1.4;
+  text-align: center;
+}
+.panel.result > p.ok + p { margin: 0; padding: 10px 16px; background: var(--card); }
+
+/* Footer buttons: own requests and the management pages in two separate groups and colours. */
+.btn-group { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100%; padding: 12px; border-radius: 12px; }
+.btn-group-title { width: 100%; margin: 0; font-weight: 700; color: var(--text); }
+.btn-group.own { background: rgb(31 122 92 / 0.08); }
+.btn-group.manage { background: rgb(123 63 176 / 0.1); }
+.btn-group.manage .primary { background: #7b3fb0; }

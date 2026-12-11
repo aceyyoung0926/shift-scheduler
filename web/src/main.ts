@@ -54,6 +54,16 @@ const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const SHIFT_LABEL = { early: '早', late: '晚' } as const;
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
+
+// A success line (form sent, approved, …) appears at the top of its page,
+// while the person is usually down at the 送出 button: jump up once so it is
+// seen. Only when it newly appears, so re-renders with it still shown do not.
+let successShown = false;
+new MutationObserver(() => {
+  const now = !!app.querySelector('.panel.result > p.ok');
+  if (now && !successShown) toTop();
+  successShown = now;
+}).observe(app, { childList: true, subtree: true });
 let session: Session | null = null;
 let current: WeekRoster | null = null;
 let requested: string | undefined; // undefined = "this week" (server decides)
@@ -226,20 +236,30 @@ function renderRoster(week: WeekRoster, keepScroll = false): void {
 function footerHtml(): string {
   const v = session!.viewer;
   const admin = v.isAdmin && !v.isOwner ? ' · <button class="link" data-import>匯入班表</button>' : '';
-  const bank = v.isAdmin || v.timeBank ? '<button class="primary small" data-time-bank>預存時數</button>' : '';
-  const leave = v.staffId
-    ? '<button class="primary small" data-leave>休假登記</button><button class="primary small" data-leave-forms>請假單</button>' +
-      '<button class="primary small" data-attendance>出勤異常申請</button>' + bank
-    : v.isAdmin
-      ? '<button class="primary small" data-admin-roster>排班</button><button class="primary small" data-admin-leave>休假管理</button>' +
-        '<button class="primary small" data-admin-leave-forms>請假單審核</button><button class="primary small" data-admin-attendance>出勤異常審核</button>' + bank +
-        (v.isOwner ? '<button class="primary small" data-owner-away>主管不在</button>' : '')
-      : '';
+  const btn = (attr: string, label: string) => `<button class="primary small" ${attr}>${label}</button>`;
+  // Own requests (colleagues, and the 店長 as the 店長本人 Staff row).
+  const own = v.staffId
+    ? [btn('data-leave', '休假登記'), btn('data-leave-forms', '請假單'), btn('data-attendance', '出勤異常申請')]
+    : [];
+  if (v.staffId && v.timeBank && !v.isAdmin) own.push(btn('data-time-bank', '預存時數'));
+  // The 店長's / 主管's management pages, kept apart in their own colour.
+  const manage = v.isAdmin
+    ? [
+        btn('data-admin-roster', '排班'),
+        btn('data-admin-leave', '休假管理'),
+        btn('data-admin-leave-forms', '請假單審核'),
+        btn('data-admin-attendance', '出勤異常審核'),
+        btn('data-time-bank', '預存時數'),
+        ...(v.isOwner ? [btn('data-owner-away', '主管不在')] : []),
+      ]
+    : [];
   // Wide screens show the stats under the grid; portrait phones open them on their own page.
-  const stats =
-    (isWide() ? '' : '<button class="primary small" data-stats>統計</button>') +
-    '<button class="primary small" data-year-stats>年度統計</button>';
-  return `<footer>${leave}${stats}<div>${esc(v.name)}${admin} · <button class="link" data-logout>登出</button></div></footer>`;
+  const stats = [...(isWide() ? [] : [btn('data-stats', '統計')]), btn('data-year-stats', '年度統計')];
+  (manage.length ? manage : own).push(...stats);
+  const group = (kind: string, title: string, buttons: string[]) =>
+    buttons.length ? `<div class="btn-group ${kind}">${title ? `<p class="btn-group-title">${title}</p>` : ''}${buttons.join('')}</div>` : '';
+  const both = own.length > 0 && manage.length > 0;
+  return `<footer>${group('own', both ? '我的申請' : '', own)}${group('manage', both ? '管理功能' : '', manage)}<div>${esc(v.name)}${admin} · <button class="link" data-logout>登出</button></div></footer>`;
 }
 
 /**
@@ -518,13 +538,13 @@ app.addEventListener('click', (e) => {
     openSubPage((done) => showAdminRosterPage(app, adminRosterApi(s), done, s.viewer.isOwner).refresh);
   } else if (t.hasAttribute('data-attendance') && session) {
     const s = session;
-    openSubPage((done) => showAttendancePage(app, attendanceApi(s), proofApi(s), done).refresh);
+    openSubPage((done) => showAttendancePage(app, attendanceApi(s), proofApi(s), done, s.viewer.isAdmin).refresh);
   } else if (t.hasAttribute('data-admin-attendance') && session) {
     const s = session;
     openSubPage((done) => showAdminAttendancePage(app, adminAttendanceApi(s), proofApi(s), done, s.viewer.isOwner).refresh);
   } else if (t.hasAttribute('data-leave-forms') && session) {
     const s = session;
-    openSubPage((done) => showLeaveFormPage(app, leaveFormApi(s), proofApi(s), done).refresh);
+    openSubPage((done) => showLeaveFormPage(app, leaveFormApi(s), proofApi(s), done, s.viewer.isAdmin).refresh);
   } else if (t.hasAttribute('data-admin-leave-forms') && session) {
     const s = session;
     openSubPage((done) => showAdminLeaveFormPage(app, adminLeaveFormApi(s), proofApi(s), done, s.viewer.isOwner).refresh);

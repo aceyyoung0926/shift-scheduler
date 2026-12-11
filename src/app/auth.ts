@@ -17,7 +17,11 @@ export const OWNER_EMAIL_RULE = '主管 email';
 /** Who is calling, resolved from a valid session. */
 export interface Viewer {
   email: string;
-  /** Null for the 店長 and the 主管, who are not on the roster. */
+  /**
+   * The viewer's own Staff row. The 店長 account gets the Rules 店長本人 row
+   * (if set and active), so the 店長 can file their own leave and forms too.
+   * Null for the 主管, who is not on the roster.
+   */
   staffId: string | null;
   name: string;
   /** Can open the 店長's pages: the 店長, and the 主管 (view only). */
@@ -55,16 +59,26 @@ function resolveViewer(deps: Deps, email: string): Viewer {
 
 function resolveAccount(deps: Deps, email: string): Omit<Viewer, 'titles'> {
   const normalized = email.trim().toLowerCase();
-  const { manager, owner } = accountEmails(deps.repo.getRules());
+  const rules = deps.repo.getRules();
+  const { manager, owner } = accountEmails(rules);
+  const today = deps.clock.today();
+  const isActive = (s: Staff) => !s.endDate || today <= s.endDate;
   if (manager && normalized === manager) {
-    return { email: normalized, staffId: null, name: '店長', isAdmin: true, isOwner: false };
+    const selfId = (rules['店長本人（Staff id）'] ?? '').trim();
+    const self = selfId ? deps.repo.listStaff().find((s) => s.id === selfId && isActive(s)) : undefined;
+    return {
+      email: normalized,
+      staffId: self?.id ?? null,
+      name: '店長',
+      isAdmin: true,
+      isOwner: false,
+      ...(self?.timeBank ? { timeBank: true as const } : {}),
+    };
   }
   if (owner && normalized === owner) {
     return { email: normalized, staffId: null, name: '主管', isAdmin: true, isOwner: true };
   }
 
-  const today = deps.clock.today();
-  const isActive = (s: Staff) => !s.endDate || today <= s.endDate;
   const staff = deps.repo.listStaff().find((s) => s.email && s.email.toLowerCase() === normalized);
   if (!staff || !isActive(staff)) throw new AppError('NOT_ON_LIST', '你不在名單上，請找店長');
   return {

@@ -202,9 +202,11 @@ describe('submitting an attendance exception', () => {
     expect(submit('a1', { date: '2026-12-09', late: '08:00' }).overdue).toBe(false);
   });
 
-  it('lets the 店長 and the 主管 account not file their own (they use 代填)', () => {
+  it('the 店長 account files as the 店長本人 (to the 主管); the 主管 account files nothing', () => {
     const { call, base } = setup();
-    expect(error(call('boss', 'submitAttendance', { ...base, late: '08:00' }))).toBe('FORBIDDEN');
+    const f = data<AttendanceForm>(call('boss', 'submitAttendance', { ...base, late: '08:00' }));
+    expect([f.staffId, f.status]).toEqual(['a3', 'ownerPending']);
+    expect(error(call('owner', 'submitAttendance', { ...base, late: '08:00' }))).toBe('FORBIDDEN');
   });
 });
 

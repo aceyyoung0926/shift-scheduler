@@ -165,7 +165,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
         <div class="title"><h1>休假登記</h1><small>${mmdd(w.startDate)} – ${mmdd(w.endDate)}</small></div>
         ${userBadge()}</header>
       <section class="panel status-row"><div>${status}</div>${typeChips}</section>
-      ${notice ? `<section class="panel">${notice}</section>` : ''}
+      ${notice ? `<section class="panel result">${notice}</section>` : ''}
       <section class="panel pick-${leaveType}">
         <div class="cal">${WEEKDAYS.map((x) => `<span class="cal-head">${x}</span>`).join('')}${cells}</div>
       </section>

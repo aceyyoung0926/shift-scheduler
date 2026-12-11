@@ -135,3 +135,5 @@
 - Pitfall: a name that contains a title (示範主管) made the DOM watcher loop (each rewrite re-triggered it). personalize() now skips existing names, and the watcher remembers what it wrote.
 - 2026-12-11: Speed: Apps Script cannot keep memory between requests, so the read cache lives in one SheetRepository instance (one execution). Reads under the script lock must be fresh, so runExclusive clears the cache on entry; cached Row objects are shared and must never be mutated. Retry/backoff and write queues are not needed at this size (no 429s).
 - 2026-12-11: The Apps Script executions page hides console output of web-app (doPost) runs made by other users and Cloud logs are off (default GCP project), so request timings go to the script cache and are read with the editor function showPerfLog.
+- 2026-12-11: The 店長 account resolves to the Rules 店長本人 Staff row (staffId set, still isAdmin), replacing 'the 店長 uses 代填 for their own'. Their forms keep going straight to the 主管 (authorityFor).
+- 2026-12-11: Measured on the live Sheet: one SpreadsheetApp tab read costs ~150–600 ms, so request time ≈ number of distinct tabs read.

@@ -187,7 +187,7 @@ export function showAdminRosterPage(
         ${readOnly ? '<p class="fine">主管檢視模式：只能查看、列印，不能排班或修改。</p>' : ''}
         ${busy ? `<p class="ok">${esc(busy)}</p>` : ''}
         ${actions}</section>
-      ${notice ? `<section class="panel">${notice}</section>` : ''}
+      ${notice ? `<section class="panel result">${notice}</section>` : ''}
       ${hasRoster ? `
         <section class="panel"><h2>缺口（${view.gaps.length}）</h2>${gaps}
           <h2>違反規則（${view.violations.length}）</h2>${violations}

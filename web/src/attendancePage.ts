@@ -245,7 +245,10 @@ export function showAttendancePage(
   api: AttendanceApi,
   proofApi: ProofApi,
   onDone: () => void,
+  /** The 店長 filing their own: forms go straight to the 主管. */
+  selfIsManager = false,
 ): { refresh: () => Promise<void> } {
+  const reviewer = selfIsManager ? '主管' : '店長';
   let forms: AttendanceView[] = [];
   let draft = emptyDraft();
   let day: DayShift | null = null;
@@ -292,10 +295,10 @@ export function showAttendancePage(
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>出勤異常申請</h1><small>遲到・早退・補時數</small></div>
         ${userBadge()}</header>
-      ${notice ? `<section class="panel">${notice}</section>` : ''}
+      ${notice ? `<section class="panel result">${notice}</section>` : ''}
       <section class="panel"><h2>${fixing ? '修改後重送' : '新的申請'}</h2>
         ${editorHtml(draft, day, busy, fixing ? '重送' : '送出', head, room)}
-        <p class="fine">送出後由店長審核；不影響班表與薪資。超過時限才送出會標記「逾期申請」。</p></section>
+        <p class="fine">送出後由${reviewer}審核；不影響班表與薪資。超過時限才送出會標記「逾期申請」。</p></section>
       <section class="panel"><h2>我的申請</h2>${list}</section>`;
   };
 
@@ -304,14 +307,14 @@ export function showAttendancePage(
     render();
   };
 
-  const act = async (fn: () => Promise<unknown>, ok: string, reset: boolean) => {
+  const act = async (fn: () => Promise<unknown>, ok: string | (() => string), reset: boolean) => {
     if (busy) return;
     busy = true;
     notice = '';
     render();
     try {
       const warning = await fn();
-      notice = `<p class="ok">${ok}</p>${typeof warning === 'string' && warning ? `<p class="error">${esc(warning)}</p>` : ''}`;
+      notice = `<p class="ok">${typeof ok === 'string' ? ok : ok()}</p>${typeof warning === 'string' && warning ? `<p class="error">${esc(warning)}</p>` : ''}`;
       if (reset) {
         fixing = null;
         draft = emptyDraft();
@@ -368,7 +371,19 @@ export function showAttendancePage(
           return warning;
         }, '已重送', true);
       } else
-        void act(async () => uploadAll(proofApi, 'attendance', (await api.submit(f)).id, photos), '已送出，等店長審核', true);
+      {
+        // The 店長本人's own form skips the 店長 and goes straight to the 主管.
+        let waitsFor = '店長';
+        void act(
+          async () => {
+            const form = await api.submit(f);
+            if (form.status === 'ownerPending') waitsFor = '主管';
+            return uploadAll(proofApi, 'attendance', form.id, photos);
+          },
+          () => `已送出，等${waitsFor}審核`,
+          true,
+        );
+      }
     } else if (t.dataset.withdraw) {
       const id = t.dataset.withdraw;
       void act(() => api.withdraw(id), '已撤回', fixing?.id === id);
@@ -495,7 +510,7 @@ export function showAdminAttendancePage(
         <div class="title"><h1>出勤異常審核</h1><small>遲到・早退・補時數</small></div>
         ${userBadge()}</header>
       ${isOwner ? '<section class="panel"><p class="fine">主管：只審核店長本人的申請，其他同事的申請由店長審核，這裡只能查看。</p></section>' : ''}
-      ${notice ? `<section class="panel">${notice}</section>` : ''}
+      ${notice ? `<section class="panel result">${notice}</section>` : ''}
       ${editor}
       <section class="panel"><h2>待審核（${v.pending.length}）</h2>${pending}</section>
       <section class="panel"><div class="att-month"><button class="chip" data-month="-1">◀ 上月</button>

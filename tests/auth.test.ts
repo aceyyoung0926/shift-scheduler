@@ -180,6 +180,27 @@ describe('店長 and 主管 accounts', () => {
     expect(viewerOf(login('owner@example.com'))?.titles).toEqual({ manager: 'ANN', owner: '王主任' });
   });
 
+  it('the 店長 account is also the 店長本人 Staff row, so the 店長 files their own leave and forms', () => {
+    const { login, call, sessionOf } = setup({ ...both, '店長本人（Staff id）': 'ann' });
+    const res = login('store@example.com');
+    expect(viewerOf(res)).toMatchObject({ staffId: 'ann', name: '店長', isAdmin: true, isOwner: false });
+    // Own pages are open now (before: 只有同事可以…).
+    const token = sessionOf(res);
+    for (const action of ['myLeaveForms', 'myAttendance']) {
+      expect([action, errorCode(call({ action, token }))]).toEqual([action, 'OK']);
+    }
+    // The 主管 never gets a Staff row.
+    expect(viewerOf(login('owner@example.com'))).toMatchObject({ staffId: null });
+  });
+
+  it('the 店長 account has no Staff row when Rules 店長本人 is blank, unknown or has left', () => {
+    expect(viewerOf(setup(both).login('store@example.com'))).toMatchObject({ staffId: null });
+    expect(viewerOf(setup({ ...both, '店長本人（Staff id）': 'nobody' }).login('store@example.com'))).toMatchObject({ staffId: null });
+    const { login, clock } = setup({ ...both, '店長本人（Staff id）': 'leo' });
+    clock.advanceDays(8);
+    expect(viewerOf(login('store@example.com'))).toMatchObject({ staffId: null });
+  });
+
   it('Rules 店長姓名 overrides the Staff name (a short name instead of the full one)', () => {
     const { login } = setup({ ...both, '店長本人（Staff id）': 'ann', '店長姓名': '安安' });
     expect(viewerOf(login('owner@example.com'))?.titles).toEqual({ manager: '安安', owner: '' });

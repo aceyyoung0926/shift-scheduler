@@ -138,7 +138,7 @@ export function showAdminLeavePage(
         <div class="title"><h1>休假管理</h1><small>${mmdd(w.startDate)} – ${mmdd(w.endDate)}</small></div>
         ${userBadge()}</header>
       <section class="panel"><p class="notice">${state}</p>${readOnly ? '<p class="fine">主管檢視模式：只能查看，不能修改。</p>' : ''}</section>
-      ${notice ? `<section class="panel">${notice}</section>` : ''}
+      ${notice ? `<section class="panel result">${notice}</section>` : ''}
       <section class="panel"><h2>待核准（${view.pending.length}）</h2>${pending}</section>
       <section class="panel"><h2>尚未登記（${view.notRegistered.length}）</h2>
         <p>${view.notRegistered.map((p) => `<span class="tag">${esc(p.name)}</span>`).join(' ') || '<span class="fine">大家都登記了。</span>'}</p></section>
