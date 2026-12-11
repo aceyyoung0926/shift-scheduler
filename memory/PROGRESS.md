@@ -17,6 +17,10 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-11 (phone font +2 px)
+- User: every phone screen 2 px bigger, tidy the layout. `@media screen and (max-width: 600px)`: html 18px (all screen sizes are rem; print in pt untouched); footer buttons two per row; 年度統計 month chips a 7-column grid; panels a little narrower margins. Checked at 390 px in the demo (roster, 休假登記, 請假單, 出勤異常, 審核, 統計, 年度統計): nothing overflows except the stats table, which scrolls sideways as before.
+- User changed their mind on the sign-in scroll: arriving on this week (open, sign-in, 回到本週, back from a sub-page) always pins today's card; other weeks open at the top. `firstRender` removed. Same PR #59.
+
 ## 2026-12-11 (#54 B: tab values shared between requests)
 - User chose B (no scope change). `src/gas/tabCache.ts`: tab values in the script cache under `tab:<name>:<gen>` (chunked at 30k chars, TTL 10 min); every repository write and every hand edit (new simple trigger `onEdit`) sets a new generation, so stale entries are never read; reads under runExclusive always go to the Sheet (and refresh the cache). Punches never shared (IMPORTRANGE). setupSheets forgets all tabs. Edits without an onEdit event (row delete, sort) show within 10 min.
 - perf lines now carry `shared` / `sharedMs`; showPerfLog prints them. Branch `shared-tab-cache`, 352 tests.

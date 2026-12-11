@@ -561,3 +561,21 @@ button.banner.returned { background: #c0392b; }
 .btn-group.own { background: rgb(31 122 92 / 0.08); }
 .btn-group.manage { background: rgb(123 63 176 / 0.1); }
 .btn-group.manage .primary { background: #7b3fb0; }
+
+/*
+ * User (2026-12-11): on phones every text is 2 px larger. Screen sizes are in
+ * rem, so raising the root size scales them all; print (pt) is untouched.
+ */
+@media screen and (max-width: 600px) {
+  html { font-size: 18px; }
+  /* Footer buttons two per row instead of one long column. */
+  footer { margin: 20px 8px; }
+  .btn-group { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px; }
+  .btn-group-title { grid-column: 1 / -1; }
+  .btn-group .primary.small { min-width: 0; width: 100%; padding: 12px 8px; }
+  /* 13 month chips: two lines rather than a sideways scroll. */
+  .chips.year-months { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; overflow-x: visible; }
+  .chips.year-months .chip { padding: 4px 0; text-align: center; }
+  /* A little more room for the text inside cards. */
+  .panel { margin: 10px 8px; padding: 14px 12px; }
+}
