@@ -143,6 +143,9 @@ function patchSync(): void {
 
 function showMessage(html: string): void {
   app.innerHTML = `<div class="center">${html}</div>`;
+  // Sign-in, sign-out and error screens are short: never leave them scrolled
+  // to where the roster's footer (登出) was.
+  toTop();
 }
 
 function showLogin(notice = ''): void {
@@ -440,6 +443,9 @@ async function loadWeek(week: string | undefined): Promise<void> {
 }
 
 async function boot(): Promise<void> {
+  // Coming back from Google sign-in is a fresh page load: the browser must not
+  // restore the old scroll position onto the new screen.
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   if (isDemo) {
     // No Google in the demo: "sign in" as the fictional colleague from ?me=.
     session = await login(demoEmail());
@@ -449,6 +455,8 @@ async function boot(): Promise<void> {
   const redirect = consumeRedirect();
   if (redirect.kind === 'error') return showLogin(redirect.message);
   if (redirect.kind === 'token') {
+    // Just signed in: open at the top of the page, not pinned to today's card.
+    firstRender = false;
     showMessage('<p>登入中…</p>');
     try {
       session = await login(redirect.idToken);
