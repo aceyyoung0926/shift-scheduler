@@ -5,7 +5,7 @@ import { build } from 'esbuild';
 import { copyFileSync, mkdirSync, appendFileSync, readFileSync, existsSync } from 'node:fs';
 
 const OUT = 'dist/gas';
-const ENTRY_POINTS = ['doGet', 'doPost', 'setupSheets', 'runSchedule', 'installTriggers', 'sendTestEmail', 'testProofStorage', 'showPerfLog'];
+const ENTRY_POINTS = ['doGet', 'doPost', 'setupSheets', 'runSchedule', 'installTriggers', 'sendTestEmail', 'testProofStorage', 'showPerfLog', 'onEdit'];
 
 // Technical config comes from the local, gitignored .env (or the environment).
 const env = { ...readEnvFile('.env'), ...process.env };

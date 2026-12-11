@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SheetRepository } from '../src/gas/SheetRepository';
 import { SHEETS } from '../src/gas/schema';
 import type { LeaveRequest } from '../src/domain/types';
+import { TabCache, forgetTab, type SharedCache } from '../src/gas/tabCache';
 
 // A minimal in-memory stand-in for the parts of SpreadsheetApp the repository uses.
 class FakeSheet {
@@ -103,5 +104,96 @@ describe('SheetRepository read cache', () => {
     ss.sheets.get(SHEETS.rules.name)!.data.push(['B', '2', '']);
     expect(repo.getRules()).toEqual({ A: '1' });
     expect(repo.runExclusive(() => repo.getRules())).toEqual({ A: '1', B: '2' });
+  });
+});
+
+/** The script cache: one store shared by every execution. */
+class FakeCache implements SharedCache {
+  store = new Map<string, string>();
+  get(key: string) {
+    return this.store.get(key) ?? null;
+  }
+  getAll(keys: string[]) {
+    return Object.fromEntries(keys.filter((k) => this.store.has(k)).map((k) => [k, this.store.get(k)!]));
+  }
+  put(key: string, value: string) {
+    this.store.set(key, value);
+  }
+  putAll(values: Record<string, string>) {
+    for (const [k, v] of Object.entries(values)) this.store.set(k, v);
+  }
+}
+
+describe('SheetRepository shared cache (between requests)', () => {
+  const tabs = Object.values(SHEETS).map((d) => d.name);
+  let ss: FakeSpreadsheet;
+  let cache: FakeCache;
+  /** A new repository = a new request. */
+  const request = () => new SheetRepository(ss as unknown as GoogleAppsScript.Spreadsheet.Spreadsheet, 'Asia/Taipei', new TabCache(cache, tabs));
+
+  beforeEach(() => {
+    vi.stubGlobal('LockService', { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) });
+    vi.stubGlobal('SpreadsheetApp', { flush: () => {} });
+    ss = new FakeSpreadsheet();
+    ss.sheets.set(SHEETS.rules.name, new FakeSheet([['名稱', '數值', '說明'], ['A', '1', '']]));
+    ss.sheets.set(SHEETS.leaves.name, new FakeSheet([[...SHEETS.leaves.headers]]));
+    cache = new FakeCache();
+  });
+
+  it('a later request reads the tab from the cache, not the Sheet', () => {
+    request().getRules();
+    const second = request();
+    expect(second.getRules()).toEqual({ A: '1' });
+    expect(second.readStats()[SHEETS.rules.name]).toMatchObject({ reads: 0, shared: 1 });
+  });
+
+  it('a write by one request is seen by the next one', () => {
+    const first = request();
+    first.listLeaves('2027-01-01', '2027-12-31');
+    first.addLeaves([leave('L1', '2027-01-12')]);
+    expect(request().listLeaves('2027-01-01', '2027-12-31').map((l) => l.id)).toEqual(['L1']);
+  });
+
+  it('old values read before another request wrote are never served after the write', () => {
+    const slow = new TabCache(cache, tabs);
+    expect(slow.load('Leaves')).toBeNull(); // learns the current generation, then reads the Sheet (old values)…
+    forgetTab(cache, 'Leaves'); // …meanwhile another request writes
+    slow.store('Leaves', [['id'], ['old']]); // the slow one stores what it read: under the old generation
+    expect(new TabCache(cache, tabs).load('Leaves')).toBeNull();
+  });
+
+  it('a hand edit (onEdit → forgetTab) reaches the next request', () => {
+    request().getRules();
+    ss.sheets.get(SHEETS.rules.name)!.data[1][1] = '2';
+    expect(request().getRules()).toEqual({ A: '1' }); // no edit event yet: cached
+    forgetTab(cache, SHEETS.rules.name);
+    expect(request().getRules()).toEqual({ A: '2' });
+  });
+
+  it('reads under the script lock always go to the Sheet', () => {
+    request().getRules();
+    ss.sheets.get(SHEETS.rules.name)!.data.push(['B', '2', '']); // a change the cache missed
+    const r = request();
+    expect(r.runExclusive(() => r.getRules())).toEqual({ A: '1', B: '2' });
+    // …and refresh the cache for the next request.
+    expect(request().getRules()).toEqual({ A: '1', B: '2' });
+  });
+
+  it('keeps Date cells as Dates and splits a big tab over several entries', () => {
+    const tc = new TabCache(cache, tabs);
+    const when = new Date('2027-01-12T00:00:00+08:00');
+    const big = [['id', '日期', '說明'], ...Array.from({ length: 2000 }, (_, i) => [`r${i}`, when, '說明文字說明文字說明文字'])];
+    tc.store('Roster', big);
+    expect([...cache.store.keys()].filter((k) => k.startsWith('tab:Roster:')).length).toBeGreaterThan(2);
+    const back = new TabCache(cache, tabs).load('Roster')!;
+    expect(back).toHaveLength(2001);
+    expect(back[5][1]).toBeInstanceOf(Date);
+    expect((back[5][1] as Date).getTime()).toBe(when.getTime());
+  });
+
+  it('never shares Punches (an IMPORTRANGE changes without edit events)', () => {
+    const tc = new TabCache(cache, tabs);
+    tc.store('Punches', [['人員'], ['s01']]);
+    expect(tc.load('Punches')).toBeNull();
   });
 });
