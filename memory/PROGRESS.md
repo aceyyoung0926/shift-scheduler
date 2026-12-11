@@ -20,7 +20,8 @@
 ## 2026-12-11 (#54 speed: read each tab once per request)
 - User found page switches and form submits slow. Measured: Apps Script round trip with no Sheet read = 1.2–2.3 s (fixed). Per request the app read 7–19 tabs, about half repeats (banners as 店長: 19 reads, Rules ×5, Periods ×4; myLeaveForms 12, Staff ×5).
 - Branch `perf-sheet-reads`: SheetRepository keeps each tab's rows for the execution; a write (appendRows / updateById / replaceWhere) drops that tab; runExclusive drops all on taking the lock. doPost logs one JSON line per request (`perf`: action, ms, reads, readMs, hits, per tab). Saved time ≈ hits × (readMs / reads). Test with a fake Spreadsheet: tests/sheetRepositoryCache.test.ts. 343 tests.
-- Live 2026-12-11: PR #55 merged, GAS @29. Next: read the `perf` lines in the Apps Script executions log after the user uses the app, then pick the next speed step.
+- Live 2026-12-11: PR #55 merged, GAS @29. First real test: executions list shows 1.7–8.7 s server time per request (mostly 3–5 s), but console output of web-app requests by others is hidden there.
+- PR #56 live (GAS @30, Pages deployed): timings also kept in the script cache (last 150, 6 h); run `showPerfLog` in the editor to read per-action averages. Sign-out / sign-in screens and the first roster after Google sign-in open at the top. Next: user tests again, Claude runs showPerfLog, picks the next speed step.
 - Next speed steps (not yet tickets): send form emails outside the request; show cached data first on 請假單 / 出勤異常 / review pages and cache banners briefly in the PWA; maybe CacheService for Staff / Rules / Shifts (needs clearing on hand edits).
 
 ## 2026-12-11 (names instead of 店長 / 主管 on screen)
