@@ -2,7 +2,7 @@ import { handleRequest, type ApiRequest, type ApiResponse } from '../app/api';
 import { MANAGER_EMAIL_RULE, OWNER_EMAIL_RULE } from '../app/auth';
 
 import { RULE_DEFAULTS, RULE_NOTES, type RuleName } from '../app/rules';
-import type { Clock, Deps } from '../app/ports';
+import type { Clock, Deps, Mailer } from '../app/ports';
 import { buildDemoData } from '../demo/seed';
 import { defaultRequirementRows } from '../app/requirements';
 import {
@@ -17,6 +17,7 @@ import {
 } from './schema';
 import { ADMIN_EMAIL_SEED, APP_URL, GOOGLE_CLIENT_ID } from './config';
 import { GasMailer } from './GasMailer';
+import { namedMailer, titleNames } from '../app/titleNames';
 import { DrivePhotoStore } from './DrivePhotoStore';
 import { purgeExpiredProofs } from '../app/proofs';
 import { runSchedule as runScheduleService, sendTestNotice } from '../app/notify';
@@ -44,13 +45,19 @@ const gasClock: Clock = {
   now: () => Date.now(),
 };
 
+/** Mail says the 店長's / 主管's names instead of the titles (read when sending). */
+function mailer(repo: Deps['repo']): Mailer {
+  return namedMailer(new GasMailer(), () => titleNames(repo));
+}
+
 function deps(): Deps {
+  const repo = new SheetRepository(spreadsheet(), timeZone());
   return {
-    repo: new SheetRepository(spreadsheet(), timeZone()),
+    repo,
     clock: gasClock,
     identity: new GoogleIdentityVerifier(GOOGLE_CLIENT_ID),
     tokens: new HmacTokenService(),
-    mailer: new GasMailer(),
+    mailer: mailer(repo),
     appUrl: APP_URL,
     photos: new DrivePhotoStore(),
   };
@@ -202,7 +209,7 @@ export function setupSheets(): string {
  */
 export function runSchedule(): string {
   const d = deps();
-  const report = runScheduleService(d, new GasMailer(), { appUrl: APP_URL });
+  const report = runScheduleService(d, mailer(d.repo), { appUrl: APP_URL });
   // Proof photos past Rules 證明照片保存（年） are deleted (the forms stay).
   const expiredProofs = purgeExpiredProofs(d);
   const message = JSON.stringify({ ...report, expiredProofs });
@@ -230,7 +237,8 @@ export function installTriggers(): string {
 
 /** Run by hand: sends a sample opening notice to the manager only. */
 export function sendTestEmail(): string {
-  const mail = sendTestNotice(deps(), new GasMailer(), { appUrl: APP_URL });
+  const d = deps();
+  const mail = sendTestNotice(d, mailer(d.repo), { appUrl: APP_URL });
   const message = `sent "${mail.subject}" to the manager`;
   console.log(message);
   return message;

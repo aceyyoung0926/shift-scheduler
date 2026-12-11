@@ -8,6 +8,7 @@ import {
 import { handleRequest, type ApiRequest, type ApiResponse } from '../src/app/api';
 import { MANAGER_EMAIL_RULE, OWNER_EMAIL_RULE, type LoginResult, type Viewer } from '../src/app/auth';
 import type { Deps } from '../src/app/ports';
+import { NO_NAMES } from '../src/app/titleNames';
 import type { Staff } from '../src/domain/types';
 
 const person = (id: string, email: string, endDate: string | null = null): Staff => ({
@@ -51,7 +52,7 @@ describe('login', () => {
 
     expect(res.ok).toBe(true);
     const data = (res as { data: LoginResult }).data;
-    expect(data.viewer).toEqual({ email: 'ann@example.com', staffId: 'ann', name: 'ANN', isAdmin: false, isOwner: false });
+    expect(data.viewer).toEqual({ email: 'ann@example.com', staffId: 'ann', name: 'ANN', isAdmin: false, isOwner: false, titles: NO_NAMES });
     expect(data.expiresAt - clock.now()).toBe(30 * 24 * 60 * 60 * 1000);
   });
 
@@ -158,7 +159,7 @@ describe('店長 and 主管 accounts', () => {
   it('reads the old 「主管 email」 row as the 店長 while there is no 「店長 email」 row', () => {
     const { login, call, sessionOf } = setup({ [OWNER_EMAIL_RULE]: 'boss@example.com' });
     const res = login('boss@example.com');
-    expect(viewerOf(res)).toEqual({ email: 'boss@example.com', staffId: null, name: '店長', isAdmin: true, isOwner: false });
+    expect(viewerOf(res)).toEqual({ email: 'boss@example.com', staffId: null, name: '店長', isAdmin: true, isOwner: false, titles: NO_NAMES });
     const token = sessionOf(res);
     // Past the rights check (this repo has no period, so the service itself answers).
     expect(errorCode(call({ action: 'adminCancelLeaves', token, leaveIds: 'x' }))).not.toBe('FORBIDDEN');
@@ -167,11 +168,21 @@ describe('店長 and 主管 accounts', () => {
   it('once 「店長 email」 exists, 「主管 email」 is the 主管 and the 店長 keeps full rights', () => {
     const { login } = setup(both);
     expect(viewerOf(login('store@example.com'))).toEqual({
-      email: 'store@example.com', staffId: null, name: '店長', isAdmin: true, isOwner: false,
+      email: 'store@example.com', staffId: null, name: '店長', isAdmin: true, isOwner: false, titles: NO_NAMES,
     });
     expect(viewerOf(login('owner@example.com'))).toEqual({
-      email: 'owner@example.com', staffId: null, name: '主管', isAdmin: true, isOwner: true,
+      email: 'owner@example.com', staffId: null, name: '主管', isAdmin: true, isOwner: true, titles: NO_NAMES,
     });
+  });
+
+  it('carries the names the pages show for 店長 / 主管 (Rules 店長本人 → Staff name, Rules 主管姓名)', () => {
+    const { login } = setup({ ...both, '店長本人（Staff id）': 'ann', '主管姓名': '王主任' });
+    expect(viewerOf(login('owner@example.com'))?.titles).toEqual({ manager: 'ANN', owner: '王主任' });
+  });
+
+  it('Rules 店長姓名 overrides the Staff name (a short name instead of the full one)', () => {
+    const { login } = setup({ ...both, '店長本人（Staff id）': 'ann', '店長姓名': '安安' });
+    expect(viewerOf(login('owner@example.com'))?.titles).toEqual({ manager: '安安', owner: '' });
   });
 
   it('a blank 「主管 email」 lets nobody in as 主管', () => {

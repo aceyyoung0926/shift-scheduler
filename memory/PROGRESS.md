@@ -17,6 +17,12 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-11 (names instead of 店長 / 主管 on screen)
+- User asked that people see the names instead of the titles. Names stay out of the public repo: Rules 主管姓名 and new Rules 店長姓名 (blank = Staff name of 店長本人). Code, Sheet columns, stored status values, Rules keys and AuditLog keep the titles.
+- `src/app/titleNames.ts`: titleNames(repo), personalize(text, names) (a name already in the text is kept, so it is idempotent even for a name containing a title, e.g. demo 示範主管), namedMailer (gas/main wraps GasMailer: every mail subject/body).
+- Viewer carries `titles`; the PWA (`web/src/titleNames.ts`) rewrites text nodes and shown attributes as they land (MutationObserver; textarea / contenteditable skipped), and formPrint applies it before window.print. Print sign box shows the full Staff name alone when it contains the short shown name.
+- Checked in the demo as 主管 and as a colleague (footer, review pages, help text, print sign-off). 339 tests.
+
 ## 2026-12-10 (V9 #36: 主管不在)
 - Built on branch `v9-owner-away` (from `v8-form-print`). `src/app/ownerAway.ts`: getOwnerAway (upcoming from today, past most recent first, max 20), saveOwnerAway (add or change by id; whole day = both times blank; overlaps on the same day refused, touching spans allowed), deleteOwnerAway (row removed). AuditLog lines 主管不在新增 / 修改 / 刪除.
 - API: new `ownerActions` map guarded by `requireOwner` (主管 only; the 店長 and colleagues get FORBIDDEN): ownerAway, saveOwnerAway, deleteOwnerAway.
