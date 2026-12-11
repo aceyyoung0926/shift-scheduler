@@ -22,6 +22,7 @@
 - `src/app/titleNames.ts`: titleNames(repo), personalize(text, names) (a name already in the text is kept, so it is idempotent even for a name containing a title, e.g. demo 示範主管), namedMailer (gas/main wraps GasMailer: every mail subject/body).
 - Viewer carries `titles`; the PWA (`web/src/titleNames.ts`) rewrites text nodes and shown attributes as they land (MutationObserver; textarea / contenteditable skipped), and formPrint applies it before window.print. Print sign box shows the full Staff name alone when it contains the short shown name.
 - Checked in the demo as 主管 and as a colleague (footer, review pages, help text, print sign-off). 339 tests.
+- Live 2026-12-11: PR #53 merged, GAS @28, Pages deployed. Rules 主管姓名 / 店長姓名 filled in the Sheet by hand (setupSheets: nothing to do, so the two rows carry no cell notes). User to check on a phone.
 
 ## 2026-12-10 (V9 #36: 主管不在)
 - Built on branch `v9-owner-away` (from `v8-form-print`). `src/app/ownerAway.ts`: getOwnerAway (upcoming from today, past most recent first, max 20), saveOwnerAway (add or change by id; whole day = both times blank; overlaps on the same day refused, touching spans allowed), deleteOwnerAway (row removed). AuditLog lines 主管不在新增 / 修改 / 刪除.
