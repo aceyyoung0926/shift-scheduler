@@ -67,7 +67,6 @@ new MutationObserver(() => {
 let session: Session | null = null;
 let current: WeekRoster | null = null;
 let requested: string | undefined; // undefined = "this week" (server decides)
-let firstRender = true;
 let gridPeriod: string | undefined; // undefined = current period
 let importing = false; // a sub-page is open: don't re-render views under it
 /** Reminder banners for the top of the home page (fetched alongside each view). */
@@ -225,12 +224,15 @@ function renderRoster(week: WeekRoster, keepScroll = false): void {
 
   if (keepScroll) {
     // Background refresh of what is already on screen: leave the scroll alone.
-  } else if (firstRender && isThisWeek) {
-    app.querySelector('.day.today')?.scrollIntoView({ block: 'start' });
+  } else if (isThisWeek) {
+    // User (2026-12-11): arriving on this week always puts today's card in view.
+    // Repeated on the next frame for the same iOS reason as toTop().
+    const pin = () => app.querySelector('.day.today')?.scrollIntoView({ block: 'start' });
+    pin();
+    requestAnimationFrame(pin);
   } else {
     toTop();
   }
-  firstRender = false;
 }
 
 function footerHtml(): string {
@@ -276,7 +278,6 @@ function openSubPage(show: (done: () => void) => (() => Promise<void>) | null): 
     subPageRefresh = null;
     document.body.classList.remove('subpage');
     toTop();
-    firstRender = true; // back on the roster: pin today again
     void loadView();
   });
 }
@@ -475,8 +476,6 @@ async function boot(): Promise<void> {
   const redirect = consumeRedirect();
   if (redirect.kind === 'error') return showLogin(redirect.message);
   if (redirect.kind === 'token') {
-    // Just signed in: open at the top of the page, not pinned to today's card.
-    firstRender = false;
     showMessage('<p>登入中…</p>');
     try {
       session = await login(redirect.idToken);

@@ -138,3 +138,4 @@
 - 2026-12-11: The 店長 account resolves to the Rules 店長本人 Staff row (staffId set, still isAdmin), replacing 'the 店長 uses 代填 for their own'. Their forms keep going straight to the 主管 (authorityFor).
 - 2026-12-11: Measured on the live Sheet: one SpreadsheetApp tab read costs ~150–600 ms, so request time ≈ number of distinct tabs read.
 - 2026-12-11: Cross-request cache = script cache with a generation per tab (not delete-on-write), because a request that read old values just before another's write would otherwise put them back. Writes and onEdit bump the generation; lock-held reads bypass the cache. Punches is excluded (IMPORTRANGE fires no edit event).
+- 2026-12-11: Home week view: whenever this week is shown (not a background refresh), today's card is pinned under the header, also right after sign-in (user reversed the earlier 'sign-in opens at the top'). Sign-in / sign-out screens themselves still open at the top.
