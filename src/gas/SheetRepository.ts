@@ -56,12 +56,27 @@ export function parseLeaveDays(cell: string): LeaveFormDay[] {
 
 type SheetDef = { name: string; headers: readonly string[] };
 
+/** Per-tab read counters for the request log: reads that hit the Sheet, their time, and cache hits. */
+export type ReadStats = Record<string, { reads: number; ms: number; hits: number }>;
+
 /** Repository over the private Spreadsheet. Only this file reads or writes the Sheet. */
 export class SheetRepository implements Repository {
+  /**
+   * Tabs already read in this execution (one execution = one request or one
+   * trigger run). A write to a tab drops its entry; taking the script lock
+   * drops all, so reads under the lock always see other requests' writes.
+   */
+  private readonly cache = new Map<string, Row[]>();
+  private readonly stats: ReadStats = {};
+
   constructor(
     private readonly ss: GoogleAppsScript.Spreadsheet.Spreadsheet,
     private readonly timeZone: string,
   ) {}
+
+  readStats(): ReadStats {
+    return this.stats;
+  }
 
   listStaff(): Staff[] {
     return this.rows(SHEETS.staff.name)
@@ -570,6 +585,7 @@ export class SheetRepository implements Repository {
       range.setNumberFormat('@');
       range.setValues([header.map((h) => this.cell(row[h]))]);
     }
+    this.cache.delete(def.name);
   }
 
   appendAudits(entries: AuditEntry[]): void {
@@ -614,6 +630,7 @@ export class SheetRepository implements Repository {
     const range = sheet.getRange(sheet.getLastRow() + 1, 1, rows.length, header.length);
     range.setNumberFormat('@');
     range.setValues(rows.map((row) => header.map((h) => this.cell(row[h]))));
+    this.cache.delete(def.name);
   }
 
   replacePeriodLeaves(periodId: string, leaves: LeaveRequest[]): void {
@@ -627,6 +644,7 @@ export class SheetRepository implements Repository {
   runExclusive<T>(fn: () => T): T {
     const lock = LockService.getScriptLock();
     lock.waitLock(30_000);
+    this.cache.clear();
     try {
       return fn();
     } finally {
@@ -657,7 +675,23 @@ export class SheetRepository implements Repository {
     return rules;
   }
 
+  /** The tab's data rows keyed by header. Callers must not mutate them: they are shared. */
   private rows(sheetName: string): Row[] {
+    const stat = (this.stats[sheetName] ??= { reads: 0, ms: 0, hits: 0 });
+    const cached = this.cache.get(sheetName);
+    if (cached) {
+      stat.hits++;
+      return cached;
+    }
+    const started = Date.now();
+    const rows = this.readRows(sheetName);
+    stat.reads++;
+    stat.ms += Date.now() - started;
+    this.cache.set(sheetName, rows);
+    return rows;
+  }
+
+  private readRows(sheetName: string): Row[] {
     const sheet = this.ss.getSheetByName(sheetName);
     if (!sheet || sheet.getLastRow() < 2) return [];
     const [header, ...body] = sheet.getDataRange().getValues();
@@ -682,6 +716,7 @@ export class SheetRepository implements Repository {
       range.setNumberFormat('@');
       range.setValues(body);
     }
+    this.cache.delete(def.name);
   }
 
   private ensureSheet(def: SheetDef): GoogleAppsScript.Spreadsheet.Sheet {

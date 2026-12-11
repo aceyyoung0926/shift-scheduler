@@ -133,3 +133,4 @@
 ## 2026-12-11: display names for 店長 / 主管
 - People see names, code keeps titles. Substitution happens at the edges only (mail via namedMailer, pages via a DOM watcher), so server labels, error messages and stored values never change. Real names never go in code, tests or memory notes: they live in Rules 店長姓名 / 主管姓名.
 - Pitfall: a name that contains a title (示範主管) made the DOM watcher loop (each rewrite re-triggered it). personalize() now skips existing names, and the watcher remembers what it wrote.
+- 2026-12-11: Speed: Apps Script cannot keep memory between requests, so the read cache lives in one SheetRepository instance (one execution). Reads under the script lock must be fresh, so runExclusive clears the cache on entry; cached Row objects are shared and must never be mutated. Retry/backoff and write queues are not needed at this size (no 429s).

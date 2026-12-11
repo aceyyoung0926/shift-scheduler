@@ -85,7 +85,24 @@ export function doPost(e: GoogleAppsScript.Events.DoPost): GoogleAppsScript.Cont
   } catch {
     // fall through: handleRequest rejects the missing action
   }
-  return json(handleRequest(deps(), body));
+  const started = Date.now();
+  const d = deps();
+  const res = handleRequest(d, body);
+  logRequest(body.action, res, Date.now() - started, d.repo);
+  return json(res);
+}
+
+/**
+ * One line per request in the Apps Script execution log, to see where time
+ * goes: action, total ms, and per tab the Sheet reads, their ms and cache hits.
+ * Never parameters or data (they may hold personal details).
+ */
+function logRequest(action: string | undefined, res: ApiResponse, ms: number, repo: Deps['repo']): void {
+  const tabs = repo instanceof SheetRepository ? repo.readStats() : {};
+  const reads = Object.values(tabs).reduce((n, t) => n + t.reads, 0);
+  const readMs = Object.values(tabs).reduce((n, t) => n + t.ms, 0);
+  const hits = Object.values(tabs).reduce((n, t) => n + t.hits, 0);
+  console.log(JSON.stringify({ perf: action ?? '', ok: res.ok, ms, reads, readMs, hits, tabs }));
 }
 
 /**
