@@ -20,7 +20,7 @@
 ## 2026-12-11 (#54 B: tab values shared between requests)
 - User chose B (no scope change). `src/gas/tabCache.ts`: tab values in the script cache under `tab:<name>:<gen>` (chunked at 30k chars, TTL 10 min); every repository write and every hand edit (new simple trigger `onEdit`) sets a new generation, so stale entries are never read; reads under runExclusive always go to the Sheet (and refresh the cache). Punches never shared (IMPORTRANGE). setupSheets forgets all tabs. Edits without an onEdit event (row delete, sort) show within 10 min.
 - perf lines now carry `shared` / `sharedMs`; showPerfLog prints them. Branch `shared-tab-cache`, 352 tests.
-- To go live: merge, `npm run deploy:gas`. No setupSheets needed, no new scope. Then the user tests again and Claude runs showPerfLog.
+- Live 2026-12-11: PR #58 merged, GAS @32. Next: user tests again, Claude runs showPerfLog (compare shared vs reads).
 
 ## 2026-12-11 (perf numbers; 店長 own forms; big success line)
 - showPerfLog after the user's test (40 requests): almost all server time is Sheet reads, ~150–600 ms per tab (Rules first read ~450–950 ms incl. opening the file). weekRoster 1.6 s (4 reads), banners 2.8 s (10 reads, 7 cache hits), periodGrid 2.7 s, registration 2.5 s, submitLeaveForm 4.3 s (2.4 s reads + ~1.9 s writes / mail). Next speed step candidates: one Sheets API batchGet for all tabs (needs the spreadsheets scope instead of currentonly → re-auth), or CacheService for Rules / Staff / Shifts / Periods.
