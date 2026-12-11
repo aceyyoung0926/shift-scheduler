@@ -19,7 +19,7 @@
 
 ## 2026-12-11 (#54: form mail through an outbox)
 - Branch `mail-outbox`: form notices (formNotices.ts `send`) are queued in a MailOutbox port instead of sent in the request; `PropertiesOutbox` keeps one Script Property per mail (`outbox:<id>`, atomic, no lock). `flushOutbox` (new trigger, every minute; also at the start of runSchedule) sends them under the lock via deliver; a mail stays queued when sending throws or the daily quota is used up (found by a test: quota-deferred mails were dropped at first); Notifications keys prevent doubles. Dry run: the flush writes the 通知（試跑） AuditLog lines. No outbox (tests, demo) or a refused push → sent at once as before. Roster publish mail unchanged.
-- To go live: merge, `npm run deploy:gas`, then run installTriggers once in the editor (recreates runSchedule + new flushOutbox trigger; also runs setupSheets, idempotent). No new scope. Until then queued mail goes out with runSchedule (≤ 10 min).
+- Live: PR #61 merged, GAS @34; installTriggers run 2026-12-11 (runSchedule every 10 min + flushOutbox every minute). Next: user submits a form, compare submitLeaveForm/submitAttendance in showPerfLog with the ~5 s before.
 
 ## 2026-12-11 (#54 results after the shared cache, GAS @32)
 - showPerfLog (34 requests on @32) vs before: weekRoster 1575 → 565 ms, myAttendance → 352, attendanceDay → 273, registration 2540 → 1098, myLeaveForms 1484 → 1335, banners 2780 → 2162, submitLeaveForm 4334 → 5065 (writes + mail, reads under the lock go to the Sheet). A cached tab costs ~40–60 ms.
