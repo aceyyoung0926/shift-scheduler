@@ -17,6 +17,12 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-11 (#54 speed: read each tab once per request)
+- User found page switches and form submits slow. Measured: Apps Script round trip with no Sheet read = 1.2–2.3 s (fixed). Per request the app read 7–19 tabs, about half repeats (banners as 店長: 19 reads, Rules ×5, Periods ×4; myLeaveForms 12, Staff ×5).
+- Branch `perf-sheet-reads`: SheetRepository keeps each tab's rows for the execution; a write (appendRows / updateById / replaceWhere) drops that tab; runExclusive drops all on taking the lock. doPost logs one JSON line per request (`perf`: action, ms, reads, readMs, hits, per tab). Saved time ≈ hits × (readMs / reads). Test with a fake Spreadsheet: tests/sheetRepositoryCache.test.ts. 343 tests.
+- To go live: merge PR, `npm run deploy:gas`. No setupSheets, no new scope. Then read the `perf` lines in the Apps Script executions log.
+- Next speed steps (not yet tickets): send form emails outside the request; show cached data first on 請假單 / 出勤異常 / review pages and cache banners briefly in the PWA; maybe CacheService for Staff / Rules / Shifts (needs clearing on hand edits).
+
 ## 2026-12-11 (names instead of 店長 / 主管 on screen)
 - User asked that people see the names instead of the titles. Names stay out of the public repo: Rules 主管姓名 and new Rules 店長姓名 (blank = Staff name of 店長本人). Code, Sheet columns, stored status values, Rules keys and AuditLog keep the titles.
 - `src/app/titleNames.ts`: titleNames(repo), personalize(text, names) (a name already in the text is kept, so it is idempotent even for a name containing a title, e.g. demo 示範主管), namedMailer (gas/main wraps GasMailer: every mail subject/body).
