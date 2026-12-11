@@ -75,7 +75,7 @@ export function showOwnerAwayPage(app: HTMLElement, api: OwnerAwayApi, done: () 
     if (!view) return;
     const v = view;
     app.innerHTML = `${header}
-      ${notice ? `<section class="panel">${notice}</section>` : ''}
+      ${notice ? `<section class="panel result">${notice}</section>` : ''}
       ${form ? formHtml(form) : `<section class="panel"><div class="actions"><button class="primary small" data-add>新增主管不在</button></div>
         <p class="fine">不需簽核，不進統計與薪資。同事在班表上的顯示之後再做。</p></section>`}
       <section class="panel"><h2>今天起</h2>

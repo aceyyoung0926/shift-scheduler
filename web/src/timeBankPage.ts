@@ -94,7 +94,7 @@ export function showTimeBankPage(
         </section>`
         : '';
     app.innerHTML = `${header}
-      ${notice ? `<section class="panel">${notice}</section>` : ''}
+      ${notice ? `<section class="panel result">${notice}</section>` : ''}
       <section class="panel">
         ${v.accounts.length
           ? `<div class="grid-wrap"><table class="grid tb-accounts"><tr><th class="name">同事</th><th>餘額</th></tr>${rows}</table></div>
