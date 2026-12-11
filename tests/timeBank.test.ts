@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   FakeIdentityVerifier,
   FixedClock,
@@ -236,6 +236,17 @@ describe('low balance reminders', () => {
     expect(banners(s, 'boss')[0].text).toContain('T1欠 30 分鐘');
     expect(banners(s, 'owner')).toEqual([]);
     expect(banners(s, 't2')).toEqual([]);
+  });
+
+  it('reads the punches only for people the reminder concerns (the tab is slow and never cached)', () => {
+    const s = setup();
+    const spy = vi.spyOn(s.repo, 'listPunches');
+    banners(s, 't2');
+    banners(s, 'owner');
+    expect(spy).not.toHaveBeenCalled();
+    banners(s, 't1');
+    banners(s, 'boss');
+    expect(spy).toHaveBeenCalledTimes(2);
   });
 
   it('stays quiet at or above the threshold', () => {
