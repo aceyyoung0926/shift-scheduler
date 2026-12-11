@@ -17,6 +17,11 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-11 (#54 results after the shared cache, GAS @32)
+- showPerfLog (34 requests on @32) vs before: weekRoster 1575 → 565 ms, myAttendance → 352, attendanceDay → 273, registration 2540 → 1098, myLeaveForms 1484 → 1335, banners 2780 → 2162, submitLeaveForm 4334 → 5065 (writes + mail, reads under the lock go to the Sheet). A cached tab costs ~40–60 ms.
+- banners still read Punches every time (never cached, ~0.7–1 s): now only for people with 預存時數 and the 店長 (branch `perf-banners-punches`). showPerfLog rewritten compact (only lines with `shared`, per tab sheet/cache counts, last 25 lines), since the editor log cuts long output; already pushed to HEAD (editor), not yet in a deployment.
+- Still slow: submits (~5 s: lock-held Sheet reads + writes + mail in the request). Next candidates: send form mail outside the request; cache Punches with a short TTL.
+
 ## 2026-12-11 (phone font +2 px)
 - User: every phone screen 2 px bigger, tidy the layout. `@media screen and (max-width: 600px)`: html 18px (all screen sizes are rem; print in pt untouched); footer buttons two per row; 年度統計 month chips a 7-column grid; panels a little narrower margins. Checked at 390 px in the demo (roster, 休假登記, 請假單, 出勤異常, 審核, 統計, 年度統計): nothing overflows except the stats table, which scrolls sideways as before.
 - User changed their mind on the sign-in scroll: arriving on this week (open, sign-in, 回到本週, back from a sub-page) always pins today's card; other weeks open at the top. `firstRender` removed. Live 2026-12-11: PR #59 merged, Pages deployed.

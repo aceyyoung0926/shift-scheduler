@@ -70,7 +70,9 @@ export function getBanners(deps: Deps, viewer: Viewer): Banner[] {
   if (returnedLeave) out.push({ kind: 'returned', text: `有 ${returnedLeave} 張請假單被退回，請修改後重送`, opens: 'leaveForms' });
 
   // 預存時數 below the Rules threshold: the person and the 店長 (who schedules 補班).
-  const low = lowAccounts(deps);
+  // Only the people concerned pay for the ledger (it reads the Punches tab, which is never cached).
+  const concerned = viewer.timeBank === true || (viewer.isAdmin && !viewer.isOwner);
+  const low = concerned ? lowAccounts(deps) : [];
   const mine = low.find((a) => a.staffId === viewer.staffId);
   if (mine) out.push({ kind: 'timeBank', text: `預存時數${balanceText(mine.balance)}，請和店長安排補班`, opens: 'timeBank' });
   if (viewer.isAdmin && !viewer.isOwner) {

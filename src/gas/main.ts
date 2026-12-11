@@ -140,24 +140,40 @@ type PerfLine = {
   perf: string; ok: boolean; ms: number; reads: number; readMs: number; shared?: number; sharedMs?: number; hits: number; tabs: ReadStats; at: string;
 };
 
-/** Run by hand from the editor: averages per action of the kept request timings, then the raw lines. */
+/**
+ * Run by hand from the editor: per action, the average request time and, per
+ * tab, how often it came from the Sheet / the shared cache / this request.
+ * Only lines written since the shared cache exists (they carry `shared`).
+ * Compact on purpose: the editor log cuts long output.
+ */
 export function showPerfLog(): string {
-  const lines = (JSON.parse(CacheService.getScriptCache().get(PERF_KEY) ?? '[]') as string[]).map((l) => JSON.parse(l) as PerfLine);
+  const all = (JSON.parse(CacheService.getScriptCache().get(PERF_KEY) ?? '[]') as string[]).map((l) => JSON.parse(l) as PerfLine);
+  const lines = all.filter((l) => l.shared !== undefined);
   const by = new Map<string, PerfLine[]>();
   for (const l of lines) by.set(l.perf, [...(by.get(l.perf) ?? []), l]);
   const avg = (ls: PerfLine[], f: (l: PerfLine) => number) => Math.round(ls.reduce((n, l) => n + f(l), 0) / ls.length);
   const table = [...by.entries()].map(([action, ls]) => {
-    const tabMs: Record<string, number> = {};
-    for (const l of ls) for (const [t, s] of Object.entries(l.tabs)) tabMs[t] = (tabMs[t] ?? 0) + s.ms;
-    const slowTabs = Object.entries(tabMs)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 4)
-      .map(([t, ms]) => `${t} ${Math.round(ms / ls.length)}`)
-      .join(', ');
-    return `${action} ×${ls.length}: ms ${avg(ls, (l) => l.ms)}, reads ${avg(ls, (l) => l.reads)}, readMs ${avg(ls, (l) => l.readMs)}, ` +
-      `shared ${avg(ls, (l) => l.shared ?? 0)} (${avg(ls, (l) => l.sharedMs ?? 0)} ms), hits ${avg(ls, (l) => l.hits)} | ${slowTabs}`;
+    const tabs: Record<string, { reads: number; shared: number; ms: number }> = {};
+    for (const l of ls) {
+      for (const [t, s] of Object.entries(l.tabs)) {
+        const a = (tabs[t] ??= { reads: 0, shared: 0, ms: 0 });
+        a.reads += s.reads;
+        a.shared += s.shared ?? 0;
+        a.ms += s.ms;
+      }
+    }
+    const perTab = Object.entries(tabs)
+      .sort((a, b) => b[1].ms - a[1].ms)
+      .map(([t, a]) => `${t} ${a.reads}/${a.shared}`)
+      .join(' ');
+    return `${action} ×${ls.length}: ${avg(ls, (l) => l.ms)} ms (sheet ${avg(ls, (l) => l.readMs)}, cache ${avg(ls, (l) => l.sharedMs ?? 0)}) | sheet/cache: ${perTab}`;
   });
-  const message = [`${lines.length} requests`, ...table, '--- raw ---', ...lines.map((l) => JSON.stringify(l))].join('\n');
+  const recent = lines.slice(-25).map((l) => {
+    const from = (pick: (s: ReadStats[string]) => number) =>
+      Object.entries(l.tabs).filter(([, s]) => pick(s) > 0).map(([t]) => t).join(',');
+    return `${l.at.slice(11, 19)} ${l.perf} ${l.ms}ms S[${from((s) => s.reads)}] C[${from((s) => s.shared ?? 0)}]`;
+  });
+  const message = [`${lines.length} of ${all.length} requests since the shared cache`, ...table, '--- last 25 (S = Sheet, C = cache) ---', ...recent].join('\n');
   console.log(message);
   return message;
 }
