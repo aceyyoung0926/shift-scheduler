@@ -2,6 +2,7 @@ import { addDays, isIsoDate } from '../domain/dates';
 import {
   BLOCKING_LEAVE_STATUSES,
   isRegular,
+  NO_DEDUCT_KINDS,
   type IsoDate,
   type LeaveForm,
   type LeaveFormDay,
@@ -57,6 +58,12 @@ export const LEAVE_KIND_LABEL: Record<LeaveKind, string> = {
   maternity: '產假',
   compTime: '補休',
   special: '特休',
+  familyCare: '家庭照顧假',
+  menstrual: '生理假',
+  occupational: '公傷病假',
+  prenatal: '產檢假',
+  paternity: '陪產檢及陪產假',
+  pregnancyRest: '安胎休養',
   other: '其他',
 };
 
@@ -68,11 +75,14 @@ export interface PayChoice {
   deductAttendance: boolean | null;
 }
 
-/** Defaults from the Rules row 請假預設：<假別>, e.g. "不給・扣"; blank (其他) = none. */
+/**
+ * Defaults from the Rules row 請假預設：<假別>, e.g. "不給・扣"; blank (其他) = none.
+ * NO_DEDUCT_KINDS are always 不扣, whatever the row says.
+ */
 export function payDefaults(rules: Rules, kind: LeaveKind): PayChoice {
   const raw = rules.text(`請假預設：${LEAVE_KIND_LABEL[kind]}` as RuleName);
   const pay: LeavePay | null = raw.includes('折半') ? 'half' : raw.includes('不給') ? 'none' : raw.includes('發給') ? 'full' : null;
-  const deductAttendance = raw.includes('不扣') ? false : raw.includes('扣') ? true : null;
+  const deductAttendance = NO_DEDUCT_KINDS.has(kind) ? false : raw.includes('不扣') ? false : raw.includes('扣') ? true : null;
   return { pay, deductAttendance };
 }
 
@@ -730,6 +740,7 @@ function ownerFields(rules: Rules, form: LeaveForm, choice: OwnerChoiceInput): P
   if (choice.deduct) {
     if (choice.deduct !== 'yes' && choice.deduct !== 'no') throw new AppError('INVALID_INPUT', '全勤請選扣或不扣');
     deduct = choice.deduct === 'yes';
+    if (deduct && NO_DEDUCT_KINDS.has(kind)) throw new AppError('INVALID_INPUT', `${LEAVE_KIND_LABEL[kind]}依法不能扣全勤`);
   }
   if (pay === null || deduct === null) throw new AppError('INVALID_INPUT', `${LEAVE_KIND_LABEL[kind]}沒有預設，請選擇工資給付與全勤`);
   return { kind, pay, deductAttendance: deduct };

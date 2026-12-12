@@ -226,7 +226,10 @@ export interface OwnerAway {
 
 // ---- 請假單 (leave application, V3) ----
 
-/** 公差 / 公假 / 事假 / 病假 / 喪假 / 婚假 / 產假 / 補休 / 特休 / 其他（含曠職）. */
+/**
+ * 公差 / 公假 / 事假 / 病假 / 喪假 / 婚假 / 產假 / 補休 / 特休 / 其他（含曠職）, plus
+ * the statutory 家庭照顧假 / 生理假 / 公傷病假 / 產檢假 / 陪產檢及陪產假 / 安胎休養 (#62).
+ */
 export type LeaveKind =
   | 'business'
   | 'official'
@@ -237,7 +240,33 @@ export type LeaveKind =
   | 'maternity'
   | 'compTime'
   | 'special'
+  | 'familyCare'
+  | 'menstrual'
+  | 'occupational'
+  | 'prenatal'
+  | 'paternity'
+  | 'pregnancyRest'
   | 'other';
+
+/**
+ * Kinds that by law never cost the attendance bonus (勞工請假規則第 9 條, 性別平等工作法
+ * 第 21 條): the 主管 cannot set 全勤 to 扣 on them, whatever the Rules default says.
+ */
+export const NO_DEDUCT_KINDS: ReadonlySet<LeaveKind> = new Set<LeaveKind>([
+  'marriage',
+  'bereavement',
+  'occupational',
+  'official',
+  'business',
+  'special',
+  'compTime',
+  'familyCare',
+  'menstrual',
+  'maternity',
+  'prenatal',
+  'paternity',
+  'pregnancyRest',
+]);
 
 /** One day of a 請假單: the person's published shifts that day and who stands in. */
 export interface LeaveFormDay {

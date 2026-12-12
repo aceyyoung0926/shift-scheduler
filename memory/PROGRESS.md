@@ -17,6 +17,10 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-12 (#62: statutory leave types)
+- Branch `statutory-leave-kinds`: 請假單 kinds 家庭照顧假 (familyCare) / 生理假 (menstrual) / 公傷病假 (occupational) / 產檢假 (prenatal) / 陪產檢及陪產假 (paternity) / 安胎休養 (pregnancyRest), Rules defaults per the issue, stats columns, print boxes. `NO_DEDUCT_KINDS` (domain/types.ts): 全勤 always 不扣 (default forced, server refuses 扣, 扣 chip disabled). docs/leave-payroll.md updated. Day limits (7 / 1 per month / 14) not enforced.
+- To go live: deploy GAS + Pages, then run setupSheets (adds the six Rules rows). Owner's call.
+
 ## 2026-12-11 (#54: form mail through an outbox)
 - Branch `mail-outbox`: form notices (formNotices.ts `send`) are queued in a MailOutbox port instead of sent in the request; `PropertiesOutbox` keeps one Script Property per mail (`outbox:<id>`, atomic, no lock). `flushOutbox` (new trigger, every minute; also at the start of runSchedule) sends them under the lock via deliver; a mail stays queued when sending throws or the daily quota is used up (found by a test: quota-deferred mails were dropped at first); Notifications keys prevent doubles. Dry run: the flush writes the 通知（試跑） AuditLog lines. No outbox (tests, demo) or a refused push → sent at once as before. Roster publish mail unchanged.
 - Live: PR #61 merged, GAS @34; installTriggers run 2026-12-11 (runSchedule every 10 min + flushOutbox every minute). Next: user submits a form, compare submitLeaveForm/submitAttendance in showPerfLog with the ~5 s before.

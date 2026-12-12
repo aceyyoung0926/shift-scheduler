@@ -140,3 +140,6 @@
 - 2026-12-11: Cross-request cache = script cache with a generation per tab (not delete-on-write), because a request that read old values just before another's write would otherwise put them back. Writes and onEdit bump the generation; lock-held reads bypass the cache. Punches is excluded (IMPORTRANGE fires no edit event).
 - 2026-12-11: Home week view: whenever this week is shown (not a background refresh), today's card is pinned under the header, also right after sign-in (user reversed the earlier 'sign-in opens at the top'). Sign-in / sign-out screens themselves still open at the top.
 - 2026-12-11: Form notices go through an outbox (Script Properties, one key per mail) flushed by an every-minute trigger, so submits do not wait for MailApp. Properties rather than a Sheet tab: no lock and no Sheet write in the request. Trigger runtime ~0.5 s/min is well inside the consumer 90 min/day.
+
+## #62 statutory leave types
+- 全勤 protection is by kind (`NO_DEDUCT_KINDS`), not by the Rules row: a Rules default of 扣 on a protected kind is ignored, so a hand edit in the Sheet cannot break the law. Kind labels are exact strings payroll-calculator matches on; never rename them.
