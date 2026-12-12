@@ -454,3 +454,38 @@ describe('LeaveForms sheet cell', () => {
     expect(parseLeaveDays(formatLeaveDays(days))).toEqual(days);
   });
 });
+
+describe('statutory leave types (#62)', () => {
+  it('offers the new types with their Rules defaults and the exact payroll names', () => {
+    const { managerApproved, call, repo } = setup();
+    const view = () => data<LeaveFormAdminView>(call('owner', 'adminLeaveForms', { month: '2026-12' }));
+    const managerSide = managerApproved('a1', { kind: 'familyCare', dates: WED, from: '08:00', to: '10:00' });
+    expect(managerSide).toMatchObject({ kind: 'familyCare', hours: 2 });
+    const d = view().payDefaults!;
+    expect(d.familyCare).toEqual({ pay: 'none', deductAttendance: false });
+    expect(d.menstrual).toEqual({ pay: 'half', deductAttendance: false });
+    expect(d.occupational).toEqual({ pay: 'full', deductAttendance: false });
+    expect(d.prenatal).toEqual({ pay: 'full', deductAttendance: false });
+    expect(d.paternity).toEqual({ pay: 'full', deductAttendance: false });
+    expect(d.pregnancyRest).toEqual({ pay: 'half', deductAttendance: false });
+    data(call('owner', 'reviewLeaveForm', { formId: managerSide.id, decision: 'approve' }));
+    expect(repo.listLeavePayroll()[0]).toMatchObject({ kind: 'familyCare', pay: 'none', deductAttendance: false });
+  });
+
+  it('protected types can never be set to 扣全勤, even if Rules says so; pay may still change', () => {
+    const { managerApproved, call, repo } = setup();
+    (repo as unknown as { data: { rules: Record<string, string> } }).data.rules['請假預設：特休'] = '發給・扣';
+    const f = managerApproved('a1', { kind: 'menstrual' });
+    expect(error(call('owner', 'reviewLeaveForm', { formId: f.id, decision: 'approve', deduct: 'yes' }))).toMatch('不能扣全勤');
+    // Changing the type to a protected one with 扣 is refused too.
+    expect(error(call('owner', 'reviewLeaveForm', { formId: f.id, decision: 'approve', kind: 'special', deduct: 'yes' }))).toMatch('不能扣全勤');
+    const done = data<LeaveForm>(call('owner', 'reviewLeaveForm', { formId: f.id, decision: 'approve', kind: 'special', pay: 'none' }));
+    expect(done).toMatchObject({ kind: 'special', pay: 'none', deductAttendance: false });
+    expect(error(call('owner', 'changeLeaveForm', { formId: f.id, deduct: 'yes' }))).toMatch('不能扣全勤');
+    // Unprotected types may still be deducted.
+    const g = managerApproved('a1', { kind: 'personal', dates: THU });
+    expect(data<LeaveForm>(call('owner', 'reviewLeaveForm', { formId: g.id, decision: 'approve', deduct: 'yes' }))).toMatchObject({
+      deductAttendance: true,
+    });
+  });
+});

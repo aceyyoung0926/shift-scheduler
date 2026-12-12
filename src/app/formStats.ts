@@ -19,6 +19,12 @@ export const LEAVE_STAT_KINDS: readonly LeaveStatKind[] = [
   'marriage',
   'maternity',
   'compTime',
+  'familyCare',
+  'menstrual',
+  'occupational',
+  'prenatal',
+  'paternity',
+  'pregnancyRest',
   'other',
 ];
 
@@ -33,6 +39,12 @@ export const LEAVE_STAT_LABEL: Record<LeaveStatKind, string> = {
   marriage: '婚假',
   maternity: '產假',
   compTime: '補休',
+  familyCare: '家庭照顧假',
+  menstrual: '生理假',
+  occupational: '公傷病假',
+  prenatal: '產檢假',
+  paternity: '陪產檢及陪產假',
+  pregnancyRest: '安胎休養',
   other: '其他',
 };
 

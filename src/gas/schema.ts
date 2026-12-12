@@ -139,6 +139,12 @@ export const LEAVE_KIND = codec<LeaveKind>({
   maternity: '產假',
   compTime: '補休',
   special: '特休',
+  familyCare: '家庭照顧假',
+  menstrual: '生理假',
+  occupational: '公傷病假',
+  prenatal: '產檢假',
+  paternity: '陪產檢及陪產假',
+  pregnancyRest: '安胎休養',
   other: '其他',
 });
 

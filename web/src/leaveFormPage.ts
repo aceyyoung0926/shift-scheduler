@@ -1,5 +1,5 @@
 import type { CancelResult, LeaveDay, LeaveFormAdminView, LeaveFormView } from '../../src/app/leaveForms';
-import type { LeaveForm, LeaveKind, LeavePay } from '../../src/domain/types';
+import { NO_DEDUCT_KINDS, type LeaveForm, type LeaveKind, type LeavePay } from '../../src/domain/types';
 
 import { batchButton, bindFormPrint, byDateThenName, leavePrint, printButton } from './formPrint';
 import { MAX_PROOFS, bindProofs, pickerHtml, proofsHtml, uploadAll, type PendingPhoto, type ProofApi } from './proofPhotos';
@@ -20,6 +20,12 @@ const KINDS: [LeaveKind, string][] = [
   ['bereavement', '喪假'],
   ['marriage', '婚假'],
   ['maternity', '產假'],
+  ['familyCare', '家庭照顧假'],
+  ['menstrual', '生理假'],
+  ['occupational', '公傷病假'],
+  ['prenatal', '產檢假'],
+  ['paternity', '陪產檢及陪產假'],
+  ['pregnancyRest', '安胎休養'],
   ['other', '其他'],
 ];
 const KIND_LABEL = Object.fromEntries(KINDS) as Record<LeaveKind, string>;
@@ -486,7 +492,7 @@ export function showAdminLeaveFormPage(
 
   const choiceOf = (f: LeaveFormView, edit: boolean, kind: LeaveKind = f.kind): NonNullable<typeof choosing> => {
     const d = kind === f.kind && edit ? { pay: f.pay, deductAttendance: f.deductAttendance } : (view?.payDefaults?.[kind] ?? f.defaults);
-    const deduct = d?.deductAttendance == null ? '' : d.deductAttendance ? 'yes' : 'no';
+    const deduct = NO_DEDUCT_KINDS.has(kind) ? 'no' : d?.deductAttendance == null ? '' : d.deductAttendance ? 'yes' : 'no';
     return { id: f.id, edit, kind, pay: d?.pay ?? '', deduct };
   };
 
@@ -500,8 +506,9 @@ export function showAdminLeaveFormPage(
     const pays = (['full', 'half', 'none'] as LeavePay[])
       .map((p) => `<button class="chip${c.pay === p ? ' on' : ''}" data-pay="${p}">${PAY_LABEL[p]}</button>`)
       .join('');
-    const deducts = `<button class="chip${c.deduct === 'yes' ? ' on' : ''}" data-deduct="yes">扣</button>
-      <button class="chip${c.deduct === 'no' ? ' on' : ''}" data-deduct="no">不扣</button>`;
+    const locked = NO_DEDUCT_KINDS.has(c.kind);
+    const deducts = `<button class="chip${c.deduct === 'yes' ? ' on' : ''}" data-deduct="yes" ${locked ? 'disabled' : ''}>扣</button>
+      <button class="chip${c.deduct === 'no' ? ' on' : ''}" data-deduct="no">不扣</button>${locked ? '<span class="fine">依法不扣全勤</span>' : ''}`;
     const roster = !c.edit && !f.managerApprovedAt && !f.from ? '（改班表）' : '';
     return `<div class="att-note">
       <label class="att-field">假別 <select data-owner-kind>${kinds}</select></label>
@@ -657,7 +664,7 @@ export function showAdminLeaveFormPage(
     }
     if (choosing && (t.dataset.pay || t.dataset.deduct)) {
       if (t.dataset.pay) choosing.pay = t.dataset.pay as LeavePay;
-      if (t.dataset.deduct) choosing.deduct = t.dataset.deduct as 'yes' | 'no';
+      if (t.dataset.deduct && !(t.dataset.deduct === 'yes' && NO_DEDUCT_KINDS.has(choosing.kind))) choosing.deduct = t.dataset.deduct as 'yes' | 'no';
       render();
       return;
     }
