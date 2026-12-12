@@ -25,8 +25,11 @@ const GEN_TTL_SECONDS = 21600; // the cache maximum (6 h)
 const CHUNK_CHARS = 30000;
 const MAX_CHUNKS = 30;
 
-/** Tabs never shared: Punches is an IMPORTRANGE, which changes without any edit event. */
-export const UNSHARED_TABS: readonly string[] = ['Punches'];
+/**
+ * Tabs never shared: they change without any edit event. Punches is an IMPORTRANGE;
+ * PhoneBindings is appended by the punch-clock host through the Sheets API.
+ */
+export const UNSHARED_TABS: readonly string[] = ['Punches', 'PhoneBindings'];
 
 const genKey = (tab: string) => `gen:${tab}`;
 

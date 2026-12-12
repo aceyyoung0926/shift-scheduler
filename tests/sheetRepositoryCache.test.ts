@@ -197,3 +197,27 @@ describe('SheetRepository shared cache (between requests)', () => {
     expect(tc.load('Punches')).toBeNull();
   });
 });
+
+describe('SheetRepository PhoneBindings', () => {
+  it('reads host rows (blank 狀態 = pending) and writes back only 狀態 / 處理人 / 處理時間', () => {
+    vi.stubGlobal('LockService', { getScriptLock: () => ({ waitLock: () => {}, releaseLock: () => {} }) });
+    vi.stubGlobal('SpreadsheetApp', { flush: () => {} });
+    const ss = new FakeSpreadsheet();
+    const sheet = new FakeSheet([
+      [...SHEETS.phoneBindings.headers],
+      ['dev-1', 's01', '', '2027-01-12T01:00:00Z', 'Pixel', '', ''],
+      ['dev-2', 's02', '待核准', '2027-01-12T02:00:00Z', 'iPhone', '', ''],
+    ]);
+    ss.sheets.set(SHEETS.phoneBindings.name, sheet);
+    const repo = new SheetRepository(ss as unknown as GoogleAppsScript.Spreadsheet.Spreadsheet, 'Asia/Taipei');
+    const all = repo.listPhoneBindings();
+    expect(all.map((p) => [p.deviceId, p.status])).toEqual([
+      ['dev-1', 'pending'],
+      ['dev-2', 'pending'],
+    ]);
+    repo.updatePhoneBindings([{ ...all[1], status: 'approved', decidedBy: 'boss@example.com', decidedAt: '2027-01-12T03:00:00Z' }]);
+    expect(sheet.data[2]).toEqual(['dev-2', 's02', '核准', '2027-01-12T02:00:00Z', 'iPhone', 'boss@example.com', '2027-01-12T03:00:00Z']);
+    expect(sheet.data[1]).toEqual(['dev-1', 's01', '', '2027-01-12T01:00:00Z', 'Pixel', '', '']);
+    expect(repo.listPhoneBindings()[1].status).toBe('approved');
+  });
+});

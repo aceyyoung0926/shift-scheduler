@@ -55,6 +55,7 @@ import {
 import { adjustTimeBank, getMyTimeBank, getTimeBankAdmin } from './timeBank';
 import { addProof, getProof, removeProof } from './proofs';
 import { deleteOwnerAway, getOwnerAway, saveOwnerAway } from './ownerAway';
+import { decidePhoneBinding, getPhoneBindings, issueBindingCode } from './phoneBinding';
 
 const list = (raw: string | undefined) => (raw ?? '').split(',').map((d) => d.trim()).filter(Boolean);
 import type { Deps } from './ports';
@@ -182,6 +183,12 @@ const reviewActions: Record<string, Handler> = {
   // 取消請假 (店長 or 主管). dates: comma-separated days to take off (default every day not started); some = 拆單.
   adminCancelLeaveForm: (deps, viewer, req) =>
     notifyLeaveFormCancelled(deps, viewer, cancelLeaveForm(deps, viewer, req.formId, req.note, list(req.dates))),
+  // 手機綁定 (punch-clock): the 店長 for colleagues, the 主管 for the 店長本人 (checked by the service).
+  phoneBindings: (deps, viewer) => getPhoneBindings(deps, viewer),
+  issueBindingCode: (deps, viewer, req) => issueBindingCode(deps, viewer, req.staffId),
+  // deviceId + requestedAt name the request; decision: approve | reject.
+  decidePhoneBinding: (deps, viewer, req) =>
+    decidePhoneBinding(deps, viewer, { deviceId: req.deviceId, requestedAt: req.requestedAt, decision: req.decision }),
 };
 
 /** Changes only the 店長 may make (refused to the 主管). */

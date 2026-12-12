@@ -538,6 +538,11 @@ button.banner.returned { background: #c0392b; }
 .year-months .chip { flex: none; padding: 4px 10px; }
 .away-list .away-actions { white-space: nowrap; text-align: right; }
 
+/* 打卡手機 (#42): the binding code, shown once, big enough to read out. */
+.binding-code { margin-top: 12px; padding: 12px; border: 2px dashed var(--accent); border-radius: 10px; text-align: center; }
+.binding-code p { margin: 4px 0; }
+.binding-code .code { font: 700 2rem/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.12em; color: var(--accent); user-select: all; }
+
 /*
  * User (2026-12-11): after a form is sent, the success line at the top is as
  * big as it gets, spans the whole screen width and uses a loud colour.

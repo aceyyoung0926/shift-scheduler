@@ -1,9 +1,11 @@
 import type {
   AttendanceForm,
+  BindingCode,
   IsoDate,
   LeaveForm,
   LeavePayrollRow,
   OwnerAway,
+  PhoneBinding,
   LeaveRequest,
   OvertimeSignup,
   Period,
@@ -51,6 +53,10 @@ export interface Repository {
   listProofs(): ProofPhoto[];
   /** Every 主管不在 row (OwnerAway tab). */
   listOwnerAway(): OwnerAway[];
+  /** Every binding code row (BindingCodes tab), expired ones included. */
+  listBindingCodes(): BindingCode[];
+  /** Every phone binding request (PhoneBindings tab, appended by the punch-clock host). */
+  listPhoneBindings(): PhoneBinding[];
 
   /** Inserts or replaces the period with the same id. */
   savePeriod(period: Period): void;
@@ -80,6 +86,13 @@ export interface Repository {
   updateProofs(items: ProofPhoto[]): void;
   /** Rewrites the OwnerAway tab with `items` (sorted by date and time). */
   replaceOwnerAway(items: OwnerAway[]): void;
+  /** Rewrites the BindingCodes tab with `codes`. */
+  replaceBindingCodes(codes: BindingCode[]): void;
+  /**
+   * Writes 狀態 / 處理人 / 處理時間 of the requests with the same deviceId and
+   * requestedAt, in place; the host's own columns and rows are left alone.
+   */
+  updatePhoneBindings(items: PhoneBinding[]): void;
   appendAudits(entries: AuditEntry[]): void;
   /** Keys of every notification already sent (Notifications tab). */
   listNoticeKeys(): string[];
@@ -174,6 +187,12 @@ export interface PhotoStore {
   remove(fileId: string): void;
 }
 
+/** Cryptographically strong random bytes (binding codes). */
+export interface RandomSource {
+  /** `n` bytes, each 0..255. */
+  bytes(n: number): number[];
+}
+
 export interface Clock {
   /** Today's date in the pharmacy's timezone (Asia/Taipei). */
   today(): IsoDate;
@@ -212,4 +231,6 @@ export interface Deps {
   photos?: PhotoStore;
   /** Form notices are queued here and sent later; none = sent within the request. */
   outbox?: MailOutbox;
+  /** Needed only to issue binding codes. */
+  random?: RandomSource;
 }

@@ -4,6 +4,7 @@ import type {
   AttendanceReason,
   FormStatus,
   LeaveKind,
+  PhoneBindingStatus,
   LeavePay,
   LeaveStatus,
   LeaveType,
@@ -79,6 +80,11 @@ export const SHEETS = {
   },
   // 主管不在: written by the 主管's page only; read cross-sheet by other apps (docs/owner-away.md).
   ownerAway: { name: 'OwnerAway', headers: ['id', '日期', '開始', '結束', '備註', '更新時間'] },
+  // 手機綁定 for punch-clock (docs/phone-binding.md). BindingCodes: written by this app only
+  // (code hashes, never codes); PhoneBindings: the punch-clock host appends requests,
+  // this app writes back 狀態 / 處理人 / 處理時間.
+  bindingCodes: { name: 'BindingCodes', headers: ['人員', '綁定碼雜湊', '發出者', '發出時間', '到期時間'] },
+  phoneBindings: { name: 'PhoneBindings', headers: ['裝置編號', '人員', '狀態', '申請時間', '裝置說明', '處理人', '處理時間'] },
 } as const;
 
 // Bidirectional maps between Sheet labels and domain codes.
@@ -126,6 +132,7 @@ export const REVIEWER = codec<'manager' | 'owner'>({ manager: '店長', owner: '
 export const PROOF_FORM = codec<'attendance' | 'leave'>({ attendance: '出勤異常', leave: '請假單' });
 
 export const PROOF_DELETED = codec<'removed' | 'expired'>({ removed: '申請人刪除', expired: '保存期滿' });
+export const PHONE_BINDING_STATUS = codec<PhoneBindingStatus>({ pending: '待核准', approved: '核准', rejected: '退回' });
 export const LEAVE_PAY = codec<LeavePay>({ full: '發給', half: '折半', none: '不給' });
 export const REASON = codec<AttendanceReason>({ traffic: '交通', family: '家庭', health: '身體不適', other: '其他' });
 

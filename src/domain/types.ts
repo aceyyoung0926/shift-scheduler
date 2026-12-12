@@ -394,3 +394,32 @@ export interface ProofPhoto {
   /** removed (by the applicant before approval) | expired (retention). */
   deletedReason: 'removed' | 'expired' | null;
 }
+
+// ---- 手機綁定 (punch-clock, #42) ----
+
+/** A one-time binding code: only its hash is kept (BindingCodes tab). */
+export interface BindingCode {
+  staffId: string;
+  /** Lower-case hex SHA-256 of the code's 8 characters, upper case, no dash. */
+  codeHash: string;
+  /** Email of the 店長 / 主管 who issued it. */
+  issuedBy: string;
+  /** ISO 8601 UTC to the second. */
+  issuedAt: string;
+  expiresAt: string;
+}
+
+export type PhoneBindingStatus = 'pending' | 'approved' | 'rejected';
+
+/** A phone the punch-clock host asks to bind (PhoneBindings tab; the host appends, the app decides). */
+export interface PhoneBinding {
+  /** The host's device id. With requestedAt it names one request. */
+  deviceId: string;
+  staffId: string;
+  status: PhoneBindingStatus;
+  /** As the host wrote it. */
+  requestedAt: string;
+  description: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+}
