@@ -21,6 +21,7 @@ import {
   adminRosterApi,
   timeBankApi,
   ownerAwayApi,
+  phoneBindingApi,
   isDemo,
   isOffline,
   loadSession,
@@ -43,6 +44,7 @@ import { showAdminRosterPage } from './adminRosterPage';
 import { showAdminAttendancePage, showAttendancePage } from './attendancePage';
 import { showTimeBankPage } from './timeBankPage';
 import { showOwnerAwayPage } from './ownerAwayPage';
+import { showPhoneBindingPage } from './phoneBindingPage';
 import { showAdminLeaveFormPage, showLeaveFormPage } from './leaveFormPage';
 import { installPullToRefresh } from './pullRefresh';
 import { setUserName, toTop, userBadge } from './ui';
@@ -252,6 +254,7 @@ function footerHtml(): string {
         btn('data-admin-leave-forms', '請假單審核'),
         btn('data-admin-attendance', '出勤異常審核'),
         btn('data-time-bank', '預存時數'),
+        btn('data-phone-binding', '打卡手機'),
         ...(v.isOwner ? [btn('data-owner-away', '主管不在')] : []),
       ]
     : [];
@@ -512,7 +515,7 @@ function step(days: number): void {
 app.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   if (importing) return; // the import page handles its own clicks
-  const opensPage = ['data-leave', 'data-admin-leave', 'data-admin-roster', 'data-import', 'data-attendance', 'data-admin-attendance', 'data-time-bank', 'data-leave-forms', 'data-admin-leave-forms', 'data-owner-away'].some(
+  const opensPage = ['data-leave', 'data-admin-leave', 'data-admin-roster', 'data-import', 'data-attendance', 'data-admin-attendance', 'data-time-bank', 'data-leave-forms', 'data-admin-leave-forms', 'data-owner-away', 'data-phone-binding'].some(
     (a) => t.hasAttribute(a),
   );
   if (opensPage && (offline || isOffline())) {
@@ -554,6 +557,9 @@ app.addEventListener('click', (e) => {
   } else if (t.hasAttribute('data-owner-away') && session) {
     const s = session;
     openSubPage((done) => showOwnerAwayPage(app, ownerAwayApi(s), done).refresh);
+  } else if (t.hasAttribute('data-phone-binding') && session) {
+    const s = session;
+    openSubPage((done) => showPhoneBindingPage(app, phoneBindingApi(s), done).refresh);
   } else if (t.hasAttribute('data-stats') && session) {
     const s = session;
     openSubPage((done) => showStatsPage(app, statsLoader(s), done).refresh);

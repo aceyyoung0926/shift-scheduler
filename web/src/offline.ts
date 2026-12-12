@@ -168,6 +168,7 @@ const READ_ACTIONS = new Set([
   'adminLeaveFormDay',
   'proofPhoto',
   'ownerAway',
+  'phoneBindings',
 ]);
 
 export function isWriteAction(action: string): boolean {

@@ -143,3 +143,4 @@
 
 ## #62 statutory leave types
 - 全勤 protection is by kind (`NO_DEDUCT_KINDS`), not by the Rules row: a Rules default of 扣 on a protected kind is ignored, so a hand edit in the Sheet cannot break the law. Kind labels are exact strings payroll-calculator matches on; never rename them.
+- 2026-12-12: Phone binding (#42): binding codes are generated server side from a RandomSource port (Apps Script: SHA-256 of two Utilities.getUuid, since there is no crypto.getRandomValues) with rejection sampling; only the SHA-256 is stored (own pure sha256Hex so Vitest and the demo match Apps Script). PhoneBindings is written cell by cell (狀態 / 處理人 / 處理時間 only) and kept out of the shared tab cache, because the punch-clock host appends to it. A request is named by 裝置編號 + 申請時間 (the contract has no id column). Who may act: authorityFor — 主管 for the 店長本人 only, 店長 for everyone else.

@@ -2,7 +2,7 @@ import { handleRequest, type ApiRequest, type ApiResponse } from '../app/api';
 import { MANAGER_EMAIL_RULE, OWNER_EMAIL_RULE } from '../app/auth';
 
 import { RULE_DEFAULTS, RULE_NOTES, type RuleName } from '../app/rules';
-import type { Clock, Deps, Mailer } from '../app/ports';
+import type { Clock, Deps, Mailer, RandomSource } from '../app/ports';
 import { buildDemoData } from '../demo/seed';
 import { defaultRequirementRows } from '../app/requirements';
 import {
@@ -48,6 +48,22 @@ const gasClock: Clock = {
   now: () => Date.now(),
 };
 
+/**
+ * Random bytes for binding codes: Apps Script has no crypto.getRandomValues, but
+ * Utilities.getUuid is a random (v4) UUID from a secure generator; hashing two of
+ * them gives 32 well-mixed bytes.
+ */
+const gasRandom: RandomSource = {
+  bytes(n) {
+    const out: number[] = [];
+    while (out.length < n) {
+      const digest = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid());
+      for (const b of digest) out.push(b & 255);
+    }
+    return out.slice(0, n);
+  },
+};
+
 /** Mail says the 店長's / 主管's names instead of the titles (read when sending). */
 function mailer(repo: Deps['repo']): Mailer {
   return namedMailer(new GasMailer(), () => titleNames(repo));
@@ -71,6 +87,7 @@ function deps(): Deps {
     appUrl: APP_URL,
     photos: new DrivePhotoStore(),
     outbox: new PropertiesOutbox(),
+    random: gasRandom,
   };
 }
 
@@ -240,6 +257,8 @@ export function setupSheets(): string {
   ensure(SHEETS.timeBank);
   ensure(SHEETS.proofs);
   ensure(SHEETS.ownerAway);
+  ensure(SHEETS.bindingCodes);
+  ensure(SHEETS.phoneBindings);
 
   const ruleNames = rulesSheet.getLastRow() > 1
     ? rulesSheet.getRange(2, 1, rulesSheet.getLastRow() - 1, 1).getValues().map((r) => String(r[0]).trim())

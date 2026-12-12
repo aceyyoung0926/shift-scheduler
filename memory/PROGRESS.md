@@ -17,6 +17,11 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-12 (#42: 打卡手機 binding codes and approvals)
+- Branch `phone-binding`: `src/app/phoneBinding.ts` (issueBindingCode, getPhoneBindings, decidePhoneBinding), new tabs BindingCodes / PhoneBindings (contract in `docs/phone-binding.md`), Rules 綁定碼有效（分鐘） = 60. PWA: 管理功能 button 打卡手機 (店長 and 主管) → `web/src/phoneBindingPage.ts`; demo seed has 3 requests. 368 tests with #62; demo checked as 店長 (issue, approve).
+- To go live: merge, `npm run deploy:gas`, run setupSheets (creates the two tabs + Rules row). No new OAuth scope. punch-clock's sync ticket must follow docs/phone-binding.md (host marks a code used itself).
+- Stacked on PR #63 (#62, statutory leave kinds): merge #63 first.
+
 ## 2026-12-12 (#62: statutory leave types)
 - Branch `statutory-leave-kinds`: 請假單 kinds 家庭照顧假 (familyCare) / 生理假 (menstrual) / 公傷病假 (occupational) / 產檢假 (prenatal) / 陪產檢及陪產假 (paternity) / 安胎休養 (pregnancyRest), Rules defaults per the issue, stats columns, print boxes. `NO_DEDUCT_KINDS` (domain/types.ts): 全勤 always 不扣 (default forced, server refuses 扣, 扣 chip disabled). docs/leave-payroll.md updated. Day limits (7 / 1 per month / 14) not enforced.
 - To go live: deploy GAS + Pages, then run setupSheets (adds the six Rules rows). Owner's call.
