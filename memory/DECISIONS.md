@@ -174,3 +174,5 @@
 - Acting is client state in sessionStorage (per tab); the stored sign-in copy is never overwritten with the target's viewer.
 ## 2026-12-14: manager-addressed mails also go to the 主管
 - Recipients come from Rules `店長 email` + `主管 email` via `managerNoticeEmails` (auth.ts): lower-cased, blanks skipped, duplicates once. Batch notices (notify.ts) use one mail with a comma-joined To; form notices (formNotices.ts) send one mail per person, keyed `…:manager` / `…:owner`. The 試寄 test mail stays 店長-only. Publish notices go to staff, unchanged.
+
+- 2026-12-14: Impersonation (模擬使用者) sends NO outward notification (owner decision). Enforced in `actingDeps` by replacing Mailer / MailOutbox / appendNotices, not per call site; new outward channels must be wrapped there too.
