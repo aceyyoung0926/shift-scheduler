@@ -598,30 +598,40 @@ button.banner.returned { background: #c0392b; }
 .pl-nav { background: var(--accent); }
 .pl-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 0.8rem; margin: 6px 0; }
 .pl-key { display: inline-flex; align-items: center; justify-content: center; min-width: 1.6em; height: 1.6em; padding: 0 4px; border-radius: 6px; font-weight: 700; color: #111; border: 1px solid rgb(127 127 127 / 0.4); }
-.pl-wrap { overflow: auto; margin: 12px; max-height: 78vh; border-radius: 10px; background: var(--card); -webkit-overflow-scrolling: touch; }
-.pl-grid { border-collapse: separate; border-spacing: 0; font-size: 0.8rem; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.pl-grid th, .pl-grid td { border-bottom: 1px solid rgb(127 127 127 / 0.2); border-right: 1px solid rgb(127 127 127 / 0.12); text-align: center; padding: 0; }
+/*
+ * 預排休: two stacked grids (早班, 晚班). The tables use a fixed layout at the
+ * full width of the page, so the 42 date columns share whatever width the
+ * window has (no scrollbar). Only when the window is narrower than
+ * --pl-name + days * --pl-col (phones) does ONE scroll area appear, around both grids.
+ */
+.pl-scroll { --pl-name: 6.6rem; --pl-col: 1.35rem; margin: 12px; overflow-x: auto; overflow-y: visible; border-radius: 10px; background: var(--card); -webkit-overflow-scrolling: touch; }
+.pl-grid { table-layout: fixed; width: 100%; min-width: calc(var(--pl-name) + var(--pl-days) * var(--pl-col)); border-collapse: separate; border-spacing: 0; font-size: 0.8rem; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pl-grid + .pl-grid { margin-top: 14px; border-top: 3px solid rgb(127 127 127 / 0.5); }
+.pl-col-name { width: var(--pl-name); }
+.pl-grid th, .pl-grid td { overflow: hidden; border-bottom: 1px solid rgb(127 127 127 / 0.2); border-right: 1px solid rgb(127 127 127 / 0.12); text-align: center; padding: 0; }
 .pl-grid thead, .pl-grid tr { background: var(--card); }
-.pl-grid .pl-name { position: sticky; left: 0; z-index: 2; min-width: 6.2rem; max-width: 6.2rem; padding: 4px 8px; background: var(--card); text-align: left; border-right: 2px solid rgb(127 127 127 / 0.35); }
-.pl-who { display: block; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-grid .pl-name { position: sticky; left: 0; z-index: 2; display: table-cell; padding: 2px 6px; background: var(--card); text-align: left; white-space: nowrap; border-right: 2px solid rgb(127 127 127 / 0.35); }
+.pl-grid tbody .pl-name { display: table-cell; }
+.pl-who { font-weight: 600; margin-right: 4px; }
 .pl-row.pharmacist .pl-who { font-weight: 700; }
 .pl-row.pl-role-gap th, .pl-row.pl-role-gap td { border-top: 2px solid rgb(127 127 127 / 0.35); }
-.pl-sum { font-size: 0.75rem; color: var(--muted); }
-.pl-sum small { margin-left: 2px; }
+.pl-sum { font-size: 0.7rem; color: var(--muted); }
+.pl-sum small { margin-left: 1px; }
 .pl-wk { border-left: 2px solid rgb(127 127 127 / 0.45); }
-.pl-week { position: sticky; top: 0; z-index: 1; padding: 4px; font-size: 0.75rem; color: var(--muted); background: var(--card); }
-.pl-date { position: sticky; top: 1.7rem; z-index: 1; min-width: 3rem; padding: 3px 2px; background: var(--card); font-weight: 600; }
-.pl-date small { font-weight: 400; color: var(--muted); }
-.pl-date.we, .pl-cell.we { background-color: rgb(192 57 43 / 0.08); }
-.pl-date .sp { display: inline-block; margin-left: 2px; font-size: 0.65rem; padding: 0 3px; border-radius: 4px; color: #fff; background: #c0392b; }
-.pl-date .sp-overtime { background: #8e44ad; }
-.pl-date .sp-earlyOnly { background: var(--early); }
-.pl-grid thead .pl-name { top: 0; z-index: 3; }
-.pl-count td { font-size: 0.7rem; line-height: 1.25; padding: 2px; color: var(--muted); }
-.pl-count td span { display: block; }
+.pl-week { padding: 2px; font-size: 0.7rem; font-weight: 400; color: var(--muted); white-space: nowrap; }
+.pl-shiftname { font-size: 0.95rem; font-weight: 700; text-align: center !important; }
+.pl-shiftname.pl-early { background: var(--early); color: #111; }
+.pl-shiftname.pl-late { background: var(--late); color: #fff; }
+.pl-date { padding: 2px 0; font-size: 0.75rem; font-weight: 700; border-bottom: 0 !important; }
+.pl-wday { padding: 0 0 2px; font-size: 0.65rem; font-weight: 400; color: var(--muted); }
+.pl-date.we, .pl-wday.we, .pl-cell.we { background-color: rgb(192 57 43 / 0.08); }
+.pl-date.sp-holiday { background-color: #c0392b; color: #fff; }
+.pl-date.sp-overtime { background-color: #8e44ad; color: #fff; }
+.pl-date.sp-earlyOnly { background-color: var(--early); color: #111; }
 .pl-count th { font-size: 0.7rem; font-weight: 400; color: var(--muted); }
+.pl-cnt { height: 1.4rem; font-size: 0.75rem; color: var(--muted); }
 .pl-bad { color: #e74c3c; font-weight: 700; }
-.pl-cell { width: 3rem; min-width: 3rem; height: 2.9rem; font-weight: 700; font-size: 1rem; cursor: pointer; touch-action: manipulation; color: #111; }
+.pl-cell { height: 2rem; font-weight: 700; font-size: 0.95rem; cursor: pointer; touch-action: manipulation; color: #111; }
 .pl-cell:hover { outline: 2px solid var(--accent); outline-offset: -2px; }
 .pl-cell:focus-visible { outline: 3px solid var(--late); outline-offset: -3px; }
 .pl-cell.pl-designated, .pl-key.pl-designated { background-color: var(--pick-designated); }
@@ -631,12 +641,13 @@ button.banner.returned { background: #c0392b; }
 .pl-cell.pl-only.pl-late, .pl-key.pl-only.pl-late { background-color: var(--late); color: #fff; }
 .pl-cell.pl-overtime, .pl-key.pl-overtime { background-color: #b57edc; }
 .pl-cell.pl-blocked { background-color: rgb(127 127 127 / 0.3); color: var(--muted); }
-.pl-cell.pl-pending, .pl-key.pl-pending { outline: 2px dashed #111; outline-offset: -3px; }
-.pl-bad-cell { box-shadow: inset 0 0 0 3px #e74c3c; }
+.pl-cell.pl-pending, .pl-key.pl-pending { outline: 2px dashed #111; outline-offset: -2px; }
+.pl-bad-cell { box-shadow: inset 0 0 0 2px #e74c3c; }
 .pl-warn ul { margin: 6px 0 0; padding-left: 20px; color: #e74c3c; font-weight: 600; line-height: 1.6; }
 .pl-overlay { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / 0.45); }
 .pl-menu { width: min(100%, 440px); max-height: 90vh; overflow: auto; padding: 14px 14px calc(env(safe-area-inset-bottom) + 14px); border-radius: 16px 16px 0 0; background: var(--card); color: var(--text); }
 .pl-menu h3 { margin: 0 0 10px; }
+.pl-menu h3 small { margin-left: 8px; font-weight: 400; color: var(--muted); }
 .pl-items { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .pl-item { min-height: 3.2rem; border: 2px solid rgb(127 127 127 / 0.4); border-radius: 12px; background: var(--card); color: var(--text); font-size: 1.05rem; font-weight: 700; }
 .pl-item.on { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
@@ -650,6 +661,8 @@ button.banner.returned { background: #c0392b; }
 @media (min-width: 700px) {
   .pl-overlay { align-items: center; }
   .pl-menu { border-radius: 16px; }
-  .pl-cell { width: 2.6rem; min-width: 2.6rem; height: 2.7rem; }
-  .pl-date { min-width: 2.6rem; }
+}
+@media (max-width: 600px) {
+  .pl-scroll { --pl-col: 2.3rem; --pl-name: 6rem; }
+  .pl-cell { height: 2.7rem; }
 }
