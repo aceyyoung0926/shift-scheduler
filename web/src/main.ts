@@ -212,8 +212,12 @@ function renderRoster(week: WeekRoster, keepScroll = false): void {
       (d) => `
       <section class="day${d.isToday ? ' today' : ''}${d.weekday >= 5 ? ' weekend' : ''}" data-date="${d.date}">
         <h2>${mmdd(d.date)}（${WEEKDAYS[d.weekday]}）${d.isToday ? '<span class="badge">今天</span>' : ''}</h2>
-        <div class="shift"><span class="label early">早</span><div class="names">${people(d.early)}</div></div>
-        <div class="shift"><span class="label late">晚</span><div class="names">${people(d.late)}</div></div>
+        ${
+          d.hidden
+            ? '<p class="fine">這天的班表不開放查看</p>'
+            : `<div class="shift"><span class="label early">早</span><div class="names">${people(d.early)}</div></div>
+        <div class="shift"><span class="label late">晚</span><div class="names">${people(d.late)}</div></div>`
+        }
       </section>`,
     )
     .join('');

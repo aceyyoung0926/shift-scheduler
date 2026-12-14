@@ -154,3 +154,6 @@
 ## 2026-12-14 預排休 grid
 - Caps follow the existing 店長 代登記: accepted and approved, never refused; the page shows red warnings (preLeaveWarnings, shared by page and tests). 6-day cap counts 指定休假 + 特休 together (owner decision 2026-12-14, plan §4.2 updated; countsTowardCap in leave.ts); 年假 uncounted, shown as +N. No monthly weekend-off rule exists in Rules/plan, so none is shown.
 - 早班 only = Unavailable row for the late shift (and vice versa); refused for people who already work one shift. A cell holds one mark; changing it cancels the old one (audited). Locks are not reentrant on GAS, so preLeave builds LeaveTx itself inside its own runExclusive instead of using inLeaveTx.
+
+## 2026-12-14 staff visibility cutoffs
+- Two independent Rules cutoffs; forms and the 預存時數 ledger use the later one. Leave / 不排 markers before the leave cutoff are dropped from the roster (person shown as not on shift), chosen over showing a bare 休 because the owner wants the test leave hidden entirely. Time bank balance stays the whole ledger, only lines are cut. Trimmed period `startDate` for colleagues; staff-requested hidden things answer NOT_FOUND / INVALID_DATE.

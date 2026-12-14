@@ -34,6 +34,7 @@ import {
   type Decision,
 } from './forms';
 import { taipeiInstant } from './leave';
+import { requireVisibleDate, visibleTo } from './visibility';
 import { leaveSpan, leaveTrail, signOffNames, type SignOff } from './formPrint';
 import type { AuditEntry, Deps } from './ports';
 import { canAttachProof, proofsByForm, type ProofInfo } from './proofs';
@@ -498,7 +499,7 @@ function changeForm<T = undefined>(
   if (!id) throw new AppError('INVALID_INPUT', '缺少請假單 id');
   return deps.repo.runExclusive(() => {
     const form = recentForms(deps).find((f) => f.id === id);
-    if (!form) throw new AppError('NOT_FOUND', '找不到這張請假單');
+    if (!form || !visibleTo(deps, viewer, form.date)) throw new AppError('NOT_FOUND', '找不到這張請假單');
     const rules = loadRules(deps.repo);
     const now = isoSeconds(deps.clock.now());
     const out = work(form, rules, now);
@@ -536,10 +537,17 @@ function requireStaff(viewer: Viewer): string {
   return viewer.staffId;
 }
 
+/** A colleague may not file for days before the Rules cutoffs (checked first, so nothing else about those days leaks). */
+function requireVisibleInput(deps: Deps, viewer: Viewer, input: LeaveFormInput): void {
+  for (const d of (input.dates ?? '').split(',').map((x) => x.trim())) if (isIsoDate(d)) requireVisibleDate(deps, viewer, d);
+}
+
 function create(deps: Deps, viewer: Viewer, staffId: string, input: LeaveFormInput, proxy: boolean): LeaveForm {
+  requireVisibleInput(deps, viewer, input);
   return deps.repo.runExclusive(() => {
     const rules = loadRules(deps.repo);
     const { fields, startedAt } = buildFields(deps, staffId, input);
+    requireVisibleDate(deps, viewer, fields.date);
     const nowMs = deps.clock.now();
     const now = isoSeconds(nowMs);
     const authority = authorityFor(rules, staffId);
@@ -580,6 +588,7 @@ function create(deps: Deps, viewer: Viewer, staffId: string, input: LeaveFormInp
 export function getLeaveDay(deps: Deps, viewer: Viewer, date: string | undefined, opts: { staffId?: string; formId?: string } = {}): LeaveDay {
   const who = opts.staffId && viewer.isAdmin ? opts.staffId : requireStaff(viewer);
   if (!date || !isIsoDate(date)) throw new AppError('INVALID_DATE', '日期格式不對');
+  if (who === viewer.staffId) requireVisibleDate(deps, viewer, date);
   const applicant = deps.repo.listStaff().find((s) => s.id === who);
   if (!applicant) throw new AppError('NOT_FOUND', `名單上沒有這個人：${who}`);
   const day = dayShift(deps, who, date);
@@ -594,7 +603,7 @@ export function getMyLeaveForms(deps: Deps, viewer: Viewer): LeaveFormView[] {
   const proofs = proofsByForm(deps);
   const print = printer(deps, rules);
   return recentForms(deps)
-    .filter((f) => f.staffId === me)
+    .filter((f) => f.staffId === me && visibleTo(deps, viewer, f.date))
     .sort(newest)
     .map((f) => viewOf(deps, viewer, rules, f, names, proofs, print));
 }
@@ -609,9 +618,11 @@ export function resubmitLeaveForm(deps: Deps, viewer: Viewer, id: string | undef
   return changeForm(deps, viewer, id, (form, rules) => {
     if (form.staffId !== me) throw new AppError('FORBIDDEN', '只能修改自己的請假單');
     if (form.status !== 'returned') throw new AppError('INVALID_INPUT', '只有被退回的請假單可以修改重送');
+    requireVisibleInput(deps, viewer, input);
     const to = form.returnedBy ?? authorityFor(rules, me);
     // The 店長 already approved it, so the roster has changed: the days stay, only the type and the text may change.
     const fields = form.managerApprovedAt ? fixedDayFields(form, input) : buildFields(deps, me, input, form.id).fields;
+    if ('date' in fields) requireVisibleDate(deps, viewer, fields.date as string);
     return { form: { ...form, ...fields, status: pendingStatusFor(to), returnedBy: null }, action: '請假單重送' };
   }).form;
 }
@@ -953,6 +964,6 @@ export function countWaitingLeaveForms(deps: Deps, viewer: Viewer): number {
 
 /** The colleague's own forms returned for fixing. */
 export function countReturnedLeaveForms(deps: Deps, viewer: Viewer): number {
-  return viewer.staffId ? recentForms(deps).filter((f) => f.staffId === viewer.staffId && f.status === 'returned').length : 0;
+  return viewer.staffId ? recentForms(deps).filter((f) => f.staffId === viewer.staffId && f.status === 'returned' && visibleTo(deps, viewer, f.date)).length : 0;
 }
 

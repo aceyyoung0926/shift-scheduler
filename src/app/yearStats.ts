@@ -1,3 +1,4 @@
+import { cutoffsFor } from './visibility';
 import { isRegular, type IsoDate, type LeaveStatus, type LeaveType, type Role, type Staff } from '../domain/types';
 import { countsAsWeekend } from '../scheduler/days';
 import type { Viewer } from './auth';
@@ -95,7 +96,8 @@ export function getYearStats(deps: Deps, viewer: Viewer, input: { year?: string;
   const month = input.month ? Number(input.month) : null;
   if (month !== null && (!Number.isInteger(month) || month < 1 || month > 12)) throw new AppError('INVALID_INPUT', '月份格式不正確');
 
-  const published = deps.repo.listPeriods().filter((p) => p.status === 'published');
+  const cut = cutoffsFor(deps, viewer); // colleagues: nothing dated before the Rules cutoffs
+  const published = deps.repo.listPeriods().filter((p) => p.status === 'published' && (!cut || p.endDate >= cut.roster));
   const years = new Set<number>([thisYear]);
   for (const p of published) {
     for (let y = Number(p.startDate.slice(0, 4)); y <= Number(p.endDate.slice(0, 4)); y++) years.add(y);
@@ -105,12 +107,12 @@ export function getYearStats(deps: Deps, viewer: Viewer, input: { year?: string;
   const from = month ? `${year}-${pad(month)}-01` : `${year}-01-01`;
   const to = month ? `${year}-${pad(month)}-${pad(new Date(Date.UTC(year, month, 0)).getUTCDate())}` : `${year}-12-31`;
   const publishedIds = new Set(published.map((p) => p.id));
-  const roster = deps.repo.listRoster(from, to).filter((e) => publishedIds.has(e.periodId) && isRegular(e));
+  const roster = deps.repo.listRoster(from, to).filter((e) => publishedIds.has(e.periodId) && isRegular(e) && (!cut || e.date >= cut.roster));
   const specials = new Map(deps.repo.listSpecialDays(from, to).map((d) => [d.date, d]));
   /** Per person, one 休假登記 type per date. */
   const leaveDays = new Map<string, Map<IsoDate, LeaveType>>();
   for (const l of deps.repo.listLeaves(from, to)) {
-    if (!publishedIds.has(l.periodId) || !IN_EFFECT.includes(l.status)) continue;
+    if (!publishedIds.has(l.periodId) || !IN_EFFECT.includes(l.status) || (cut && l.date < cut.leave)) continue;
     if (!leaveDays.has(l.staffId)) leaveDays.set(l.staffId, new Map());
     leaveDays.get(l.staffId)!.set(l.date, l.type);
   }
@@ -157,9 +159,9 @@ export function getYearStats(deps: Deps, viewer: Viewer, input: { year?: string;
   const yearFrom = `${year}-01-01`;
   const yearTo = `${year}-12-31`;
   const hoursPerDay = loadRules(deps.repo).num('請假一天（小時）') || 8;
-  const leaveForms = deps.repo.listLeaveForms(yearFrom, yearTo);
+  const leaveForms = deps.repo.listLeaveForms(yearFrom, yearTo).filter((f) => !cut || f.date >= cut.forms);
   // 補時數 may sit on another day than the form's: look a little past the year.
-  const attendanceForms = deps.repo.listAttendance(`${year - 1}-11-01`, `${year + 1}-02-28`);
+  const attendanceForms = deps.repo.listAttendance(`${year - 1}-11-01`, `${year + 1}-02-28`).filter((f) => !cut || f.date >= cut.forms);
   const people = [...listed].sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || sheetOrder.get(a.id)! - sheetOrder.get(b.id)!);
   const who = (s: Staff) => ({ staffId: s.id, name: s.name, role: s.role, isMe: s.id === viewer.staffId });
   const leave = people.map((s): LeaveStatRow => {

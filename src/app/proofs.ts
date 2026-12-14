@@ -1,3 +1,4 @@
+import { visibleTo } from './visibility';
 import type { AttendanceForm, LeaveForm, ProofFormType, ProofPhoto } from '../domain/types';
 import type { Viewer } from './auth';
 import { AppError } from './errors';
@@ -115,6 +116,7 @@ export function addProof(deps: Deps, viewer: Viewer, input: ProofInput): ProofIn
   const photos = store(deps);
   return deps.repo.runExclusive(() => {
     const form = findForm(deps, type, input.formId);
+    if (!visibleTo(deps, viewer, form.date)) throw new AppError('NOT_FOUND', '找不到這張單');
     const nowMs = deps.clock.now();
     if (!canAttachProof(viewer, type, form, nowMs)) {
       if (viewer.staffId !== form.staffId && !reviewerOf(viewer)) throw new AppError('FORBIDDEN', '只能替自己的單附照片');
@@ -152,6 +154,7 @@ export function removeProof(deps: Deps, viewer: Viewer, proofId: string | undefi
     const row = deps.repo.listProofs().find((p) => p.id === proofId && live(p));
     if (!row) throw new AppError('NOT_FOUND', '找不到這張照片');
     const form = findForm(deps, row.formType, row.formId);
+    if (!visibleTo(deps, viewer, form.date)) throw new AppError('NOT_FOUND', '找不到這張照片');
     const nowMs = deps.clock.now();
     if (!canAttachProof(viewer, row.formType, form, nowMs)) {
       if (viewer.staffId !== form.staffId && !reviewerOf(viewer)) throw new AppError('FORBIDDEN', '只能刪除自己單上的照片');
@@ -171,6 +174,8 @@ export function removeProof(deps: Deps, viewer: Viewer, proofId: string | undefi
 export function getProof(deps: Deps, viewer: Viewer, proofId: string | undefined): StoredPhoto {
   const row = deps.repo.listProofs().find((p) => p.id === proofId);
   if (!row) throw new AppError('NOT_FOUND', '找不到這張照片');
+  // A colleague gets nothing about a form dated before the Rules cutoffs, not even that it exists.
+  if (!viewer.isAdmin && !visibleTo(deps, viewer, findForm(deps, row.formType, row.formId).date)) throw new AppError('NOT_FOUND', '找不到這張照片');
   if (viewer.staffId !== row.staffId && !viewer.isAdmin) throw new AppError('FORBIDDEN', '只有申請人、店長、主管可以看證明照片');
   if (row.deletedAt) throw new AppError('NOT_FOUND', row.deletedReason === 'expired' ? '照片已超過保存年限，已刪除' : '照片已刪除');
   try {

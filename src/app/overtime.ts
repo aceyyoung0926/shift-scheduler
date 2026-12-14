@@ -11,6 +11,7 @@ import type { Viewer } from './auth';
 import { AppError } from './errors';
 import { currentWindow, managedWindow, type RegistrationWindow } from './leave';
 import type { Deps } from './ports';
+import { requireVisibleDate } from './visibility';
 
 // Overtime sign-up (plan §4.3): on overtime days (SpecialDays 類型 = 加班日)
 // nobody is scheduled automatically; colleagues sign up for one shift in the
@@ -46,6 +47,7 @@ export function getDayOvertime(deps: Deps, viewer: Viewer, date: string | undefi
   if (!date || !isIsoDate(date) || date < window.startDate || date > window.endDate) {
     throw new AppError('INVALID_DATE', '日期不在這一期');
   }
+  requireVisibleDate(deps, viewer, date, 'leave');
   const staff = new Map(deps.repo.listStaff().map((s) => [s.id, s]));
   return activeOvertime(deps, window)
     .filter((o) => o.date === date)

@@ -1,3 +1,4 @@
+import { visibleTo } from './visibility';
 import { isIsoDate } from '../domain/dates';
 import {
   isRegular,
@@ -191,9 +192,12 @@ export function getMyTimeBank(deps: Deps, viewer: Viewer): TimeBankView {
   const input = ledgerInput(deps);
   const me = viewer.staffId ? input.staff.find((s) => s.id === viewer.staffId) : undefined;
   const enabled = !!me?.timeBank;
+  // Colleagues: the balance is the whole ledger, but the lines are only listed from the Rules cutoffs on.
+  const account = me && enabled ? accountOf(input, me) : null;
+  if (account && !viewer.isAdmin) account.lines = account.lines.filter((l) => visibleTo(deps, viewer, l.date));
   return {
     enabled,
-    account: me && enabled ? accountOf(input, me) : null,
+    account,
     threshold: input.threshold,
     startDate: input.startDate,
   };

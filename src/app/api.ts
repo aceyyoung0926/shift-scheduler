@@ -1,3 +1,4 @@
+import { cutoffsFor } from './visibility';
 import { authenticate, login, requireAdmin, requireManager, requireOwner, type Viewer } from './auth';
 import { getBanners } from './banners';
 import { AppError, type ErrorCode } from './errors';
@@ -80,7 +81,7 @@ const staffActions: Record<string, Handler> = {
   me: (_deps, viewer) => viewer,
   banners: (deps, viewer) => getBanners(deps, viewer),
   weekRoster: (deps, viewer, req) =>
-    getWeekRoster(deps, { week: req.week || undefined, me: viewer.staffId ?? undefined }),
+    getWeekRoster(deps, { week: req.week || undefined, me: viewer.staffId ?? undefined, visibleFrom: cutoffsFor(deps, viewer)?.roster }),
   periodGrid: (deps, viewer, req) => getPeriodGrid(deps, viewer, { periodId: req.periodId || undefined }),
   // year: YYYY, default this year; month: 1–12, blank = whole year.
   // Colleagues get their own rows, the 店長 everyone without pay / 全勤, the 主管 everything.

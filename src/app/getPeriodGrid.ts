@@ -4,6 +4,7 @@ import type { Viewer } from './auth';
 import { shiftTimesFor } from './attendance';
 import { AppError } from './errors';
 import type { Deps } from './ports';
+import { cutoffsFor } from './visibility';
 import { computePeriodStats, type PeriodStats } from './periodStats';
 import { loadRequirements } from './requirements';
 import { loadRules } from './rules';
@@ -67,9 +68,12 @@ export const summary = (p: Period): PeriodSummary => ({ id: p.id, startDate: p.s
 /** The viewer's visible periods: prev / current / next around today. */
 function visiblePeriods(deps: Deps, viewer: Viewer): { list: Period[]; current: Period | undefined } {
   const today = deps.clock.today();
+  const cut = cutoffsFor(deps, viewer);
   const all = deps.repo
     .listPeriods()
     .filter((p) => viewer.isAdmin || p.status === 'published')
+    // Colleagues: a period wholly before the cutoff does not exist for them.
+    .filter((p) => !cut || p.endDate >= cut.roster)
     .sort((a, b) => a.startDate.localeCompare(b.startDate));
   let i = all.findIndex((p) => p.startDate <= today && today <= p.endDate);
   if (i < 0) i = all.reduce((best, p, idx) => (p.startDate <= today ? idx : best), -1);
@@ -94,20 +98,25 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
   const today = deps.clock.today();
   const dayCount =
     Math.round((Date.parse(period.endDate) - Date.parse(period.startDate)) / 86_400_000) + 1;
-  const dates = datesFrom(period.startDate, dayCount);
+  // Colleagues see the days from the roster cutoff on; leave and 不排 markers only from the leave cutoff.
+  const cut = cutoffsFor(deps, viewer);
+  const dates = datesFrom(period.startDate, dayCount).filter((d) => !cut || d >= cut.roster);
+  if (!dates.length) throw new AppError('NOT_FOUND', '找不到這一期班表');
+  const trim = (p: PeriodSummary): PeriodSummary => (cut && p.startDate < cut.roster ? { ...p, startDate: cut.roster } : p);
+  const shown = (date: IsoDate) => dateIndex.has(date);
   const dateIndex = new Map(dates.map((d, i) => [d, i]));
 
   const staff = deps.repo.listStaff();
   const sheetOrder = new Map(staff.map((s, i) => [s.id, i]));
   const roster = deps.repo
     .listRoster(period.startDate, period.endDate)
-    .filter((e) => e.periodId === period.id);
+    .filter((e) => e.periodId === period.id && shown(e.date));
   const leaves = deps.repo
     .listLeaves(period.startDate, period.endDate)
-    .filter((l) => l.periodId === period.id && SHOWN_LEAVE.includes(l.status));
+    .filter((l) => l.periodId === period.id && SHOWN_LEAVE.includes(l.status) && shown(l.date) && (!cut || l.date >= cut.leave));
   const unavailable = deps.repo
     .listUnavailability(period.startDate, period.endDate)
-    .filter((u) => u.periodId === period.id);
+    .filter((u) => u.periodId === period.id && shown(u.date) && (!cut || u.date >= cut.leave));
 
   const employedDuring = (s: Staff) =>
     (!s.startDate || s.startDate <= period.endDate) && (!s.endDate || s.endDate >= period.startDate);
@@ -194,8 +203,8 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
   });
 
   return {
-    period: summary(period),
-    periods,
+    period: trim(summary(period)),
+    periods: periods.map(trim),
     dates: dates.map((date) => {
       const sp = specials.get(date);
       return { date, weekday: weekdayIndex(date), isToday: date === today, special: sp ? { kind: sp.kind, note: sp.note } : null };
