@@ -409,6 +409,39 @@ export interface BindingCode {
   expiresAt: string;
 }
 
+// ---- 手機核准 (punch-clock approval sync, docs/binding-approval.md) ----
+
+export type BindingRequestKind = 'first' | 'change';
+export type BindingRequestStatus = 'pending' | 'approved' | 'rejected' | 'replaced';
+
+/** One row of the host-written BindingRequests tab. There is no photo and no PIN in it. */
+export interface BindingRequest {
+  /** The host's request id (text of a number). */
+  id: string;
+  staffId: string;
+  staffName: string;
+  /** ISO 8601 UTC exactly as the host wrote it (a decision must copy it back unchanged). */
+  requestedAt: string;
+  kind: BindingRequestKind;
+  /** Short label such as "iPhone · Safari". */
+  device: string;
+  /** 4 digits the approver asks the person to read out. */
+  checkCode: string;
+  status: BindingRequestStatus;
+  decidedBy: string | null;
+  decidedAt: string | null;
+}
+
+/** One row of the BindingDecisions tab: written by this app only, append only. */
+export interface BindingDecision {
+  id: string;
+  requestedAt: string;
+  decision: 'approved' | 'rejected';
+  /** Staff id of the signed-in approver (never typed by the user). */
+  decidedBy: string;
+  decidedAt: string;
+}
+
 export type PhoneBindingStatus = 'pending' | 'approved' | 'rejected';
 
 /** A phone the punch-clock host asks to bind (PhoneBindings tab; the host appends, the app decides). */

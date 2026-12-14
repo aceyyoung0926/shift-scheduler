@@ -23,6 +23,8 @@ import type {
   LeavePayrollRow,
   OwnerAway,
   PhoneBinding,
+  BindingRequest,
+  BindingDecision,
   BindingCode,
   LeaveRequest,
   OvertimeSignup,
@@ -53,6 +55,8 @@ export interface MemoryData {
   ownerAway?: OwnerAway[];
   bindingCodes?: BindingCode[];
   phoneBindings?: PhoneBinding[];
+  bindingRequests?: BindingRequest[];
+  bindingDecisions?: BindingDecision[];
   punches?: Punch[];
   timeBank?: TimeBankAdjustment[];
   proofs?: ProofPhoto[];
@@ -158,6 +162,18 @@ export class InMemoryRepository implements Repository {
       const d = byKey.get(key(p));
       return d ? { ...p, status: d.status, decidedBy: d.decidedBy, decidedAt: d.decidedAt } : { ...p };
     });
+  }
+
+  listBindingRequests(): BindingRequest[] {
+    return (this.data.bindingRequests ?? []).map((r) => ({ ...r }));
+  }
+
+  listBindingDecisions(): BindingDecision[] {
+    return (this.data.bindingDecisions ?? []).map((d) => ({ ...d }));
+  }
+
+  appendBindingDecisions(items: BindingDecision[]): void {
+    this.data.bindingDecisions = [...(this.data.bindingDecisions ?? []), ...items.map((d) => ({ ...d }))];
   }
 
   listTimeBankAdjustments(): TimeBankAdjustment[] {

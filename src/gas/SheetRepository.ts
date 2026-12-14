@@ -9,6 +9,8 @@ import type {
   OwnerAway,
   BindingCode,
   PhoneBinding,
+  BindingRequest,
+  BindingDecision,
   LeaveRequest,
   OvertimeSignup,
   Period,
@@ -483,6 +485,50 @@ export class SheetRepository implements Repository {
     this.wrote(SHEETS.phoneBindings.name);
   }
 
+  listBindingRequests(): BindingRequest[] {
+    const kinds = ['first', 'change'] as const;
+    const statuses = ['pending', 'approved', 'rejected', 'replaced'] as const;
+    return this.rows(SHEETS.bindingRequests.name).flatMap((r) => {
+      const id = this.text(r['id']);
+      const staffId = this.text(r['staffId']);
+      const kind = this.text(r['kind']).toLowerCase();
+      const status = this.text(r['status']).toLowerCase();
+      if (!id || !staffId) return [];
+      if (!(kinds as readonly string[]).includes(kind) || !(statuses as readonly string[]).includes(status)) return [];
+      return [
+        {
+          id,
+          staffId,
+          staffName: this.text(r['staffName']),
+          requestedAt: this.isoStamp(r['requestedAt']),
+          kind: kind as BindingRequest['kind'],
+          device: this.text(r['device']),
+          checkCode: this.text(r['checkCode']),
+          status: status as BindingRequest['status'],
+          decidedBy: this.text(r['decidedBy']) || null,
+          decidedAt: this.text(r['decidedAt']) || null,
+        },
+      ];
+    });
+  }
+
+  listBindingDecisions(): BindingDecision[] {
+    return this.rows(SHEETS.bindingDecisions.name).flatMap((r) => {
+      const id = this.text(r['id']);
+      const decision = this.text(r['decision']).toLowerCase();
+      if (!id || (decision !== 'approved' && decision !== 'rejected')) return [];
+      return [{ id, requestedAt: this.isoStamp(r['requestedAt']), decision, decidedBy: this.text(r['decidedBy']), decidedAt: this.text(r['decidedAt']) }];
+    });
+  }
+
+  /** Append only: a decision row is never changed or removed by this app. */
+  appendBindingDecisions(items: BindingDecision[]): void {
+    this.appendRows(
+      SHEETS.bindingDecisions,
+      items.map((d) => ({ id: d.id, requestedAt: d.requestedAt, decision: d.decision, decidedBy: d.decidedBy, decidedAt: d.decidedAt })),
+    );
+  }
+
   listTimeBankAdjustments(): TimeBankAdjustment[] {
     return this.rows(SHEETS.timeBank.name).flatMap((r) => {
       const id = this.text(r['id']);
@@ -845,6 +891,14 @@ export class SheetRepository implements Repository {
   /** A time stamp the host wrote: text as is; a date-time cell as ISO 8601 UTC to the second. */
   private stamp(v: unknown): string {
     return v instanceof Date ? v.toISOString().slice(0, 19) + 'Z' : this.text(v);
+  }
+
+  /**
+   * The host's request time, to the millisecond (`2026-12-14T05:44:12.000Z`): text as is;
+   * a date-time cell (should the Sheet have converted it) back to the same text.
+   */
+  private isoStamp(v: unknown): string {
+    return v instanceof Date ? v.toISOString() : this.text(v);
   }
 
   /** "HH:MM" from a text cell ("7:30") or a time-formatted cell (Date); null when blank or malformed. */

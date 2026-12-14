@@ -174,5 +174,25 @@ export function buildDemoData(anchor: IsoDate): MemoryData {
     phone('demo-dev-2', 'a1', 9, 'iPhone 15'),
     phone('demo-dev-3', 'p1', 9, 'Android・Galaxy S24'),
   ];
-  return { staff, periods: [period], roster, specialDays, punches, leaveForms, attendance, ownerAway, phoneBindings, rules: { '預存時數起算日': start } };
+  // 手機核准: a first phone, the 店長本人's own first phone (the 主管 decides it), a change of phone
+  // (主管 only), and one already approved.
+  const ask = (id: string, staffId: string, n: number, kind: 'first' | 'change', device: string, checkCode: string, decided = false) => ({
+    id,
+    staffId,
+    staffName: staff.find((s) => s.id === staffId)!.name,
+    requestedAt: `${addDays(start, n)}T05:44:12.000Z`,
+    kind,
+    device,
+    checkCode,
+    status: decided ? ('approved' as const) : ('pending' as const),
+    decidedBy: decided ? 'p1' : null,
+    decidedAt: decided ? `${addDays(start, n)}T06:00:00.000Z` : null,
+  });
+  const bindingRequests = [
+    ask('101', 'a3', 8, 'first', 'iPhone · Safari', '4821'),
+    ask('102', 'p1', 9, 'first', 'Android · Chrome', '1957'),
+    ask('103', 'a1', 9, 'change', 'Android · Chrome', '7340'),
+    ask('99', 'a2', 1, 'first', 'Android · Chrome', '2206', true),
+  ];
+  return { staff, periods: [period], roster, specialDays, punches, leaveForms, attendance, ownerAway, phoneBindings, bindingRequests, rules: { '預存時數起算日': start } };
 }

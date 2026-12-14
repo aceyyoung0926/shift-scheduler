@@ -22,6 +22,7 @@ import {
   timeBankApi,
   ownerAwayApi,
   phoneBindingApi,
+  bindingApprovalApi,
   isDemo,
   isOffline,
   loadSession,
@@ -44,6 +45,7 @@ import { showAdminRosterPage } from './adminRosterPage';
 import { showAdminAttendancePage, showAttendancePage } from './attendancePage';
 import { showTimeBankPage } from './timeBankPage';
 import { showOwnerAwayPage } from './ownerAwayPage';
+import { showBindingApprovalPage } from './bindingApprovalPage';
 import { showPhoneBindingPage } from './phoneBindingPage';
 import { showAdminLeaveFormPage, showLeaveFormPage } from './leaveFormPage';
 import { installPullToRefresh } from './pullRefresh';
@@ -106,18 +108,27 @@ const BANNER_OPENS = {
   adminTimeBank: 'data-time-bank',
   leaveForms: 'data-leave-forms',
   adminLeaveForms: 'data-admin-leave-forms',
+  bindingApproval: 'data-binding-approval',
 } as const;
 
+/**
+ * The reminders. 手機核准 is pinned: it sits outside the list, sticks to the top of the
+ * screen while the home page scrolls, and stays until the requests are decided.
+ */
 function bannersHtml(): string {
-  if (!banners.length) return '<div class="banners" data-banners></div>';
+  const pinned = banners
+    .filter((b) => b.kind === 'approval')
+    .map((b) => `<button class="banner approval pinned" ${b.opens ? BANNER_OPENS[b.opens] : ''}>${esc(b.text)} ›</button>`)
+    .join('');
   const items = banners
+    .filter((b) => b.kind !== 'approval')
     .map((b) =>
       b.opens
         ? `<button class="banner ${b.kind}" ${BANNER_OPENS[b.opens]}>${esc(b.text)} ›</button>`
         : `<p class="banner ${b.kind}">${esc(b.text)}</p>`,
     )
     .join('');
-  return `<div class="banners" data-banners>${items}</div>`;
+  return `<div class="banners-slot" data-banners>${pinned}<div class="banners">${items}</div></div>`;
 }
 
 /** Re-fetches the banners and patches them into the current view. */
@@ -255,6 +266,7 @@ function footerHtml(): string {
         btn('data-admin-attendance', '出勤異常審核'),
         btn('data-time-bank', '預存時數'),
         btn('data-phone-binding', '打卡手機'),
+        ...(v.approverId ? [btn('data-binding-approval', '手機核准')] : []),
         ...(v.isOwner ? [btn('data-owner-away', '主管不在')] : []),
       ]
     : [];
@@ -515,7 +527,7 @@ function step(days: number): void {
 app.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   if (importing) return; // the import page handles its own clicks
-  const opensPage = ['data-leave', 'data-admin-leave', 'data-admin-roster', 'data-import', 'data-attendance', 'data-admin-attendance', 'data-time-bank', 'data-leave-forms', 'data-admin-leave-forms', 'data-owner-away', 'data-phone-binding'].some(
+  const opensPage = ['data-leave', 'data-admin-leave', 'data-admin-roster', 'data-import', 'data-attendance', 'data-admin-attendance', 'data-time-bank', 'data-leave-forms', 'data-admin-leave-forms', 'data-owner-away', 'data-phone-binding', 'data-binding-approval'].some(
     (a) => t.hasAttribute(a),
   );
   if (opensPage && (offline || isOffline())) {
@@ -560,6 +572,9 @@ app.addEventListener('click', (e) => {
   } else if (t.hasAttribute('data-phone-binding') && session) {
     const s = session;
     openSubPage((done) => showPhoneBindingPage(app, phoneBindingApi(s), done).refresh);
+  } else if (t.hasAttribute('data-binding-approval') && session) {
+    const s = session;
+    openSubPage((done) => showBindingApprovalPage(app, bindingApprovalApi(s), done).refresh);
   } else if (t.hasAttribute('data-stats') && session) {
     const s = session;
     openSubPage((done) => showStatsPage(app, statsLoader(s), done).refresh);

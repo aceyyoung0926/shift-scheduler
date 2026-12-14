@@ -169,6 +169,7 @@ const READ_ACTIONS = new Set([
   'proofPhoto',
   'ownerAway',
   'phoneBindings',
+  'bindingApprovals',
 ]);
 
 export function isWriteAction(action: string): boolean {

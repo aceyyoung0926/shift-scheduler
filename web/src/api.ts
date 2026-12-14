@@ -22,6 +22,7 @@ import type { AttendanceAdminView, AttendanceView, DayShift } from '../../src/ap
 import type { AttendanceForm } from '../../src/domain/types';
 import type { TimeBankAdminView, TimeBankView } from '../../src/app/timeBank';
 import type { OwnerAwayInput, OwnerAwayView } from '../../src/app/ownerAway';
+import type { BindingApprovalView } from '../../src/app/bindingApproval';
 import type { BindingCodeIssued, PhoneBindingView } from '../../src/app/phoneBinding';
 import type { AttendanceFields } from './attendancePage';
 import type { CancelResult, LeaveDay, LeaveFormAdminView, LeaveFormView } from '../../src/app/leaveForms';
@@ -99,7 +100,7 @@ async function call<T>(req: ApiRequest): Promise<T> {
       // Demo period started 10 days ago, so next period's registration is open.
       repo: new InMemoryRepository({
         ...buildDemoData(addDays(today, -10)),
-        rules: { ...buildDemoData(addDays(today, -10)).rules, '店長 email': 'manager@example.com', '主管 email': 'owner@example.com', '店長本人（Staff id）': 'p1', '主管姓名': '示範主管' },
+        rules: { ...buildDemoData(addDays(today, -10)).rules, '店長 email': 'manager@example.com', '主管 email': 'owner@example.com', '店長本人（Staff id）': 'p1', '主管姓名': '示範主管', '手機核准人（Staff id，逗號分隔）': 'p1,T01', '主管打卡 id': 'T01' },
       }),
       clock: new FixedClock(today),
       identity: new FakeIdentityVerifier(),
@@ -241,6 +242,12 @@ export const phoneBindingApi = (session: Session) => ({
   issue: (staffId: string) => call<BindingCodeIssued>({ action: 'issueBindingCode', token: session.token, staffId }),
   decide: (deviceId: string, requestedAt: string, decision: 'approve' | 'reject') =>
     call<PhoneBindingView>({ action: 'decidePhoneBinding', token: session.token, deviceId, requestedAt, decision }),
+});
+
+export const bindingApprovalApi = (session: Session) => ({
+  list: () => call<BindingApprovalView>({ action: 'bindingApprovals', token: session.token }),
+  decide: (id: string, requestedAt: string, decision: 'approve' | 'reject') =>
+    call<BindingApprovalView>({ action: 'decideBindingApproval', token: session.token, id, requestedAt, decision }),
 });
 
 export const adminAttendanceApi = (session: Session) => ({
