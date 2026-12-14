@@ -7,6 +7,10 @@
   --early: #e9a23b;
   --late: #4a5fc1;
   --me: #ffe066;
+  --ink-early: #a35f00;
+  --ink-late: #3b4fb0;
+  --hatch-diagonal: repeating-linear-gradient(135deg, rgb(0 0 0 / 0.26) 0 1.5px, transparent 1.5px 5px);
+  --hatch-diagonal-2: repeating-linear-gradient(45deg, rgb(0 0 0 / 0.26) 0 1.5px, transparent 1.5px 5px);
   font-family: system-ui, -apple-system, 'Noto Sans TC', 'PingFang TC', sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -20,6 +24,8 @@
     --text: #e8ecef;
     --muted: #97a1ab;
     --me: #8a6d00;
+    --ink-early: #f0b45a;
+    --ink-late: #9db0ff;
   }
 }
 
@@ -171,14 +177,30 @@ body.wide #app { max-width: none; padding-bottom: 24px; }
 .grid .we { background: rgb(192 57 43 / 0.07); }
 .grid .wk { border-left: 2px solid rgb(127 127 127 / 0.35); }
 .grid .today { box-shadow: inset 2px 0 var(--accent), inset -2px 0 var(--accent); }
-.grid td.on.early { color: var(--early); }
-.grid td.on.late { color: var(--late); }
-.grid td.leave { color: var(--muted); font-weight: 600; }
+.grid td.on { font-weight: 700; }
+.grid td.on.early { color: var(--ink-early); }
+.grid td.on.late { color: var(--ink-late); }
+/*
+ * One cell vocabulary (web/src/rosterCell.ts): work = the short name only; leave = a coloured
+ * background, no text (colours = 預排休's --pick-*, hatch so the kinds differ in grayscale print).
+ */
+.grid td.leave.lv-designated, .sw.lv-designated { background-color: var(--pick-designated); }
+.grid td.leave.lv-special { background-color: var(--pick-special); background-image: var(--hatch-diagonal); }
+.grid td.leave.lv-annual { background-color: var(--pick-annual); background-image: var(--hatch-diagonal), var(--hatch-diagonal-2); }
+.grid td.leave.lv-unknown { background-color: #c3c8ce; }
+.grid td.on.ring-makeup { outline: 2px solid #7b3fa0; outline-offset: -3px; }
+.grid td.on.ring-manual { outline: 2px solid #c0392b; outline-offset: -3px; }
 .grid tr.pharmacist .name { font-weight: 700; }
-.grid tr.me .name, .grid tr.me td { background-color: var(--me); }
+.grid tr.me .name, .grid tr.me td.on, .grid tr.me td.off { background-color: var(--me); }
 .grid tr.count td { color: var(--muted); font-size: 0.72rem; }
 .nav:disabled { opacity: 0.3; }
 .legend { margin: 0 12px; font-size: 0.8rem; color: var(--muted); }
+.roster-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin-top: 6px; margin-bottom: 8px; }
+.roster-legend .lg { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.roster-legend .sw { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 16px; border: 1px solid rgb(127 127 127 / 0.45); border-radius: 3px; font-style: normal; font-size: 0.7rem; font-weight: 700; color: var(--text); }
+.roster-legend .sw.hatch-diagonal { background-image: var(--hatch-diagonal); }
+.roster-legend .sw.hatch-cross { background-image: var(--hatch-diagonal), var(--hatch-diagonal-2); }
+.roster-legend .sw.ring { outline: 2px solid; outline-offset: -3px; }
 
 .panel { margin: 12px; padding: 16px; border-radius: 12px; background: var(--card); line-height: 1.6; }
 .panel input[type='file'] { margin: 8px 0 16px; font: inherit; }
@@ -186,7 +208,7 @@ body.wide #app { max-width: none; padding-bottom: 24px; }
 .panel .small:not(button) { font-size: 0.85rem; color: var(--muted); }
 .ok { color: var(--accent); font-weight: 600; }
 .nav-space { width: 44px; }
-.grid td.unavailable { color: var(--muted); background-color: rgb(127 127 127 / 0.18); }
+.grid td.unavailable { background-color: rgb(127 127 127 / 0.18); }
 
 /* ---- leave registration ---- */
 footer { display: flex; flex-direction: column; align-items: center; gap: 12px; }
@@ -372,8 +394,8 @@ button.banner { cursor: pointer; }
 .week-notice { margin: 8px 12px 0; padding: 8px 12px; border-radius: 10px; background: rgb(74 95 193 / 0.14); font-size: 0.9rem; }
 .grid.editable td[data-cell] { cursor: pointer; }
 .grid.editable td[data-cell]:hover { outline: 1px solid var(--accent); outline-offset: -1px; }
-.grid td.sel { outline: 2px solid var(--late); outline-offset: -2px; }
-.grid td.on.manual, .manual-key { color: #c0392b; font-weight: 700; }
+.grid td.sel, .grid td.on.sel { outline: 2px solid var(--late); outline-offset: -2px; }
+.grid tr.me td.leave, .grid tr.me td.unavailable { box-shadow: inset 0 -2px var(--me); }
 .grid tr.count td.short { color: #e74c3c; font-weight: 700; }
 .issues { margin: 4px 0 8px; padding-left: 20px; font-size: 0.85rem; line-height: 1.5; max-height: 12em; overflow-y: auto; }
 .issues.bad li { color: #e74c3c; }
@@ -520,7 +542,6 @@ button.banner.returned { background: #c0392b; }
 /* 預存時數 (time bank) */
 .person.makeup { border-style: dashed; }
 .person.makeup small { margin-left: 2px; font-size: 0.7em; color: var(--muted); }
-.grid td.on.makeup { font-size: 0.75rem; font-weight: 700; color: #8e44ad; }
 .year-tiles.one { grid-template-columns: 1fr; }
 .year-tile.low b { color: #e74c3c; }
 .grid.tb-accounts tr.tb-low td { color: #e74c3c; font-weight: 700; }

@@ -1,9 +1,17 @@
-// Printable six-week roster (T13): one sheet laid out as data, drawn on a
-// canvas. The same picture is printed (A4 / A3 landscape, one page) and
-// downloaded as a PNG for the LINE group, so both always look the same.
+// Printable / downloadable six-week roster (T13): laid out as data, drawn on a
+// canvas. Two pictures come out of it, both built from the same cell vocabulary
+// as the on-screen grids (web/src/rosterCell.ts):
+//   - the roster alone (early table on top, late table below) -> printed on one
+//     landscape page and saved as image 1;
+//   - the 本期統計 table on its own -> saved as image 2 (never printed with the roster).
 
 import type { GridCell, PeriodGrid } from '../../src/app/getPeriodGrid';
 import { shiftTitle } from './shiftTitle';
+import {
+  aliasOf, cellLook, exportBaseName, legendItems,
+  LEAVE_FILL, LEAVE_HATCH, MAKEUP_RING, SHIFT_INK, SPECIAL_TAG, UNAVAILABLE_FILL,
+  type Hatch, type LegendItem,
+} from './rosterCell';
 import type { SpecialDayKind } from '../../src/domain/types';
 
 export interface SheetCell {
@@ -11,10 +19,14 @@ export interface SheetCell {
   text: string;
   span?: number;
   fill?: string;
+  /** Diagonal lines over the fill, so kinds of leave differ in grayscale. */
+  hatch?: Hatch;
+  /** Inset ring colour (補班). */
+  ring?: string;
   color?: string;
   bold?: boolean;
   align?: 'left' | 'center';
-  /** Font size in sheet px; default BODY_FONT. */
+  /** Font size in sheet px; default is the sheet's body font. */
   size?: number;
   /** Thicker line on the left (start of a week). */
   ruleLeft?: boolean;
@@ -42,7 +54,13 @@ export interface PrintSheet {
   /** Right-aligned next to the title. */
   note: string;
   tables: SheetTable[];
-  legend: string;
+  /** Legend wrapped into lines (estimated widths; see wrapLegend). */
+  legend: LegendItem[][];
+  /** Default font size of the table cells. */
+  bodyFont: number;
+  smallFont: number;
+  /** File name without extension, also the print job's title. */
+  baseName: string;
 }
 
 export const PAD = 16;
@@ -51,9 +69,10 @@ export const GAP = 8;
 export const LEGEND_H = 22;
 const NAME_W = 70;
 const DAY_W = 29;
-const ROW_H = 18;
-const BODY_FONT = 13;
-const SMALL_FONT = 11;
+/** Row height of the exported image; print stretches it to fill the page (see rowHeightForPage). */
+const DEFAULT_ROW_H = 22;
+const MIN_ROW_H = 18;
+const MAX_ROW_H = 30;
 
 const FONT_FAMILY = '"PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei", "Heiti TC", sans-serif';
 const INK = '#1d2329';
@@ -64,33 +83,62 @@ const RULE = '#5b636b';
 const HEAD_FILL = '#f1f3f5';
 const WEEKEND_FILL = '#fdeeee';
 const WEEKEND_INK = '#c0392b';
-const LEAVE_FILL = '#d9dcdf';
-const SHIFT_INK = { early: '#a35f00', late: '#3b4fb0' } as const;
 const LOW = { fill: '#fde2df', color: '#c0392b' };
 const HIGH = { fill: '#ffe8cc', color: '#c25700' };
 const SPECIAL_FILL: Record<SpecialDayKind, string> = { holiday: '#ffe7a8', earlyOnly: '#ffd7a8', overtime: '#e6dcf7' };
-const SPECIAL_TAG: Record<SpecialDayKind, string> = { holiday: '假', earlyOnly: '早', overtime: '加' };
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 
 const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 const ymd = (iso: string) => `${iso.slice(0, 4)}/${md(iso)}`;
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
 export interface SheetOptions {
   /** The period is not published yet. */
   draft: boolean;
   /** "2026/12/22 15:30" or similar, printed in the corner. */
   printedAt: string;
+  /** Row height in sheet px (default 22). */
+  rowHeight?: number;
 }
 
+/** Estimated drawn width of a legend item, in sheet px (CJK = 1em, ASCII ≈ 0.6em). */
+function legendItemWidth(item: LegendItem, size: number): number {
+  const text = [...item.label].reduce((w, ch) => w + (ch.charCodeAt(0) > 255 ? size : size * 0.6), 0);
+  return (item.swatch ? 24 : 0) + text + 16;
+}
+
+/** Breaks the legend into lines no wider than `maxWidth`. */
+export function wrapLegend(items: LegendItem[], maxWidth: number, size: number): LegendItem[][] {
+  const lines: LegendItem[][] = [[]];
+  let w = 0;
+  for (const it of items) {
+    const iw = legendItemWidth(it, size);
+    if (w + iw > maxWidth && lines[lines.length - 1].length) {
+      lines.push([]);
+      w = 0;
+    }
+    lines[lines.length - 1].push(it);
+    w += iw;
+  }
+  return lines;
+}
+
+const fonts = (rowH: number) => {
+  const bodyFont = Math.round(rowH * 0.62);
+  return { bodyFont, smallFont: Math.max(10, Math.round(bodyFont * 0.85)) };
+};
+
 /**
- * The paper roster: early table on top, late table below, each person's
- * one-character alias in the days they work, "休" for any kind of leave
- * (the paper is posted for everyone), the per-period stats underneath.
+ * The roster picture: early table on top, late table below, then the legend.
+ * No statistics (see buildStatsSheet). A working cell is the person's one-character
+ * name; leave is only a background colour (kind of leave, same as on screen).
  */
-export function buildPrintSheet(grid: PeriodGrid, opts: SheetOptions): PrintSheet {
+export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintSheet {
   const dates = grid.dates;
   const n = dates.length;
+  const rowH = opts.rowHeight ?? DEFAULT_ROW_H;
+  const { bodyFont, smallFont } = fonts(rowH);
   const weekStart = (i: number) => i > 0 && dates[i].weekday === 0;
   const weekend = (i: number) => dates[i].weekday >= 5;
   const hasSpecial = dates.some((d) => d.special);
@@ -106,30 +154,32 @@ export function buildPrintSheet(grid: PeriodGrid, opts: SheetOptions): PrintShee
       fill: d.special ? SPECIAL_FILL[d.special.kind] : weekend(i) ? WEEKEND_FILL : HEAD_FILL,
       color: weekend(i) ? WEEKEND_INK : INK,
       bold: true,
-      size: SMALL_FONT,
+      size: smallFont,
       ruleLeft: weekStart(i),
     };
   };
 
   const workCell = (c: GridCell, alias: string, shift: 'early' | 'late', i: number): SheetCell => {
     const base: SheetCell = { text: '', fill: weekend(i) ? WEEKEND_FILL : undefined, ruleLeft: weekStart(i) };
-    if (c.kind === 'on') return { ...base, text: alias, color: SHIFT_INK[shift], bold: true };
-    if (c.kind === 'leave') return { ...base, text: '休', fill: LEAVE_FILL, color: INK, bold: true };
-    return base; // off, or not this shift: nothing on paper
+    const look = cellLook(c, alias, { showManual: false });
+    if (look.kind === 'on') return { ...base, text: look.text, color: SHIFT_INK[shift], bold: true, ring: look.ring === 'makeup' ? MAKEUP_RING : undefined };
+    if (look.kind === 'leave') return { ...base, fill: LEAVE_FILL[look.leave], hatch: LEAVE_HATCH[look.leave] };
+    if (look.kind === 'unavailable') return { ...base, fill: UNAVAILABLE_FILL };
+    return base;
   };
 
   const widths = [NAME_W, ...dates.map(() => DAY_W)];
-  const gridWidth = NAME_W + n * DAY_W;
+  const gridWidth = sum(widths);
 
-  const shiftTables: SheetTable[] = grid.shifts.map((s) => {
+  const tables: SheetTable[] = grid.shifts.map((s) => {
     const rows: SheetRow[] = [
-      { height: 22, plain: true, cells: [{ text: shiftTitle(s.shift, s.times), span: n + 1, color: ACCENT, bold: true, align: 'left', size: 13 }] },
+      { height: 22, plain: true, cells: [{ text: shiftTitle(s.shift, s.times), span: n + 1, color: ACCENT, bold: true, align: 'left', size: bodyFont }] },
       { height: hasSpecial ? 40 : 30, cells: [{ text: '', fill: HEAD_FILL }, ...dates.map((_, i) => dayHeader(i))] },
     ];
     s.rows.forEach((r, k) => {
-      const alias = r.shortName || r.name.slice(0, 1);
+      const alias = aliasOf(r);
       rows.push({
-        height: ROW_H,
+        height: rowH,
         ruleAbove: k > 0 && r.role !== s.rows[k - 1].role,
         cells: [
           { text: r.name, align: 'left', bold: r.role === 'pharmacist', color: INK },
@@ -141,11 +191,11 @@ export function buildPrintSheet(grid: PeriodGrid, opts: SheetOptions): PrintShee
       height: 18,
       ruleAbove: true,
       cells: [
-        { text: '人數', align: 'left', color: MUTED, size: SMALL_FONT, fill: HEAD_FILL },
+        { text: '人數', align: 'left', color: MUTED, size: smallFont, fill: HEAD_FILL },
         ...s.counts.map((c, i) => ({
           text: `${c.pharmacist}+${c.assistant}`,
           color: MUTED,
-          size: SMALL_FONT,
+          size: smallFont,
           fill: weekend(i) ? WEEKEND_FILL : HEAD_FILL,
           ruleLeft: weekStart(i),
         })),
@@ -154,53 +204,126 @@ export function buildPrintSheet(grid: PeriodGrid, opts: SheetOptions): PrintShee
     return { widths, rows };
   });
 
-  const tables = [...shiftTables];
-  if (grid.stats) {
-    const { weeks, rows } = grid.stats;
-    const cols = ['總天數', '早班', '週末', '國定\n假日', '加班'];
-    const statWidths = [NAME_W, ...weeks.map(() => 48), ...cols.map(() => 46)];
-    const head: SheetCell[] = [
-      { text: '', fill: HEAD_FILL },
-      ...weeks.map((w, i) => ({ text: `第${i + 1}週\n${md(w)}`, fill: HEAD_FILL, bold: true, size: SMALL_FONT })),
-      ...cols.map((c) => ({ text: c, fill: HEAD_FILL, bold: true, size: SMALL_FONT })),
-    ];
-    const statRows: SheetRow[] = [
-      { height: 22, plain: true, cells: [{ text: '本期統計', span: statWidths.length, color: ACCENT, bold: true, align: 'left', size: 13 }] },
-      { height: 30, cells: head },
-      ...rows.map((r, k): SheetRow => ({
-        height: ROW_H,
-        ruleAbove: k > 0 && r.role !== rows[k - 1].role,
-        cells: [
-          { text: r.name, align: 'left', bold: r.role === 'pharmacist', color: INK },
-          ...r.weeks.map((w): SheetCell => {
-            const mark = w.mark === 'low' ? LOW : w.mark === 'high' ? HIGH : null;
-            return { text: String(w.days), fill: mark?.fill, color: mark?.color ?? INK, bold: !!mark };
-          }),
-          { text: String(r.totalDays), bold: true, color: INK },
-          ...[r.earlyShifts, r.weekendDays, r.holidayDays, r.overtimeDays].map((v) => ({ text: String(v), color: INK })),
-        ],
-      })),
-    ];
-    tables.push({ widths: statWidths, rows: statRows });
-  }
-
-  const tablesHeight = tables.reduce((h, t) => h + t.rows.reduce((a, r) => a + r.height, 0), 0) + GAP * tables.length;
-  const legend =
-    '休＝休假　人數＝藥師+助理　假＝國定假日　早＝只開早班　加＝加班日' +
-    (grid.stats ? '　統計：紅＝低於每週目標　橘＝達每週上限　週末不含國定假日與加班日' : '');
+  const width = PAD * 2 + gridWidth;
+  // The paper is posted for everyone: no 手動調整 ring, no 缺口 red text.
+  const legend = wrapLegend(legendItems(grid, { showManual: false }), gridWidth, smallFont);
+  const tablesHeight = tables.reduce((h, t) => h + sum(t.rows.map((r) => r.height)), 0) + GAP * tables.length;
   return {
-    width: PAD * 2 + Math.max(gridWidth, ...tables.map((t) => t.widths.reduce((a, b) => a + b, 0))),
-    height: PAD * 2 + TITLE_H + tablesHeight + LEGEND_H,
+    width,
+    height: PAD * 2 + TITLE_H + tablesHeight + LEGEND_H * legend.length,
     title: `班表 ${ymd(grid.period.startDate)}（${WEEKDAYS[dates[0].weekday]}）– ${ymd(grid.period.endDate)}（${WEEKDAYS[dates[n - 1].weekday]}）${opts.draft ? '　草稿・尚未發佈' : ''}`,
     note: `列印 ${opts.printedAt}`,
     tables,
     legend,
+    bodyFont,
+    smallFont,
+    baseName: exportBaseName('班表', grid),
+  };
+}
+
+/** Number of person rows on the roster picture (those stretch to fill the page). */
+const personRows = (grid: PeriodGrid) => sum(grid.shifts.map((s) => s.rows.length));
+
+/**
+ * Row height that makes the roster fill the paper's landscape page (clamped, so a
+ * short roster is not stretched into a comic). The width is fixed by the 6 weeks.
+ */
+export function rowHeightForPage(grid: PeriodGrid, paper: Paper): number {
+  const probe = buildRosterSheet(grid, { draft: false, printedAt: '', rowHeight: MIN_ROW_H });
+  const rows = personRows(grid);
+  const p = PAPER[paper];
+  const targetH = (probe.width * (p.h - MARGIN_MM * 2 - 1)) / (p.w - MARGIN_MM * 2 - 1);
+  const fixed = probe.height - rows * MIN_ROW_H;
+  const k = Math.floor((targetH - fixed) / Math.max(1, rows));
+  return Math.max(MIN_ROW_H, Math.min(MAX_ROW_H, k));
+}
+
+/** The 本期統計 picture on its own (image 2). Null for a grid cached before the stats existed. */
+export function buildStatsSheet(grid: PeriodGrid, opts: Pick<SheetOptions, 'draft' | 'printedAt'>): PrintSheet | null {
+  if (!grid.stats) return null;
+  const { weeks, rows } = grid.stats;
+  const rowH = 28;
+  const bodyFont = 16;
+  const smallFont = 13;
+  const cols = ['總天數', '早班', '週末', '國定\n假日', '加班'];
+  const widths = [90, ...weeks.map(() => 64), ...cols.map(() => 62)];
+  const head: SheetCell[] = [
+    { text: '', fill: HEAD_FILL },
+    ...weeks.map((w, i) => ({ text: `第${i + 1}週\n${md(w)}`, fill: HEAD_FILL, bold: true, size: smallFont })),
+    ...cols.map((c) => ({ text: c, fill: HEAD_FILL, bold: true, size: smallFont })),
+  ];
+  const statRows: SheetRow[] = [
+    { height: 40, cells: head },
+    ...rows.map((r, k): SheetRow => ({
+      height: rowH,
+      ruleAbove: k > 0 && r.role !== rows[k - 1].role,
+      cells: [
+        { text: r.name, align: 'left', bold: r.role === 'pharmacist', color: INK },
+        ...r.weeks.map((w): SheetCell => {
+          const mark = w.mark === 'low' ? LOW : w.mark === 'high' ? HIGH : null;
+          return { text: String(w.days), fill: mark?.fill, color: mark?.color ?? INK, bold: !!mark };
+        }),
+        { text: String(r.totalDays), bold: true, color: INK },
+        ...[r.earlyShifts, r.weekendDays, r.holidayDays, r.overtimeDays].map((v) => ({ text: String(v), color: INK })),
+      ],
+    })),
+  ];
+  const tableW = sum(widths);
+  const legend = wrapLegend(
+    [
+      { label: '低於每週目標（目標＝每週目標扣掉特休、年假）', swatch: { fill: LOW.fill } },
+      { label: '達每週上限', swatch: { fill: HIGH.fill } },
+      { label: '每週天數含加班日' },
+      { label: '週末不含國定假日與加班日' },
+    ],
+    tableW,
+    smallFont,
+  );
+  const d0 = grid.period.startDate;
+  const d1 = grid.period.endDate;
+  return {
+    width: PAD * 2 + tableW,
+    height: PAD * 2 + TITLE_H + sum(statRows.map((r) => r.height)) + GAP + LEGEND_H * legend.length,
+    title: `本期統計 ${ymd(d0)} – ${ymd(d1)}${opts.draft ? '　草稿・尚未發佈' : ''}`,
+    note: `列印 ${opts.printedAt}`,
+    tables: [{ widths, rows: statRows }],
+    legend,
+    bodyFont,
+    smallFont,
+    baseName: exportBaseName('統計', grid),
   };
 }
 
 // ---- drawing ----
 
 const font = (size: number, bold = false) => `${bold ? '700' : '400'} ${size}px ${FONT_FAMILY}`;
+
+/** Diagonal lines over a rectangle (clipped to it). */
+function hatchRect(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, hatch: Hatch): void {
+  if (hatch === 'none') return;
+  g.save();
+  g.beginPath();
+  g.rect(x, y, w, h);
+  g.clip();
+  g.strokeStyle = 'rgba(0,0,0,0.3)';
+  g.lineWidth = 1;
+  const step = 5;
+  const dirs = hatch === 'cross' ? [1, -1] : [1];
+  for (const dir of dirs) {
+    g.beginPath();
+    for (let o = -h; o < w + h; o += step) {
+      if (dir === 1) {
+        g.moveTo(x + o, y);
+        g.lineTo(x + o + h, y + h);
+      } else {
+        g.moveTo(x + o + h, y);
+        g.lineTo(x + o, y + h);
+      }
+    }
+    g.stroke();
+  }
+  g.restore();
+}
 
 /** Draws the sheet; `scale` = device pixels per sheet px. */
 export function drawSheet(sheet: PrintSheet, scale: number): HTMLCanvasElement {
@@ -218,23 +341,24 @@ export function drawSheet(sheet: PrintSheet, scale: number): HTMLCanvasElement {
   g.textAlign = 'left';
   g.fillText(sheet.title, PAD, PAD + TITLE_H / 2 - 4);
   g.fillStyle = MUTED;
-  g.font = font(SMALL_FONT);
+  g.font = font(sheet.smallFont);
   g.textAlign = 'right';
   g.fillText(sheet.note, sheet.width - PAD, PAD + TITLE_H / 2 - 4);
 
   let y = PAD + TITLE_H;
   for (const t of sheet.tables) {
-    const tableW = t.widths.reduce((a, b) => a + b, 0);
+    const tableW = sum(t.widths);
     for (const row of t.rows) {
       let x = PAD;
       let col = 0;
       for (const c of row.cells) {
         const span = c.span ?? 1;
-        const w = t.widths.slice(col, col + span).reduce((a, b) => a + b, 0);
+        const w = sum(t.widths.slice(col, col + span));
         if (c.fill) {
           g.fillStyle = c.fill;
           g.fillRect(x, y, w, row.height);
         }
+        if (c.hatch) hatchRect(g, x, y, w, row.height, c.hatch);
         if (!row.plain) {
           g.strokeStyle = LINE;
           g.lineWidth = 0.6;
@@ -248,8 +372,13 @@ export function drawSheet(sheet: PrintSheet, scale: number): HTMLCanvasElement {
           g.lineTo(x, y + row.height);
           g.stroke();
         }
+        if (c.ring) {
+          g.strokeStyle = c.ring;
+          g.lineWidth = 1.6;
+          g.strokeRect(x + 1.5, y + 1.5, w - 3, row.height - 3);
+        }
         if (c.text) {
-          const size = c.size ?? BODY_FONT;
+          const size = c.size ?? sheet.bodyFont;
           const lines = c.text.split('\n');
           const lh = size * 1.15;
           g.font = font(size, c.bold);
@@ -276,10 +405,46 @@ export function drawSheet(sheet: PrintSheet, scale: number): HTMLCanvasElement {
     y += GAP;
   }
 
-  g.fillStyle = MUTED;
-  g.font = font(SMALL_FONT);
+  // Legend: a swatch (same look as the cells) and its label, wrapped in lines.
+  g.font = font(sheet.smallFont);
   g.textAlign = 'left';
-  g.fillText(sheet.legend, PAD, y + LEGEND_H / 2 - 4);
+  for (const line of sheet.legend) {
+    let x = PAD;
+    const cy = y + LEGEND_H / 2 - 4;
+    for (const item of line) {
+      const sw = item.swatch;
+      if (sw) {
+        const sx = x;
+        const sy = cy - 7;
+        if (sw.fill) {
+          g.fillStyle = sw.fill;
+          g.fillRect(sx, sy, 20, 14);
+        }
+        if (sw.hatch) hatchRect(g, sx, sy, 20, 14, sw.hatch);
+        g.strokeStyle = '#8a929a';
+        g.lineWidth = 0.7;
+        g.strokeRect(sx, sy, 20, 14);
+        if (sw.ring) {
+          g.strokeStyle = sw.ring;
+          g.lineWidth = 1.6;
+          g.strokeRect(sx + 1.5, sy + 1.5, 17, 11);
+        }
+        if (sw.char) {
+          g.fillStyle = INK;
+          g.font = font(sheet.smallFont, true);
+          g.textAlign = 'center';
+          g.fillText(sw.char, sx + 10, cy);
+          g.textAlign = 'left';
+          g.font = font(sheet.smallFont);
+        }
+        x += 24;
+      }
+      g.fillStyle = MUTED;
+      g.fillText(item.label, x, cy);
+      x += g.measureText(item.label).width + 16;
+    }
+    y += LEGEND_H;
+  }
   return canvas;
 }
 
@@ -318,7 +483,11 @@ export function printSheet(sheet: PrintSheet, paper: Paper): void {
   root.append(img);
   document.head.append(style);
   document.body.append(root);
+  // The browser names the print job / saved PDF after the document title.
+  const oldTitle = document.title;
+  document.title = sheet.baseName;
   const cleanup = () => {
+    document.title = oldTitle;
     root.remove();
     style.remove();
     window.removeEventListener('afterprint', cleanup);
@@ -337,24 +506,9 @@ function dataUrlToBlob(url: string): Blob {
   return new Blob([bytes], { type: head.slice(5, head.indexOf(';')) });
 }
 
-/**
- * Saves the sheet as a PNG. Phones get the share sheet (save to Photos, send
- * to LINE); everything else downloads the file. Built synchronously so the
- * tap still counts as the user gesture that sharing needs.
- */
-export async function downloadPng(sheet: PrintSheet, fileName: string): Promise<'shared' | 'downloaded' | 'cancelled'> {
-  const blob = dataUrlToBlob(drawSheet(sheet, 2).toDataURL('image/png'));
-  const file = new File([blob], fileName, { type: 'image/png' });
-  const touch = window.matchMedia?.('(pointer: coarse)').matches;
-  if (touch && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: sheet.title });
-      return 'shared';
-    } catch (err) {
-      if ((err as Error).name === 'AbortError') return 'cancelled';
-      // Sharing refused: fall through to a plain download.
-    }
-  }
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+function clickDownload(blob: Blob, fileName: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -362,6 +516,38 @@ export async function downloadPng(sheet: PrintSheet, fileName: string): Promise<
   document.body.append(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+/** Pause between two downloads: browsers drop (or ask about) clicks that arrive in the same tick. */
+const DOWNLOAD_GAP_MS = 500;
+
+/**
+ * Saves several sheets as PNG files in one go (roster, then stats).
+ * Phones get ONE share sheet holding all the files (save to Photos, send to LINE);
+ * everything else downloads them one after the other with distinct file names
+ * (Chrome asks once to allow multiple downloads). The canvases are drawn
+ * synchronously so the tap still counts as the user gesture that sharing needs.
+ */
+export async function downloadPngs(sheets: PrintSheet[]): Promise<'shared' | 'downloaded' | 'cancelled'> {
+  const files = sheets.map((sheet) => {
+    const blob = dataUrlToBlob(drawSheet(sheet, 2).toDataURL('image/png'));
+    return { sheet, blob, file: new File([blob], `${sheet.baseName}.png`, { type: 'image/png' }) };
+  });
+  const touch = window.matchMedia?.('(pointer: coarse)').matches;
+  const all = files.map((f) => f.file);
+  if (touch && navigator.canShare?.({ files: all })) {
+    try {
+      await navigator.share({ files: all, title: sheets[0].title });
+      return 'shared';
+    } catch (err) {
+      if ((err as Error).name === 'AbortError') return 'cancelled';
+      // Sharing refused: fall through to plain downloads.
+    }
+  }
+  for (const [k, f] of files.entries()) {
+    if (k) await wait(DOWNLOAD_GAP_MS);
+    clickDownload(f.blob, f.file.name);
+  }
   return 'downloaded';
 }
