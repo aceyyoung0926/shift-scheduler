@@ -463,8 +463,10 @@ body.offline.subpage #app::before {
 .year-tiles.three { grid-template-columns: repeat(3, 1fr); }
 
 /* ---- 列印 / 下載圖片 in the title bar of every roster page (店長 / 主管) ---- */
-.roster-tools { display: flex; gap: 4px; flex: none; }
+.roster-tools { display: flex; gap: 4px; flex: none; flex-wrap: wrap; }
 .roster-tools .tool { min-height: 2rem; padding: 0 10px; border: 1px solid rgb(255 255 255 / 0.5); border-radius: 8px; background: rgb(255 255 255 / 0.15); color: #fff; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+.roster-tools .tool.danger { background: #c0392b; border-color: #c0392b; }
+.roster-tools .tool-act { background: rgb(255 255 255 / 0.3); }
 .roster-tools .tool:disabled { opacity: 0.45; cursor: default; }
 .roster-tools .tool:hover:not(:disabled) { background: rgb(255 255 255 / 0.3); }
 /* Narrow windows: the tools take a row of their own under the title instead of squeezing it. */
@@ -472,6 +474,7 @@ body.offline.subpage #app::before {
   header:has(.roster-tools) { flex-wrap: wrap; }
   header:has(.roster-tools) .title { flex: 1 1 0; min-width: 8rem; }
   header:has(.roster-tools) .roster-tools { order: 9; flex: 1 0 100%; justify-content: center; }
+  .roster-tools .tool { padding: 0 8px; font-size: 0.8rem; }
 }
 
 /* ---- print (T13): only the roster picture is printed ---- */
