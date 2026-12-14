@@ -247,6 +247,10 @@ export function setPreLeave(deps: Deps, viewer: Viewer, input: SetPreLeaveInput)
         throw new AppError('INVALID_INPUT', `${person.name} 本來就只上${SHIFT_NAME[keep]}，不用另外標`);
       }
     }
+    // An early-only day (除夕) has no late shift: nothing can be put on it, whole-day leave excepted.
+    if (day?.kind === 'earlyOnly' && (mark === 'lateOnly' || mark === 'overtimeLate')) {
+      throw new AppError('FORBIDDEN', `${md(date)} ${day.note || '這天'}只開早班，晚班不能標記`);
+    }
     if (mark === 'overtimeEarly' || mark === 'overtimeLate') {
       const shift: ShiftCode = mark === 'overtimeEarly' ? 'early' : 'late';
       if (day?.kind !== 'overtime') {

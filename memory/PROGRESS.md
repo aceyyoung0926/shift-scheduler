@@ -17,6 +17,10 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (預排休: special days)
+- Branch `special-days-pre-leave`: already existed before: day header colour + tooltip, 加班 menu item (any grid, overtime days only), quota warning. Added: 除夕 (earlyOnly) → every 晚班-grid cell for that date is locked (greyed 🔒, tooltip 除夕只開早班, taps / double tap / long press / menu / keyboard do nothing; a whole-day leave already there stays visible); `adminSetPreLeave` refuses `lateOnly` and `overtimeLate` on an earlyOnly day (FORBIDDEN, `src/app/preLeave.ts`), whole-day leave and earlyOnly stay allowed. Header row with a vertical label (除夕 / 加班日 / 國定假日), a 特殊日期 summary line (date, note, rule, quota) above the grids, a 加班報名 n/quota footer row per grid on overtime days, and the menu item reads 加班 n/quota. Helpers `closedReason` / `specialLabel` / `overtimeTaken` in `web/src/preLeaveFace.ts`. Auto-schedule unchanged (overtime days only get the sign-ups; test already in preLeave.test.ts). 448 tests, build ok; not looked at in a real browser.
+- To go live: merge + Pages deploy + `npm run deploy:gas` (server rejection is in GAS).
+
 ## 2026-12-14 (預排休 班別切換)
 - Branch `pre-leave-shift-filter`: title-bar buttons 早班 / 晚班 / 全部 (default 全部 = stacked). 早班 or 晚班 shows only that grid, stretched to the window's bottom (`fit()` in `web/src/preLeavePage.ts` sets the table height; rows share it, so cells grow; never below natural height). Choice kept in `localStorage` key `preLeave.gridMode` (`parseGridMode` in `preLeaveFace.ts`). Editing, counts, whole-day leave unchanged. Web only; not measured at 1536x864 / 1920 in a real browser yet.
 

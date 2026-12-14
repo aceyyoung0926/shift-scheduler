@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PreLeaveCell } from '../src/app/preLeave';
-import { cellFace, markOf, markRefusal, optimistic, overtimeMark, overtimeRefusal, parseGridMode } from '../web/src/preLeaveFace';
+import { cellFace, closedReason, overtimeTaken, specialLabel, markOf, markRefusal, optimistic, overtimeMark, overtimeRefusal, parseGridMode } from '../web/src/preLeaveFace';
 
 const leave: PreLeaveCell = { kind: 'leave', id: 'l1', type: 'designated', status: 'approved' };
 const onlyLate: PreLeaveCell = { kind: 'only', shift: 'late' };
@@ -54,5 +54,39 @@ describe('parseGridMode', () => {
     expect(parseGridMode('all')).toBe('all');
     expect(parseGridMode(null)).toBe('all');
     expect(parseGridMode('junk')).toBe('all');
+  });
+});
+
+describe('special days on the 預排休 grids', () => {
+  const eve = { special: { kind: 'earlyOnly' as const, note: '除夕' } };
+  it('closes only the late grid of an early-only day', () => {
+    expect(closedReason(eve, 'late')).toContain('除夕只開早班');
+    expect(closedReason(eve, 'early')).toBe('');
+    expect(closedReason(otDay, 'late')).toBe('');
+    expect(closedReason(plain, 'late')).toBe('');
+  });
+  it('refuses late marks and overtime in the late grid of an early-only day, early stays open', () => {
+    expect(markRefusal(both, eve, 'lateOnly')).toContain('只開早班');
+    expect(markRefusal(both, eve, 'overtimeLate')).toContain('只開早班');
+    expect(markRefusal(both, eve, 'earlyOnly')).toBe('');
+    expect(markRefusal(both, eve, 'designated')).toBe('');
+    expect(overtimeRefusal(both, eve, 'late')).toContain('只開早班');
+  });
+  it('offers 加班 in both grids of an overtime day', () => {
+    expect(overtimeRefusal(both, otDay, 'early')).toBe('');
+    expect(overtimeRefusal(both, otDay, 'late')).toBe('');
+    expect(markRefusal(both, otDay, 'overtimeLate')).toBe('');
+  });
+  it('labels special days for the header', () => {
+    expect(specialLabel(eve)).toBe('除夕');
+    expect(specialLabel({ special: { kind: 'earlyOnly', note: '' } })).toBe('只開早班');
+    expect(specialLabel({ special: { kind: 'overtime', note: '初一' } })).toBe('加班日');
+    expect(specialLabel({ special: { kind: 'holiday', note: '' } })).toBe('國定假日');
+    expect(specialLabel(plain)).toBe('');
+  });
+  it('counts overtime sign-ups per shift for the 1/3 display', () => {
+    const people = [{ cells: [otEarly] }, { cells: [{ kind: 'overtime', id: 'x', shift: 'late' } as PreLeaveCell] }, { cells: [null] }];
+    expect(overtimeTaken(people, 0, 'early')).toBe(1);
+    expect(overtimeTaken(people, 0, 'late')).toBe(1);
   });
 });

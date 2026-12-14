@@ -1,6 +1,6 @@
 import { preLeaveWarnings, type PreLeaveCell, type PreLeaveMark, type PreLeaveView } from '../../src/app/preLeave';
 import type { ShiftCode } from '../../src/domain/types';
-import { cellFace, markOf, markRefusal, optimistic, overtimeMark, overtimeRefusal, parseGridMode, SHIFT_NAME, type GridMode } from './preLeaveFace';
+import { cellFace, closedReason, markOf, markRefusal, optimistic, overtimeMark, overtimeRefusal, overtimeTaken, parseGridMode, SHIFT_NAME, specialLabel, type GridMode } from './preLeaveFace';
 import { toTop, userBadge } from './ui';
 
 export { cellFace, markOf } from './preLeaveFace';
@@ -94,6 +94,9 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
           return `<th class="pl-date${d.weekday >= 5 ? ' we' : ''}${sp ? ` sp-${sp.kind}` : ''}${wk(i)}"${title}>${Number(d.date.slice(8, 10))}</th>`;
         })
         .join('')}</tr>
+      ${v.dates.some((d) => d.special) ? `<tr><th class="pl-name"></th>${v.dates
+        .map((d, i) => `<th class="pl-splabel${d.special ? ` sp-${d.special.kind}` : ''}${wk(i)}"${d.special ? ` title="${esc(`${mmdd(d.date)} ${SPECIAL_TITLE[d.special.kind]}${d.special.note ? `：${d.special.note}` : ''}`)}"` : ''}>${esc(specialLabel(d))}</th>`)
+        .join('')}</tr>` : ''}
       <tr><th class="pl-name"></th>${v.dates
         .map((d, i) => `<th class="pl-wday${d.weekday >= 5 ? ' we' : ''}${wk(i)}">${WEEKDAYS[d.weekday]}</th>`)
         .join('')}</tr>`;
@@ -108,10 +111,14 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
           <span class="pl-sum${bad ? ' pl-bad' : ''}" title="指定休假＋特休 ${designated}／上限 ${v.designatedCap}${other ? `；年假 ${other} 天（不計入上限）` : ''}">${designated}/${v.designatedCap}${other ? `<small>＋${other}</small>` : ''}</span></th>
           ${p.cells
             .map((c, i) => {
-              const f = cellFace(c, grid);
+              const closed = closedReason(v.dates[i], grid);
+              // A closed shift (除夕 晚班): greyed and locked; a whole-day leave already there stays visible.
+              const f = closed
+                ? { ...cellFace(c, grid), text: c?.kind === 'leave' ? cellFace(c, grid).text : '🔒', cls: `${c?.kind === 'leave' ? cellFace(c, grid).cls : ''} pl-closed`, title: closed }
+                : cellFace(c, grid);
               const ot = c?.kind === 'overtime' && c.shift === grid && otOver.has(`${v.dates[i].date}/${c.shift}`);
               const cls = ['pl-cell', f.cls, v.dates[i].weekday >= 5 ? 'we' : '', wk(i).trim(), ot ? 'pl-bad-cell' : ''].filter(Boolean).join(' ');
-              return `<td class="${cls}" data-staff="${p.staffId}" data-date="${v.dates[i].date}" data-grid="${grid}" tabindex="0" title="${esc(f.title)}">${f.text}</td>`;
+              return `<td class="${cls}" data-staff="${p.staffId}" data-date="${v.dates[i].date}" data-grid="${grid}"${closed ? ' aria-disabled="true"' : ' tabindex="0"'} title="${esc(f.title)}">${f.text}</td>`;
             })
             .join('')}</tr>`;
       })
@@ -131,8 +138,31 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
       })
       .join('');
 
+    const hasOt = v.dates.some((d) => d.overtimeQuota > 0 && d.special?.kind === 'overtime');
+    const otRow = hasOt
+      ? `<tr class="pl-count"><th class="pl-name">加班報名</th>${v.dates
+          .map((d, i) => {
+            if (d.special?.kind !== 'overtime') return `<td class="pl-cnt${wk(i)}"></td>`;
+            const taken = overtimeTaken(v.people, i, grid);
+            return `<td class="pl-cnt${taken > d.overtimeQuota ? ' pl-bad' : ''}${wk(i)}" title="${SHIFT_NAME[grid]}加班 ${taken}／名額 ${d.overtimeQuota}">${taken}/${d.overtimeQuota}</td>`;
+          })
+          .join('')}</tr>`
+      : '';
     const cols = `<colgroup><col class="pl-col-name">${v.dates.map(() => '<col>').join('')}</colgroup>`;
-    return `<table class="pl-grid pl-grid-${grid}" style="--pl-days:${v.dates.length}">${cols}<thead>${head}</thead><tbody>${rows}</tbody><tfoot>${counts}</tfoot></table>`;
+    return `<table class="pl-grid pl-grid-${grid}" style="--pl-days:${v.dates.length}">${cols}<thead>${head}</thead><tbody>${rows}</tbody><tfoot>${counts}${otRow}</tfoot></table>`;
+  };
+
+  /** Why some days are coloured: every special day of the period with its rule. */
+  const specialSummary = (v: PreLeaveView): string => {
+    const rule = { holiday: '國定假日', earlyOnly: '只開早班（晚班鎖定）', overtime: '加班日' } as const;
+    const days = v.dates.filter((d) => d.special);
+    if (!days.length) return '';
+    const items = days.map((d) => {
+      const sp = d.special!;
+      const quota = sp.kind === 'overtime' ? `，每班名額 ${d.overtimeQuota}` : '';
+      return `<span class="pl-spitem sp-${sp.kind}">${mmdd(d.date)}${sp.note ? ` ${esc(sp.note)}` : ''}：${rule[sp.kind]}${quota}</span>`;
+    });
+    return `<p class="pl-spsum"><b>特殊日期</b> ${items.join('')}</p>`;
   };
 
   const warningsHtml = (v: PreLeaveView): string => {
@@ -160,7 +190,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     const why = overtimeRefusal(person, day, grid);
     const ot = why
       ? `<button class="pl-item off" data-mark-refused="${esc(why)}">加班</button>`
-      : item(overtimeMark(grid), '加班');
+      : item(overtimeMark(grid), `加班 ${overtimeTaken(view.people, view.dates.indexOf(day), grid)}/${day.overtimeQuota}`);
     return `<div class="pl-overlay" data-menu-close><div class="pl-menu" role="dialog" aria-label="選擇標記">
         <h3>${esc(person.name)}　${mmdd(day.date)}（${WEEKDAYS[day.weekday]}）<small>${SHIFT_NAME[grid]}格</small></h3>
         <div class="pl-items">
@@ -206,6 +236,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
             : '點一下＝休（再點一下清除）。快速點兩下、長按（或滑鼠右鍵）＝開選單：休假、早班、晚班、特休、年假、加班。'
         }</p>
         <p class="pl-legend"><span class="pl-key pl-designated">休</span>指定休假 <span class="pl-key pl-special">特</span>特休 <span class="pl-key pl-annual">年</span>年假（以上整天，兩格都標） <span class="pl-key pl-only pl-early">早</span>只上早班 <span class="pl-key pl-only pl-late">晚</span>只上晚班 <span class="pl-key pl-blocked">×</span>不排這個班 <span class="pl-key pl-overtime">加</span>加班（記在該班別的格子） <span class="pl-key pl-pending">虛線</span>待核准</p>
+        ${specialSummary(v)}
         <p class="fine">姓名旁「3/6」＝指定休假＋特休天數／每期上限（＋N＝年假，不計入上限）；格子下方＝當天藥師、助理休假人數，紅色＝超過每日上限。日期底色：紅＝國定假日、紫＝加班日、橘＝只開早班。</p>
       </section>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
@@ -310,7 +341,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     apply(staffId, date, cellAt(staffId, date) ? '' : 'designated');
   };
 
-  const cellOfEvent = (e: Event) => (e.target as HTMLElement).closest<HTMLElement>('td.pl-cell');
+  const cellOfEvent = (e: Event) => (e.target as HTMLElement).closest<HTMLElement>('td.pl-cell:not(.pl-closed)');
 
   const onDown = (e: PointerEvent) => {
     const td = cellOfEvent(e);
@@ -373,7 +404,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
       }
       return;
     }
-    const td = (e.target as HTMLElement).closest<HTMLElement>('td.pl-cell');
+    const td = (e.target as HTMLElement).closest<HTMLElement>('td.pl-cell:not(.pl-closed)');
     if (!td || readOnly) return;
     if (e.key === 'Enter' && e.shiftKey) openMenu(td.dataset.staff!, td.dataset.date!, gridOf(td));
     else if (e.key === 'Enter' || e.key === ' ') tapOnce(td.dataset.staff!, td.dataset.date!);
