@@ -6,6 +6,8 @@ import type {
   LeavePayrollRow,
   OwnerAway,
   PhoneBinding,
+  BindingRequest,
+  BindingDecision,
   LeaveRequest,
   OvertimeSignup,
   Period,
@@ -57,6 +59,10 @@ export interface Repository {
   listBindingCodes(): BindingCode[];
   /** Every phone binding request (PhoneBindings tab, appended by the punch-clock host). */
   listPhoneBindings(): PhoneBinding[];
+  /** The punch-clock host's BindingRequests tab (read only here; an IMPORTRANGE, never cached). */
+  listBindingRequests(): BindingRequest[];
+  /** Every row of the BindingDecisions tab (this app's own, append only). */
+  listBindingDecisions(): BindingDecision[];
 
   /** Inserts or replaces the period with the same id. */
   savePeriod(period: Period): void;
@@ -93,6 +99,8 @@ export interface Repository {
    * requestedAt, in place; the host's own columns and rows are left alone.
    */
   updatePhoneBindings(items: PhoneBinding[]): void;
+  /** Appends decisions to the BindingDecisions tab; nothing is ever changed or removed. */
+  appendBindingDecisions(items: BindingDecision[]): void;
   appendAudits(entries: AuditEntry[]): void;
   /** Keys of every notification already sent (Notifications tab). */
   listNoticeKeys(): string[];

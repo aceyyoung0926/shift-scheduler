@@ -28,10 +28,28 @@ export interface Viewer {
   isAdmin: boolean;
   /** The 主管: sees the 店長's pages but may not change anything there. */
   isOwner: boolean;
+  /**
+   * Set when the viewer may decide punch-clock phone approvals (手機核准): the
+   * approver id sent as `decidedBy` (the 店長's Staff id, or Rules 主管打卡 id
+   * for the 主管). Only for people listed in Rules 手機核准人.
+   */
+  approverId?: string;
   /** A colleague with 預存時數 enabled (set only when true). */
   timeBank?: true;
   /** Names the pages show instead of 店長 / 主管 (blank = keep the title). */
   titles?: TitleNames;
+}
+
+/** Rules key listing who may decide phone approvals (ids, comma separated). */
+export const APPROVERS_RULE = '手機核准人（Staff id，逗號分隔）';
+/** Rules key holding the 主管's approver id (the 主管 is not a Staff row). */
+export const OWNER_APPROVER_RULE = '主管打卡 id';
+
+/** `{ approverId }` when `id` is on the Rules approver list, else nothing. */
+function approverOf(rules: Record<string, string>, id: string | undefined): { approverId?: string } {
+  const who = (id ?? '').trim();
+  const listed = (rules[APPROVERS_RULE] ?? '').split(/[,，、;\s]+/).map((s) => s.trim()).filter(Boolean);
+  return who && listed.includes(who) ? { approverId: who } : {};
 }
 
 /** The 店長 and 主管 emails from the Rules tab, lower-cased ('' when unset). */
@@ -72,11 +90,12 @@ function resolveAccount(deps: Deps, email: string): Omit<Viewer, 'titles'> {
       name: '店長',
       isAdmin: true,
       isOwner: false,
+      ...approverOf(rules, self?.id),
       ...(self?.timeBank ? { timeBank: true as const } : {}),
     };
   }
   if (owner && normalized === owner) {
-    return { email: normalized, staffId: null, name: '主管', isAdmin: true, isOwner: true };
+    return { email: normalized, staffId: null, name: '主管', isAdmin: true, isOwner: true, ...approverOf(rules, rules[OWNER_APPROVER_RULE]) };
   }
 
   const staff = deps.repo.listStaff().find((s) => s.email && s.email.toLowerCase() === normalized);

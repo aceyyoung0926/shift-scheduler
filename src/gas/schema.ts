@@ -85,6 +85,11 @@ export const SHEETS = {
   // this app writes back 狀態 / 處理人 / 處理時間.
   bindingCodes: { name: 'BindingCodes', headers: ['人員', '綁定碼雜湊', '發出者', '發出時間', '到期時間'] },
   phoneBindings: { name: 'PhoneBindings', headers: ['裝置編號', '人員', '狀態', '申請時間', '裝置說明', '處理人', '處理時間'] },
+  // 手機核准 (docs/binding-approval.md). BindingRequests: the punch-clock host's tab, pulled in with
+  // IMPORTRANGE (A2, data rows only, like Punches), read only; BindingDecisions: this app appends,
+  // the host reads it back through its own IMPORTRANGE. English headers: that is the host's contract.
+  bindingRequests: { name: 'BindingRequests', headers: ['id', 'staffId', 'staffName', 'requestedAt', 'kind', 'device', 'checkCode', 'status', 'decidedBy', 'decidedAt'] },
+  bindingDecisions: { name: 'BindingDecisions', headers: ['id', 'requestedAt', 'decision', 'decidedBy', 'decidedAt'] },
 } as const;
 
 // Bidirectional maps between Sheet labels and domain codes.

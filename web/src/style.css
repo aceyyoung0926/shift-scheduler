@@ -352,6 +352,9 @@ body.subpage #app { padding-bottom: 24px; }
 button.banner { cursor: pointer; }
 .banner.registering { background: rgb(39 174 96 / 0.16); }
 .banner.pending { background: rgb(230 126 34 / 0.18); }
+/* 手機核准: pinned to the top of the screen while any phone waits for the viewer */
+.banners-slot { display: contents; }
+.banner.pinned { position: sticky; top: 8px; z-index: 5; display: block; width: calc(100% - 24px); margin: 8px 12px 0; text-align: left; font-weight: 700; box-shadow: 0 2px 8px rgb(0 0 0 / 0.25); }
 
 /* manager roster page */
 .week-notice { margin: 8px 12px 0; padding: 8px 12px; border-radius: 10px; background: rgb(74 95 193 / 0.14); font-size: 0.9rem; }
@@ -384,6 +387,7 @@ header .link { background: rgb(255 255 255 / 0.22); }
 button.banner { background: #2f80c0; }
 button.banner.registering { background: var(--accent); }
 button.banner.pending { background: #d35400; }
+button.banner.approval { background: #8e44ad; }
 button.banner.confirming { background: var(--late); }
 
 /* special days on the leave calendar */
@@ -470,6 +474,9 @@ body.offline.subpage #app::before {
 .pf-photo { margin: 0 0 8pt; break-inside: avoid; page-break-inside: avoid; }
 .pf-photo img { max-width: 100%; max-height: 72mm; object-fit: contain; display: block; margin: 0 auto; }
 .pf-photo figcaption { text-align: center; font-size: 9pt; }
+
+/* 手機核准 */
+.check-code { font: 700 1.2rem/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.08em; }
 
 /* 出勤異常申請 (attendance exceptions) */
 button.banner.returned { background: #c0392b; }

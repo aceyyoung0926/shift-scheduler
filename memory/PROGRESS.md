@@ -17,6 +17,11 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (手機核准 for punch-clock#40)
+- Branch `phone-approval`: manager-side 手機核准 page (`web/src/bindingApprovalPage.ts`, `src/app/bindingApproval.ts`), tabs BindingRequests (IMPORTRANGE, read only) / BindingDecisions (append only), Rules 手機核准人 + 主管打卡 id, `Viewer.approverId`, pinned banner kind `approval`. Contract in `docs/binding-approval.md`. 387 tests; demo seed has 4 requests (demo accounts: 店長 and 主管 see different buttons).
+- To go live: merge, `npm run deploy:gas`, setupSheets (creates both tabs + 2 Rules rows), fill the two Rules, put the two IMPORTRANGE formulas (A2 of each side) and click Allow access. Not run against a real Sheet or the real host: unverified end to end (IMPORTRANGE latency, host applying the rows).
+- The older codes flow (#42, PhoneBindings) is retired by punch-clock#35; removing it here is a separate cleanup.
+
 ## 2026-12-12 (#42: 打卡手機 binding codes and approvals)
 - Branch `phone-binding`: `src/app/phoneBinding.ts` (issueBindingCode, getPhoneBindings, decidePhoneBinding), new tabs BindingCodes / PhoneBindings (contract in `docs/phone-binding.md`), Rules 綁定碼有效（分鐘） = 60. PWA: 管理功能 button 打卡手機 (店長 and 主管) → `web/src/phoneBindingPage.ts`; demo seed has 3 requests. 368 tests with #62; demo checked as 店長 (issue, approve).
 - To go live: merge, `npm run deploy:gas`, run setupSheets (creates the two tabs + Rules row). No new OAuth scope. punch-clock's sync ticket must follow docs/phone-binding.md (host marks a code used itself).

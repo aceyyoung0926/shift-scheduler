@@ -1,4 +1,5 @@
 import { countReturned, countWaiting } from './attendance';
+import { countApprovable } from './bindingApproval';
 import type { Viewer } from './auth';
 import { countReturnedLeaveForms, countWaitingLeaveForms } from './leaveForms';
 import { currentWindow, managedWindow } from './leave';
@@ -9,10 +10,10 @@ import { loadRules } from './rules';
 import { balanceText, lowAccounts } from './timeBank';
 
 export interface Banner {
-  kind: 'registering' | 'confirming' | 'upcoming' | 'pending' | 'returned' | 'timeBank';
+  kind: 'registering' | 'confirming' | 'upcoming' | 'pending' | 'returned' | 'timeBank' | 'approval';
   text: string;
   /** Page the banner opens when tapped. */
-  opens: 'leave' | 'adminLeave' | 'adminRoster' | 'attendance' | 'adminAttendance' | 'timeBank' | 'adminTimeBank' | 'leaveForms' | 'adminLeaveForms' | null;
+  opens: 'leave' | 'adminLeave' | 'adminRoster' | 'attendance' | 'adminAttendance' | 'timeBank' | 'adminTimeBank' | 'leaveForms' | 'adminLeaveForms' | 'bindingApproval' | null;
 }
 
 const md = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
@@ -68,6 +69,10 @@ export function getBanners(deps: Deps, viewer: Viewer): Banner[] {
   if (waitingLeave) out.push({ kind: 'pending', text: `有 ${waitingLeave} 張請假單待審核`, opens: 'adminLeaveForms' });
   const returnedLeave = countReturnedLeaveForms(deps, viewer);
   if (returnedLeave) out.push({ kind: 'returned', text: `有 ${returnedLeave} 張請假單被退回，請修改後重送`, opens: 'leaveForms' });
+
+  // 手機核准: an approver is reminded while phones wait for them (pinned at the top by the PWA).
+  const phones = countApprovable(deps, viewer);
+  if (phones) out.push({ kind: 'approval', text: `有 ${phones} 筆打卡手機待核准`, opens: 'bindingApproval' });
 
   // 預存時數 below the Rules threshold: the person and the 店長 (who schedules 補班).
   // Only the people concerned pay for the ledger (it reads the Punches tab, which is never cached).

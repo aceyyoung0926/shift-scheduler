@@ -55,6 +55,7 @@ import {
 import { adjustTimeBank, getMyTimeBank, getTimeBankAdmin } from './timeBank';
 import { addProof, getProof, removeProof } from './proofs';
 import { deleteOwnerAway, getOwnerAway, saveOwnerAway } from './ownerAway';
+import { decideBindingApproval, getBindingApprovals } from './bindingApproval';
 import { decidePhoneBinding, getPhoneBindings, issueBindingCode } from './phoneBinding';
 
 const list = (raw: string | undefined) => (raw ?? '').split(',').map((d) => d.trim()).filter(Boolean);
@@ -189,6 +190,11 @@ const reviewActions: Record<string, Handler> = {
   // deviceId + requestedAt name the request; decision: approve | reject.
   decidePhoneBinding: (deps, viewer, req) =>
     decidePhoneBinding(deps, viewer, { deviceId: req.deviceId, requestedAt: req.requestedAt, decision: req.decision }),
+  // 手機核准 (punch-clock approvals through the Sheet): listed approvers only, checked by the service.
+  bindingApprovals: (deps, viewer) => getBindingApprovals(deps, viewer),
+  // id + requestedAt name the request (as the host wrote them); decision: approve | reject.
+  decideBindingApproval: (deps, viewer, req) =>
+    decideBindingApproval(deps, viewer, { id: req.id, requestedAt: req.requestedAt, decision: req.decision }),
 };
 
 /** Changes only the 店長 may make (refused to the 主管). */
