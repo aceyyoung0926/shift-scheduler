@@ -3,6 +3,7 @@ import { monthParity } from '../../src/domain/appearance';
 import type { ShiftCode } from '../../src/domain/types';
 import { cellFace, clearOvertimeMark, closedReason, markOf, markRefusal, optimistic, optimisticOvertime, overtimeMark, overtimeRefusal, overtimeTaken, parseGridMode, SHIFT_NAME, specialLabel, colLit, rowLit, toggleHighlight, highlightAfterCellUse, type GridMode, type Highlight } from './preLeaveFace';
 import { LEAVE_NAME, LEAVE_SHORT } from './leavePalette';
+import { preLeaveSource, rosterToolClick, rosterToolsHtml, setPageCtrlPrint } from './rosterTools';
 import { toTop, userBadge } from './ui';
 
 export { cellFace, markOf } from './preLeaveFace';
@@ -242,6 +243,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
         <div class="pl-modes" role="group" aria-label="顯示班別">${(['early', 'late', 'all'] as const)
           .map((m) => `<button class="pl-mode${mode === m ? ' on' : ''}" data-mode="${m}" aria-pressed="${mode === m}">${MODE_LABEL[m]}</button>`)
           .join('')}</div>
+        ${rosterToolsHtml()}
         ${userBadge()}</header>
       <section class="panel pl-bar">
         <button class="nav pl-nav" ${prev ? `data-goto="${prev.periodId}"` : 'disabled'} aria-label="上一期">◀</button>
@@ -459,6 +461,16 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
   };
 
   const onClick = (e: MouseEvent) => {
+    // 列印 / 下載圖片 in the title bar: the period and the 早班 / 晚班 / 全部 filter on screen, with the palette as saved.
+    const tool = rosterToolClick(e.target as HTMLElement, view ? preLeaveSource(view, mode) : null);
+    if (tool) {
+      void tool.then((note) => {
+        if (!note) return;
+        notice = `<p class="ok">${note}</p>`;
+        render();
+      });
+      return;
+    }
     // A name or date header lights its row / column in both grids; never edits a cell.
     const h = (e.target as HTMLElement).closest<HTMLElement>('th[data-hl-staff], th[data-hl-date]');
     if (h && !menu) {
@@ -523,6 +535,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     if (press) clearTimeout(press.timer);
     if (lastTap) clearTimeout(lastTap.timer);
     window.removeEventListener('resize', onResize);
+    setPageCtrlPrint(null);
     document.body.classList.remove('roster');
   };
 
@@ -535,6 +548,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
   app.addEventListener('keydown', onKey);
 
   document.body.classList.add('roster'); // the grid needs the full width
+  setPageCtrlPrint(() => (view ? preLeaveSource(view, mode) : null)); // Ctrl+P prints the grids on screen
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';
   reload().then(toTop, (err) => {
     app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;

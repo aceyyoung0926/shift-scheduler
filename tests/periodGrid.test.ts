@@ -83,7 +83,7 @@ describe('getPeriodGrid', () => {
   it('lays out early on top and late below, people × 42 dates, pharmacists first', () => {
     const grid = getPeriodGrid(setup(), colleague('a1'));
 
-    expect(grid.period).toEqual({ id: 'P1', startDate: '2027-01-11', endDate: '2027-02-21' });
+    expect(grid.period).toEqual({ id: 'P1', startDate: '2027-01-11', endDate: '2027-02-21', status: 'published' });
     expect(grid.dates).toHaveLength(42);
     expect(grid.dates[2]).toEqual({ date: '2027-01-13', weekday: 2, isToday: true, special: null });
     expect(grid.shifts.map((s) => s.shift)).toEqual(['early', 'late']);

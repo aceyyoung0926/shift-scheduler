@@ -71,31 +71,31 @@ export const PAD = 16;
 export const TITLE_H = 34;
 export const GAP = 8;
 export const LEGEND_H = 22;
-const NAME_W = 70;
-const DAY_W = 29;
+export const NAME_W = 70;
+export const DAY_W = 29;
 /** Row height of the exported image; print stretches it to fill the page (see rowHeightForPage). */
-const DEFAULT_ROW_H = 22;
-const MIN_ROW_H = 18;
+export const DEFAULT_ROW_H = 22;
+export const MIN_ROW_H = 18;
 const MAX_ROW_H = 30;
 
 const FONT_FAMILY = '"PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei", "Heiti TC", sans-serif';
-const INK = '#1d2329';
-const MUTED = '#6b7580';
-const ACCENT = '#1f7a5c';
+export const INK = '#1d2329';
+export const MUTED = '#6b7580';
+export const ACCENT = '#1f7a5c';
 const LINE = '#c9ced4';
 const RULE = '#5b636b';
-const HEAD_FILL = '#f1f3f5';
-const WEEKEND_FILL = '#fdeeee';
+export const HEAD_FILL = '#f1f3f5';
+export const WEEKEND_FILL = '#fdeeee';
 const WEEKEND_INK = '#c0392b';
 const LOW = { fill: '#fde2df', color: '#c0392b' };
 const HIGH = { fill: '#ffe8cc', color: '#c25700' };
 const SPECIAL_FILL: Record<SpecialDayKind, string> = { holiday: '#ffe7a8', earlyOnly: '#ffd7a8', overtime: '#e6dcf7' };
 
-const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
+export const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 
 const md = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
-const ymd = (iso: string) => `${iso.slice(0, 4)}/${md(iso)}`;
-const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+export const ymd = (iso: string) => `${iso.slice(0, 4)}/${md(iso)}`;
+export const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
 export interface SheetOptions {
   /** The period is not published yet. */
@@ -128,10 +128,29 @@ export function wrapLegend(items: LegendItem[], maxWidth: number, size: number):
   return lines;
 }
 
-const fonts = (rowH: number) => {
+export const fonts = (rowH: number) => {
   const bodyFont = Math.round(rowH * 0.62);
   return { bodyFont, smallFont: Math.max(10, Math.round(bodyFont * 0.85)) };
 };
+
+/** A day-number header cell (month colour, weekend strip, special-day tag): shared by every roster-shaped sheet. */
+export function dayHeaderCell(dates: { date: string; weekday: number; special: { kind: SpecialDayKind } | null }[], i: number, smallFont: number): SheetCell {
+  const d = dates[i];
+  const day = Number(d.date.slice(8, 10));
+  const label = i === 0 || day === 1 ? md(d.date) : String(day);
+  const lines = [label, WEEKDAYS[d.weekday]];
+  const month = monthHead(monthParity(d.date));
+  if (dates.some((x) => x.special)) lines.push(d.special ? SPECIAL_TAG[d.special.kind] : '');
+  return {
+    text: lines.join('\n'),
+    fill: d.special ? SPECIAL_FILL[d.special.kind] : month.fill,
+    color: d.special ? INK : month.ink,
+    underline: d.weekday >= 5 ? WEEKEND_INK : undefined,
+    bold: true,
+    size: smallFont,
+    ruleLeft: i > 0 && d.weekday === 0,
+  };
+}
 
 /**
  * The roster picture: early table on top, late table below, then the legend.
@@ -146,24 +165,7 @@ export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintShe
   const weekStart = (i: number) => i > 0 && dates[i].weekday === 0;
   const weekend = (i: number) => dates[i].weekday >= 5;
   const hasSpecial = dates.some((d) => d.special);
-
-  const dayHeader = (i: number): SheetCell => {
-    const d = dates[i];
-    const day = Number(d.date.slice(8, 10));
-    const label = i === 0 || day === 1 ? md(d.date) : String(day);
-    const lines = [label, WEEKDAYS[d.weekday]];
-    const month = monthHead(monthParity(d.date));
-    if (hasSpecial) lines.push(d.special ? SPECIAL_TAG[d.special.kind] : '');
-    return {
-      text: lines.join('\n'),
-      fill: d.special ? SPECIAL_FILL[d.special.kind] : month.fill,
-      color: d.special ? INK : month.ink,
-      underline: weekend(i) ? WEEKEND_INK : undefined,
-      bold: true,
-      size: smallFont,
-      ruleLeft: weekStart(i),
-    };
-  };
+  const dayHeader = (i: number) => dayHeaderCell(dates, i, smallFont);
 
   const workCell = (c: GridCell, alias: string, shift: 'early' | 'late', i: number): SheetCell => {
     const base: SheetCell = { text: '', fill: weekend(i) ? WEEKEND_FILL : undefined, ruleLeft: weekStart(i) };
@@ -231,17 +233,21 @@ export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintShe
 const personRows = (grid: PeriodGrid) => sum(grid.shifts.map((s) => s.rows.length));
 
 /**
- * Row height that makes the roster fill the paper's landscape page (clamped, so a
- * short roster is not stretched into a comic). The width is fixed by the 6 weeks.
+ * Row height that makes a sheet fill the paper's landscape page (clamped, so a short roster is not
+ * stretched into a comic). `build` makes the sheet for a given row height; `rows` = how many person
+ * rows it has (those are the rows that grow). The width is fixed by the 6 weeks.
  */
-export function rowHeightForPage(grid: PeriodGrid, paper: Paper): number {
-  const probe = buildRosterSheet(grid, { draft: false, printedAt: '', rowHeight: MIN_ROW_H });
-  const rows = personRows(grid);
+export function rowHeightFor(build: (rowHeight: number) => Pick<PrintSheet, 'width' | 'height'>, rows: number, paper: Paper): number {
+  const probe = build(MIN_ROW_H);
   const p = PAPER[paper];
   const targetH = (probe.width * (p.h - MARGIN_MM * 2 - 1)) / (p.w - MARGIN_MM * 2 - 1);
   const fixed = probe.height - rows * MIN_ROW_H;
   const k = Math.floor((targetH - fixed) / Math.max(1, rows));
   return Math.max(MIN_ROW_H, Math.min(MAX_ROW_H, k));
+}
+
+export function rowHeightForPage(grid: PeriodGrid, paper: Paper): number {
+  return rowHeightFor((rowHeight) => buildRosterSheet(grid, { draft: false, printedAt: '', rowHeight }), personRows(grid), paper);
 }
 
 /** The 本期統計 picture on its own (image 2). Null for a grid cached before the stats existed. */
@@ -489,8 +495,11 @@ export function fitOnPage(sheet: Pick<PrintSheet, 'width' | 'height'>, paper: Pa
   return { w: Math.floor(sheet.width * k * 10) / 10, h: Math.floor(sheet.height * k * 10) / 10 };
 }
 
-/** Opens the browser's print dialog with the sheet on one landscape page. */
-export function printSheet(sheet: PrintSheet, paper: Paper): void {
+/**
+ * Puts the sheet where the print stylesheet looks for it (#print-root, drawn synchronously so it is
+ * there when the browser asks for the page) and returns the function that removes it again.
+ */
+function mountPrintRoot(sheet: PrintSheet, paper: Paper): () => void {
   document.getElementById('print-root')?.remove();
   document.getElementById('print-page')?.remove();
   const size = fitOnPage(sheet, paper);
@@ -499,28 +508,58 @@ export function printSheet(sheet: PrintSheet, paper: Paper): void {
   style.textContent = `@page { size: ${paper} landscape; margin: ${MARGIN_MM}mm; }`;
   const root = document.createElement('div');
   root.id = 'print-root';
-  const img = new Image();
-  img.alt = sheet.title;
-  img.style.width = `${size.w}mm`;
-  img.style.height = `${size.h}mm`;
   // ~300 dpi on A4, ~210 dpi on A3.
-  img.src = drawSheet(sheet, 3).toDataURL('image/png');
-  root.append(img);
+  const canvas = drawSheet(sheet, 3);
+  canvas.setAttribute('aria-label', sheet.title);
+  canvas.style.width = `${size.w}mm`;
+  canvas.style.height = `${size.h}mm`;
+  root.append(canvas);
   document.head.append(style);
   document.body.append(root);
   // The browser names the print job / saved PDF after the document title.
   const oldTitle = document.title;
   document.title = sheet.baseName;
-  const cleanup = () => {
+  return () => {
     document.title = oldTitle;
     root.remove();
     style.remove();
-    window.removeEventListener('afterprint', cleanup);
   };
-  window.addEventListener('afterprint', cleanup);
-  const go = () => window.print();
-  if (img.complete) go();
-  else img.onload = go;
+}
+
+/** Opens the browser's print dialog with the sheet on one landscape page. */
+export function printSheet(sheet: PrintSheet, paper: Paper): void {
+  const cleanup = mountPrintRoot(sheet, paper);
+  const done = () => {
+    cleanup();
+    window.removeEventListener('afterprint', done);
+  };
+  window.addEventListener('afterprint', done);
+  window.print();
+}
+
+// ---- Ctrl+P ----
+// A page that shows a roster registers what Ctrl+P (or the browser menu) should print. The
+// print stylesheet hides everything except #print-root, so without this the paper would be blank.
+
+type CtrlPrint = () => { sheet: PrintSheet; paper: Paper } | null;
+let ctrlPrint: CtrlPrint | null = null;
+let ctrlCleanup: (() => void) | null = null;
+
+/** The sheet Ctrl+P prints on the page now on screen (null = this page has nothing of its own to print). */
+export function setCtrlPrint(provider: CtrlPrint | null): void {
+  ctrlPrint = provider;
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeprint', () => {
+    if (document.getElementById('print-root') || !ctrlPrint) return; // our own print button, or no roster here
+    const job = ctrlPrint();
+    if (job) ctrlCleanup = mountPrintRoot(job.sheet, job.paper);
+  });
+  window.addEventListener('afterprint', () => {
+    ctrlCleanup?.();
+    ctrlCleanup = null;
+  });
 }
 
 function dataUrlToBlob(url: string): Blob {

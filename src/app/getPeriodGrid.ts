@@ -1,5 +1,5 @@
 import { datesFrom, weekdayIndex } from '../domain/dates';
-import { isRegular, type IsoDate, type LeaveStatus, type LeaveType, type Period, type Role, type ShiftCode, type SpecialDayKind, type Staff } from '../domain/types';
+import { isRegular, type IsoDate, type LeaveStatus, type LeaveType, type Period, type PeriodStatus, type Role, type ShiftCode, type SpecialDayKind, type Staff } from '../domain/types';
 import type { Viewer } from './auth';
 import { shiftTimesFor } from './attendance';
 import { AppError } from './errors';
@@ -46,6 +46,8 @@ export interface PeriodSummary {
   id: string;
   startDate: IsoDate;
   endDate: IsoDate;
+  /** Absent in grids cached before it existed (the printed sheet then assumes published). */
+  status?: PeriodStatus;
 }
 
 export interface PeriodGrid {
@@ -63,7 +65,7 @@ export interface PeriodGrid {
 const SHOWN_LEAVE: readonly LeaveStatus[] = ['active', 'approved'];
 const ROLE_ORDER: Record<Role, number> = { pharmacist: 0, assistant: 1 };
 
-export const summary = (p: Period): PeriodSummary => ({ id: p.id, startDate: p.startDate, endDate: p.endDate });
+export const summary = (p: Period): PeriodSummary => ({ id: p.id, startDate: p.startDate, endDate: p.endDate, status: p.status });
 
 /** The viewer's visible periods: prev / current / next around today. */
 function visiblePeriods(deps: Deps, viewer: Viewer): { list: Period[]; current: Period | undefined } {

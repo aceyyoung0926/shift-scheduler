@@ -6,7 +6,7 @@ import type { Flag, Violation } from '../../src/scheduler/types';
 import { gridTableHtml, legendHtml } from './grid';
 import { legendItems } from './rosterCell';
 import { fitRosterGrid, onViewportChange } from './fitGrid';
-import { buildRosterSheet, buildStatsSheet, downloadPngs, printSheet, rowHeightForPage, type Paper } from './printSheet';
+import { gridSource, rosterToolClick, rosterToolsHtml, setPageCtrlPrint } from './rosterTools';
 import { statsTableHtml } from './stats';
 import { toTop, userBadge } from './ui';
 
@@ -30,14 +30,6 @@ function taipei(ms: number | string): string {
   const t = new Date((typeof ms === 'string' ? Date.parse(ms) : ms) + 8 * 3_600_000).toISOString();
   return `${mdw(t.slice(0, 10))}${t.slice(11, 16)}`;
 }
-
-/** "2027/1/13 10:00" in Taipei time. */
-function taipeiStamp(ms: number): string {
-  const t = new Date(ms + 8 * 3_600_000).toISOString();
-  return `${t.slice(0, 4)}/${Number(t.slice(5, 7))}/${Number(t.slice(8, 10))} ${t.slice(11, 16)}`;
-}
-
-const sheetOpts = (view: DraftView) => ({ draft: view.period.status !== 'published', printedAt: taipeiStamp(Date.now()) });
 
 type Selected = { shift: ShiftCode; staffId: string; date: string };
 
@@ -185,6 +177,7 @@ export function showAdminRosterPage(
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <button class="nav" ${prev ? `data-goto="${prev.id}"` : 'disabled'} aria-label="上一期">◀</button>
         <div class="title"><h1>排班 ${mmdd(p.startDate)} – ${mmdd(p.endDate)}</h1><small>${STATUS_NAME[p.status]}</small></div>
+        ${rosterToolsHtml(hasRoster)}
         ${userBadge()}
         <button class="nav" ${next ? `data-goto="${next.id}"` : 'disabled'} aria-label="下一期">▶</button></header>
       <section class="panel"><p class="notice">${status}</p>
@@ -202,13 +195,6 @@ export function showAdminRosterPage(
         <section class="panel"><h2>缺口（${view.gaps.length}）</h2>${gaps}
           <h2>違反規則（${view.violations.length}）</h2>${violations}
           <h2>軟規則標記（${view.flags.length}）</h2>${flags}</section>
-        <section class="panel"><h2>列印與分享</h2>
-          <div class="actions">
-            <button class="primary small" data-print="A4">列印 A4</button>
-            <button class="primary small" data-print="A3">列印 A3</button>
-            <button class="primary small" data-png>下載圖片（班表＋統計）</button>
-          </div>
-          <p class="fine">列印只印班表：一頁六週，上早班、下晚班，格子只寫簡稱，休假用顏色表示。下載圖片會一次存兩張：班表、本期統計。${published ? '' : '尚未發佈，會印上「草稿」。'}</p></section>
         ${statsTableHtml(view.grid)}`
         : `<section class="panel"><p class="fine">這一期還沒有班表。主管按「自動排班」產生草稿。</p></section>`}
       ${editBar() || (toast ? `<div class="pick-bar edit-bar"><div>${toast}</div><button class="link" data-toast-close>關閉</button></div>` : '')}`;
@@ -279,9 +265,20 @@ export function showAdminRosterPage(
     }
     const t = target.closest<HTMLElement>('button');
     if (!t) return;
+    const tool = view ? rosterToolClick(t, gridSource(view.grid)) : null;
+    if (tool) {
+      // Print: the roster only. Images: the roster and 本期統計 as two files.
+      void tool.then((note) => {
+        if (!note) return;
+        toast = `<span class="ok">${esc(note)}</span>`;
+        render();
+      });
+      return;
+    }
     if (t.hasAttribute('data-back')) {
       app.removeEventListener('click', onClick);
       offViewport();
+      setPageCtrlPrint(null);
       document.body.classList.remove('roster');
       onDone();
       return;
@@ -289,6 +286,7 @@ export function showAdminRosterPage(
     if (t.hasAttribute('data-open-pre-leave') && onOpenPreLeave) {
       app.removeEventListener('click', onClick);
       offViewport();
+      setPageCtrlPrint(null);
       document.body.classList.remove('roster');
       onOpenPreLeave();
       return;
@@ -333,19 +331,6 @@ export function showAdminRosterPage(
           : `已寄出 ${res.sent.length} 封通知${res.deferred.length ? `，${res.deferred.length} 封因今日額度用完沒寄` : ''}。`;
         return `<p class="ok">已發佈，同事現在看得到這一期班表。</p><p class="fine">${mail}</p>`;
       });
-    } else if (t.dataset.print) {
-      // The roster only (the statistics are a separate image), stretched to fill the page.
-      const paper = t.dataset.print as Paper;
-      printSheet(buildRosterSheet(view.grid, { ...sheetOpts(view), rowHeight: rowHeightForPage(view.grid, paper) }), paper);
-    } else if (t.hasAttribute('data-png')) {
-      // Two images in one go: the roster, then 本期統計 on its own.
-      const sheets = [buildRosterSheet(view.grid, sheetOpts(view)), buildStatsSheet(view.grid, sheetOpts(view))].filter((x) => x !== null);
-      void downloadPngs(sheets).then((how) => {
-        if (how === 'downloaded') {
-          toast = `<span class="ok">已下載 ${sheets.length} 張圖片：${sheets.map((x) => esc(x.baseName)).join('、')}。</span>`;
-          render();
-        }
-      });
     } else if (t.hasAttribute('data-toast-close')) {
       toast = '';
       render();
@@ -370,6 +355,7 @@ export function showAdminRosterPage(
   });
 
   document.body.classList.add('roster'); // the grid needs the full width
+  setPageCtrlPrint(() => (view && view.grid.shifts.some((x) => x.rows.length) ? gridSource(view.grid) : null)); // Ctrl+P prints the roster
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';
   reload(true).catch((err) => {
     app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;

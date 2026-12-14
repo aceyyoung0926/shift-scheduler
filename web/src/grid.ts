@@ -105,7 +105,7 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
 }
 
 /** Six-week grid for wide screens: early table on top, late table below. */
-export function gridHtml(grid: PeriodGrid): string {
+export function gridHtml(grid: PeriodGrid, tools = ''): string {
   const idx = grid.periods.findIndex((p) => p.id === grid.period.id);
   const prev = grid.periods[idx - 1];
   const next = grid.periods[idx + 1];
@@ -113,6 +113,7 @@ export function gridHtml(grid: PeriodGrid): string {
     <header>
       <button class="nav" ${prev ? `data-period="${prev.id}"` : 'disabled'} aria-label="上一期">◀</button>
       <div class="title"><h1>${mmdd(grid.period.startDate)} – ${mmdd(grid.period.endDate)}</h1><small>六週班表</small></div>
+      ${tools}
       ${userBadge()}
       <button class="nav" ${next ? `data-period="${next.id}"` : 'disabled'} aria-label="下一期">▶</button>
     </header>
