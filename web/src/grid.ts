@@ -97,7 +97,7 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
     })
     .join('');
 
-  return `<div class="grid-wrap"><table class="grid${opts.editable ? ' editable' : ''}">${sections}</table></div>`;
+  return `<div class="grid-wrap fit"><table class="grid${opts.editable ? ' editable' : ''}">${sections}</table></div>`;
 }
 
 /** Six-week grid for wide screens: early table on top, late table below. */

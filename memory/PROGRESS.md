@@ -17,6 +17,10 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (roster grids fit one screen)
+- Branch `aceyyoung0926/large-roster-grid-layout` (PR open, web only): `web/src/fitGrid.ts` (shared, pure parts tested in tests/fitGrid.test.ts) sizes the six-week grid (wide main view) and the manager 排班 page grid to the window via CSS vars `--fit-row/--fit-font/--fit-hfont/--fit-col` on `.grid-wrap.fit`. Tier 1: whole grid fits from where it starts at scroll 0; tier 2: fits under the sticky title bar (scroll-margin set); else natural size + scroll (phones, small windows). Rows 19–30 px, text ≥ 11 px (date headers down to 10 px), touch screens min row 24. Re-fits on resize and when content above the grid changes (ResizeObserver on #app).
+- Manager 排班 page: grid now sits right under the status panel; 缺口 / 違規 / 列印 / 統計 moved below it.
+- Measured in headless Chrome (demo): 1536x864 main (as 主管 with 2 banners) bottom 849, manager page bottom 827, no sideways scroll; 1920x1080 natural 26–29 px rows; 1280x720 / 1024x600 fall back to scroll; phone portrait (week cards) and landscape phone unchanged. 預排休 untouched. Stats / year-stats / list tables are not roster grids and were not changed.
 ## 2026-12-14 (主管 also gets the manager-addressed mails)
 - Branch `owner-gets-manager-mails` (PR open, not deployed): pending-leave digest + registration-closed notice go to one To `店長,主管` (Rules `店長 email` + `主管 email`; blank skipped, same address once); 請假單 / 出勤異常 待審核 mails go to both, one mail each. 試寄 stays 店長-only. 寄送 Email 通知 ≠ 是 still sends nothing (tests). 469 tests, `npm run check` green. To go live: `npm run deploy:gas` only; fill Rules `主管 email`.
 
