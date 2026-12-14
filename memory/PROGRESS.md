@@ -364,3 +364,4 @@
 
 - 2026-12-14: 選單「前往」區 — the whole bottom button row (footer) is gone for every role; its entries (+ 首頁) are now the top section of the ☰ menu on every page, the page's actions below a separator (web/src/navMenu.ts, toolsMenu.ts, main.ts `openPage` / `closeSubPage`; tests/navMenu.test.ts, 740 tests). Web only, no server / Sheet change; Pages deploy after merge. Verified in headless Chrome.
 
+- 2026-12-14: 本期統計 red cells now = 預排休 + 特休 > 6 (both cells red; 年假 not counted), screen + 統計 PNG share `preLeaveOver(designated, special)`. Web only, no server / Sheet change; Pages deploy after merge. Branch `aceyyoung0926/elephantfish`.

@@ -213,40 +213,57 @@ describe('buildRosterSheet', () => {
   });
 });
 
-describe('預排休 over the cap (red cell)', () => {
-  const withDesignated = (a: number, b: number) => {
+describe('預排休 + 特休 over the cap (red cells)', () => {
+  type KindArgs = { designated: number; special: number; annual: number };
+  const withKinds = (...rows: KindArgs[]) => {
     const grid = gridOf();
-    grid.stats!.rows[0].leaveByKind.designated = a;
-    grid.stats!.rows[1].leaveByKind.designated = b;
+    rows.forEach((k, i) => Object.assign(grid.stats!.rows[i].leaveByKind, k));
     return grid;
   };
   const DESIGNATED_COL = 8;
+  const SPECIAL_COL = 9;
+  const ANNUAL_COL = 10;
+  const screenRow = (html: string, name: string) => html.slice(html.indexOf(`>${name}<`), html.indexOf('</tr>', html.indexOf(`>${name}<`)));
+  const overCells = (row: string) => (row.match(/class="num over"/g) ?? []).length;
 
-  it('6 is not red, 7 is red; PNG and screen agree; other columns untouched', () => {
-    const grid = withDesignated(6, 7);
+  it('total 6 is not red, 7 is red on BOTH cells; 年假 not counted; PNG and screen agree', () => {
+    const grid = withKinds(
+      { designated: 4, special: 2, annual: 0 }, // 6: not red
+      { designated: 5, special: 2, annual: 0 }, // 7: red
+      { designated: 3, special: 3, annual: 5 }, // 6 + 年假: not red
+    );
     const names = grid.stats!.rows.map((r) => r.name);
     const png = buildStatsSheet(grid, { draft: false, printedAt: '' })!.tables[0];
     const html = statsTableHtml(grid);
     const look = preLeaveOverLook('light');
     expect(PRE_LEAVE_OVER_DAYS).toBe(6);
-    for (const [i, name] of names.slice(0, 2).entries()) {
-      const cell = rowNamed(png, name).cells[1 + DESIGNATED_COL];
-      const row = html.slice(html.indexOf(`>${name}<`), html.indexOf('</tr>', html.indexOf(`>${name}<`)));
-      const redOnScreen = row.includes('class="num over"');
-      expect(redOnScreen).toBe(i === 1);
-      expect(cell.fill === look.fill).toBe(i === 1);
-      if (i === 1) expect(cell).toMatchObject({ text: '7', fill: look.fill, color: '#ffffff' });
-      else expect(cell.fill).toBeUndefined();
-      // exactly the 預排休 cell: no other cell of the row carries the alert fill
-      expect(rowNamed(png, name).cells.filter((c) => c.fill === look.fill)).toHaveLength(i === 1 ? 1 : 0);
+    const expected = [false, true, false];
+    for (const [i, name] of names.slice(0, 3).entries()) {
+      const cells = rowNamed(png, name).cells;
+      expect(overCells(screenRow(html, name))).toBe(expected[i] ? 2 : 0);
+      for (const col of [DESIGNATED_COL, SPECIAL_COL]) expect(cells[1 + col].fill === look.fill).toBe(expected[i]);
+      expect(cells[1 + ANNUAL_COL].fill).toBeUndefined();
+      // exactly those two cells carry the alert fill
+      expect(cells.filter((c) => c.fill === look.fill)).toHaveLength(expected[i] ? 2 : 0);
+      if (expected[i]) expect(cells[1 + DESIGNATED_COL]).toMatchObject({ fill: look.fill, color: '#ffffff' });
     }
+    expect(rowNamed(png, names[1]).cells[1 + DESIGNATED_COL].text).toBe('5');
+    expect(rowNamed(png, names[1]).cells[1 + SPECIAL_COL].text).toBe('2');
+  });
+
+  it('the rule on its own', () => {
+    expect(preLeaveOver(4, 2)).toBe(false);
+    expect(preLeaveOver(5, 2)).toBe(true);
+    expect(preLeaveOver(7, 0)).toBe(true);
+    expect(preLeaveOver(0, 7)).toBe(true);
+    expect(preLeaveOver(undefined, undefined)).toBe(false);
+    expect(preLeaveOver(6, undefined)).toBe(false);
   });
 
   it('follows the 主管 異常人數文字 colour', () => {
     const a = currentAppearance();
     a.alert.color = '#ffeb3b';
     expect(preLeaveOverLook('light', a)).toEqual({ fill: '#ffeb3b', ink: pickInk('#ffeb3b') });
-    expect(preLeaveOver(undefined)).toBe(false);
   });
 });
 

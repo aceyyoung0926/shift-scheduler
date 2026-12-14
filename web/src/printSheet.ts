@@ -297,11 +297,11 @@ function targetSheetCell(r: NonNullable<PeriodGrid['stats']>['rows'][number]): S
   return { text: `${r.regularDays}／${r.targetDays}`, fill: mark?.fill, color: mark?.color ?? INK, bold: !!mark };
 }
 
-/** 預排休 cell: solid alert colour with readable ink when above the cap (same rule as the screen table). */
-function preLeaveSheetCell(n: number | undefined): SheetCell {
-  if (!preLeaveOver(n)) return { text: String(n ?? '–'), color: INK };
+/** 預排休 / 特休 cell: solid alert colour with readable ink when the two add up above the cap (same rule as the screen table). */
+function preLeaveSheetCell(n: number | undefined, over: boolean): SheetCell {
+  if (!over) return { text: String(n ?? '–'), color: INK };
   const look = preLeaveOverLook('light');
-  return { text: String(n), fill: look.fill, color: look.ink, bold: true };
+  return { text: String(n ?? '–'), fill: look.fill, color: look.ink, bold: true };
 }
 
 /** The 本期統計 picture on its own (image 2). Null for a grid cached before the stats existed. */
@@ -331,8 +331,8 @@ export function buildStatsSheet(grid: PeriodGrid, opts: Pick<SheetOptions, 'draf
         }),
         { text: String(r.totalDays), bold: true, color: INK },
         targetSheetCell(r),
-        preLeaveSheetCell(r.leaveByKind?.designated),
-        { text: String(r.leaveByKind?.special ?? '–'), color: INK },
+        preLeaveSheetCell(r.leaveByKind?.designated, preLeaveOver(r.leaveByKind?.designated, r.leaveByKind?.special)),
+        preLeaveSheetCell(r.leaveByKind?.special, preLeaveOver(r.leaveByKind?.designated, r.leaveByKind?.special)),
         { text: String(r.leaveByKind?.annual ?? '–'), color: INK },
         ...[r.earlyShifts, r.weekendDays, r.holidayDays, r.overtimeDays].map((v) => ({ text: String(v), color: INK })),
       ],
@@ -344,7 +344,7 @@ export function buildStatsSheet(grid: PeriodGrid, opts: Pick<SheetOptions, 'draf
       { label: '低於每週彈性下限（每週 4–6 天可彈性調整、以每期總天數為準）', swatch: { fill: LOW.fill } },
       { label: '達每週上限', swatch: { fill: HIGH.fill } },
       { label: '正規／目標：本期正規班天數對每期上班天數扣本期休假與初一初二的 2 天（紅＝少、橘＝多）' },
-      { label: '預排休＝指定休假天數（特休、年假另列，三欄不重複；事假、病假等請假單不在此表）' },
+      { label: '預排休＝指定休假天數（特休、年假另列，三欄不重複；預排休＋特休超過 6 天，兩格標紅；事假、病假等請假單不在此表）' },
       { label: '每週天數含加班日' },
       { label: '週末不含國定假日與加班日' },
     ],
