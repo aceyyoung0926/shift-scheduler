@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PeriodGrid } from '../src/app/getPeriodGrid';
 import type { PreLeaveView } from '../src/app/preLeave';
 import { LEAVE_FILL, LEAVE_HATCH, UNAVAILABLE } from '../web/src/leavePalette';
+import { COUNT_ALERT } from '../web/src/rosterCell';
 import { buildPreLeaveSheet, preLeaveRows } from '../web/src/preLeaveSheet';
 import { rowHeightFor } from '../web/src/printSheet';
 import { gridForMode, gridSource, preLeaveSource, rosterToolsHtml, taipeiStamp } from '../web/src/rosterTools';
@@ -52,7 +53,7 @@ const view = (published = false): PreLeaveView =>
         overtime: [null, null, null, null, null, null, null],
       },
     ],
-    caps: { pharmacist: [], assistant: [] },
+    caps: { pharmacist: dates.map(() => 1), assistant: dates.map((_, i) => (i >= 5 ? 3 : 2)) },
     designatedCap: 6,
   }) as unknown as PreLeaveView;
 
@@ -126,8 +127,20 @@ describe('buildPreLeaveSheet', () => {
   it('counts whole-day leave per day under each table', () => {
     const counts = sheet.tables[0].rows.at(-1)!.cells;
     expect(counts[0].text).toBe('休假人數');
-    expect(counts[1].text).toBe('1+1');
-    expect(counts[2].text).toBe('0+0');
+    expect(counts[1].text).toBe('2'); // 1 pharmacist + 1 assistant, within the caps: total only
+    expect(counts[2].text).toBe('0');
+    expect(counts[1].fill).not.toBe(COUNT_ALERT.fill);
+  });
+
+  it('shows 藥師+助理 in red only on a day over a role cap', () => {
+    const v = view();
+    v.people.push({ staffId: 'p2', name: '張藥', shortName: '張', role: 'pharmacist', allowedShifts: ['early', 'late'], cells: [{ kind: 'leave', id: '9', type: 'designated', status: 'approved' }, null, null, null, null, null, null], overtime: [null, null, null, null, null, null, null] } as never);
+    const counts = buildPreLeaveSheet(v, 'all', { printedAt: '' }).tables[0].rows.at(-1)!.cells;
+    expect(counts[1]).toMatchObject({ text: '2+1', color: COUNT_ALERT.color, fill: COUNT_ALERT.fill });
+    expect(counts[2].text).toBe('0');
+    const legend = buildPreLeaveSheet(v, 'all', { printedAt: '' }).legend.flat().map((l) => l.label);
+    expect(legend).toContain('休假人數異常');
+    expect(buildPreLeaveSheet(view(), 'all', { printedAt: '' }).legend.flat().map((l) => l.label)).not.toContain('休假人數異常');
   });
 
   it('rowHeightFor stretches the person rows to fill the page, within limits', () => {

@@ -2,7 +2,7 @@
 // roster (printSheet.ts draws it), with every colour read from the one leave palette (so the 主管's
 // 顏色與格線設定 apply), early table on top, late table below, one table when only one shift is shown.
 
-import type { PreLeaveCell, PreLeaveOvertime, PreLeaveView } from '../../src/app/preLeave';
+import { leaveCountOn, type PreLeaveCell, type PreLeaveOvertime, type PreLeaveView } from '../../src/app/preLeave';
 import type { ShiftCode } from '../../src/domain/types';
 import { LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, LEAVE_SHORT, UNAVAILABLE, leaveInk } from './leavePalette';
 import {
@@ -11,7 +11,7 @@ import {
   type PrintSheet, type SheetCell, type SheetOptions, type SheetRow, type SheetTable,
 } from './printSheet';
 import type { GridMode } from './preLeaveFace';
-import { SHIFT_INK, SPECIAL_TAG, sanitizeFileName, type LegendItem } from './rosterCell';
+import { COUNT_ALERT, SHIFT_INK, SPECIAL_TAG, sanitizeFileName, type LegendItem } from './rosterCell';
 import { shiftTitle } from './shiftTitle';
 
 const SHIFT_LABEL: Record<ShiftCode, string> = { early: '早班', late: '晚班' };
@@ -62,8 +62,15 @@ export function buildPreLeaveSheet(view: PreLeaveView, mode: GridMode, opts: Pic
       cells: [
         { text: '休假人數', align: 'left', color: MUTED, size: smallFont, fill: HEAD_FILL },
         ...dates.map((d, i): SheetCell => {
-          const n = (role: 'pharmacist' | 'assistant') => view.people.filter((p) => p.role === role && p.cells[i]?.kind === 'leave').length;
-          return { text: `${n('pharmacist')}+${n('assistant')}`, color: MUTED, size: smallFont, fill: d.weekday >= 5 ? WEEKEND_FILL : HEAD_FILL, ruleLeft: i > 0 && d.weekday === 0 };
+          const c = leaveCountOn(view, i);
+          return {
+            text: c.over ? `${c.pharmacist}+${c.assistant}` : String(c.pharmacist + c.assistant),
+            color: c.over ? COUNT_ALERT.color : MUTED,
+            bold: c.over,
+            size: smallFont,
+            fill: c.over ? COUNT_ALERT.fill : d.weekday >= 5 ? WEEKEND_FILL : HEAD_FILL,
+            ruleLeft: i > 0 && d.weekday === 0,
+          };
         }),
       ],
     });
@@ -75,7 +82,8 @@ export function buildPreLeaveSheet(view: PreLeaveView, mode: GridMode, opts: Pic
     { label: '早／晚＝這天只上該班' },
     { label: '不排此班', swatch: { fill: UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch } },
     { label: '加＝加班報名' },
-    { label: '休假人數＝藥師+助理' },
+    { label: '休假人數：正常顯示總數，超過每日上限時顯示 藥師+助理' },
+    ...(dates.some((_, i) => leaveCountOn(view, i).over) ? [{ label: '休假人數異常', swatch: { fill: COUNT_ALERT.fill, char: '1+3' } } as LegendItem] : []),
     ...(['holiday', 'earlyOnly', 'overtime'] as const)
       .filter((k) => dates.some((d) => d.special?.kind === k))
       .map((k): LegendItem => ({ label: `${SPECIAL_TAG[k]}＝${SPECIAL_TITLE[k]}` })),

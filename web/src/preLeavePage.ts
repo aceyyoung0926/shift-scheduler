@@ -1,4 +1,4 @@
-import { preLeaveWarnings, type PreLeaveCell, type PreLeaveMark, type PreLeaveOvertime, type PreLeaveView } from '../../src/app/preLeave';
+import { leaveCountOn, preLeaveWarnings, type PreLeaveCell, type PreLeaveMark, type PreLeaveOvertime, type PreLeaveView } from '../../src/app/preLeave';
 import { monthParity } from '../../src/domain/appearance';
 import type { ShiftCode } from '../../src/domain/types';
 import { cellFace, clearOvertimeMark, closedReason, markOf, markRefusal, optimistic, optimisticOvertime, overtimeMark, overtimeRefusal, overtimeTaken, parseGridMode, SHIFT_NAME, specialLabel, colLit, rowLit, toggleHighlight, highlightAfterCellUse, type GridMode, type Highlight } from './preLeaveFace';
@@ -49,7 +49,6 @@ const mmdd = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 
  */
 export function preLeaveGridHtml(v: PreLeaveView, grid: ShiftCode, hl: Highlight = null): string {
   const warn = preLeaveWarnings(v);
-  const dayOver = new Set(warn.days.map((w) => `${w.date}/${w.role}`));
   const otOver = new Set(warn.overtime.map((w) => `${w.date}/${w.shift}`));
   const personOver = new Set(warn.people.map((w) => w.staffId));
   // A new week starts at every Monday column (the paper form's thick line).
@@ -107,19 +106,14 @@ export function preLeaveGridHtml(v: PreLeaveView, grid: ShiftCode, hl: Highlight
     })
     .join('');
 
-  // People off per day under the grid; red when over the daily cap.
-  const counts = (['pharmacist', 'assistant'] as const)
-    .map((role) => {
-      const cells = v.dates
-        .map((d, i) => {
-          const off = v.people.filter((p) => p.role === role && p.cells[i]?.kind === 'leave').length;
-          const bad = dayOver.has(`${d.date}/${role}`);
-          return `<td class="pl-cnt${bad ? ' pl-bad' : ''}${wk(i)}" title="${role === 'pharmacist' ? '藥師' : '助理'}休假 ${off}／上限 ${v.caps[role][i]}">${off}</td>`;
-        })
-        .join('');
-      return `<tr class="pl-count"><th class="pl-name">${role === 'pharmacist' ? '藥師休假' : '助理休假'}</th>${cells}</tr>`;
+  // People off per day under the grid: the total on a normal day; 藥師+助理 in red when either role is over its daily cap.
+  const counts = `<tr class="pl-count"><th class="pl-name">休假人數</th>${v.dates
+    .map((_, i) => {
+      const c = leaveCountOn(v, i);
+      const detail = `藥師休假 ${c.pharmacist}／上限 ${v.caps.pharmacist[i]}；助理休假 ${c.assistant}／上限 ${v.caps.assistant[i]}`;
+      return `<td class="pl-cnt${c.over ? ' pl-bad' : ''}${wk(i)}" title="${detail}">${c.over ? `${c.pharmacist}+${c.assistant}` : c.pharmacist + c.assistant}</td>`;
     })
-    .join('');
+    .join('')}</tr>`;
 
   const hasOt = v.dates.some((d) => d.overtimeQuota > 0 && d.special?.kind === 'overtime');
   const otRow = hasOt
@@ -260,7 +254,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
         }</p>
         <p class="pl-legend">${(["designated", "special", "annual"] as const).map((k) => `<span class="pl-key pl-${k}">${LEAVE_SHORT[k]}</span>${LEAVE_NAME[k]}`).join(" ")}（以上整天，兩格都標） <span class="pl-key pl-only pl-early">早</span>只上早班 <span class="pl-key pl-only pl-late">晚</span>只上晚班 <span class="pl-key pl-blocked">×</span>不排這個班 <span class="pl-key pl-overtime">加</span>加班（記在該班別的格子） <span class="pl-key pl-pending">虛線</span>待核准</p>
         ${specialSummary(v)}
-        <p class="fine">姓名旁「3/6」＝指定休假＋特休天數／每期上限（＋N＝年假，不計入上限）；格子下方＝當天藥師、助理休假人數，紅色＝超過每日上限。日期底色：紅＝國定假日、紫＝加班日、橘＝只開早班。</p>
+        <p class="fine">姓名旁「3/6」＝指定休假＋特休天數／每期上限（＋N＝年假，不計入上限）；格子下方＝當天休假總人數；超過每日上限（藥師、助理各有上限）時改紅字顯示「藥師+助理」。日期底色：紅＝國定假日、紫＝加班日、橘＝只開早班。</p>
       </section>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       <div class="pl-scroll${mode === 'all' ? '' : ' pl-single'}">
