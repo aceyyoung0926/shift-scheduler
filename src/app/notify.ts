@@ -172,7 +172,7 @@ function closeNotice(deps: Deps, w: RegistrationWindow, opts: ScheduleOptions): 
           `待核准：${o.pending.length} 筆`,
           `預定公佈：${when(w.publishesAt)}`,
           '',
-          `到 App 查看與排班：${opts.appUrl}`,
+          `到 App 查看（排班與發佈由主管執行）：${opts.appUrl}`,
         ].join('\n'),
       },
     },

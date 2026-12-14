@@ -275,7 +275,7 @@ describe('reviewing', () => {
     expect(boss.staff.map((s) => s.staffId)).toEqual(['a1', 'a2', 'a3']);
     const owner = data<AttendanceAdminView>(call('owner', 'adminAttendance', { month: '2026-12' }));
     expect(owner.pending.map((f) => f.staffId)).toEqual(['a3']);
-    expect(owner.staff).toEqual([]);
+    expect(owner.staff.map((s) => s.staffId)).toEqual(['a1', 'a2', 'a3']);
     expect(data<AttendanceAdminView>(call('boss', 'adminAttendance', { month: '2026-11' })).forms).toEqual([]);
     expect(error(call('a1', 'adminAttendance'))).toBe('FORBIDDEN');
 
@@ -334,9 +334,9 @@ describe('代填 by the 店長', () => {
     expect(f).toMatchObject({ status: 'ownerPending', proxy: true, decidedBy: null });
   });
 
-  it('is for the 店長 only, and needs a known colleague', () => {
+  it('lets the 主管 fill in too, but not a colleague, and needs a known colleague', () => {
     const { call, base } = setup();
-    expect(error(call('owner', 'adminFileAttendance', { ...base, staffId: 'a1', late: '08:00' }))).toBe('FORBIDDEN');
+    expect(data<AttendanceForm>(call('owner', 'adminFileAttendance', { ...base, staffId: 'a1', late: '08:00' }))).toMatchObject({ status: 'approved', proxy: true, decidedBy: 'owner@example.com' });
     expect(error(call('a2', 'adminFileAttendance', { ...base, staffId: 'a1', late: '08:00' }))).toBe('FORBIDDEN');
     expect(error(call('boss', 'adminFileAttendance', { ...base, staffId: 'zz', late: '08:00' }))).toBe('INVALID_INPUT');
     expect(data(call('boss', 'adminAttendanceDay', { staffId: 'a2', date: TUE }))).toMatchObject({ shifts: ['late'] });

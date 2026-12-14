@@ -205,12 +205,13 @@ const reviewActions: Record<string, Handler> = {
     decideBindingApproval(deps, viewer, { id: req.id, requestedAt: req.requestedAt, decision: req.decision }),
 };
 
-/** Auto-schedule (also re-running it over a draft): open to the 店長 and the 主管. */
+/** Auto-schedule (also re-running it over a draft) and publishing: the 主管 only (refused to the 店長 and colleagues). */
 const schedulerActions: Record<string, Handler> = {
   adminAutoSchedule: (deps, viewer, req) => autoSchedule(deps, viewer, req.periodId || undefined),
+  adminPublishRoster: (deps, viewer, req) => publishRoster(deps, viewer, req.periodId || undefined),
 };
 
-/** Changes only the 店長 may make (refused to the 主管). */
+/** Changes open to the 店長 and the 主管 (refused to colleagues). */
 const adminActions: Record<string, Handler> = {
   adminApproveLeaves: (deps, viewer, req) => decideLeaves(deps, viewer, list(req.leaveIds), true, req.periodId || undefined),
   adminRejectLeaves: (deps, viewer, req) => decideLeaves(deps, viewer, list(req.leaveIds), false, req.periodId || undefined),
@@ -221,7 +222,6 @@ const adminActions: Record<string, Handler> = {
   // from / to: staff ids; replace (both), add (to only) or remove (from only). makeup: "yes" = add as 補班.
   adminEditRoster: (deps, viewer, req) =>
     editRoster(deps, viewer, { periodId: req.periodId, date: req.date, shift: req.shift, from: req.from, to: req.to, makeup: req.makeup }),
-  adminPublishRoster: (deps, viewer, req) => publishRoster(deps, viewer, req.periodId || undefined),
   // payload: JSON-encoded ImportPayload; dryRun: "false" to write, anything else previews.
   adminImportPeriod: (deps, _viewer, req) =>
     importPeriod(deps, parsePayload<ImportPayload>(req.payload), req.dryRun !== 'false'),

@@ -73,6 +73,7 @@ const leave = (staffId: string, date: string, status: LeaveRequest['status'] = '
 });
 
 const manager: Viewer = { email: 'boss@example.com', staffId: null, name: '店長', isAdmin: true, isOwner: false };
+const owner: Viewer = { email: 'owner@example.com', staffId: null, name: '主管', isAdmin: true, isOwner: true };
 
 function setup(opts: { rules?: Record<string, string>; roster?: RosterEntry[]; leaves?: LeaveRequest[]; staff?: Staff[] } = {}) {
   const clock = new FixedClock('2026-12-22');
@@ -82,7 +83,7 @@ function setup(opts: { rules?: Record<string, string>; roster?: RosterEntry[]; l
     roster: opts.roster ?? [],
     leaves: opts.leaves ?? [],
     requirements: SMALL,
-    rules: { [MANAGER_EMAIL_RULE]: manager.email, '寄送 Email 通知': '是', ...opts.rules },
+    rules: { [MANAGER_EMAIL_RULE]: manager.email, [OWNER_EMAIL_RULE]: owner.email, '寄送 Email 通知': '是', ...opts.rules },
   });
   const mailer = new RecordingMailer();
   const deps: Deps = { repo, clock, identity: new FakeIdentityVerifier(), tokens: new MemoryTokenService(), mailer, appUrl: APP };
@@ -249,7 +250,7 @@ describe('publish', () => {
     const grid = call<PeriodGrid>('a1@example.com', 'periodGrid', { periodId: NEXT });
     expect(grid.ok).toBe(false);
 
-    const res = data(call<PublishResult>(manager.email, 'adminPublishRoster'));
+    const res = data(call<PublishResult>(owner.email, 'adminPublishRoster'));
     expect(res.dryRun).toBe(false);
     const after = data(call<WeekRoster>('a1@example.com', 'weekRoster', { week: NEXT }));
     expect(after.days.every((d) => d.early.length >= 2 && d.late.length >= 2)).toBe(true);
@@ -306,57 +307,62 @@ describe('access', () => {
     }
   });
 
-  it('the manager runs the whole flow through the API', () => {
+  it('the 主管 auto-schedules and publishes, the 店長 and the 主管 both edit by hand, through the API', () => {
     const { call } = setup();
     const d = data(call<DraftView>(manager.email, 'adminDraft'));
     expect(d.exists).toBe(false);
     expect(d.periods.map((p) => p.id)).toContain(NEXT);
-    const run = data(call<DraftView>(manager.email, 'adminAutoSchedule'));
+    const run = data(call<DraftView>(owner.email, 'adminAutoSchedule'));
     expect(run.violations).toEqual([]);
     const slot = slotOf(run, 'assistant');
     expect(data(call(manager.email, 'adminEditRoster', { date: slot.date, shift: slot.shift, from: slot.staffId }))).toBeTruthy();
-    expect(data(call<PublishResult>(manager.email, 'adminPublishRoster', { periodId: NEXT })).sent.length).toBe(6);
+    expect(data(call(owner.email, 'adminEditRoster', { date: slot.date, shift: slot.shift, to: slot.staffId }))).toBeTruthy();
+    expect(data(call<PublishResult>(owner.email, 'adminPublishRoster', { periodId: NEXT })).sent.length).toBe(6);
   });
 
-  it('the 主管 sees the draft and the leave page but every roster or leave change is refused', () => {
-    const owner = 'owner@example.com';
-    const { call, repo } = setup({ rules: { [OWNER_EMAIL_RULE]: owner }, leaves: [leave('a1', '2027-01-13', 'pending')] });
-    const draft = data(call<DraftView>(manager.email, 'adminAutoSchedule'));
+  it('the 店長 sees the draft but may not auto-schedule or publish; manual edits and leave work for both', () => {
+    const { call, repo } = setup({ leaves: [leave('a1', '2027-01-13', 'pending')] });
+    const draft = data(call<DraftView>(owner.email, 'adminAutoSchedule'));
 
-    const seen = data(call<DraftView>(owner, 'adminDraft', { periodId: NEXT }));
-    expect(seen.grid).toEqual(draft.grid);
-    expect(data(call<{ pending: unknown[] }>(owner, 'adminLeaveOverview')).pending).toHaveLength(1);
-    // The pending-approval banner is the 店長's job only.
+    expect(data(call<DraftView>(manager.email, 'adminDraft', { periodId: NEXT })).grid).toEqual(draft.grid);
+    expect(data(call<{ pending: unknown[] }>(owner.email, 'adminLeaveOverview')).pending).toHaveLength(1);
+    // Both the 店長 and the 主管 get the pending-approval banner (both approve leave).
     const kinds = (email: string) => data(call<{ kind: string }[]>(email, 'banners')).map((b) => b.kind);
     expect(kinds(manager.email)).toContain('pending');
-    expect(kinds(owner)).not.toContain('pending');
+    expect(kinds(owner.email)).toContain('pending');
 
-    const slot = slotOf(draft, 'assistant');
     const before = JSON.stringify(repo);
-    const tries: [string, Record<string, string>][] = [
-      ['adminEditRoster', { periodId: NEXT, date: slot.date, shift: slot.shift, from: slot.staffId }],
-      ['adminPublishRoster', { periodId: NEXT }],
-      ['adminApproveLeaves', { leaveIds: `${NEXT}-a1-2027-01-13` }],
-      ['adminRejectLeaves', { leaveIds: `${NEXT}-a1-2027-01-13` }],
-      ['adminRegisterLeaves', { staffId: 'a2', dates: '2027-01-14' }],
-      ['adminCancelLeaves', { leaveIds: `${NEXT}-a1-2027-01-13` }],
-    ];
-    for (const [action, params] of tries) {
-      expect([action, call(owner, action, params)]).toMatchObject([action, { ok: false, error: { code: 'FORBIDDEN' } }]);
+    for (const action of ['adminAutoSchedule', 'adminPublishRoster']) {
+      expect([action, call(manager.email, action, { periodId: NEXT })]).toMatchObject([action, { ok: false, error: { code: 'FORBIDDEN' } }]);
     }
     expect(JSON.stringify(repo)).toBe(before);
+
+    const slot = slotOf(draft, 'assistant');
+    const both: [string, Record<string, string>][] = [
+      ['adminEditRoster', { periodId: NEXT, date: slot.date, shift: slot.shift, from: slot.staffId }],
+      ['adminApproveLeaves', { leaveIds: `${NEXT}-a1-2027-01-13` }],
+      ['adminRegisterLeaves', { staffId: 'a2', dates: '2027-01-14' }],
+    ];
+    for (const [i, [action, params]] of both.entries()) {
+      // Each caller gets its own call: the first edit removes the slot, so the second works on what is left.
+      const who = i === 0 ? manager.email : owner.email;
+      expect([action, call(who, action, params).ok]).toEqual([action, true]);
+    }
+    for (const action of ['adminEditRoster', 'adminApproveLeaves', 'adminRejectLeaves', 'adminRegisterLeaves', 'adminCancelLeaves', 'adminImportPeriod']) {
+      expect([action, call('a1@example.com', action, {})]).toMatchObject([action, { ok: false, error: { code: 'FORBIDDEN' } }]);
+    }
   });
 });
 
 describe('auto-schedule roles', () => {
-  it('lets the 主管 run it (and re-run it), but not a colleague', () => {
-    const owner = 'owner@example.com';
-    const { call } = setup({ rules: { [OWNER_EMAIL_RULE]: owner } });
-    const first = data(call<DraftView>(owner, 'adminAutoSchedule', { periodId: NEXT }));
+  it('lets the 主管 run it (and re-run it) and publish, but not the 店長 or a colleague', () => {
+    const { call } = setup();
+    const first = data(call<DraftView>(owner.email, 'adminAutoSchedule', { periodId: NEXT }));
     expect(first.exists).toBe(true);
-    expect(call(owner, 'adminAutoSchedule', { periodId: NEXT })).toMatchObject({ ok: true });
-    // Publishing stays 店長-only.
-    expect(call(owner, 'adminPublishRoster', { periodId: NEXT })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    expect(call(owner.email, 'adminAutoSchedule', { periodId: NEXT })).toMatchObject({ ok: true });
+    expect(call(manager.email, 'adminAutoSchedule', { periodId: NEXT })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    expect(call(manager.email, 'adminPublishRoster', { periodId: NEXT })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    expect(call(owner.email, 'adminPublishRoster', { periodId: NEXT })).toMatchObject({ ok: true });
   });
 
   it('refuses a colleague', () => {

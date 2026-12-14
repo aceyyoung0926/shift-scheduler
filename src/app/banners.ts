@@ -53,8 +53,8 @@ export function getBanners(deps: Deps, viewer: Viewer): Banner[] {
     out.push({ kind: 'upcoming', text: `下期（${md(cw.startDate)} 起）休假登記 ${when(cw.opensAt)} 開放`, opens: null });
   }
 
-  // Only the 店長 approves; the 主管 can look at the leave page but not act.
-  if (viewer.isAdmin && !viewer.isOwner) {
+  // The 店長 and the 主管 both approve leave.
+  if (viewer.isAdmin) {
     const pending = getLeaveOverview(deps, mw.periodId).pending.length;
     if (pending) out.push({ kind: 'pending', text: `有 ${pending} 筆休假待核准`, opens: 'adminLeave' });
   }
@@ -74,13 +74,13 @@ export function getBanners(deps: Deps, viewer: Viewer): Banner[] {
   const phones = countApprovable(deps, viewer);
   if (phones) out.push({ kind: 'approval', text: `有 ${phones} 筆打卡手機待核准`, opens: 'bindingApproval' });
 
-  // 預存時數 below the Rules threshold: the person and the 店長 (who schedules 補班).
+  // 預存時數 below the Rules threshold: the person and the 店長 / 主管 (who schedule 補班).
   // Only the people concerned pay for the ledger (it reads the Punches tab, which is never cached).
-  const concerned = viewer.timeBank === true || (viewer.isAdmin && !viewer.isOwner);
+  const concerned = viewer.timeBank === true || viewer.isAdmin;
   const low = concerned ? lowAccounts(deps) : [];
   const mine = low.find((a) => a.staffId === viewer.staffId);
   if (mine) out.push({ kind: 'timeBank', text: `預存時數${balanceText(mine.balance)}，請和店長安排補班`, opens: 'timeBank' });
-  if (viewer.isAdmin && !viewer.isOwner) {
+  if (viewer.isAdmin) {
     const others = low.filter((a) => a.staffId !== viewer.staffId);
     if (others.length) {
       out.push({

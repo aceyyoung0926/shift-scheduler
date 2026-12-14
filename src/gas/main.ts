@@ -27,8 +27,8 @@ import { GoogleIdentityVerifier, HmacTokenService } from './googleAuth';
 import { SheetRepository, type ReadStats } from './SheetRepository';
 import { TabCache, forgetTab } from './tabCache';
 
-const MANAGER_EMAIL_NOTE = '這個 Google 帳號登入後有店長權限（排班、休假管理、核准）';
-const OWNER_EMAIL_NOTE = '這個 Google 帳號登入後是主管：可檢視店長的排班與休假管理頁，不能修改';
+const MANAGER_EMAIL_NOTE = '這個 Google 帳號登入後有店長權限（休假管理、手動改班表、匯入、核准；不能自動排班與發佈）';
+const OWNER_EMAIL_NOTE = '這個 Google 帳號登入後是主管：自動排班與發佈班表只有主管能做，店長能做的其他事（改班表、休假、匯入）也都能做';
 
 // Apps Script entry points. scripts/build-gas.mjs bundles this module and
 // exposes doGet / doPost / setupSheets as global functions.

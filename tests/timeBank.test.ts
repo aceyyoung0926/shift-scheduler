@@ -208,13 +208,13 @@ describe('店長 adjustments', () => {
     expect(repo.listAudit()[0].detail).toContain('-90 分：紙本結轉（欠）');
   });
 
-  it('requires a reason and whole non-zero minutes, an enabled person, and the 店長', () => {
+  it('requires a reason and whole non-zero minutes, an enabled person, and the 店長 or 主管', () => {
     const { call } = setup();
     expect(error(call('boss', 'adminAdjustTimeBank', { staffId: 't1', minutes: '30', reason: ' ' }))).toBe('INVALID_INPUT');
     expect(error(call('boss', 'adminAdjustTimeBank', { staffId: 't1', minutes: '1.5', reason: 'x' }))).toBe('INVALID_INPUT');
     expect(error(call('boss', 'adminAdjustTimeBank', { staffId: 't1', minutes: '0', reason: 'x' }))).toBe('INVALID_INPUT');
     expect(error(call('boss', 'adminAdjustTimeBank', { staffId: 't2', minutes: '30', reason: 'x' }))).toBe('INVALID_INPUT');
-    expect(error(call('owner', 'adminAdjustTimeBank', { staffId: 't1', minutes: '30', reason: 'x' }))).toBe('FORBIDDEN');
+    expect(call('owner', 'adminAdjustTimeBank', { staffId: 't1', minutes: '30', reason: 'x' }).ok).toBe(true);
     expect(error(call('t1', 'adminAdjustTimeBank', { staffId: 't1', minutes: '30', reason: 'x' }))).toBe('FORBIDDEN');
   });
 
@@ -229,12 +229,12 @@ describe('low balance reminders', () => {
   const banners = (s: ReturnType<typeof setup>, who: string) =>
     data<Banner[]>(s.call(who, 'banners')).filter((b) => b.kind === 'timeBank');
 
-  it('reminds the person and the 店長 below the Rules threshold, showing what is owed', () => {
+  it('reminds the person, the 店長 and the 主管 below the Rules threshold, showing what is owed', () => {
     const s = setup({ timeBank: [{ id: 'x', staffId: 't1', date: '2027-01-01', minutes: -30, reason: '結轉', actor: 'boss@example.com', at: '' }] });
     expect(banners(s, 't1')).toEqual([expect.objectContaining({ text: '預存時數欠 30 分鐘，請和店長安排補班', opens: 'timeBank' })]);
     expect(banners(s, 'boss')).toEqual([expect.objectContaining({ opens: 'adminTimeBank' })]);
     expect(banners(s, 'boss')[0].text).toContain('T1欠 30 分鐘');
-    expect(banners(s, 'owner')).toEqual([]);
+    expect(banners(s, 'owner')).toEqual([expect.objectContaining({ opens: 'adminTimeBank' })]);
     expect(banners(s, 't2')).toEqual([]);
   });
 
@@ -242,11 +242,11 @@ describe('low balance reminders', () => {
     const s = setup();
     const spy = vi.spyOn(s.repo, 'listPunches');
     banners(s, 't2');
-    banners(s, 'owner');
     expect(spy).not.toHaveBeenCalled();
     banners(s, 't1');
     banners(s, 'boss');
-    expect(spy).toHaveBeenCalledTimes(2);
+    banners(s, 'owner');
+    expect(spy).toHaveBeenCalledTimes(3);
   });
 
   it('stays quiet at or above the threshold', () => {
