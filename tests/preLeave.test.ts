@@ -121,12 +121,43 @@ describe('the empty period grid', () => {
     expect(cell).toMatchObject({ kind: 'leave', type: 'designated', status: 'active' });
   });
 
-  it('is for the 店長 to change; the 主管 may look; colleagues are refused', () => {
+  it('is filled by the 店長 and the 主管 alike; colleagues are refused', () => {
     const { call, set, view } = setup();
     expect(code(call('a1', 'adminPreLeave', { periodId: NEXT }))).toBe('FORBIDDEN');
     expect(code(set('a1', WED, 'designated', 'a2'))).toBe('FORBIDDEN');
     expect(view('owner').dates).toHaveLength(42);
-    expect(code(set('a1', WED, 'designated', 'owner'))).toBe('FORBIDDEN');
+    expect(code(set('a1', WED, 'designated', 'owner'))).toBe('OK');
+  });
+
+  it('lets the 主管 set and clear cells of every mark kind, audited as the 主管', () => {
+    const { set, repo, cellOf } = setup();
+    expect(code(set('a1', WED, 'designated', 'owner'))).toBe('OK');
+    expect(cellOf('a1', WED)).toMatchObject({ kind: 'leave', type: 'designated', status: 'approved' });
+    const audit = repo.listAudit().find((a) => a.target === `a1 ${WED}`)!;
+    expect(audit.actor).toBe('owner@example.com');
+    expect(set('a1', THU, 'earlyOnly', 'owner').ok).toBe(true);
+    expect(cellOf('a1', THU)).toMatchObject({ kind: 'only', shift: 'early' });
+    expect(set('a2', OT, 'overtimeEarly', 'owner').ok).toBe(true);
+    expect(cellOf('a2', OT)).toMatchObject({ kind: 'overtime' });
+    // clear them again
+    for (const [id, d] of [['a1', WED], ['a1', THU], ['a2', OT]] as const) {
+      expect(set(id, d, '', 'owner').ok).toBe(true);
+      expect(cellOf(id, d)).toBeNull();
+    }
+  });
+
+  it('keeps the 主管 view-only everywhere else (店長-only actions still refuse)', () => {
+    const { call } = setup();
+    expect(code(call('owner', 'adminAutoSchedule', { periodId: NEXT }))).toBe('FORBIDDEN');
+    expect(code(call('owner', 'adminRegisterLeaves', { staffId: 'a1', dates: WED, type: 'designated', periodId: NEXT }))).toBe('FORBIDDEN');
+    expect(code(call('owner', 'adminPublishRoster', { periodId: NEXT }))).toBe('FORBIDDEN');
+  });
+
+  it('a colleague cannot set a cell even for themselves; the 店長 is unchanged', () => {
+    const { set, cellOf } = setup();
+    expect(code(set('a1', WED, 'designated', 'a1'))).toBe('FORBIDDEN');
+    expect(cellOf('a1', WED)).toBeNull();
+    expect(code(set('a1', WED, 'designated', 'boss'))).toBe('OK');
   });
 });
 

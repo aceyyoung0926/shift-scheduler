@@ -51,6 +51,7 @@ export function showAdminLeavePage(
   api: AdminLeaveApi,
   onDone: () => void,
   readOnly = false,
+  onOpenPreLeave?: () => void,
 ): { refresh: () => Promise<void> } {
   let view: LeaveOverview | null = null;
   let notice = '';
@@ -137,7 +138,7 @@ export function showAdminLeavePage(
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>休假管理</h1><small>${mmdd(w.startDate)} – ${mmdd(w.endDate)}</small></div>
         ${userBadge()}</header>
-      <section class="panel"><p class="notice">${state}</p>${readOnly ? '<p class="fine">主管檢視模式：只能查看，不能修改。</p>' : ''}</section>
+      <section class="panel"><p class="notice">${state}</p>${onOpenPreLeave ? '<button class="primary small" data-open-pre-leave>預排休</button>' : ''}${readOnly ? '<p class="fine">主管檢視模式：只能查看，不能修改。</p>' : ''}</section>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       <section class="panel"><h2>待核准（${view.pending.length}）</h2>${pending}</section>
       <section class="panel"><h2>尚未登記（${view.notRegistered.length}）</h2>
@@ -203,6 +204,9 @@ export function showAdminLeavePage(
     if (t.hasAttribute('data-back')) {
       app.removeEventListener('click', onClick);
       onDone();
+    } else if (t.hasAttribute('data-open-pre-leave') && onOpenPreLeave) {
+      app.removeEventListener('click', onClick);
+      onOpenPreLeave();
     } else if (t.dataset.day) {
       const date = t.dataset.day;
       if (proxyStaff) {

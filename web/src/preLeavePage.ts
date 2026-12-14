@@ -61,7 +61,7 @@ function optimistic(mark: PreLeaveMark | ''): PreLeaveCell | null {
  * 預排休 (店長): the whole period on one grid. One tap on an empty cell = 休,
  * one tap on a filled cell clears it; a double tap, a long press, a right
  * click, or Shift+Enter opens the menu (休假 / 早班 / 晚班 / 特休 / 年假 / 加班 / 清除).
- * `readOnly` (the 主管): the same grid without any way to change it.
+ * `readOnly`: the same grid without any way to change it (no longer used for the 主管, who edits too).
  */
 export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () => void, readOnly = false): { refresh: () => Promise<void> } {
   let view: PreLeaveView | null = null;

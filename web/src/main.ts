@@ -236,6 +236,7 @@ function renderRoster(week: WeekRoster, keepScroll = false): void {
     ${isDemo ? '<p class="demo">示範資料（假名）</p>' : ''}
     ${syncHtml()}
     ${bannersHtml()}
+    ${preLeaveShortcutHtml()}
     ${week.notice ? `<p class="week-notice">${esc(week.notice)}</p>` : ''}
     ${summary}
     <main>${days}</main>
@@ -252,6 +253,17 @@ function renderRoster(week: WeekRoster, keepScroll = false): void {
   } else {
     toTop();
   }
+}
+
+/** The 預排休 grid (店長 and 主管 both edit it); also reachable from the 排班 and 休假管理 pages. */
+function openPreLeave(s: Session): void {
+  openSubPage((done) => showPreLeavePage(app, preLeaveApi(s), done).refresh);
+}
+
+/** A clearly labelled 預排休 entry on the 店長 / 主管 home screen (the footer button stays too). */
+function preLeaveShortcutHtml(): string {
+  if (!session?.viewer.isAdmin) return '';
+  return '<section class="panel"><button class="primary" data-pre-leave>預排休</button> <span class="fine">整期先排好大家的休假、早／晚班、加班</span></section>';
 }
 
 function footerHtml(): string {
@@ -367,7 +379,7 @@ function renderGrid(grid: PeriodGrid, keepScroll: boolean): void {
   const wrap0 = app.querySelector<HTMLElement>('.grid-wrap');
   const left = wrap0?.scrollLeft ?? 0;
   shownGrid = grid;
-  app.innerHTML = syncHtml() + bannersHtml() + gridHtml(grid) + statsTableHtml(grid) + footerHtml();
+  app.innerHTML = syncHtml() + bannersHtml() + preLeaveShortcutHtml() + gridHtml(grid) + statsTableHtml(grid) + footerHtml();
   const wrap = app.querySelector<HTMLElement>('.grid-wrap');
   if (keepScroll) {
     if (wrap) wrap.scrollLeft = left;
@@ -553,13 +565,12 @@ app.addEventListener('click', (e) => {
     openSubPage((done) => showLeavePage(app, leaveApi(s), done).refresh);
   } else if (t.hasAttribute('data-admin-leave') && session) {
     const s = session;
-    openSubPage((done) => showAdminLeavePage(app, adminLeaveApi(s), done, s.viewer.isOwner).refresh);
+    openSubPage((done) => showAdminLeavePage(app, adminLeaveApi(s), done, s.viewer.isOwner, () => openPreLeave(s)).refresh);
   } else if (t.hasAttribute('data-pre-leave') && session) {
-    const s = session;
-    openSubPage((done) => showPreLeavePage(app, preLeaveApi(s), done, s.viewer.isOwner).refresh);
+    openPreLeave(session);
   } else if (t.hasAttribute('data-admin-roster') && session) {
     const s = session;
-    openSubPage((done) => showAdminRosterPage(app, adminRosterApi(s), done, s.viewer.isOwner).refresh);
+    openSubPage((done) => showAdminRosterPage(app, adminRosterApi(s), done, s.viewer.isOwner, () => openPreLeave(s)).refresh);
   } else if (t.hasAttribute('data-attendance') && session) {
     const s = session;
     openSubPage((done) => showAttendancePage(app, attendanceApi(s), proofApi(s), done, s.viewer.isAdmin).refresh);
