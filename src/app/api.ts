@@ -14,10 +14,11 @@ import {
   registerLeave,
   registerLeaves,
 } from './leave';
-import { getPreLeave, setPreLeave, setPreLeaveAnnual } from './preLeave';
+import { getPreLeave, setPreLeave } from './preLeave';
 import { cancelOvertime, getDayOvertime, signupOvertime } from './overtime';
 import { cancelFor, decideLeaves, getLeaveOverview, registerFor } from './leaveAdmin';
-import { autoSchedule, editRoster, getDraft, publishRoster } from './rosterAdmin';
+import { autoSchedule, editRoster, getDraft, managedPeriod, publishRoster } from './rosterAdmin';
+import { fillAnnual, previewAnnualFill, setAnnual } from './annualLeave';
 import { getYearStats } from './yearStats';
 import {
   decideAttendance,
@@ -154,7 +155,7 @@ const adminViewActions: Record<string, Handler> = {
   adminListStaff: (deps) => deps.repo.listStaff(),
   adminLeaveOverview: (deps, _viewer, req) => getLeaveOverview(deps, req.periodId || undefined),
   // 預排休 grid of one period (default: the one being registered for). The 店長 and the 主管 both fill it.
-  adminPreLeave: (deps, viewer, req) => getPreLeave(deps, req.periodId || undefined, viewer.isOwner),
+  adminPreLeave: (deps, _viewer, req) => getPreLeave(deps, req.periodId || undefined),
   // 預排休 one cell: the 店長 AND the 主管 may set it (the audit actor is whoever is signed in).
   // mark: designated | special | annual | earlyOnly | lateOnly | overtimeEarly | overtimeLate; blank = clear.
   adminSetPreLeave: (deps, viewer, req) =>
@@ -212,8 +213,6 @@ const reviewActions: Record<string, Handler> = {
 /** Auto-schedule (also re-running it over a draft) and publishing: the 主管 only (refused to the 店長 and colleagues). */
 const schedulerActions: Record<string, Handler> = {
   adminAutoSchedule: (deps, viewer, req) => autoSchedule(deps, viewer, req.periodId || undefined),
-  // 剩餘年假天數 of one person for the period (days: whole number >= 0, blank = back to the default).
-  adminSetAnnualRemaining: (deps, viewer, req) => setPreLeaveAnnual(deps, viewer, { periodId: req.periodId || undefined, staffId: req.staffId, days: req.days }),
   adminPublishRoster: (deps, viewer, req) => publishRoster(deps, viewer, req.periodId || undefined),
 };
 
@@ -246,6 +245,13 @@ const ownerActions: Record<string, Handler> = {
   deleteOwnerAway: (deps, viewer, req) => deleteOwnerAway(deps, viewer, req.id),
   // settings: JSON of the colours / grid lines (validated: #rrggbb, allow-listed choices); blank = restore the defaults.
   saveAppearance: (deps, viewer, req) => saveAppearance(deps, viewer, req.settings),
+  // 年假 (休假統計 page): 剩餘年假天數 (days: whole number >= 0, blank = back to the automatic value) and / or 本季保留 (reserve: yes | no).
+  adminSetAnnual: (deps, viewer, req) =>
+    setAnnual(deps, viewer, managedPeriod(deps, req.periodId || undefined), { staffId: req.staffId, days: req.days, reserve: req.reserve }),
+  // 補排年假 (title-bar button on the 排班 page, draft only): the popup's list, then the write.
+  adminAnnualFillPreview: (deps, _viewer, req) => previewAnnualFill(deps, managedPeriod(deps, req.periodId || undefined)),
+  // fill: JSON {staffId: days}; each days 0 … that person's 待補.
+  adminFillAnnual: (deps, viewer, req) => fillAnnual(deps, viewer, managedPeriod(deps, req.periodId || undefined), parseFill(req.fill)),
 };
 
 /**
@@ -269,6 +275,16 @@ const actAsActions: Record<string, Handler> = {
     return null;
   },
 };
+
+function parseFill(raw: string | undefined): Record<string, number> {
+  const value = parsePayload<Record<string, unknown>>(raw);
+  const out: Record<string, number> = {};
+  for (const [id, n] of Object.entries(value)) {
+    if (typeof n !== 'number') throw new AppError('INVALID_INPUT', 'fill 的天數要是數字');
+    out[id] = n;
+  }
+  return out;
+}
 
 function parsePayload<T>(raw: string | undefined): T {
   try {

@@ -85,13 +85,17 @@ export interface LeaveRequest {
 export const AUTO_ANNUAL_SOURCE = '自動分配年假';
 
 /**
- * 剩餘年假天數 of one person for one period (AnnualQuota tab): the 年假 days the person still has. A missing row
- * means the Rules default (預設剩餘年假天數, 2); an explicit 0 turns auto placement off for that person.
+ * One person's 年假 settings for one 年假季 (AnnualQuota tab, 期別 column = the season key, see
+ * `annualSeasonKey`). `days` = the 主管's override of 剩餘年假天數, stored as a signed ADJUSTMENT to the
+ * automatic value (剩餘 = max(0, 2 − 年假 days the system holds outside the shown period + days)), so the override
+ * keeps its meaning when 年假 days are added later or another period of the season is shown. `reserve` = 本季保留
+ * (no 補排 this season).
  */
 export interface AnnualQuota {
-  periodId: string;
+  season: string;
   staffId: string;
   days: number;
+  reserve: boolean;
 }
 
 /**

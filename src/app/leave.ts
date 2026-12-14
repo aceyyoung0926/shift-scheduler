@@ -12,7 +12,7 @@ import {
   type Staff,
 } from '../domain/types';
 import type { Viewer } from './auth';
-import { annualAccounts } from './annualLeave';
+import { annualRows, seasonFor } from './annualLeave';
 import { AppError } from './errors';
 import type { AuditEntry, Deps } from './ports';
 import { loadRules, type Rules } from './rules';
@@ -123,14 +123,15 @@ export interface RegistrationView {
   designatedUsed: number;
   designatedCap: number;
   /** The viewer's own 年假 account for the period (read only; null for someone not on the roster). */
-  annual: { remaining: number; manual: number; auto: number } | null;
+  annual: { remaining: number; scheduled: number; reserve: boolean } | null;
   days: DayStatus[];
 }
 
 function ownAnnual(deps: Deps, viewer: Viewer, window: RegistrationWindow): RegistrationView['annual'] {
   const me = deps.repo.listStaff().find((s) => s.id === viewer.staffId);
-  const a = me && isRostered(me) ? annualAccounts(deps, window.periodId, window.startDate, window.endDate, [me]).get(me.id) : undefined;
-  return a ? { remaining: a.remaining, manual: a.manual, auto: a.auto } : null;
+  const period = { id: window.periodId, startDate: window.startDate, endDate: window.endDate };
+  const a = me && isRostered(me) && seasonFor(deps, period) ? annualRows(deps, period, [me])[0] : undefined;
+  return a ? { remaining: a.remaining, scheduled: a.scheduled, reserve: a.reserve } : null;
 }
 
 /** Calendar for the viewer's role: per-day usage against the cap, and own leave. */

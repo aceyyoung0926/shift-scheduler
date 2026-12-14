@@ -75,7 +75,7 @@ describe('computePeriodStats', () => {
       leave('a1', DATES[5], 'special'),
       leave('a1', DATES[12], 'annual'),
       leave('a1', DATES[13], 'annual'),
-      leave('a1', DATES[19], 'designated', 'active'), // 指定休假 does not lower the target
+      leave('a1', DATES[19], 'designated', 'active'), // 指定休假 does not lower a WEEK's target (only the period total)
     ];
     const row = stats(roster, { leaves });
     expect(row.weeks.slice(0, 3).map((w) => [w.days, w.target, w.mark])).toEqual([
@@ -144,12 +144,13 @@ describe('regular days against 每期上班天數 (加班 on top) and the 請假
     expect(row).toMatchObject({ totalDays: 31, regularDays: 30, targetDays: 30, totalMark: null, overtimeDays: 1 });
   });
 
-  it('marks fewer regular days red (low) and more orange (high); 特休／年假 lower the target, 指定休假 does not', () => {
+  it('marks fewer regular days red (low) and more orange (high); every leave kind lowers the target', () => {
     const base = regular30.map((d) => on('a1', d));
     expect(stats(base.slice(1), { specials: OT, periodDays: 30 })).toMatchObject({ regularDays: 29, targetDays: 30, totalMark: 'low' });
     expect(stats([...base, on('a1', '2027-02-13')], { specials: OT, periodDays: 30 })).toMatchObject({ regularDays: 31, totalMark: 'high' });
     const leaves = [leave('a1', '2027-03-01', 'annual'), leave('a1', '2027-03-02', 'special'), leave('a1', '2027-03-03', 'designated')];
-    expect(stats(base, { specials: OT, periodDays: 30, leaves }).targetDays).toBe(28);
+    expect(stats(base, { specials: OT, periodDays: 30, leaves }).targetDays).toBe(27); // 年假 + 特休 + 指定休假
+    expect(stats(base, { specials: OT, periodDays: 30, leaves, periodDeductDesignated: false }).targetDays).toBe(28); // the Rules switch back to 特休／年假 only
     expect(stats(base, { specials: OT }).targetDays).toBeNull(); // no per-period rule given
     expect(stats(base, { specials: OT }).totalMark).toBeNull();
   });

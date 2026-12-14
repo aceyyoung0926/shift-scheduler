@@ -15,7 +15,9 @@ import {
   type LeaveStatKind,
   type SickTotals,
 } from './formStats';
+import { getAnnualSection, type AnnualSection } from './annualLeave';
 import type { Deps } from './ports';
+import { managedPeriod } from './rosterAdmin';
 import { loadRules } from './rules';
 
 export interface YearRow {
@@ -78,6 +80,8 @@ export interface YearStats {
   /** Same people as rows, in Staff-sheet order (pharmacists first). */
   leave: LeaveStatRow[];
   attendance: AttendanceStatRow[];
+  /** 年假 section of the 請假 tab (the period being scheduled; colleagues: own row only). */
+  annual: AnnualSection;
 }
 
 const ROLE_ORDER: Record<Role, number> = { pharmacist: 0, assistant: 1 };
@@ -186,7 +190,7 @@ export function getYearStats(deps: Deps, viewer: Viewer, input: { year?: string;
   }));
 
   const through = roster.reduce<IsoDate | null>((max, e) => (max === null || e.date > max ? e.date : max), null);
-  return { year, month, owner: viewer.isOwner, years: [...years].sort((a, b) => a - b), through, rows, leave, attendance };
+  return { year, month, owner: viewer.isOwner, years: [...years].sort((a, b) => a - b), through, rows, leave, attendance, annual: getAnnualSection(deps, viewer, managedPeriod(deps, undefined)) };
 }
 
 const ROLE_LABEL: Record<Role, string> = { pharmacist: '藥師', assistant: '助理' };

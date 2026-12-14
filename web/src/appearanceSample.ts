@@ -75,7 +75,7 @@ export function samplePreLeave(): PreLeaveView {
       return null;
     });
     const overtime: (PreLeaveOvertime | null)[] = dates.map((_, di) => (pi === 4 && di === 11 ? { early: 'o1', late: null } : null));
-    return { staffId: p.id, name: p.name, shortName: p.short, role: p.role, allowedShifts: ['early', 'late'], cells, overtime, annual: { remaining: 2, isDefault: true, manual: cells.filter((c) => c?.kind === 'leave' && c.type === 'annual').length, auto: 0, toPlace: 0, over: false } };
+    return { staffId: p.id, name: p.name, shortName: p.short, role: p.role, allowedShifts: ['early', 'late'], cells, overtime };
   });
   return {
     window: { periodId: START, startDate: START, endDate: dates[dates.length - 1], opensAt: 0, closesAt: 0, publishesAt: 0, state: 'open' },
@@ -91,7 +91,5 @@ export function samplePreLeave(): PreLeaveView {
     caps: { pharmacist: dates.map(() => 1), assistant: dates.map(() => 2) },
     designatedCap: 6,
     lateCap: 4,
-    annualDefault: 2,
-    canSetAnnual: false,
   };
 }

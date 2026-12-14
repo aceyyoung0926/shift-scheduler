@@ -16,8 +16,8 @@ import type { PeriodGrid } from '../../src/app/getPeriodGrid';
 import type { ImportPayload, ImportResult } from '../../src/app/importPeriod';
 import type { BatchResult, DayEntry, RegistrationView } from '../../src/app/leave';
 import type { LeaveOverview } from '../../src/app/leaveAdmin';
-import type { AnnualAccount } from '../../src/app/annualLeave';
 import type { PreLeaveCell, PreLeaveMark, PreLeaveOvertime, PreLeaveView } from '../../src/app/preLeave';
+import type { AnnualFillPlan, AnnualFillResult, AnnualRow } from '../../src/app/annualLeave';
 import type { DraftView, EditResult, PublishResult } from '../../src/app/rosterAdmin';
 import type { WeekRoster } from '../../src/app/getWeekRoster';
 import type { YearStats } from '../../src/app/yearStats';
@@ -284,8 +284,6 @@ export const preLeaveApi = (session: Session) => ({
   view: (periodId?: string) => call<PreLeaveView>({ action: 'adminPreLeave', token: session.token, periodId }),
   set: (p: { periodId: string; staffId: string; date: string; mark: PreLeaveMark | '' }) =>
     call<{ cell: PreLeaveCell | null; overtime: PreLeaveOvertime | null }>({ action: 'adminSetPreLeave', token: session.token, ...p }),
-  setAnnual: (p: { periodId: string; staffId: string; days: number }) =>
-    call<AnnualAccount>({ action: 'adminSetAnnualRemaining', token: session.token, ...p, days: String(p.days) }),
 });
 
 export const adminRosterApi = (session: Session) => ({
@@ -294,6 +292,14 @@ export const adminRosterApi = (session: Session) => ({
   edit: (p: { periodId: string; date: string; shift: ShiftCode; from?: string; to?: string; makeup?: 'yes' }) =>
     call<EditResult>({ action: 'adminEditRoster', token: session.token, ...p }),
   publish: (periodId: string) => call<PublishResult>({ action: 'adminPublishRoster', token: session.token, periodId }),
+  annualPreview: (periodId: string) => call<AnnualFillPlan>({ action: 'adminAnnualFillPreview', token: session.token, periodId }),
+  fillAnnual: (periodId: string, fill: Record<string, number>) =>
+    call<AnnualFillResult>({ action: 'adminFillAnnual', token: session.token, periodId, fill: JSON.stringify(fill) }),
+});
+
+export const annualApi = (session: Session) => ({
+  set: (p: { periodId: string; staffId: string; days?: string; reserve?: 'yes' | 'no' }) =>
+    call<AnnualRow>({ action: 'adminSetAnnual', token: session.token, ...p }),
 });
 
 export const attendanceApi = (session: Session) => ({

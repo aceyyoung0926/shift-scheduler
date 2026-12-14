@@ -10,7 +10,9 @@ import { input, leave, person } from './fixtures';
 
 const START = '2027-01-11'; // the real period: 2027-01-11 – 2027-02-21
 const OPTS = { maxIterations: 40_000, patience: 12_000 };
-const RULES = { maxDaysPerWeek: 6, maxConsecutiveDays: 6, targetDaysPerWeek: 5, minDaysPerWeek: 4, lateShiftCap: 4, periodDays: 30 };
+const RULES = { maxDaysPerWeek: 6, maxConsecutiveDays: 6, targetDaysPerWeek: 5, minDaysPerWeek: 4, lateShiftCap: 4, periodDays: 30, periodDeductDesignated: false };
+// The six-week team tests keep 6 指定休假 per person, which only the old reading (特休／年假 only) leaves room for; the
+// every-leave-day reading has its own tests in periodTarget.test.ts.
 
 // Shaped like the real team: 3 pharmacists, 9 assistants (3 early-only incl. the s12 shape, 1 late-only).
 const TEAM12: Staff[] = [
@@ -57,16 +59,16 @@ describe('每期上班天數: exact regular days per person, 加班 on top (s12 
     { date: '2027-02-06', shift: 'early', staffId: 's12' }, // 初一
     { date: '2027-02-06', shift: 'early', staffId: 's04' },
   ];
-  const TARGET: Record<string, number> = { s03: 28, s09: 28 }; // 30 − 2 年假; everyone else 30
+  const TARGET: Record<string, number> = { s03: 26, s09: 26 }; // 30 − 2 (初一／初二) − 2 年假; everyone else 28
 
-  it.each([1, 2, 3])('seed %i: every person works exactly 30 − 特休／年假 regular days, 加班 days are extra', (seed) => {
+  it.each([1, 2, 3])('seed %i: every person works exactly 30 − 2 − 特休／年假 regular days, 加班 days are extra', (seed) => {
     const inp = input({ startDate: START, staff: TEAM12, leaves: leavesFor(seed, OT), specialDays: SPECIAL, overtime: OT, rules: RULES, seed });
     const res = schedule(inp, OPTS);
     const rows = TEAM12.map((s) => ({ id: s.id, ...counts(res.assignments, s.id) }));
-    for (const r of rows) expect(r.regular, `${r.id} regular`).toBe(TARGET[r.id] ?? 30);
-    // s12: 30 regular + 1 加班 = 31 is correct, not a bug.
-    expect(rows.find((r) => r.id === 's12')).toMatchObject({ regular: 30, overtime: 1, total: 31 });
-    expect(rows.find((r) => r.id === 's04')).toMatchObject({ regular: 30, overtime: 1, total: 31 });
+    for (const r of rows) expect(r.regular, `${r.id} regular`).toBe(TARGET[r.id] ?? 28);
+    // s12: 28 regular + 1 加班 = 29 is correct, not a bug (the 加班 on 初一 changes nothing).
+    expect(rows.find((r) => r.id === 's12')).toMatchObject({ regular: 28, overtime: 1, total: 29 });
+    expect(rows.find((r) => r.id === 's04')).toMatchObject({ regular: 28, overtime: 1, total: 29 });
     const violations = checkRoster(inp, res.assignments);
     expect(violations).toEqual([]);
     // Weekly counts stay inside the flexible 4–6 band (less 年假 weeks).
@@ -144,10 +146,10 @@ describe('checkRoster: 每期上班天數 and the weekly band', () => {
     expect(v[0].message).toContain('這週只排 2 天，低於每週下限 4 天');
   });
 
-  it('加班 days are never counted: 30 regular + 1 加班 is quiet, and 特休／年假 lower the target', () => {
+  it('加班 days are never counted: 28 regular + 1 加班 is quiet, and 特休／年假 lower the target', () => {
     const s = new RosterState(input({ startDate: START, staff: TEAM12, leaves: [{ ...leave('s03', START), type: 'annual' }, { ...leave('s03', addDays(START, 1)), type: 'special' }, leave('s03', addDays(START, 2))], specialDays: SPECIAL, rules: RULES }));
-    expect(s.periodTarget('s03')).toBe(28); // 指定休假 does not lower it
-    expect(s.periodTarget('s01')).toBe(30);
+    expect(s.periodTarget('s03')).toBe(26); // 30 − 2 (特休, 年假) − 2 (初一／初二); 指定休假 is switched off here
+    expect(s.periodTarget('s01')).toBe(28);
     const o = new RosterState(input({ startDate: START, staff: TEAM12, specialDays: SPECIAL, rules: RULES, overtime: [{ date: '2027-02-06', shift: 'early', staffId: 's12' }] }));
     o.assign({ date: '2027-02-06', shift: 'early', staffId: 's12' });
     expect(o.regularDays('s12')).toBe(0);

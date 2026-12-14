@@ -30,10 +30,12 @@ export interface SchedulerRules {
   lateShiftCap?: number;
   /**
    * 每期上班天數 for this period (already scaled to its length): each person works exactly this many regular
-   * (non-overtime-day) days less their 特休／年假 days. Hard: never more (the scheduler), and the checker reports
+   * (non-overtime-day) days less all their leave days (and 2 for 初一／初二). Hard: never more (the scheduler), and the checker reports
    * more or fewer. Absent = no per-period rule. 加班 days are on top and never count.
    */
   periodDays?: number;
+  /** Do 指定休假 days lower the 每期上班天數 target too? Absent = yes (every leave day counts); false = only 特休／年假. */
+  periodDeductDesignated?: boolean;
   /**
    * Fewest regular days in a week (soft, with the week limit as the top of the band): a week may run from
    * target − (targetDaysPerWeek − minDaysPerWeek) up to the limit; the period total is what is hard. Absent = no band.
