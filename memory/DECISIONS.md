@@ -150,3 +150,7 @@
 - `requestedAt` must round-trip byte for byte (the host compares text), so a date-time cell is converted back with `toISOString()` (milliseconds kept), unlike `stamp()` used for PhoneBindings which cuts to seconds.
 - Approver ids are Rules, not Staff columns: `手機核准人（Staff id，逗號分隔）` + `主管打卡 id` (the 主管 is not a Staff row). `Viewer.approverId` is set only for listed people and is what `decidedBy` carries. Rules mirror the host: first phone = any approver but not for themself, change = 主管 only. The host enforces again.
 - Pinned banner: kind `approval`, rendered outside the banner list as a sticky button (the slot wrapper is `display: contents` so it sticks against #app, not the short list). Home page only, like the other banners.
+
+## 2026-12-14 預排休 grid
+- Caps follow the existing 店長 代登記: accepted and approved, never refused; the page shows red warnings (preLeaveWarnings, shared by page and tests). 6-day cap counts 指定休假 + 特休 together (owner decision 2026-12-14, plan §4.2 updated; countsTowardCap in leave.ts); 年假 uncounted, shown as +N. No monthly weekend-off rule exists in Rules/plan, so none is shown.
+- 早班 only = Unavailable row for the late shift (and vice versa); refused for people who already work one shift. A cell holds one mark; changing it cancels the old one (audited). Locks are not reentrant on GAS, so preLeave builds LeaveTx itself inside its own runExclusive instead of using inLeaveTx.

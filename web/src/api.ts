@@ -15,6 +15,7 @@ import type { PeriodGrid } from '../../src/app/getPeriodGrid';
 import type { ImportPayload, ImportResult } from '../../src/app/importPeriod';
 import type { BatchResult, DayEntry, RegistrationView } from '../../src/app/leave';
 import type { LeaveOverview } from '../../src/app/leaveAdmin';
+import type { PreLeaveCell, PreLeaveMark, PreLeaveView } from '../../src/app/preLeave';
 import type { DraftView, EditResult, PublishResult } from '../../src/app/rosterAdmin';
 import type { WeekRoster } from '../../src/app/getWeekRoster';
 import type { YearStats } from '../../src/app/yearStats';
@@ -205,6 +206,12 @@ export const adminLeaveApi = (session: Session) => ({
   registerFor: (staffId: string, dates: string[], type: LeaveType) =>
     call<BatchResult[]>({ action: 'adminRegisterLeaves', token: session.token, staffId, dates: dates.join(','), type }),
   cancelFor: (ids: string[]) => call<BatchResult[]>({ action: 'adminCancelLeaves', token: session.token, leaveIds: ids.join(',') }),
+});
+
+export const preLeaveApi = (session: Session) => ({
+  view: (periodId?: string) => call<PreLeaveView>({ action: 'adminPreLeave', token: session.token, periodId }),
+  set: (p: { periodId: string; staffId: string; date: string; mark: PreLeaveMark | '' }) =>
+    call<{ cell: PreLeaveCell | null }>({ action: 'adminSetPreLeave', token: session.token, ...p }),
 });
 
 export const adminRosterApi = (session: Session) => ({

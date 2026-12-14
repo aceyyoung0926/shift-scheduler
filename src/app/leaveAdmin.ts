@@ -90,7 +90,7 @@ export function getLeaveOverview(deps: Deps, periodId?: string): LeaveOverview {
       staffId: s.id,
       name: s.name,
       role: s.role,
-      designated: mine.filter((l) => l.type === 'designated').length,
+      designated: mine.filter((l) => l.type === 'designated' || l.type === 'special').length,
       special: mine.filter((l) => l.type === 'special').length,
       annual: mine.filter((l) => l.type === 'annual').length,
       pending: mine.filter((l) => l.status === 'pending').length,

@@ -170,7 +170,7 @@ export function getRegistration(deps: Deps, viewer: Viewer): RegistrationView {
 
   return {
     window,
-    designatedUsed: leaves.filter((l) => l.staffId === viewer.staffId && l.type === 'designated').length,
+    designatedUsed: leaves.filter((l) => l.staffId === viewer.staffId && countsTowardCap(l.type)).length,
     designatedCap: rules.num('每期指定休假上限'),
     days,
   };
@@ -226,6 +226,8 @@ export interface BatchResult {
 }
 
 const LEAVE_TYPES: readonly LeaveType[] = ['designated', 'special', 'annual'];
+/** 每期 6 天上限 counts 指定休假 and 特休 together (年假 is not counted, plan §4.2). */
+export const countsTowardCap = (type: LeaveType): boolean => type === 'designated' || type === 'special';
 const TYPE_NAME: Record<LeaveType, string> = { designated: '指定休假', special: '特休', annual: '年假' };
 const STATUS_NAME: Record<LeaveStatus, string> = {
   active: '有效',
@@ -327,7 +329,7 @@ export class LeaveTx {
       const taken = this.active.filter((l) => l.date === date && this.staff.get(l.staffId)?.role === person.role).length;
       if (taken >= dailyCap(this.rules, person.role, date)) throw new AppError('FULL', `${md(date)} 已額滿，請找店長`);
     }
-    const used = this.active.filter((l) => l.staffId === staffId && l.type === 'designated').length;
+    const used = this.active.filter((l) => l.staffId === staffId && countsTowardCap(l.type)).length;
     const status: LeaveStatus = byManager
       ? 'approved'
       : type !== 'designated' || used >= this.rules.num('每期指定休假上限')
