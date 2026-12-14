@@ -1,4 +1,4 @@
-import { annualWarningText } from '../../src/app/annualLeave';
+import type { AnnualFillPlan, AnnualFillResult } from '../../src/app/annualLeave';
 import type { DraftView, EditResult, PublishResult } from '../../src/app/rosterAdmin';
 import { weekdayIndex } from '../../src/domain/dates';
 import type { PeriodStatus, ShiftCode } from '../../src/domain/types';
@@ -7,7 +7,7 @@ import type { Flag, Violation } from '../../src/scheduler/types';
 import { gridTableHtml, legendHtml } from './grid';
 import { legendItems } from './rosterCell';
 import { fitRosterGrid, onViewportChange } from './fitGrid';
-import { gridSource, rosterToolClick, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, setPageCtrlPrint } from './rosterTools';
+import { annualFillDialogHtml, clampFillDays, gridSource, rosterToolClick, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, setPageCtrlPrint } from './rosterTools';
 import { statsTableHtml } from './stats';
 import { toTop, userBadge } from './ui';
 
@@ -21,6 +21,9 @@ export interface AdminRosterApi {
   autoSchedule(periodId: string): Promise<DraftView>;
   edit(p: { periodId: string; date: string; shift: ShiftCode; from?: string; to?: string; makeup?: 'yes' }): Promise<EditResult>;
   publish(periodId: string): Promise<PublishResult>;
+  /** 補排年假 (主管): the popup's rows, then the write. */
+  annualPreview(periodId: string): Promise<AnnualFillPlan>;
+  fillAnnual(periodId: string, fill: Record<string, number>): Promise<AnnualFillResult>;
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -55,6 +58,8 @@ export function showAdminRosterPage(
   let confirming: 'auto' | 'publish' | null = null;
   /** Result of the last cell edit, shown at the bottom so the grid stays where it is. */
   let toast = '';
+  /** The 補排年假 popup (null = closed). */
+  let fillRows: AnnualFillPlan['rows'] | null = null;
 
   const nameOf = (id: string) => view?.staff.find((s) => s.id === id)?.name ?? id;
 
@@ -188,6 +193,7 @@ export function showAdminRosterPage(
           <h2>軟規則標記（${view.flags.length}）</h2>${flags}</section>
         ${statsTableHtml(view.grid)}`
         : `<section class="panel"><p class="fine">這一期還沒有班表。主管按「自動排班」產生草稿。</p></section>`}
+      ${fillRows ? annualFillDialogHtml(fillRows, !!busy) : ''}
       ${editBar() || (toast ? `<div class="pick-bar edit-bar"><div>${toast}</div><button class="link" data-toast-close>關閉</button></div>` : '')}`;
     const wrap = app.querySelector('.grid-wrap');
     fit();
@@ -304,8 +310,41 @@ export function showAdminRosterPage(
       selected = null;
       void run('自動排班中…（最多約 1 分鐘）', async () => {
         view = await api.autoSchedule(pid);
-        const annual = (view.annualWarnings ?? []).map((w) => `<li>${esc(annualWarningText(pid, w))}</li>`).join('');
-        return `<p class="ok">已產生草稿：缺口 ${view.gaps.length} 個、違規 ${view.violations.length} 個。</p>${annual ? `<p class="fine">年假提醒：</p><ul class="issues">${annual}</ul>` : ''}`;
+        return `<p class="ok">已產生草稿：缺口 ${view.gaps.length} 個、違規 ${view.violations.length} 個。</p>`;
+      });
+    } else if (t.hasAttribute('data-fill-annual')) {
+      if (!canSchedule || busy) return;
+      const pid = view.period.id;
+      selected = null;
+      confirming = null;
+      void api
+        .annualPreview(pid)
+        .then((plan) => {
+          fillRows = plan.rows;
+          render();
+        })
+        .catch((err) => {
+          notice = `<p class="error">${esc((err as Error).message)}</p>`;
+          render(true);
+        });
+    } else if (t.hasAttribute('data-fill-close')) {
+      if (e.target !== t || busy) return; // a click inside the dialog must not close it
+      fillRows = null;
+      render();
+    } else if (t.hasAttribute('data-fill-confirm') && fillRows) {
+      const fill: Record<string, number> = {};
+      for (const input of app.querySelectorAll<HTMLInputElement>('input[data-fill-days]')) {
+        const n = clampFillDays(input.value, Number(input.dataset.fillMax));
+        if (n > 0) fill[input.dataset.fillDays!] = n;
+      }
+      const pid = view.period.id;
+      fillRows = null;
+      void run('補排年假中…', async () => {
+        const res = await api.fillAnnual(pid, fill);
+        view = await api.draft(pid);
+        const lines = res.placed.map((x) => `<li>${esc(x.name)}：${mdw(x.date)}</li>`).join('');
+        const short = res.shortfalls.map((x) => `<li>${esc(x.name)}：要補 ${x.wanted} 天，只找到 ${x.placed} 天可以補（其餘日子上班人數不夠）</li>`).join('');
+        return `<p class="ok">${res.placed.length ? `已補排 ${res.placed.length} 天年假。` : '沒有補排任何年假。'}</p>${lines ? `<ul class="issues">${lines}</ul>` : ''}${short ? `<p class="over-note">沒補滿：</p><ul class="issues">${short}</ul>` : ''}`;
       });
     } else if (t.hasAttribute('data-publish')) {
       if (confirming !== 'publish') {

@@ -92,12 +92,12 @@ export class InMemoryRepository implements Repository {
     return (this.data.leaves ?? []).filter((l) => l.date >= from && l.date <= to);
   }
 
-  listAnnualQuota(periodId: string): AnnualQuota[] {
-    return (this.data.annualQuota ?? []).filter((q) => q.periodId === periodId).map((q) => ({ ...q }));
+  listAnnualQuota(season: string): AnnualQuota[] {
+    return (this.data.annualQuota ?? []).filter((q) => q.season === season).map((q) => ({ ...q }));
   }
 
-  replacePeriodAnnualQuota(periodId: string, items: AnnualQuota[]): void {
-    this.data.annualQuota = [...(this.data.annualQuota ?? []).filter((q) => q.periodId !== periodId), ...items.map((q) => ({ ...q }))];
+  replaceSeasonAnnualQuota(season: string, items: AnnualQuota[]): void {
+    this.data.annualQuota = [...(this.data.annualQuota ?? []).filter((q) => q.season !== season), ...items.map((q) => ({ ...q }))];
   }
 
   listUnavailability(from: IsoDate, to: IsoDate): ShiftUnavailability[] {

@@ -334,7 +334,7 @@ export function buildStatsSheet(grid: PeriodGrid, opts: Pick<SheetOptions, 'draf
     [
       { label: '低於每週彈性下限（每週 4–6 天可彈性調整、以每期總天數為準）', swatch: { fill: LOW.fill } },
       { label: '達每週上限', swatch: { fill: HIGH.fill } },
-      { label: '正規／目標：本期正規班天數對每期上班天數扣特休、年假（紅＝少、橘＝多）' },
+      { label: '正規／目標：本期正規班天數對每期上班天數扣本期休假與初一初二的 2 天（紅＝少、橘＝多）' },
       { label: '請假＝指定休假＋特休＋年假' },
       { label: '每週天數含加班日' },
       { label: '週末不含國定假日與加班日' },

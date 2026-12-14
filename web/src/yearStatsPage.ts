@@ -8,6 +8,7 @@ import {
   type YearRow,
   type YearStats,
 } from '../../src/app/yearStats';
+import type { AnnualSection } from '../../src/app/annualLeave';
 import { toTop, userBadge } from './ui';
 
 const mmdd = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
@@ -117,6 +118,36 @@ function leaveAll(stats: YearStats): string {
 const LEAVE_LEGEND =
   '數字＝天數，h＝時數（以小時請的假）。含休假登記已生效的假（指定休假、特休、年假）與主管已核准的請假單；跨月的請假依日期拆開算。病假另列，不進其他統計。';
 
+// ---- 年假 ----
+
+const mdText = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+
+/**
+ * The 年假 section of the 請假 tab: one row per person (colleagues: their own), 姓名 | 剩餘年假天數 | 已預排年假 |
+ * 本季保留 | 待補天數. The 主管 (`a.canEdit`) gets a number box for 剩餘 (blank = back to the automatic value) and a
+ * checkbox for 本季保留; everyone else sees the numbers only.
+ */
+export function annualSectionHtml(a: AnnualSection): string {
+  const title = '<h2 class="stats-title">年假</h2>';
+  if (!a.season) {
+    return `${title}<p class="legend">${mdText(a.startDate)}–${mdText(a.endDate)} 這一期不在年假季內（年假季＝初一前後各幾週，初一取自 SpecialDays）。</p>`;
+  }
+  const edit = a.canEdit;
+  const body = a.rows
+    .map(
+      (r) => `<tr><th class="name">${esc(r.name)}</th>
+        <td class="num">${edit ? `<input type="number" class="annual-days" min="0" max="31" step="1" value="${r.remaining}" data-annual-days="${esc(r.staffId)}" aria-label="${esc(r.name)}剩餘年假天數" title="${r.overridden ? '主管手動設定；清空＝恢復自動計算' : '自動計算；改數字＝手動設定'}">` : r.remaining}${r.overridden ? '<small title="主管手動設定">＊</small>' : ''}</td>
+        <td class="num">${r.scheduled}</td>
+        <td class="num">${edit ? `<input type="checkbox" data-annual-reserve="${esc(r.staffId)}"${r.reserve ? ' checked' : ''} aria-label="${esc(r.name)}本季保留">` : r.reserve ? '是' : ''}</td>
+        <td class="num sum">${r.toFill}</td></tr>`,
+    )
+    .join('');
+  return `${title}<div class="grid-wrap"><table class="grid stats">
+      <tr><th class="name"></th><th>剩餘年假<br>天數</th><th>已預排<br>年假</th><th>本季<br>保留</th><th>待補<br>天數</th></tr>${body}
+    </table></div>
+    <p class="legend">年假季 ${mdText(a.season.startDate)}–${mdText(a.season.endDate)}（初一 ${mdText(a.season.chuyi)} 前後）；每人每季 ${a.perSeason} 天可分配。本期 ${mdText(a.startDate)}–${mdText(a.endDate)}。剩餘＝${a.perSeason} − 本期以外已有的年假天數（可由主管手動改，＊＝手動）；待補＝剩餘 − 已預排，本季保留為 0。主管在排班頁按「補排年假」寫進草稿。</p>`;
+}
+
 // ---- 出勤異常 ----
 
 function attendanceMine(r: AttendanceStatRow | undefined): string {
@@ -171,6 +202,8 @@ export function showYearStatsPage(
   load: YearStatsLoader,
   isAdmin: boolean,
   done: () => void,
+  /** The 主管's edit of one person's 剩餘年假天數 / 本季保留 (absent = read only). */
+  setAnnual?: (p: { periodId: string; staffId: string; days?: string; reserve?: 'yes' | 'no' }) => Promise<unknown>,
 ): { refresh: () => Promise<void> } {
   let year: number | undefined;
   let month: number | null = null;
@@ -194,6 +227,7 @@ export function showYearStatsPage(
         : tab === 'leave'
           ? [isAdmin ? leaveAll(stats) : leaveMine(stats.leave[0]), LEAVE_LEGEND]
           : [isAdmin ? attendanceAll(stats) : attendanceMine(stats.attendance[0]), ATTENDANCE_LEGEND];
+    const extra = tab === 'leave' && stats.annual ? annualSectionHtml(stats.annual) : ''; // an old offline copy has no 年假 part
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <button class="nav" ${prev ? `data-year="${prev}"` : 'disabled'} aria-label="上一年">◀</button>
@@ -206,6 +240,7 @@ export function showYearStatsPage(
         <div class="chips year-tabs">${tabs}</div>
         ${content}
         <p class="legend">${legend}</p>
+        ${extra}
       </section>`;
   }
 
@@ -230,6 +265,7 @@ export function showYearStatsPage(
     const t = (e.target as HTMLElement).closest<HTMLElement>('button') ?? (e.target as HTMLElement);
     if (t.hasAttribute('data-back')) {
       app.removeEventListener('click', onClick);
+      app.removeEventListener('change', onChange);
       done();
     } else if (t.dataset.year) {
       year = Number(t.dataset.year);
@@ -246,6 +282,22 @@ export function showYearStatsPage(
     }
   };
   app.addEventListener('click', onClick);
+  const onChange = (e: Event) => {
+    const t = e.target as HTMLInputElement;
+    if (!setAnnual || !shown?.annual?.canEdit) return;
+    const days = t.dataset.annualDays;
+    const reserve = t.dataset.annualReserve;
+    if (days === undefined && reserve === undefined) return;
+    const periodId = shown.annual.periodId;
+    const change = days !== undefined ? { staffId: days, days: t.value.trim() } : { staffId: reserve!, reserve: t.checked ? ('yes' as const) : ('no' as const) };
+    void setAnnual({ periodId, ...change })
+      .then(() => reload(false))
+      .catch((err) => {
+        app.querySelector('header')?.insertAdjacentHTML('afterend', `<p class="offline-note">${esc((err as Error).message)}</p>`);
+        void reload(false);
+      });
+  };
+  app.addEventListener('change', onChange);
 
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';
   void reload(true);

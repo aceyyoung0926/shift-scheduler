@@ -5,7 +5,7 @@ import { LEAVE_FILL, LEAVE_HATCH, UNAVAILABLE } from '../web/src/leavePalette';
 import { COUNT_ALERT } from '../web/src/rosterCell';
 import { buildPreLeaveSheet, preLeaveRows } from '../web/src/preLeaveSheet';
 import { rowHeightFor } from '../web/src/printSheet';
-import { gridForMode, gridSource, preLeaveSource, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, taipeiStamp, type ScheduleActions } from '../web/src/rosterTools';
+import { annualFillDialogHtml, clampFillDays, defaultFillDays, gridForMode, gridSource, preLeaveSource, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, taipeiStamp, type ScheduleActions } from '../web/src/rosterTools';
 
 const dates = ['2027-01-11', '2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15', '2027-01-16', '2027-01-17'].map((date, i) => ({
   date,
@@ -164,11 +164,11 @@ describe('buildPreLeaveSheet', () => {
 describe('主管 scheduling buttons in the title bar', () => {
   const base = { canSchedule: true, published: false, hasRoster: true, busy: false, confirming: null, gaps: 0, violations: 0 } as const;
   const bar = (a: Partial<ScheduleActions> = {}) => rosterToolsHtml(true, scheduleActionsHtml({ ...base, ...a }));
-  const order = (html: string) => [...html.matchAll(/data-(auto|publish|print="A4"|print="A3"|png)/g)].map((m) => m[1]);
+  const order = (html: string) => [...html.matchAll(/data-(auto|fill-annual|publish|print="A4"|print="A3"|png)/g)].map((m) => m[1]);
 
-  it('sits left of 列印, in order 重新自動排班 · 發佈 · A4 · A3 · 下載圖片', () => {
+  it('sits left of 列印, in order 重新自動排班 · 補排年假 · 發佈 · A4 · A3 · 下載圖片', () => {
     const html = bar();
-    expect(order(html)).toEqual(['auto', 'publish', 'print="A4"', 'print="A3"', 'png']);
+    expect(order(html)).toEqual(['auto', 'fill-annual', 'publish', 'print="A4"', 'print="A3"', 'png']);
     expect(html).toContain('>重新自動排班<');
   });
   it('says 自動排班 while there is no draft, and 發佈 is disabled', () => {
@@ -178,11 +178,11 @@ describe('主管 scheduling buttons in the title bar', () => {
   });
   it('店長 / 員工 / 模擬使用者 acting as a non-主管 (canSchedule false) get no scheduling buttons', () => {
     const html = bar({ canSchedule: false });
-    expect(html).not.toMatch(/data-auto|data-publish/);
+    expect(html).not.toMatch(/data-auto|data-fill-annual|data-publish/);
     expect(order(html)).toEqual(['print="A4"', 'print="A3"', 'png']);
   });
   it('a published period has nothing to re-run or publish', () => {
-    expect(bar({ published: true })).not.toMatch(/data-auto|data-publish/);
+    expect(bar({ published: true })).not.toMatch(/data-auto|data-fill-annual|data-publish/);
   });
   it('disables both while busy, and turns the confirming one red', () => {
     expect(bar({ busy: true })).toMatch(/data-auto[^>]*disabled[\s\S]*data-publish[^>]*disabled/);
@@ -195,5 +195,43 @@ describe('主管 scheduling buttons in the title bar', () => {
     expect(scheduleConfirmNote({ confirming: 'publish', gaps: 2, violations: 1 })).toContain('仍有 2 個缺口、1 個違規');
     expect(scheduleConfirmNote({ confirming: 'publish', gaps: 0, violations: 0 })).toContain('會寄信給全體');
     expect(scheduleConfirmNote({ confirming: null, gaps: 0, violations: 0 })).toBe('');
+  });
+});
+
+describe('補排年假 button and popup', () => {
+  const base = { canSchedule: true, published: false, hasRoster: true, busy: false, confirming: null, gaps: 0, violations: 0 } as const;
+
+  it('is 主管-only, hidden on a published period, disabled without a draft or while busy', () => {
+    expect(scheduleActionsHtml(base)).toContain('>補排年假<');
+    expect(scheduleActionsHtml({ ...base, canSchedule: false })).not.toContain('補排年假');
+    expect(scheduleActionsHtml({ ...base, published: true })).not.toContain('補排年假');
+    expect(scheduleActionsHtml({ ...base, hasRoster: false })).toMatch(/data-fill-annual[^>]*disabled/);
+    expect(scheduleActionsHtml({ ...base, busy: true })).toMatch(/data-fill-annual[^>]*disabled/);
+  });
+
+  it('defaults to 1 when 待補 >= 1, never above 待補, 0 for 本季保留 or nothing due', () => {
+    expect(defaultFillDays({ toFill: 2, reserve: false })).toBe(1);
+    expect(defaultFillDays({ toFill: 1, reserve: false })).toBe(1);
+    expect(defaultFillDays({ toFill: 0, reserve: false })).toBe(0);
+    expect(defaultFillDays({ toFill: 2, reserve: true })).toBe(0);
+    expect(clampFillDays('5', 2)).toBe(2);
+    expect(clampFillDays('-3', 2)).toBe(0);
+    expect(clampFillDays('x', 2)).toBe(0);
+    expect(clampFillDays('1.9', 2)).toBe(1);
+  });
+
+  it('lists each person with 待補 and an input limited to it (disabled for 本季保留 / 0)', () => {
+    const html = annualFillDialogHtml(
+      [
+        { staffId: 'a1', name: 'Ada', toFill: 2, reserve: false, remaining: 2, scheduled: 0 },
+        { staffId: 'a2', name: 'Bo', toFill: 0, reserve: true, remaining: 2, scheduled: 0 },
+      ],
+      false,
+    );
+    expect(html).toMatch(/data-fill-days="a1" data-fill-max="2"/);
+    expect(html).toMatch(/value="1"[^>]*data-fill-days="a1"/);
+    expect(html).toMatch(/value="0"[^>]*data-fill-days="a2" data-fill-max="0" disabled/);
+    expect(html).toContain('保留');
+    expect(html).toContain('data-fill-confirm');
   });
 });

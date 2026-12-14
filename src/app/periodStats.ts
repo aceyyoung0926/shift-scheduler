@@ -1,6 +1,7 @@
 import { weekdayIndex } from '../domain/dates';
 import type { IsoDate, LeaveRequest, Role, RosterEntry, SpecialDay } from '../domain/types';
 import { countsAsWeekend } from '../scheduler/days';
+import { chuyiHolidayDays } from '../scheduler/state';
 
 /** Colour of one week's day count: red = below target, orange = at the week limit. */
 export type WeekMark = 'low' | 'high' | null;
@@ -34,7 +35,7 @@ export interface StaffStats {
   totalDays: number;
   /** Regular (non-overtime-day) days worked: what the per-period target counts. */
   regularDays: number;
-  /** 每期上班天數 less this person's 特休／年假 days; null when the rule is not given. */
+  /** 每期上班天數 less all of this person's leave days (指定休假＋特休＋年假) and, when the period has 初一／初二, those 2 days; null when the rule is not given. */
   targetDays: number | null;
   /** Red when regularDays is below the target, orange when above (overtime days never count). */
   totalMark: TotalMark;
@@ -67,6 +68,8 @@ export interface StatsInput {
   minDaysPerWeek?: number;
   /** 每期上班天數 for this period (scaled); absent = no per-period target. */
   periodDays?: number;
+  /** Do 指定休假 days lower the target too? Absent = yes; false = only 特休／年假 (Rules 每期上班天數：扣指定休假). */
+  periodDeductDesignated?: boolean;
 }
 
 const EFFECTIVE = ['active', 'approved'];
@@ -88,6 +91,8 @@ export function computePeriodStats(input: StatsInput): PeriodStats {
     weekOf.set(d, weeks.length - 1);
   });
   const isOvertime = (d: IsoDate) => specials.get(d)?.kind === 'overtime';
+  // 初一 / 初二 inside the period: the two default holiday days come off everybody's 每期上班天數 once.
+  const holidayDeduction = chuyiHolidayDays([...specials.values()], new Set(dates));
 
   const rows = input.people.map((p): StaffStats => {
     const entries = input.roster.filter((e) => e.staffId === p.staffId && weekOf.has(e.date));
@@ -96,6 +101,7 @@ export function computePeriodStats(input: StatsInput): PeriodStats {
     const paidLeave = new Set(
       mine.filter((l) => (l.type === 'special' || l.type === 'annual') && !isOvertime(l.date)).map((l) => l.date),
     );
+    const offDays = new Set(mine.filter((l) => !isOvertime(l.date) && (input.periodDeductDesignated !== false || l.type !== 'designated')).map((l) => l.date));
     const leaveByKind: LeaveCounts = { designated: 0, special: 0, annual: 0 };
     for (const l of new Map(mine.map((x) => [x.date, x])).values()) leaveByKind[l.type]++;
 
@@ -111,7 +117,7 @@ export function computePeriodStats(input: StatsInput): PeriodStats {
 
     const worked = [...workDays];
     const regularDays = worked.filter((d) => !isOvertime(d)).length;
-    const targetDays = input.periodDays === undefined ? null : Math.max(0, input.periodDays - paidLeave.size);
+    const targetDays = input.periodDays === undefined ? null : Math.max(0, input.periodDays - offDays.size - holidayDeduction);
     return {
       ...p,
       weeks: weekStats,

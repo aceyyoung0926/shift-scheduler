@@ -19,6 +19,7 @@ import {
   importPeriod,
   leaveApi,
   adminLeaveApi,
+  annualApi,
   preLeaveApi,
   adminAttendanceApi,
   adminLeaveFormApi,
@@ -693,7 +694,7 @@ app.addEventListener('click', (e) => {
     openSubPage((done) => showStatsPage(app, statsLoader(s), done).refresh);
   } else if (t.hasAttribute('data-year-stats') && session) {
     const s = session;
-    openSubPage((done) => showYearStatsPage(app, yearStatsLoader(s), s.viewer.isAdmin, done).refresh);
+    openSubPage((done) => showYearStatsPage(app, yearStatsLoader(s), s.viewer.isAdmin, done, s.viewer.isOwner ? annualApi(s).set : undefined).refresh);
   } else if (t.hasAttribute('data-import') && session) {
     const s = session;
     openSubPage((done) => {

@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { computePeriodStats } from '../../src/app/periodStats';
+import { addDays, datesFrom } from '../../src/domain/dates';
+import type { LeaveType, RosterEntry, SpecialDay } from '../../src/domain/types';
+import { checkRoster } from '../../src/scheduler/checker';
+import { schedule } from '../../src/scheduler/schedule';
+import { RosterState } from '../../src/scheduler/state';
+import type { Assignment, SchedulerInput } from '../../src/scheduler/types';
+import { input, leave, person } from './fixtures';
+
+// 每期上班天數 = 30 − every leave day − 2 when the period holds 初一／初二 (owner, 2026-12-14). 加班 is extra.
+const START = '2027-01-11';
+const RULES = { maxDaysPerWeek: 6, maxConsecutiveDays: 6, targetDaysPerWeek: 5, minDaysPerWeek: 4, lateShiftCap: 4, periodDays: 30 };
+const CNY: SpecialDay[] = [
+  { date: '2027-02-05', kind: 'earlyOnly', note: '除夕', overtimeQuota: 0 },
+  { date: '2027-02-06', kind: 'overtime', note: '初一', overtimeQuota: 3 },
+  { date: '2027-02-07', kind: 'overtime', note: '初二', overtimeQuota: 3 },
+];
+const typed = (staffId: string, day: number, type: LeaveType) => ({ ...leave(staffId, addDays(START, day)), type });
+const staff = [person('p1', 'pharmacist'), person('a1', 'assistant')];
+const target = (over: Partial<SchedulerInput>, id = 'a1') => new RosterState(input({ startDate: START, staff, specialDays: CNY, rules: RULES, ...over })).periodTarget(id);
+
+describe('每期上班天數 target', () => {
+  const owner = [typed('a1', 3, 'special'), typed('a1', 4, 'special'), typed('a1', 10, 'annual')];
+
+  it('the owner example: 特休 2 + 年假 1 in a period with 初一／初二 → 30 − 2 − 1 − 2 = 25', () => {
+    expect(target({ leaves: owner })).toBe(25);
+    expect(target({ leaves: owner }, 'p1')).toBe(28); // nobody else's leave counts
+  });
+
+  it('the same example in the stats table (正規／目標)', () => {
+    const dates = datesFrom(START, 42);
+    const specials = new Map(CNY.map((d) => [d.date, d]));
+    const row = computePeriodStats({
+      dates,
+      people: [{ staffId: 'a1', name: 'A1', role: 'assistant', isMe: false }],
+      roster: [] as RosterEntry[],
+      leaves: owner.map((l) => ({ ...l, status: 'approved' as const })),
+      specials,
+      targetDaysPerWeek: 5,
+      maxDaysPerWeek: 6,
+      periodDays: 30,
+    }).rows[0];
+    expect(row.targetDays).toBe(25);
+    expect(row.leaveDays).toBe(3);
+  });
+
+  it('every kind lowers it, 指定休假 too; the Rules switch can turn that part off', () => {
+    const three = [typed('a1', 3, 'designated'), typed('a1', 4, 'designated'), typed('a1', 5, 'annual')];
+    expect(target({ leaves: three })).toBe(25);
+    expect(target({ leaves: three, rules: { ...RULES, periodDeductDesignated: false } })).toBe(27);
+  });
+
+  it('a period without 初一／初二 deducts nothing for them', () => {
+    expect(target({ leaves: owner, specialDays: [] })).toBe(27);
+    expect(target({ specialDays: [{ date: '2027-02-05', kind: 'earlyOnly', note: '除夕', overtimeQuota: 0 }] })).toBe(30);
+  });
+
+  it('加班 on 初一／初二 never changes it (no extra deduction, none given back)', () => {
+    const ot = [{ date: '2027-02-06', shift: 'early' as const, staffId: 'a1' }];
+    const s = new RosterState(input({ startDate: START, staff, specialDays: CNY, rules: RULES, leaves: owner, overtime: ot }));
+    s.assign(ot[0]);
+    expect(s.periodTarget('a1')).toBe(25);
+    expect(s.regularDays('a1')).toBe(0);
+  });
+
+  it('is exact in a solved roster: every person works their own target, 加班 on top, no findings', () => {
+    const team = [
+      person('p1', 'pharmacist'), person('p2', 'pharmacist'), person('p3', 'pharmacist'),
+      person('a1', 'assistant'), person('a2', 'assistant'), person('a3', 'assistant'), person('a4', 'assistant'), person('a5', 'assistant'),
+    ];
+    const leaves = [typed('a1', 3, 'special'), typed('a1', 4, 'special'), typed('a1', 10, 'annual'), typed('a2', 12, 'designated'), typed('p1', 20, 'designated')];
+    const inp = input({ startDate: START, staff: team, leaves, specialDays: CNY, rules: RULES });
+    const res = schedule(inp, { maxIterations: 40_000, patience: 12_000 });
+    const regular = (id: string) => res.assignments.filter((a: Assignment) => a.staffId === id && !['2027-02-06', '2027-02-07'].includes(a.date)).length;
+    expect(regular('a1')).toBe(25);
+    expect(regular('a2')).toBe(27);
+    expect(regular('p1')).toBe(27);
+    expect(regular('a3')).toBe(28);
+    expect(checkRoster(inp, res.assignments).filter((v) => v.rule === 'periodDaysOver' || v.rule === 'periodDaysUnder')).toEqual([]);
+  });
+});

@@ -1,5 +1,6 @@
 import { addDays, datesFrom, mondayOf } from '../domain/dates';
 import type { IsoDate, LeaveStatus, LeaveType, Role, ShiftCode, SpecialDay, Staff } from '../domain/types';
+import { isChuer, isChuyi } from '../domain/annualSeason';
 import { needOn, type SlotNeed } from './days';
 import type { Assignment, HardRule, SchedulerInput } from './types';
 
@@ -7,6 +8,15 @@ export { dayTypeOf } from './days';
 
 /** Leave that keeps someone off the roster for the whole day. */
 const EFFECTIVE_LEAVE: readonly LeaveStatus[] = ['active', 'approved'];
+
+/**
+ * The default holiday days (初一 / 初二) inside the period: 2 normally. The rule deducts them from every
+ * person's 每期上班天數 once, whatever else the person has on those days (owner decision 2026-12-14: nobody gets
+ * another leave type on 初一 / 初二, so there is no overlap to untangle).
+ */
+export function chuyiHolidayDays(specials: readonly SpecialDay[], dates: ReadonlySet<IsoDate>): number {
+  return specials.filter((d) => dates.has(d.date) && (isChuyi(d) || isChuer(d))).length;
+}
 
 /**
  * Mutable working roster plus the hard-rule checks. Used by both the scheduler
@@ -115,8 +125,10 @@ export class RosterState {
   }
 
   /**
-   * The person's 每期上班天數 target: the rule less their 特休／年假 days (指定休假 does not lower it), never
-   * more than the regular days they could work at all. Null when the input sets no per-period rule.
+   * The person's 每期上班天數 target: the rule less ALL their leave days of the period (指定休假, 特休, 年假 on
+   * regular days) less the two default holiday days when the period contains 初一 / 初二, never more than the
+   * regular days they could work at all. 加班 (also on 初一 / 初二) never changes it. Null when the input sets
+   * no per-period rule. Example: 特休 2 + 年假 1 in a period with 初一 / 初二 → 30 − 2 − 1 − 2 = 25.
    */
   periodTarget(staffId: string): number | null {
     const base = this.input.rules.periodDays;
@@ -124,12 +136,13 @@ export class RosterState {
     let t = this.targets.get(staffId);
     if (t === undefined) {
       const days = this.dates.filter((d) => !this.isOvertimeDay(d));
-      const paid = days.filter((d) => {
+      const deduct = this.input.rules.periodDeductDesignated !== false;
+      const off = days.filter((d) => {
         const kind = this.leaveOn(staffId, d);
-        return kind === 'special' || kind === 'annual';
+        return kind !== undefined && (deduct || kind !== 'designated');
       }).length;
       const available = days.filter((d) => this.isAvailableDay(staffId, d)).length;
-      t = Math.max(0, Math.min(base - paid, available));
+      t = Math.max(0, Math.min(base - off - chuyiHolidayDays(this.input.specialDays ?? [], this.dateSet), available));
       this.targets.set(staffId, t);
     }
     return t;

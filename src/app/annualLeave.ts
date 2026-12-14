@@ -1,158 +1,279 @@
-import { BLOCKING_LEAVE_STATUSES, isRostered, type AnnualQuota, type IsoDate, type LeaveRequest, type Period, type Role, type Staff } from '../domain/types';
-import { allocateAnnualLeave } from '../scheduler/annualLeave';
-import type { SchedulerInput } from '../scheduler/types';
+import { addDays } from '../domain/dates';
+import { ANNUAL_PER_SEASON, inSeason, seasonOverlapping, type AnnualSeason } from '../domain/annualSeason';
+import {
+  BLOCKING_LEAVE_STATUSES,
+  isRegular,
+  isRostered,
+  type IsoDate,
+  type LeaveRequest,
+  type Period,
+  type Staff,
+} from '../domain/types';
+import { planAnnualFill } from '../scheduler/annualFill';
+import { loadRequirements } from './requirements';
 import type { Viewer } from './auth';
 import { AppError } from './errors';
 import type { Deps } from './ports';
-import { defaultAnnualRemaining, loadRules } from './rules';
+import { annualSeasonWeeks, loadRules } from './rules';
 
-// 剩餘年假天數 (預排休): per period and person, how many 年假 days the person still has. The 主管 lowers it for
-// people who already used some in the previous roster (default: Rules 預設剩餘年假天數 = 2, a missing row = the
-// default, an explicit 0 = no auto placement). At 自動排班 the system deducts the 年假 days already entered by hand
-// in the period (the ones a person or the 店長 / 主管 put on the 預排休 grid or the leave calendar):
-//     to place = max(0, remaining − manual 年假)
-// and places only that many on the days with the most spare people (src/scheduler/annualLeave.ts), as
-// LeaveRequests rows with 來源 = 自動分配年假. A re-run drops the old auto rows and places them again; manual
-// rows are never touched. More manual 年假 than remaining = an over-use warning (nothing is removed).
+// 年假 (owner decision 2026-12-14, replaces the #96 auto placement):
+//  - 年假季 = 初一 − N1 weeks … 初一 + N2 weeks (Rules 年假季：初一前／後幾週, default 6 / 6; 初一 = the SpecialDays
+//    row whose 說明 ends in 初一). Each person has 2 distributable 年假 days per season.
+//  - 剩餘年假天數 of a person, seen from one period = 2 − the 年假 days (any blocking status: pre-scheduled,
+//    pending or approved) the system holds in the season OUTSIDE that period, plus the 主管's adjustment (the
+//    override). 已預排年假 = the person's 年假 days in the period AND the season. 待補 = max(0, 剩餘 − 已預排),
+//    0 for 本季保留.
+//  - 自動排班 never places 年假; the 主管's 補排年假 button writes them into the draft (`fillAnnual`).
 
-const DAY_MS = 86_400_000;
 const isoSeconds = (ms: number) => new Date(ms).toISOString().slice(0, 19) + 'Z';
 const ACTIVE = BLOCKING_LEAVE_STATUSES;
+/** Largest 剩餘年假天數 the 主管 can type (a sanity bound, not a rule). */
+const MAX_REMAINING = 31;
 
-/** One person's 年假 account for a period, as the 預排休 page shows it. */
-export interface AnnualAccount {
-  /** 剩餘年假天數 (stored, or the default when there is no row). */
+/** The 年假季 that overlaps the period, or null when the period lies outside every season. */
+export function seasonFor(deps: Deps, period: Pick<Period, 'startDate' | 'endDate'>): AnnualSeason | null {
+  const { before, after } = annualSeasonWeeks(loadRules(deps.repo));
+  const specials = deps.repo.listSpecialDays(addDays(period.startDate, -7 * after), addDays(period.endDate, 7 * before));
+  return seasonOverlapping(specials, before, after, period.startDate, period.endDate);
+}
+
+/** One person's 年假 line for a period (the 年假 section of the stats page and the 補排年假 popup). */
+export interface AnnualRow {
+  staffId: string;
+  name: string;
+  /** 剩餘年假天數 (automatic value + the 主管's adjustment, never below 0). */
   remaining: number;
-  /** True when the number is the default (no row yet). */
-  isDefault: boolean;
-  /** 年假 days entered by a person (not auto-placed), any blocking status. */
-  manual: number;
-  /** 年假 days the system placed. */
-  auto: number;
-  /** Still to be placed by the next 自動排班: max(0, remaining − manual). */
-  toPlace: number;
-  /** manual > remaining. */
-  over: boolean;
+  /** True when the 主管 overwrote the automatic value. */
+  overridden: boolean;
+  /** 已預排年假: 年假 days of the period inside the season. */
+  scheduled: number;
+  /** 本季保留. */
+  reserve: boolean;
+  /** 待補天數: max(0, remaining − scheduled), 0 when 本季保留. */
+  toFill: number;
 }
 
-export const toPlaceOf = (remaining: number, manual: number): number => Math.max(0, remaining - manual);
-
-/** The accounts of every rostered person in `staff` for one period. */
-export function annualAccounts(deps: Deps, periodId: string, startDate: IsoDate, endDate: IsoDate, staff: Staff[]): Map<string, AnnualAccount> {
-  const fallback = defaultAnnualRemaining(loadRules(deps.repo));
-  const rows = new Map(deps.repo.listAnnualQuota(periodId).map((q) => [q.staffId, q.days]));
-  const leaves = deps.repo
-    .listLeaves(startDate, endDate)
-    .filter((l) => l.periodId === periodId && l.type === 'annual' && ACTIVE.includes(l.status));
-  const out = new Map<string, AnnualAccount>();
-  for (const s of staff) {
-    if (!isRostered(s)) continue;
-    const mine = leaves.filter((l) => l.staffId === s.id);
-    const manual = mine.filter((l) => !l.auto).length;
-    const remaining = rows.get(s.id) ?? fallback;
-    out.set(s.id, { remaining, isDefault: !rows.has(s.id), manual, auto: mine.length - manual, toPlace: toPlaceOf(remaining, manual), over: manual > remaining });
-  }
-  return out;
-}
-
-export interface SetAnnualRemainingInput {
+export interface AnnualSection {
   periodId: string;
-  staffId?: string;
-  /** Whole number >= 0; blank = back to the default (the row is removed). */
-  days?: string;
+  startDate: IsoDate;
+  endDate: IsoDate;
+  /** Null: the period is outside every 年假季 (no rows). */
+  season: { chuyi: IsoDate; startDate: IsoDate; endDate: IsoDate } | null;
+  perSeason: number;
+  /** The viewer may edit 剩餘 and 本季保留 (the 主管). */
+  canEdit: boolean;
+  /** The period is published (補排 not possible). */
+  published: boolean;
+  rows: AnnualRow[];
 }
 
-/** Sets (or, with blank days, resets) one person's 剩餘年假天數 for a period. 主管 only (checked by the caller). */
-export function setAnnualRemaining(deps: Deps, viewer: Viewer, period: Pick<Period, 'id' | 'startDate' | 'endDate'>, input: SetAnnualRemainingInput): AnnualQuota | null {
-  const raw = (input.days ?? '').trim();
-  let days: number | null = null;
-  if (raw !== '') {
+/** Pure part: the numbers of one person. */
+export function annualNumbers(opts: { usedOutside: number; scheduled: number; adjust: number; reserve: boolean }): { remaining: number; toFill: number } {
+  const remaining = Math.max(0, ANNUAL_PER_SEASON - opts.usedOutside + opts.adjust);
+  return { remaining, toFill: opts.reserve ? 0 : Math.max(0, remaining - opts.scheduled) };
+}
+
+/** The rows of every rostered person in `staff` for one period (empty without a season). */
+export function annualRows(deps: Deps, period: Pick<Period, 'id' | 'startDate' | 'endDate'>, staff: Staff[], season: AnnualSeason | null = seasonFor(deps, period)): AnnualRow[] {
+  return annualDetail(deps, period, staff, season).map((d) => d.row);
+}
+
+/** `annualRows` plus the automatic value (without the 主管's adjustment), which `setAnnual` needs. */
+function annualDetail(deps: Deps, period: Pick<Period, 'id' | 'startDate' | 'endDate'>, staff: Staff[], season: AnnualSeason | null): { row: AnnualRow; auto: number }[] {
+  if (!season) return [];
+  const settings = new Map(deps.repo.listAnnualQuota(season.key).map((q) => [q.staffId, q]));
+  const annual = deps.repo
+    .listLeaves(season.startDate, season.endDate)
+    .filter((l) => l.type === 'annual' && ACTIVE.includes(l.status));
+  return staff
+    .filter(isRostered)
+    .map((s) => {
+      const days = new Set(annual.filter((l) => l.staffId === s.id).map((l) => l.date));
+      const inPeriod = [...days].filter((d) => d >= period.startDate && d <= period.endDate).length;
+      const usedOutside = days.size - inPeriod;
+      const q = settings.get(s.id);
+      const adjust = q?.days ?? 0;
+      const reserve = !!q?.reserve;
+      const n = annualNumbers({ usedOutside, scheduled: inPeriod, adjust, reserve });
+      const auto = annualNumbers({ usedOutside, scheduled: inPeriod, adjust: 0, reserve: false }).remaining;
+      return { auto, row: { staffId: s.id, name: s.name, remaining: n.remaining, overridden: adjust !== 0, scheduled: inPeriod, reserve, toFill: n.toFill } };
+    });
+}
+
+/** The 年假 section for one period; colleagues get only their own row. */
+export function getAnnualSection(deps: Deps, viewer: Viewer, period: Period): AnnualSection {
+  const season = seasonFor(deps, period);
+  const staff = deps.repo.listStaff().filter((s) => viewer.isAdmin || s.id === viewer.staffId);
+  return {
+    periodId: period.id,
+    startDate: period.startDate,
+    endDate: period.endDate,
+    season: season ? { chuyi: season.chuyi, startDate: season.startDate, endDate: season.endDate } : null,
+    perSeason: ANNUAL_PER_SEASON,
+    canEdit: viewer.isOwner,
+    published: period.status === 'published',
+    rows: annualRows(deps, period, staff, season),
+  };
+}
+
+export interface SetAnnualInput {
+  staffId?: string;
+  /** New 剩餘年假天數 (whole number ≥ 0); blank = back to the automatic value; undefined = unchanged. */
+  days?: string;
+  /** 本季保留: 'yes' | 'no'; undefined = unchanged. */
+  reserve?: string;
+}
+
+/** Sets one person's 剩餘 (override) and / or 本季保留 for the season of `period`. The caller checks the 主管. */
+export function setAnnual(deps: Deps, viewer: Viewer, period: Period, input: SetAnnualInput): AnnualRow {
+  const raw = input.days?.trim();
+  let days: number | null | undefined;
+  if (raw === undefined) days = undefined;
+  else if (raw === '') days = null;
+  else {
     days = Number(raw);
-    if (!/^\d+$/.test(raw) || !Number.isInteger(days) || days > Math.round((Date.parse(period.endDate) - Date.parse(period.startDate)) / DAY_MS) + 1) {
-      throw new AppError('INVALID_INPUT', '剩餘年假天數要是 0 以上的整數，且不超過這一期的天數');
-    }
+    if (!/^\d+$/.test(raw) || days > MAX_REMAINING) throw new AppError('INVALID_INPUT', `剩餘年假天數要是 0～${MAX_REMAINING} 的整數`);
   }
+  if (input.reserve !== undefined && input.reserve !== 'yes' && input.reserve !== 'no') throw new AppError('INVALID_INPUT', '本季保留只能是 yes 或 no');
   return deps.repo.runExclusive(() => {
     const person = deps.repo.listStaff().find((s) => s.id === input.staffId);
     if (!person) throw new AppError('NOT_FOUND', '名單上沒有這個人');
     if (!isRostered(person)) throw new AppError('FORBIDDEN', `${person.name} 不參與排班（Staff 分頁「參與排班」= 否），不用設定年假`);
-    const published = deps.repo.listPeriods().find((p) => p.id === period.id)?.status === 'published';
-    if (published) throw new AppError('ALREADY', '這一期已發佈，剩餘年假天數不能再改');
-    const rows = deps.repo.listAnnualQuota(period.id);
-    const before = rows.find((q) => q.staffId === person.id)?.days;
+    const season = seasonFor(deps, period);
+    if (!season) throw new AppError('INVALID_INPUT', '這一期不在年假季內（SpecialDays 沒有落在附近的初一）');
+    const rows = deps.repo.listAnnualQuota(season.key);
+    const old = rows.find((q) => q.staffId === person.id);
+    const { row: before, auto: autoRemaining } = annualDetail(deps, period, [person], season)[0];
+    let adjust = old?.days ?? 0;
+    if (days === null) adjust = 0;
+    else if (days !== undefined) adjust = days - autoRemaining;
+    const reserve = input.reserve === undefined ? !!old?.reserve : input.reserve === 'yes';
     const next = rows.filter((q) => q.staffId !== person.id);
-    const row: AnnualQuota | null = days === null ? null : { periodId: period.id, staffId: person.id, days };
-    if (row) next.push(row);
-    deps.repo.replacePeriodAnnualQuota(period.id, next);
+    if (adjust !== 0 || reserve) next.push({ season: season.key, staffId: person.id, days: adjust, reserve });
+    deps.repo.replaceSeasonAnnualQuota(season.key, next);
+    const after = annualRows(deps, period, [person], season)[0];
     deps.repo.appendAudits([
       {
         at: isoSeconds(deps.clock.now()),
         actor: viewer.email,
-        action: '預排休：剩餘年假天數',
-        target: `${person.id} ${period.id}`,
-        detail: `${before === undefined ? '預設' : before} → ${row ? row.days : '預設'}`,
+        action: '年假：設定',
+        target: `${person.id} ${season.key}`,
+        detail: `剩餘 ${before.remaining} → ${after.remaining}${before.reserve !== after.reserve ? `；本季保留 ${before.reserve ? '是' : '否'} → ${after.reserve ? '是' : '否'}` : ''}`,
       },
     ]);
-    return row;
+    return after;
   });
 }
 
-export interface AnnualWarning {
-  staffId: string;
-  name: string;
-  /** 剩餘年假天數. */
-  remaining: number;
-  /** 年假 days entered by hand. */
-  manual: number;
-  /** Days the system could place (this run). */
-  placed: number;
-  /** Days that had to be placed (max(0, remaining − manual)). */
-  wanted: number;
-  /** 'short' = fewer valid days than needed; 'over' = more manual 年假 than remaining. */
-  kind: 'short' | 'over';
+// ---- 補排年假 ----
+
+export interface AnnualFillPlan {
+  periodId: string;
+  /** Rows with 待補 / default 這期補幾天 for the popup (everyone rostered; toFill 0 = nothing to do). */
+  rows: (AnnualRow & { suggested: number })[];
+}
+
+/** The default 「這期補幾天」: 1 when something is due, 0 for 本季保留 / nothing due; never above 待補. */
+export const suggestedFill = (row: Pick<AnnualRow, 'toFill'>): number => (row.toFill >= 1 ? 1 : 0);
+
+function draftPeriod(deps: Deps, period: Period): Period {
+  const stored = deps.repo.listPeriods().find((p) => p.id === period.id);
+  if (!stored) throw new AppError('NOT_FOUND', '這一期還沒有草稿，請先自動排班');
+  if (stored.status === 'published') throw new AppError('ALREADY', '這一期已發佈，不能補排年假');
+  if (!deps.repo.listRoster(stored.startDate, stored.endDate).some((e) => e.periodId === stored.id)) {
+    throw new AppError('NOT_FOUND', '這一期還沒有草稿，請先自動排班');
+  }
+  return stored;
+}
+
+/** What the 補排年假 popup shows. Draft only. */
+export function previewAnnualFill(deps: Deps, period: Period): AnnualFillPlan {
+  const p = draftPeriod(deps, period);
+  const season = seasonFor(deps, p);
+  if (!season) throw new AppError('INVALID_INPUT', '這一期不在年假季內，沒有可補排的年假');
+  const rows = annualRows(deps, p, deps.repo.listStaff(), season).map((r) => ({ ...r, suggested: suggestedFill(r) }));
+  return { periodId: p.id, rows };
+}
+
+export interface AnnualFillResult {
+  periodId: string;
+  placed: { staffId: string; name: string; date: IsoDate }[];
+  /** Asked for more days than had a valid day. */
+  shortfalls: { staffId: string; name: string; wanted: number; placed: number }[];
 }
 
 /**
- * Runs the placement for `input` (whose leaves must NOT contain the old auto rows) and returns the rows to
- * add plus the warnings. Pure with respect to the repository except for reading the accounts.
+ * Writes 年假 into the draft: per person `fill[staffId]` days (0 ≤ n ≤ 待補), on the days with the most people
+ * working (see `planAnnualFill`). Each day becomes a 年假 LeaveRequests row (approved, 來源 = 自動分配年假) and the
+ * person's roster entry of that day is removed; nobody else changes. The caller checks the 主管.
  */
-export function planAutoAnnual(
-  deps: Deps,
-  period: Period,
-  input: SchedulerInput,
-  /** The daily 休假上限 of a role on a date (Rules; leave.ts `dailyCap`). */
-  dailyCap: (role: Role, date: IsoDate) => number,
-): { rows: LeaveRequest[]; warnings: AnnualWarning[] } {
-  const accounts = annualAccounts(deps, period.id, period.startDate, period.endDate, input.staff);
-  const toPlace = new Map([...accounts].map(([id, a]) => [id, a.toPlace]));
-  const result = allocateAnnualLeave(input, toPlace, dailyCap);
-  const now = deps.clock.now();
-  const rows: LeaveRequest[] = result.placements.map((p) => ({
-    id: `${period.id}-${p.staffId}-${p.date}-auto-${now}`,
-    periodId: period.id,
-    staffId: p.staffId,
-    date: p.date,
-    type: 'annual',
-    status: 'approved',
-    submittedAt: isoSeconds(now),
-    cancelledAt: null,
-    auto: true,
-  }));
-  const name = (id: string) => input.staff.find((s) => s.id === id)?.name ?? id;
-  const warnings: AnnualWarning[] = [];
-  for (const [id, a] of accounts) {
-    if (a.over) warnings.push({ staffId: id, name: name(id), remaining: a.remaining, manual: a.manual, placed: 0, wanted: 0, kind: 'over' });
-  }
-  for (const f of result.shortfalls) {
-    const a = accounts.get(f.staffId)!;
-    warnings.push({ staffId: f.staffId, name: name(f.staffId), remaining: a.remaining, manual: a.manual, placed: f.placed, wanted: f.wanted, kind: 'short' });
-  }
-  return { rows, warnings };
-}
+export function fillAnnual(deps: Deps, viewer: Viewer, period: Period, fill: Record<string, number>): AnnualFillResult {
+  return deps.repo.runExclusive(() => {
+    const p = draftPeriod(deps, period);
+    const season = seasonFor(deps, p);
+    if (!season) throw new AppError('INVALID_INPUT', '這一期不在年假季內，沒有可補排的年假');
+    const staff = deps.repo.listStaff().filter((s) => isRostered(s) && (!s.startDate || s.startDate <= p.endDate) && (!s.endDate || s.endDate >= p.startDate));
+    const rows = new Map(annualRows(deps, p, staff, season).map((r) => [r.staffId, r]));
+    const wanted = new Map<string, number>();
+    for (const [id, n] of Object.entries(fill)) {
+      const row = rows.get(id);
+      if (!row) throw new AppError('NOT_FOUND', '名單上沒有這個人（或不參與排班）');
+      if (!Number.isInteger(n) || n < 0) throw new AppError('INVALID_INPUT', `${row.name} 的天數要是 0 以上的整數`);
+      if (n > row.toFill) throw new AppError('INVALID_INPUT', row.reserve ? `${row.name} 本季保留，不補排年假` : `${row.name} 最多只能補 ${row.toFill} 天`);
+      if (n > 0) wanted.set(id, n);
+    }
+    if (!wanted.size) return { periodId: p.id, placed: [], shortfalls: [] };
 
-/** Text of one warning (期別 / 人員 / 缺幾天), for the draft panel and the audit log. */
-export function annualWarningText(periodId: string, w: AnnualWarning): string {
-  return w.kind === 'over'
-    ? `${periodId} ${w.name} 已手動排 ${w.manual} 天年假，超過剩餘 ${w.remaining} 天`
-    : `${periodId} ${w.name} 年假缺 ${w.wanted - w.placed} 天（要排 ${w.wanted} 天，只找到 ${w.placed} 天人夠的日子）`;
+    const allRoster = deps.repo.listRoster(p.startDate, p.endDate).filter((e) => e.periodId === p.id);
+    const leaves = deps.repo.listLeaves(p.startDate, p.endDate).filter((l) => ACTIVE.includes(l.status));
+    const annualDays = new Map<string, IsoDate[]>();
+    for (const l of leaves) if (l.type === 'annual') annualDays.set(l.staffId, [...(annualDays.get(l.staffId) ?? []), l.date]);
+    const dates: IsoDate[] = [];
+    for (let d = p.startDate; d <= p.endDate; d = addDays(d, 1)) if (inSeason(season, d)) dates.push(d);
+
+    const plan = planAnnualFill({
+      dates,
+      staff,
+      roster: allRoster,
+      off: new Set(leaves.map((l) => `${l.staffId}/${l.date}`)),
+      annualDays,
+      specialDays: deps.repo.listSpecialDays(p.startDate, p.endDate),
+      requirements: loadRequirements(deps.repo),
+      wanted,
+    });
+
+    const now = deps.clock.now();
+    const newLeaves: LeaveRequest[] = plan.placements.map((x) => ({
+      id: `${p.id}-${x.staffId}-${x.date}-auto-${now}`,
+      periodId: p.id,
+      staffId: x.staffId,
+      date: x.date,
+      type: 'annual',
+      status: 'approved',
+      submittedAt: isoSeconds(now),
+      cancelledAt: null,
+      auto: true,
+    }));
+    const taken = new Set(plan.placements.map((x) => `${x.staffId}/${x.date}`));
+    deps.repo.replacePeriodRoster(
+      p.id,
+      allRoster.filter((e) => !(isRegular(e) && taken.has(`${e.staffId}/${e.date}`))),
+    );
+    if (newLeaves.length) deps.repo.addLeaves(newLeaves);
+    const name = (id: string) => rows.get(id)?.name ?? id;
+    deps.repo.appendAudits(
+      plan.placements.map((x) => ({
+        at: isoSeconds(now),
+        actor: viewer.email,
+        action: '補排年假',
+        target: `${x.staffId} ${x.date}`,
+        detail: `${p.id} ${name(x.staffId)}`,
+      })),
+    );
+    return {
+      periodId: p.id,
+      placed: plan.placements.map((x) => ({ ...x, name: name(x.staffId) })),
+      shortfalls: plan.shortfalls.map((s) => ({ ...s, name: name(s.staffId) })),
+    };
+  });
 }

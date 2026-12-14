@@ -173,20 +173,21 @@ export class SheetRepository implements Repository {
     });
   }
 
-  listAnnualQuota(periodId: string): AnnualQuota[] {
+  listAnnualQuota(season: string): AnnualQuota[] {
     return this.rows(SHEETS.annualQuota.name).flatMap((r) => {
       const staffId = this.text(r['人員']);
-      const days = Number(this.text(r['天數']));
-      if (this.text(r['期別']) !== periodId || !staffId || !Number.isInteger(days) || days < 0) return [];
-      return [{ periodId, staffId, days }];
+      const raw = this.text(r['天數']);
+      const days = raw === '' ? 0 : Number(raw);
+      if (this.text(r['期別']) !== season || !staffId || !Number.isInteger(days)) return [];
+      return [{ season, staffId, days, reserve: this.text(r['本季保留']) === '是' }];
     });
   }
 
-  replacePeriodAnnualQuota(periodId: string, items: AnnualQuota[]): void {
+  replaceSeasonAnnualQuota(season: string, items: AnnualQuota[]): void {
     this.replaceWhere(
       SHEETS.annualQuota,
-      (r) => this.text(r['期別']) === periodId,
-      items.map((q) => ({ 期別: q.periodId, 人員: q.staffId, 天數: q.days })),
+      (r) => this.text(r['期別']) === season,
+      items.map((q) => ({ 期別: q.season, 人員: q.staffId, 天數: q.days, 本季保留: q.reserve ? '是' : '' })),
     );
   }
 

@@ -11,11 +11,13 @@ export const RULE_DEFAULTS = {
   '登記開放時間': '12:00',
   '每期指定休假上限': 6,
   '晚班人數上限': 4,
-  '預設剩餘年假天數': 2,
+  '年假季：初一前幾週': 6,
+  '年假季：初一後幾週': 6,
   '每日休假上限：藥師': 1,
   '每日休假上限：助理平日': 2,
   '每日休假上限：助理週末': 3,
   '每期上班天數': 30,
+  '每期上班天數：扣指定休假': '是',
   '每週上班目標': 5,
   '每週上班下限': 4,
   '每週上班上限': 6,
@@ -65,11 +67,13 @@ export const RULE_NOTES: Record<RuleName, string> = {
   '登記開放時間': '開放、截止、公佈的時刻（台北時間）',
   '每期指定休假上限': '超過的天數變成「待核准」',
   '晚班人數上限': '每天晚班（藥師＋助理合計，含加班報名）最多幾人；自動排班不會超過，手動超過會紅字警告，同事自己報名加班超過會被擋。正整數',
-  '預設剩餘年假天數': '預排休頁每人「剩餘年假」的預設值（每人每期可用幾天年假）；主管可逐人調低。自動排班把「剩餘 − 這期已手動排的年假」補在人最多的日子。非負整數',
+  '年假季：初一前幾週': '年假季從初一往前幾週算起（初一日期取自 SpecialDays 分頁，說明為「初一」的那天）；每人每季有 2 天可分配的年假。非負整數，預設 6',
+  '年假季：初一後幾週': '年假季到初一往後幾週為止。非負整數，預設 6',
   '每日休假上限：藥師': '同一天最多幾位藥師休假（含特休、年假）',
   '每日休假上限：助理平日': '平日同一天最多幾位助理休假',
   '每日休假上限：助理週末': '週六日同一天最多幾位助理休假',
-  '每期上班天數': '六週（42 天）一期，每人要上的正規班天數（硬規則：不多排、不少排）；實際＝這個數字扣掉本期特休、年假天數。加班日不算在內，可以超過。期別不是 42 天時按週數換算（5 天 × 週數）。正整數',
+  '每期上班天數': '六週（42 天）一期，每人要上的正規班天數（硬規則：不多排、不少排）；實際＝這個數字扣掉本期所有休假天數（指定休假、特休、年假）；本期有初一、初二時再固定扣 2 天（預設假日）。加班日（含初一、初二的加班）不算在內，可以超過。期別不是 42 天時按週數換算（5 天 × 週數）。正整數',
+  '每期上班天數：扣指定休假': '「是」＝指定休假（預排休）也從每期上班天數扣掉（主管 2026-12-14 決定：所有休假都扣）；「否」＝只扣特休、年假（#98 的做法）。填其他值當作「是」',
   '每週上班目標': '排班時每人每週目標天數（扣特休、年假）',
   '每週上班下限': '每週正規班最少幾天（彈性範圍下限；上限＝每週上班上限）。每週在下限～上限之間可彈性調整，以每期上班天數為準；特休、年假的週同步降低。整數 0 ～ 每週上班目標',
   '每週上班上限': '每週最多上幾天',
@@ -152,8 +156,16 @@ export function weekMinDays(rules: Rules): number {
   return Math.min(base, target);
 }
 
-/** 預設剩餘年假天數: a non-negative whole number, otherwise the default. */
-export function defaultAnnualRemaining(rules: Rules): number {
-  const v = rules.num('預設剩餘年假天數');
-  return Number.isInteger(v) && v >= 0 ? v : RULE_DEFAULTS['預設剩餘年假天數'];
+/** A 年假季 week count: a non-negative whole number, otherwise the default 6 (a typo must not move the season). */
+export function annualSeasonWeeks(rules: Rules): { before: number; after: number } {
+  const pick = (name: '年假季：初一前幾週' | '年假季：初一後幾週') => {
+    const v = rules.num(name);
+    return Number.isInteger(v) && v >= 0 ? v : RULE_DEFAULTS[name];
+  };
+  return { before: pick('年假季：初一前幾週'), after: pick('年假季：初一後幾週') };
+}
+
+/** 每期上班天數：扣指定休假: anything but the literal 否 deducts them (the owner's rule: every leave day counts). */
+export function periodDeductsDesignated(rules: Rules): boolean {
+  return rules.text('每期上班天數：扣指定休假') !== '否';
 }

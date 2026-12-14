@@ -35,7 +35,7 @@ function mainFace(c: PreLeaveCell | null, grid: ShiftCode): { text: string; cls:
     return {
       text: `${LEAVE_SHORT[c.type]}${auto}`,
       cls: `pl-${c.type}${pending ? ' pl-pending' : ''}${c.auto ? ' pl-auto' : ''}`,
-      title: `${LEAVE_NAME[c.type]}（整天）${pending ? '（待核准）' : ''}${c.auto ? '（系統自動排；選單選年假可改成手動）' : ''}`,
+      title: `${LEAVE_NAME[c.type]}（整天）${pending ? '（待核准）' : ''}${c.auto ? '（補排年假寫入）' : ''}`,
     };
   }
   if (c.kind === 'only') {
@@ -172,22 +172,4 @@ export const colLit = (h: Highlight, date: string): boolean => h?.kind === 'col'
 /** Interacting with a cell keeps the highlight only when the cell lies in the highlighted row / column. */
 export function highlightAfterCellUse(h: Highlight, staffId: string, date: string): Highlight {
   return rowLit(h, staffId) || colLit(h, date) ? h : null;
-}
-
-/** The 年假 line of a person's row: 剩 / 已排 / 待系統排 (the owner's wording), plus the over-use note. */
-export function annualLine(a: { remaining: number; manual: number; auto: number; toPlace: number; over: boolean }): { text: string; title: string } {
-  const placed = a.manual + a.auto;
-  const waiting = Math.max(0, a.remaining - placed);
-  return {
-    text: `剩${a.remaining}・已排${placed}${waiting ? `・待排${waiting}` : ''}`,
-    title: `剩餘年假 ${a.remaining} 天；這期已排 ${placed} 天（手動 ${a.manual}、系統自動 ${a.auto}）；還沒排 ${waiting} 天，自動排班會補上（只補「剩餘 − 手動」，系統排的每次重算）${a.over ? `；手動已超過剩餘 ${a.manual - a.remaining} 天` : ''}`,
-  };
-}
-
-/** What the totals under the title show: sum of 剩餘 / 已排 / 待系統排 over the people on the grid. */
-export function annualTotals(people: { annual: { remaining: number; manual: number; auto: number } }[]): { remaining: number; placed: number; waiting: number } {
-  return people.reduce(
-    (t, { annual: a }) => ({ remaining: t.remaining + a.remaining, placed: t.placed + a.manual + a.auto, waiting: t.waiting + Math.max(0, a.remaining - a.manual - a.auto) }),
-    { remaining: 0, placed: 0, waiting: 0 },
-  );
 }
