@@ -18,6 +18,7 @@
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
 ## 2026-12-14 (預排休 header highlight)
+- Follow-up (branch `highlight-clear-outside`): any use of a cell (tap, double tap, long press, menu, keyboard, click on a locked cell) OUTSIDE the lit row/column clears the highlight, in addition to the cell's own action; inside keeps it; blank page click outside the grid also clears. `highlightAfterCellUse` in preLeaveFace.ts. Not looked at in a real browser.
 - Tapping a name (row header) or a date (column header) on 預排休 highlights that row / column in BOTH grids (amber tint + outline on the headers); tap again clears, another header replaces; one highlight at a time, kept across redraws, cleared on period change. Header taps never reach the cell gesture handlers. Helpers `toggleHighlight` / `rowLit` / `colLit` in preLeaveFace.ts; not looked at in a real browser.
 
 ## 2026-12-14 (staff self-service overtime: both shifts)

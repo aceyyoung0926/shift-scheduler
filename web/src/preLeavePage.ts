@@ -1,6 +1,6 @@
 import { preLeaveWarnings, type PreLeaveCell, type PreLeaveMark, type PreLeaveOvertime, type PreLeaveView } from '../../src/app/preLeave';
 import type { ShiftCode } from '../../src/domain/types';
-import { cellFace, clearOvertimeMark, closedReason, markOf, markRefusal, optimistic, optimisticOvertime, overtimeMark, overtimeRefusal, overtimeTaken, parseGridMode, SHIFT_NAME, specialLabel, colLit, rowLit, toggleHighlight, type GridMode, type Highlight } from './preLeaveFace';
+import { cellFace, clearOvertimeMark, closedReason, markOf, markRefusal, optimistic, optimisticOvertime, overtimeMark, overtimeRefusal, overtimeTaken, parseGridMode, SHIFT_NAME, specialLabel, colLit, rowLit, toggleHighlight, highlightAfterCellUse, type GridMode, type Highlight } from './preLeaveFace';
 import { toTop, userBadge } from './ui';
 
 export { cellFace, markOf } from './preLeaveFace';
@@ -370,12 +370,14 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
   const gridOf = (td: HTMLElement): ShiftCode => (td.dataset.grid === 'late' ? 'late' : 'early');
   const openMenu = (staffId: string, date: string, grid: ShiftCode) => {
     if (!view || readOnly || view.published) return;
+    hl = highlightAfterCellUse(hl, staffId, date);
     menu = { staffId, date, grid, reason: '' };
     render();
   };
 
   // A tap removes what the cell shows in ITS grid: this grid's 加班 first, then the cell's own mark, else 休.
   const tapOnce = (staffId: string, date: string, grid: ShiftCode) => {
+    hl = highlightAfterCellUse(hl, staffId, date);
     if (overtimeAt(staffId, date)?.[grid]) apply(staffId, date, clearOvertimeMark(grid));
     else apply(staffId, date, cellAt(staffId, date) ? '' : 'designated');
   };
@@ -459,6 +461,17 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
       hl = toggleHighlight(hl, h.dataset.hlStaff ? { kind: 'row', staffId: h.dataset.hlStaff } : { kind: 'col', date: h.dataset.hlDate! });
       render();
       return;
+    }
+    if (hl && !menu) {
+      // A click on a cell outside the lit row / column (even a locked one) or on blank page clears the highlight.
+      const td = (e.target as HTMLElement).closest<HTMLElement>('td.pl-cell');
+      const inBlank = !(e.target as HTMLElement).closest('table, button, .pl-overlay');
+      const next = td ? highlightAfterCellUse(hl, td.dataset.staff!, td.dataset.date!) : inBlank ? null : hl;
+      if (next !== hl) {
+        hl = next;
+        render();
+        return;
+      }
     }
     const t = (e.target as HTMLElement).closest<HTMLElement>('button, .pl-overlay');
     if (!t) return;
