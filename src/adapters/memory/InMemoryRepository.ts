@@ -22,6 +22,7 @@ import type {
   LeaveForm,
   LeavePayrollRow,
   OwnerAway,
+  AnnualQuota,
   PhoneBinding,
   BindingRequest,
   BindingDecision,
@@ -53,6 +54,7 @@ export interface MemoryData {
   leaveForms?: LeaveForm[];
   leavePayroll?: LeavePayrollRow[];
   ownerAway?: OwnerAway[];
+  annualQuota?: AnnualQuota[];
   bindingCodes?: BindingCode[];
   phoneBindings?: PhoneBinding[];
   bindingRequests?: BindingRequest[];
@@ -88,6 +90,14 @@ export class InMemoryRepository implements Repository {
 
   listLeaves(from: IsoDate, to: IsoDate): LeaveRequest[] {
     return (this.data.leaves ?? []).filter((l) => l.date >= from && l.date <= to);
+  }
+
+  listAnnualQuota(periodId: string): AnnualQuota[] {
+    return (this.data.annualQuota ?? []).filter((q) => q.periodId === periodId).map((q) => ({ ...q }));
+  }
+
+  replacePeriodAnnualQuota(periodId: string, items: AnnualQuota[]): void {
+    this.data.annualQuota = [...(this.data.annualQuota ?? []).filter((q) => q.periodId !== periodId), ...items.map((q) => ({ ...q }))];
   }
 
   listUnavailability(from: IsoDate, to: IsoDate): ShiftUnavailability[] {

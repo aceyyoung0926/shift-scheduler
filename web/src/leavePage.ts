@@ -134,7 +134,8 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
          <p class="fine">指定休假已登記 ${view.designatedUsed} / ${view.designatedCap} 天。點空的日子可一次選多天登記；點自己已登記的日子可一次選多天取消。${
            view.days.some((d) => d.overtime) ? '紫框的是加班日：點進去報名早班、晚班或兩班都報。' : ''
          }</p>
-         ${typeNote}`
+         ${typeNote}
+         ${view.annual ? `<p class="fine">年假：剩餘 ${view.annual.remaining} 天，這期已排 ${view.annual.manual + view.annual.auto} 天${view.annual.auto ? `（其中 ${view.annual.auto} 天是系統排的）` : ''}。</p>` : ''}`
       : `<p class="notice">下期登記將於 <strong>${taipeiTime(w.opensAt)}</strong> 開放</p>`;
     // The server registers the earliest dates first, so the quota goes to them;
     // the later picks beyond it are the ones that would need approval.

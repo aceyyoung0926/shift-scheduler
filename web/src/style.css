@@ -660,6 +660,16 @@ button.banner.returned { background: #c0392b; }
 .pl-row.pl-role-gap th, .pl-row.pl-role-gap td { border-top: 2px solid rgb(127 127 127 / 0.35); }
 .pl-sum { font-size: 0.7rem; color: var(--muted); }
 .pl-sum small { margin-left: 1px; }
+/* 年假: 剩餘 stepper (主管) + 已排 / 待排, in the name cell; the name column is wider while it is there */
+.pl-has-al { --pl-name: 13.5rem; }
+.pl-al { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; font-size: 0.7rem; color: var(--muted); white-space: nowrap; }
+.pl-al.pl-bad { color: #c0392b; font-weight: 700; }
+.pl-al-n { min-width: 1ch; text-align: center; color: var(--text); font-size: 0.78rem; }
+.pl-al-b { width: 1.25rem; height: 1.25rem; min-height: 0; padding: 0; border: 1px solid rgb(127 127 127 / 0.5); border-radius: 5px; background: transparent; color: var(--text); font-size: 0.8rem; line-height: 1; cursor: pointer; }
+.pl-al-b:disabled { opacity: 0.35; cursor: default; }
+.pl-al-st { margin-left: 3px; }
+.pl-alsum { font-size: 0.78rem; color: var(--muted); }
+.pl-automark { font-size: 0.55em; font-weight: 600; margin-left: 1px; opacity: 0.75; vertical-align: super; }
 .pl-wk { border-left: var(--gl-wk-w, 2px) solid var(--gl-wk-color, rgb(127 127 127 / 0.45)); }
 .pl-week { padding: 2px; font-size: 0.7rem; font-weight: 400; color: var(--muted); white-space: nowrap; }
 .pl-shiftname { font-size: 0.95rem; font-weight: 700; text-align: center !important; }
@@ -724,6 +734,8 @@ button.banner.returned { background: #c0392b; }
 }
 @media (max-width: 600px) {
   .pl-scroll { --pl-col: 2.3rem; --pl-name: 6rem; }
+  .pl-has-al { --pl-name: 9.6rem; }
+  .pl-al-st { display: none; }
   .pl-cell { height: 2.7rem; }
 }
 /* 預排休 shift filter in the title bar: 早班 / 晚班 / 全部 */
