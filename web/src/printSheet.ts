@@ -497,7 +497,7 @@ export function drawSheet(sheet: PrintSheet, scale: number): HTMLCanvasElement {
           g.strokeRect(sx + 1.5, sy + 1.5, 17, 11);
         }
         if (sw.char) {
-          g.fillStyle = INK;
+          g.fillStyle = sw.charColor ?? INK;
           g.font = font(sheet.smallFont, true);
           g.textAlign = 'center';
           g.fillText(sw.char, sx + 10, cy);

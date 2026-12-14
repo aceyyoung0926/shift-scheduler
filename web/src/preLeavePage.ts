@@ -111,7 +111,7 @@ export function preLeaveGridHtml(v: PreLeaveView, grid: ShiftCode, hl: Highlight
     .map((_, i) => {
       const c = leaveCountOn(v, i);
       const detail = `藥師休假 ${c.pharmacist}／上限 ${v.caps.pharmacist[i]}；助理休假 ${c.assistant}／上限 ${v.caps.assistant[i]}`;
-      return `<td class="pl-cnt${c.over ? ' pl-bad' : ''}${wk(i)}" title="${detail}">${c.over ? `${c.pharmacist}+${c.assistant}` : c.pharmacist + c.assistant}</td>`;
+      return `<td class="pl-cnt${c.over ? ' pl-alert' : ''}${wk(i)}" title="${detail}">${c.over ? `${c.pharmacist}+${c.assistant}` : c.pharmacist + c.assistant}</td>`;
     })
     .join('')}</tr>`;
 

@@ -20,7 +20,7 @@
 
 import type { LeaveType } from '../../src/domain/types';
 import {
-  INK_DARK, MONTH_KEYS, deriveDark, inkOver, mixColors, withAlpha,
+  INK_DARK, MONTH_KEYS, deriveDark, inkOver, mixColors, rgbOf, withAlpha,
   type Appearance, type AppearancePatch, type Hatch, type KindKey, type KindSetting, type MonthKey, type MonthSetting,
 } from '../../src/domain/appearance';
 
@@ -53,7 +53,12 @@ export const LEAVE_DEFAULTS: Appearance = {
     even: { fill: '#f5c040', darkFill: '#8f6a14', alpha: 100 },
   },
   grid: { color: '#e4e6e9', darkColor: '#343a40', alpha: 100, thickness: 'normal', direction: 'both', weekLine: 'normal', spacing: 'none' },
+  // Abnormal head count text: the red it always was; the cell tint is this colour at ALERT_TINT of its opacity.
+  alert: { color: '#c0392b', darkColor: '#e74c3c', alpha: 100 },
 };
+
+/** The cell tint behind an abnormal head count = the text colour at this share (15 %) of its opacity. */
+export const ALERT_TINT = 0.15;
 
 const NAMES: Record<LeaveKey, { name: string; short: string }> = {
   designated: { name: '指定休假', short: '休' },
@@ -97,6 +102,7 @@ export function mergeAppearance(patch: AppearancePatch | null | undefined): Appe
   for (const k of KIND_ORDER) Object.assign(out.kinds[k], patch?.kinds?.[k] ?? {});
   for (const m of MONTH_KEYS) Object.assign(out.months[m], patch?.months?.[m] ?? {});
   Object.assign(out.grid, patch?.grid ?? {});
+  Object.assign(out.alert, patch?.alert ?? {});
   return out;
 }
 
@@ -116,6 +122,9 @@ export function appearanceDiff(a: Appearance): AppearancePatch {
   const g: Partial<Appearance['grid']> = {};
   for (const f of Object.keys(LEAVE_DEFAULTS.grid) as (keyof Appearance['grid'])[]) if (a.grid[f] !== LEAVE_DEFAULTS.grid[f]) (g as Record<string, unknown>)[f] = a.grid[f];
   if (Object.keys(g).length) out.grid = g;
+  const al: Partial<Appearance['alert']> = {};
+  for (const f of Object.keys(LEAVE_DEFAULTS.alert) as (keyof Appearance['alert'])[]) if (a.alert[f] !== LEAVE_DEFAULTS.alert[f]) (al as Record<string, unknown>)[f] = a.alert[f];
+  if (Object.keys(al).length) out.alert = al;
   return out;
 }
 
@@ -131,6 +140,23 @@ export function monthFill(a: Appearance, m: MonthKey, theme: 'light' | 'dark'): 
   const s = a.months[m];
   return theme === 'light' ? s.fill : (s.darkFill ?? deriveDark(s.fill, 'fill'));
 }
+
+/** The text colour of an abnormal head count in a theme (auto dark = the light colour lightened so it reads on the dark card). */
+export function alertColor(a: Appearance, theme: 'light' | 'dark'): string {
+  const s = a.alert;
+  return theme === 'light' ? s.color : (s.darkColor ?? mixColors(s.color, '#ffffff', 0.35));
+}
+
+/** Text colour and cell tint of an abnormal head count (light theme unless asked), as CSS / canvas strings. */
+export function alertLook(theme: 'light' | 'dark' = 'light', a: Appearance = current): { color: string; fill: string } {
+  const base = alertColor(a, theme);
+  const [r, g, b] = rgbOf(base);
+  const t = Math.round((a.alert.alpha / 100) * ALERT_TINT * 1000) / 1000;
+  return { color: withAlpha(base, a.alert.alpha), fill: `rgb(${r} ${g} ${b} / ${t})` };
+}
+
+/** Background / ink of an abnormal head count in print and exported images (light theme); updated in place by applyAppearance. */
+export const COUNT_ALERT = alertLook('light', LEAVE_DEFAULTS);
 
 /** Fill + ink of a date header of this month parity, light theme (print, exported images) unless asked. */
 export function monthHead(m: MonthKey, theme: 'light' | 'dark' = 'light', a: Appearance = current): { fill: string; ink: string } {
@@ -151,6 +177,7 @@ export function applyAppearance(patch: AppearancePatch | Appearance | null | und
   UNAVAILABLE.fill = withAlpha(current.kinds.unavailable.fill, current.kinds.unavailable.alpha);
   UNAVAILABLE.darkFill = withAlpha(kindFill(current, 'unavailable', 'dark'), current.kinds.unavailable.alpha);
   UNAVAILABLE.hatch = current.kinds.unavailable.hatch;
+  Object.assign(COUNT_ALERT, alertLook('light', current));
   const d = doc ?? (typeof document === 'undefined' ? undefined : document);
   if (d) installLeavePalette(d);
   return current;
@@ -197,6 +224,11 @@ function themeCss(a: Appearance, theme: 'light' | 'dark', scope: string, rootSel
   vars.push(`--unavailable:${u};--unavailable-ink:${uInk};`);
   const off = ['.grid td.unavailable', '.sw.unavailable', '.pl-cell.pl-blocked', '.pl-cell.pl-closed'].map((x) => `${scope}${x}`).join(',');
   rules.push(`${off}{background-color:var(--unavailable);background-image:${hatchImage(a.kinds.unavailable.hatch, uInk)}}`);
+
+  const al = alertLook(theme, a);
+  vars.push(`--alert:${al.color};--alert-fill:${al.fill};`);
+  rules.push(`${scope}.grid tr.count td.short,${scope}.pl-cnt.pl-alert,${scope}.ap-sw.sw-alert{color:var(--alert);font-weight:700}`);
+  rules.push(`${scope}.roster-legend .sw.sw-alert,${scope}.ap-sw.sw-alert{background-color:var(--alert-fill)}`);
 
   const g = a.grid;
   const color = theme === 'light' ? g.color : (g.darkColor ?? deriveDark(g.color, 'line'));

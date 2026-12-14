@@ -83,7 +83,7 @@ export function buildPreLeaveSheet(view: PreLeaveView, mode: GridMode, opts: Pic
     { label: '不排此班', swatch: { fill: UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch } },
     { label: '加＝加班報名' },
     { label: '休假人數：正常顯示總數，超過每日上限時顯示 藥師+助理' },
-    ...(dates.some((_, i) => leaveCountOn(view, i).over) ? [{ label: '休假人數異常', swatch: { fill: COUNT_ALERT.fill, char: '1+3' } } as LegendItem] : []),
+    ...(dates.some((_, i) => leaveCountOn(view, i).over) ? [{ label: '休假人數異常', swatch: { fill: COUNT_ALERT.fill, char: '1+3', charColor: COUNT_ALERT.color, cls: 'sw-alert' } } as LegendItem] : []),
     ...(['holiday', 'earlyOnly', 'overtime'] as const)
       .filter((k) => dates.some((d) => d.special?.kind === k))
       .map((k): LegendItem => ({ label: `${SPECIAL_TAG[k]}＝${SPECIAL_TITLE[k]}` })),

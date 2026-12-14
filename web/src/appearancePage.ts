@@ -7,7 +7,7 @@ import { sampleGrid, samplePreLeave } from './appearanceSample';
 import { rememberAppearance } from './appearanceStore';
 import { gridTableHtml, legendHtml } from './grid';
 import {
-  KIND_ORDER, LEAVE_DEFAULTS, LEAVE_NAME, UNAVAILABLE, appearanceDiff, applyAppearance, currentAppearance, kindFill, mergeAppearance, monthFill,
+  KIND_ORDER, LEAVE_DEFAULTS, LEAVE_NAME, UNAVAILABLE, alertColor, appearanceDiff, applyAppearance, currentAppearance, kindFill, mergeAppearance, monthFill,
 } from './leavePalette';
 import { preLeaveGridHtml } from './preLeavePage';
 import { legendItems } from './rosterCell';
@@ -36,6 +36,7 @@ const MONTH_LABEL: Record<MonthKey, { title: string; note: string }> = {
   odd: { title: '單月日期', note: '1、3、5、7、9、11 月的日期標題' },
   even: { title: '雙月日期', note: '2、4、6、8、10、12 月的日期標題' },
 };
+const ALERT_PRESETS = ['#c0392b', '#e74c3c', '#d81b60', '#e65100', '#b71c1c', '#8e24aa', '#6a1b9a', '#1565c0', '#2e7d32', '#111111'];
 const LINE_PRESETS = ['#f0f1f3', '#d0d4d8', '#b8bec4', '#9aa1a8', '#6b7580', '#2b3138'];
 const THICKNESS_LABEL = { none: '無', hairline: '極細', normal: '標準', thick: '粗' } as const;
 const DIRECTION_LABEL = { rows: '只有橫線', both: '橫線＋直線' } as const;
@@ -126,6 +127,30 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
     </section>`;
   };
 
+  /** Contrast of the abnormal-count text against the real background (white / the dark card); warns under 4.5:1. */
+  const alertNote = (hex: string, alpha: number, theme: 'light' | 'dark', label: string): string => {
+    const bg = theme === 'light' ? LIGHT_SURFACE : DARK_SURFACE;
+    const r = contrastRatio(compositeOver(hex, alpha, bg), bg);
+    const weak = r < 4.5;
+    return `<span class="${weak ? 'ap-warn' : 'fine'}">${label}字與底色的對比 ${r.toFixed(1)}:1${weak ? '　⚠ 不到 4.5:1，可能看不清楚，建議調深（淺色）或調淺（深色）' : ''}</span>`;
+  };
+  const alertInk = (): string => `${alertNote(work.alert.color, work.alert.alpha, 'light', '淺色：')}<br>${alertNote(alertColor(work, 'dark'), work.alert.alpha, 'dark', '深色：')}`;
+
+  const alertCard = (): string => {
+    const s = work.alert;
+    const auto = s.darkColor === null;
+    const darkValue = alertColor(work, 'dark');
+    return `<section class="panel ap-card" data-card="alert">
+      <h2><i class="ap-sw sw sw-alert">1+3</i> 異常人數文字 <button type="button" class="link small" data-reset-alert>還原這項</button></h2>
+      <p class="fine">人數／休假人數異常時，顯示的「藥師+助理」（例如 1+3）所用的字色。班表、預排休、列印與匯出圖片、圖例都一樣；該格的淡底色會跟著這個顏色自動調（約 15% 濃度），不用另外選。</p>
+      <div class="ap-row"><label>顏色 <input type="color" value="${s.color}" data-alert="color"></label><code data-hex="alert.color">${s.color}</code>${presets(ALERT_PRESETS, 'alert', 'color')}</div>
+      <div class="ap-row"><label><input type="checkbox" data-alert-auto${auto ? ' checked' : ''}> 深色模式自動</label>
+        <label>深色 <input type="color" value="${darkValue}" data-alert="darkColor"${auto ? ' disabled' : ''}></label><code data-hex="alert.dark">${darkValue}</code></div>
+      ${slider('alert', s.alpha)}
+      <p data-alert-ink>${alertInk()}</p>
+    </section>`;
+  };
+
   const chips = <T extends string>(field: string, labels: Record<T, string>, value: T) =>
     `<span class="ap-chips">${(Object.keys(labels) as T[]).map((v) => `<button type="button" class="chip${v === value ? ' on' : ''}" data-grid-field="${field}" data-value="${v}">${labels[v]}</button>`).join('')}</span>`;
 
@@ -179,6 +204,7 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
       ${previewHtml()}
       ${KIND_ORDER.map(kindCard).join('')}
       ${MONTH_KEYS.map(monthCard).join('')}
+      ${alertCard()}
       ${gridCard()}
       <div class="ap-bar">
         <button class="primary" data-save ${busy || !dirty() ? 'disabled' : ''}>${busy ? '儲存中…' : dirty() ? '儲存' : '沒有更動'}</button>
@@ -206,6 +232,11 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
       const dk = app.querySelector<HTMLElement>(`[data-hex="month.${m}.dark"]`);
       if (dk) dk.textContent = monthFill(work, m, 'dark');
     }
+    app.querySelectorAll<HTMLElement>('[data-alert-ink]').forEach((el) => (el.innerHTML = alertInk()));
+    const ah = app.querySelector<HTMLElement>('[data-hex="alert.color"]');
+    if (ah) ah.textContent = work.alert.color;
+    const ad = app.querySelector<HTMLElement>('[data-hex="alert.dark"]');
+    if (ad) ad.textContent = alertColor(work, 'dark');
     const gh = app.querySelector<HTMLElement>('[data-hex="grid.color"]');
     if (gh) gh.textContent = work.grid.color;
     const save = app.querySelector<HTMLButtonElement>('[data-save]');
@@ -277,6 +308,7 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
         const v = Math.round(Number(t.value));
         if (kind === 'kind') work.kinds[key as KindKey].alpha = v;
         else if (kind === 'month') work.months[key as MonthKey].alpha = v;
+        else if (kind === 'alert') work.alert.alpha = v;
         else work.grid.alpha = v;
         app.querySelectorAll<HTMLElement>('[data-alpha-out]').forEach((o) => { if (o.dataset.alphaOut === t.dataset.alpha) o.textContent = `${v}%`; });
         return liveUpdate();
@@ -284,6 +316,7 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
       if (t.type !== 'color') return;
       if (t.dataset.month) setMonth(t.dataset.month as MonthKey, t.dataset.f!, t.value);
       else if (t.dataset.k) setKind(t.dataset.k as KindKey, t.dataset.f!, t.value);
+      else if (t.dataset.alert) (work.alert as unknown as Record<string, unknown>)[t.dataset.alert] = t.value;
       else if (t.dataset.gridColor) (work.grid as unknown as Record<string, unknown>)[t.dataset.gridColor] = t.value;
       else return;
       liveUpdate();
@@ -308,6 +341,10 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
         setKind(k, 'darkFill', t.checked ? null : kindFill(work, k, 'dark'));
         live();
         draw();
+      } else if (t instanceof HTMLInputElement && t.type === 'checkbox' && t.hasAttribute('data-alert-auto')) {
+        work.alert.darkColor = t.checked ? null : alertColor(work, 'dark');
+        live();
+        draw();
       } else if (t instanceof HTMLInputElement && t.type === 'checkbox' && t.hasAttribute('data-grid-auto')) {
         work.grid.darkColor = t.checked ? null : (work.grid.darkColor ?? deriveDark(work.grid.color, 'line'));
         live();
@@ -322,7 +359,7 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
     'click',
     (e) => {
       const t = (e.target as HTMLElement).closest<HTMLElement>(
-        '[data-back],[data-save],[data-undo],[data-reset-all],[data-reset-kind],[data-reset-month],[data-reset-grid],[data-pre],[data-theme],[data-grid-field]',
+        '[data-back],[data-save],[data-undo],[data-reset-all],[data-reset-kind],[data-reset-month],[data-reset-grid],[data-reset-alert],[data-pre],[data-theme],[data-grid-field]',
       );
       if (!t) return;
       if (!t.hasAttribute('data-reset-all')) confirmReset = false;
@@ -345,9 +382,11 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
       } else if (t.dataset.resetMonth) {
         const m = t.dataset.resetMonth as MonthKey;
         work.months[m] = { ...LEAVE_DEFAULTS.months[m] };
-      } else if (t.hasAttribute('data-reset-grid')) work.grid = { ...LEAVE_DEFAULTS.grid };
+      } else if (t.hasAttribute('data-reset-alert')) work.alert = { ...LEAVE_DEFAULTS.alert };
+      else if (t.hasAttribute('data-reset-grid')) work.grid = { ...LEAVE_DEFAULTS.grid };
       else if (t.dataset.pre) {
-        if (t.dataset.k === 'grid') work.grid.color = t.dataset.pre;
+        if (t.dataset.k === 'alert') work.alert.color = t.dataset.pre;
+        else if (t.dataset.k === 'grid') work.grid.color = t.dataset.pre;
         else if (t.dataset.k!.startsWith('month:')) setMonth(t.dataset.k!.slice(6) as MonthKey, 'fill', t.dataset.pre);
         else setKind(t.dataset.k as KindKey, 'fill', t.dataset.pre);
       } else if (t.dataset.gridField) (work.grid as unknown as Record<string, string>)[t.dataset.gridField] = t.dataset.value!;
