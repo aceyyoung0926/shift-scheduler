@@ -116,12 +116,12 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
 
     const rows = v.people
       .map((p, pi) => {
-        const designated = p.cells.filter((c) => c?.kind === 'leave' && c.type === 'designated').length;
-        const other = p.cells.filter((c) => c?.kind === 'leave' && c.type !== 'designated').length;
+        const designated = p.cells.filter((c) => c?.kind === 'leave' && (c.type === 'designated' || c.type === 'special')).length;
+        const other = p.cells.filter((c) => c?.kind === 'leave' && c.type === 'annual').length;
         const bad = personOver.has(p.staffId);
         const sep = pi > 0 && p.role !== v.people[pi - 1].role ? ' pl-role-gap' : '';
         return `<tr class="pl-row ${p.role}${sep}"><th class="pl-name"><span class="pl-who">${esc(p.name)}</span>
-          <span class="pl-sum${bad ? ' pl-bad' : ''}" title="指定休假 ${designated}／上限 ${v.designatedCap}${other ? `；特休、年假 ${other} 天（不計入上限）` : ''}">${designated}/${v.designatedCap}${other ? `<small>＋${other}</small>` : ''}</span></th>
+          <span class="pl-sum${bad ? ' pl-bad' : ''}" title="指定休假＋特休 ${designated}／上限 ${v.designatedCap}${other ? `；年假 ${other} 天（不計入上限）` : ''}">${designated}/${v.designatedCap}${other ? `<small>＋${other}</small>` : ''}</span></th>
           ${p.cells
             .map((c, i) => {
               const f = cellFace(c);
@@ -140,7 +140,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     const name = (id: string) => v.people.find((p) => p.staffId === id)?.name ?? id;
     const lines = [
       ...w.days.map((x) => `${mmdd(x.date)}（${WEEKDAYS[v.dates.find((d) => d.date === x.date)!.weekday]}）${x.role === 'pharmacist' ? '藥師' : '助理'}休 ${x.taken} 人，每日上限 ${x.cap}`),
-      ...w.people.map((x) => `${esc(name(x.staffId))} 指定休假 ${x.designated} 天，每期上限 ${x.cap}`),
+      ...w.people.map((x) => `${esc(name(x.staffId))} 指定休假＋特休 ${x.designated} 天，每期上限 ${x.cap}`),
       ...w.overtime.map((x) => `${mmdd(x.date)} ${SHIFT_NAME[x.shift]}加班報名 ${x.taken} 人，名額 ${x.quota}`),
     ];
     return lines.length
@@ -207,7 +207,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
             : '點一下＝休（再點一下清除）。快速點兩下、長按（或滑鼠右鍵）＝開選單：休假、早班、晚班、特休、年假、加班。'
         }</p>
         <p class="pl-legend"><span class="pl-key pl-designated">休</span>指定休假 <span class="pl-key pl-special">特</span>特休 <span class="pl-key pl-annual">年</span>年假 <span class="pl-key pl-only pl-early">早</span>只上早班 <span class="pl-key pl-only pl-late">晚</span>只上晚班 <span class="pl-key pl-overtime">加</span>加班 <span class="pl-key pl-pending">虛線</span>待核准</p>
-        <p class="fine">每人格子旁「3/6」＝指定休假天數／每期上限（＋N＝特休、年假，不計入上限）；上方「助 2/2」＝當天助理休假人數／上限。紅色＝超過。</p>
+        <p class="fine">每人格子旁「3/6」＝指定休假＋特休天數／每期上限（＋N＝年假，不計入上限）；上方「助 2/2」＝當天助理休假人數／上限。紅色＝超過。</p>
       </section>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       ${gridHtml(v)}

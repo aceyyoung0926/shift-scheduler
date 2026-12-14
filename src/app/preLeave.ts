@@ -13,7 +13,7 @@ import {
 } from '../domain/types';
 import type { Viewer } from './auth';
 import { AppError } from './errors';
-import { currentWindow, dailyCap, LeaveTx, windowsAround, type RegistrationWindow } from './leave';
+import { countsTowardCap, currentWindow, dailyCap, LeaveTx, windowsAround, type RegistrationWindow } from './leave';
 import { activeOvertime } from './overtime';
 import type { AuditEntry, Deps } from './ports';
 import { loadRules } from './rules';
@@ -79,7 +79,7 @@ export interface PreLeaveView {
   people: PreLeavePerson[];
   /** Daily 休假 cap per role, per date (Rules). */
   caps: Record<Role, number[]>;
-  /** 每期指定休假上限 (指定休假 only: 特休 / 年假 are not counted, plan §4.2). */
+  /** 每期指定休假上限 (指定休假 + 特休 together; 年假 is not counted, plan §4.2). */
   designatedCap: number;
 }
 
@@ -167,7 +167,7 @@ export function getPreLeave(deps: Deps, periodId?: string): PreLeaveView {
 export interface PreLeaveWarnings {
   /** Days with more people of a role off than the daily cap. */
   days: { date: IsoDate; role: Role; taken: number; cap: number }[];
-  /** People with more 指定休假 than the period cap. */
+  /** People with more 指定休假 + 特休 than the period cap. */
   people: { staffId: string; designated: number; cap: number }[];
   /** Overtime shifts with more sign-ups than places. */
   overtime: { date: IsoDate; shift: ShiftCode; taken: number; quota: number }[];
@@ -194,7 +194,7 @@ export function preLeaveWarnings(view: PreLeaveView): PreLeaveWarnings {
     }
   });
   for (const p of view.people) {
-    const designated = p.cells.filter((c) => c?.kind === 'leave' && c.type === 'designated').length;
+    const designated = p.cells.filter((c) => c?.kind === 'leave' && countsTowardCap(c.type)).length;
     if (designated > view.designatedCap) out.people.push({ staffId: p.staffId, designated, cap: view.designatedCap });
   }
   return out;

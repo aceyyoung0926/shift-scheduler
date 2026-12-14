@@ -160,12 +160,14 @@ describe('休 / 特休 / 年假 are leave entered on the person\'s behalf', () =
     expect(preLeaveWarnings(view()).people).toEqual([{ staffId: 'a4', designated: 7, cap: 6 }]);
   });
 
-  it('does not count 特休 / 年假 toward the 6 designated days', () => {
+  it('counts 特休 with 指定休假 toward the 6 days, but not 年假', () => {
     const { set, view } = setup();
-    for (const d of datesFrom('2027-02-01', 6)) set('a4', d, 'designated');
+    for (const d of datesFrom('2027-02-01', 5)) set('a4', d, 'designated');
     set('a4', '2027-02-08', 'special');
     set('a4', '2027-02-09', 'annual');
     expect(preLeaveWarnings(view()).people).toEqual([]);
+    set('a4', '2027-02-10', 'special');
+    expect(preLeaveWarnings(view()).people).toEqual([{ staffId: 'a4', designated: 7, cap: 6 }]);
   });
 
   it('removes a leave when cleared, freeing the daily count', () => {
