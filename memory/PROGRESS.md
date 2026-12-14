@@ -19,7 +19,7 @@
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
 ## 2026-12-15 (排班格拖曳換班)
-- Branch `aceyyoung0926/afanc` (PR open, web only, not deployed): drag a worked cell to the same person's free day on the 排班 grid (see DECISIONS 「drag-and-drop shift move」). Not tried in a real browser / phone yet. To go live: Pages deploy only.
+- Branch `aceyyoung0926/own-pr-until-ready-3` (PR open, web only, not deployed): drag a worked cell to the same person's free day on the 排班 grid (see DECISIONS 「drag-and-drop shift move」). Not tried in a real browser / phone yet. To go live: Pages deploy only.
 ## 2026-12-14 (變身 / 還原 按鈕，取代連按 10 次)
 - Branch `aceyyoung0926/mullet` (PR open, web only, not deployed): see DECISIONS 「變身 / 還原 button」. Header button left of the name, 主管 only (real session), 變身 opens the picker, 還原 returns at once; tap counter deleted; banner's own button removed. To go live: Pages deploy only.
 ## 2026-12-14 (預排休 按鈕移到標題列)
