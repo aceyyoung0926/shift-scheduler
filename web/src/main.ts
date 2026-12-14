@@ -577,7 +577,7 @@ function updateActingBar(): void {
       if ((e.target as HTMLElement).closest('[data-act-stop]')) void endActing();
     });
   }
-  bar.innerHTML = `<span>正在以 <b>${esc(a.name)}</b> 身分操作</span><button data-act-stop>返回我的身分</button>`;
+  bar.innerHTML = `<span>正在以 <b>${esc(a.name)}</b> 身分操作（模擬中不會寄出通知）</span><button data-act-stop>返回我的身分</button>`;
 }
 
 /** Leaves the picker and shows the app as `target` sees it (the home screen). */

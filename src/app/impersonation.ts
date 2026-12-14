@@ -1,6 +1,6 @@
 import { accountEmails, managerViewer, viewerForStaff, withTitles, type Viewer } from './auth';
 import { AppError } from './errors';
-import type { AuditEntry, Deps, MailOutbox } from './ports';
+import type { AuditEntry, Deps, Mail, MailOutbox, Mailer } from './ports';
 
 /**
  * 模擬使用者 (view-as): the 主管 may act as the 店長 or as one colleague and
@@ -18,6 +18,12 @@ import type { AuditEntry, Deps, MailOutbox } from './ports';
  *    主管 themself, never someone on the Rules deny list or an inactive person.
  *  - Writes land in AuditLog as "<real email> 模擬 <target email>".
  *  - Phone binding / punch-clock actions are refused while acting.
+ *  - NO outward notification leaves while acting (owner decision): the
+ *    Mailer, the MailOutbox and the notice-key log are replaced here, at the
+ *    lowest shared layer, so every path (reviewer / applicant / manager
+ *    notices, queued mail) is silent. The data change stays; each suppressed
+ *    mail is written to AuditLog instead. Any future channel (LINE, Telegram,
+ *    ...) must be added to `actingDeps` too.
  */
 
 /** Target id for the 店長 account (colleagues use their Staff id). */
@@ -102,24 +108,41 @@ export function resolveTarget(deps: Deps, real: Viewer, target: string): Viewer 
 /** The AuditLog actor text while acting: both people stay on record. */
 export const actingActor = (realEmail: string, target: Viewer) => `${realEmail} 模擬 ${target.email}`;
 
+/** The AuditLog action written for every notification that was not sent. */
+export const SUPPRESSED_ACTION = '通知已抑制（模擬中）';
+
 /**
- * Deps for a request made while acting: audit lines name both people, queued
- * notices keep their audit line the same way. Everything else is unchanged.
+ * Deps for a request made while acting: audit lines name both people, and
+ * NOTHING is sent outward (mail is dropped and noted in AuditLog; the notice
+ * keys are not recorded, so the real event later is not mistaken for sent).
  */
 export function actingDeps(deps: Deps, real: Viewer, target: Viewer): Deps {
-  const rewrite = (e: AuditEntry): AuditEntry =>
-    e.actor === 'system' ? e : { ...e, actor: actingActor(real.email, target) };
-  const repo = new Proxy(deps.repo, {
+  const actor = actingActor(real.email, target);
+  const rewrite = (e: AuditEntry): AuditEntry => (e.actor === 'system' ? e : { ...e, actor });
+  const base = deps.repo;
+  const suppressed = (mail: Mail, queued: boolean) => {
+    const at = new Date(deps.clock.now()).toISOString();
+    base.appendAudits([
+      { at, actor, action: SUPPRESSED_ACTION, target: mail.to, detail: `${queued ? '（待寄）' : ''}${mail.subject}` },
+    ]);
+  };
+  const repo = new Proxy(base, {
     get(t, prop) {
       if (prop === 'appendAudits') return (entries: AuditEntry[]) => t.appendAudits(entries.map(rewrite));
+      // A suppressed mail is not "sent": keep its key free for the real event.
+      if (prop === 'appendNotices') return () => undefined;
       const v = Reflect.get(t, prop, t) as unknown;
       return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v;
     },
   });
-  const outbox: MailOutbox | undefined = deps.outbox && {
-    push: (items) => deps.outbox!.push(items.map((i) => ({ ...i, audit: rewrite(i.audit) }))),
-    list: () => deps.outbox!.list(),
-    remove: (ids) => deps.outbox!.remove(ids),
+  const mailer: Mailer | undefined = deps.mailer && {
+    send: (mail) => suppressed(mail, false),
+    remainingQuota: () => deps.mailer!.remainingQuota(),
   };
-  return { ...deps, repo, ...(outbox ? { outbox } : {}) };
+  const outbox: MailOutbox | undefined = deps.outbox && {
+    push: (items) => items.forEach((i) => suppressed(i.mail, true)),
+    list: () => [],
+    remove: () => undefined,
+  };
+  return { ...deps, repo, ...(mailer ? { mailer } : {}), ...(outbox ? { outbox } : {}) };
 }
