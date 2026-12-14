@@ -6,6 +6,7 @@ import type { RosterPerson, WeekRoster } from '../../src/app/getWeekRoster';
 import {
   ApiError,
   actAsApi,
+  appearanceApi,
   clearSession,
   getActing,
   startActing,
@@ -54,6 +55,8 @@ import { showAdminAttendancePage, showAttendancePage } from './attendancePage';
 import { showTimeBankPage } from './timeBankPage';
 import { showOwnerAwayPage } from './ownerAwayPage';
 import { showActAsPage } from './actAsPage';
+import { showAppearancePage } from './appearancePage';
+import { syncAppearance } from './appearanceStore';
 import { showBindingApprovalPage } from './bindingApprovalPage';
 import { showPhoneBindingPage } from './phoneBindingPage';
 import { showAdminLeaveFormPage, showLeaveFormPage } from './leaveFormPage';
@@ -293,7 +296,7 @@ function footerHtml(): string {
         btn('data-time-bank', '預存時數'),
         btn('data-phone-binding', '打卡手機'),
         ...(v.approverId ? [btn('data-binding-approval', '手機核准')] : []),
-        ...(v.isOwner ? [btn('data-owner-away', '主管不在'), btn('data-act-as', '模擬使用者')] : []),
+        ...(v.isOwner ? [btn('data-owner-away', '主管不在'), btn('data-act-as', '模擬使用者'), btn('data-appearance', '顏色與格線設定')] : []),
       ]
     : [];
   // Wide screens show the stats under the grid; portrait phones open them on their own page.
@@ -549,6 +552,7 @@ async function boot(): Promise<void> {
   }
 
   if (!session) return showLogin();
+  void syncAppearance(appearanceApi(session)); // the 主管's saved colours / grid lines (cached copy already applied)
   if (getActing()) {
     // Acting survives a reload in this tab: resolve the target again (the server re-checks it).
     try {
@@ -665,6 +669,9 @@ app.addEventListener('click', (e) => {
   } else if (t.hasAttribute('data-act-as') && session) {
     const s = session;
     openSubPage((done) => showActAsPage(app, actAsApi(s), done, (target) => beginActing(s, target)).refresh);
+  } else if (t.hasAttribute('data-appearance') && session) {
+    const s = session;
+    openSubPage((done) => showAppearancePage(app, appearanceApi(s), done).refresh);
   } else if (t.hasAttribute('data-phone-binding') && session) {
     const s = session;
     openSubPage((done) => showPhoneBindingPage(app, phoneBindingApi(s), done).refresh);
@@ -716,6 +723,18 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowRight') step(7);
 });
 
+// Coming back to the app (or pull-to-refresh): pick up colours / grid lines the 主管 saved meanwhile.
+// Not while a sub-page is open: the 顏色與格線設定 page holds unsaved edits.
+let lastAppearanceSync = Date.now();
+const resyncAppearance = (force = false) => {
+  if (!session || importing || (!force && Date.now() - lastAppearanceSync < 60_000)) return;
+  lastAppearanceSync = Date.now();
+  void syncAppearance(appearanceApi(session));
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') resyncAppearance();
+});
+
 // Back online: refresh what is on screen in the background.
 window.addEventListener('online', () => {
   setOffline(false);
@@ -731,6 +750,7 @@ if (isOffline()) setOffline(true);
 installPullToRefresh(async () => {
   if (!session) return;
   if (subPageRefresh) return subPageRefresh();
+  resyncAppearance(true);
   if (!importing) return loadView();
 });
 

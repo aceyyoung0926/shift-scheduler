@@ -9,7 +9,7 @@ import type { GridCell, PeriodGrid } from '../../src/app/getPeriodGrid';
 import { shiftTitle } from './shiftTitle';
 import {
   aliasOf, cellLook, exportBaseName, legendItems,
-  LEAVE_FILL, LEAVE_HATCH, MAKEUP_RING, SHIFT_INK, SPECIAL_TAG, UNAVAILABLE_FILL, UNAVAILABLE_HATCH,
+  LEAVE_FILL, LEAVE_HATCH, MAKEUP_RING, SHIFT_INK, SPECIAL_TAG, UNAVAILABLE,
   type Hatch, type LegendItem,
 } from './rosterCell';
 import type { SpecialDayKind } from '../../src/domain/types';
@@ -164,7 +164,7 @@ export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintShe
     const look = cellLook(c, alias, { showManual: false });
     if (look.kind === 'on') return { ...base, text: look.text, color: SHIFT_INK[shift], bold: true, ring: look.ring === 'makeup' ? MAKEUP_RING : undefined };
     if (look.kind === 'leave') return { ...base, fill: LEAVE_FILL[look.leave], hatch: LEAVE_HATCH[look.leave] };
-    if (look.kind === 'unavailable') return { ...base, fill: UNAVAILABLE_FILL, hatch: UNAVAILABLE_HATCH };
+    if (look.kind === 'unavailable') return { ...base, fill: UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch };
     return base;
   };
 

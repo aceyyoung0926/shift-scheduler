@@ -5,7 +5,7 @@ import { getPeriodGrid } from '../src/app/getPeriodGrid';
 import type { Deps } from '../src/app/ports';
 import type { LeaveRequest, LeaveType, Staff } from '../src/domain/types';
 import { buildRosterSheet, buildStatsSheet, fitOnPage, rowHeightForPage, wrapLegend, type PrintSheet, type SheetTable } from '../web/src/printSheet';
-import { LEAVE_FILL, LEAVE_HATCH, UNAVAILABLE_FILL } from '../web/src/rosterCell';
+import { LEAVE_FILL, LEAVE_HATCH, UNAVAILABLE } from '../web/src/rosterCell';
 
 const person = (id: string, name: string, shortName: string, role: Staff['role'], allowed: Staff['allowedShifts'] = ['early', 'late']): Staff => ({
   id, name, shortName, role, allowedShifts: allowed, email: `${id}@example.com`, startDate: null, endDate: null,
@@ -101,7 +101,7 @@ describe('buildRosterSheet', () => {
     const grid = gridOf();
     grid.shifts[1].rows.find((r) => r.name === '李大華')!.cells[5] = { kind: 'unavailable' };
     const late = buildRosterSheet(grid, { draft: false, printedAt: '' }).tables[1];
-    expect(rowNamed(late, '李大華').cells[6]).toMatchObject({ text: '', fill: UNAVAILABLE_FILL });
+    expect(rowNamed(late, '李大華').cells[6]).toMatchObject({ text: '', fill: UNAVAILABLE.fill });
   });
 
   it('has a legend mapping every leave colour to its name', () => {

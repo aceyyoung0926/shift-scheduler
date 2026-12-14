@@ -56,6 +56,7 @@ import {
 } from './leaveForms';
 import { adjustTimeBank, getMyTimeBank, getTimeBankAdmin } from './timeBank';
 import { addProof, getProof, removeProof } from './proofs';
+import { getAppearance, saveAppearance } from './appearance';
 import { deleteOwnerAway, getOwnerAway, saveOwnerAway } from './ownerAway';
 import { decideBindingApproval, getBindingApprovals } from './bindingApproval';
 import { decidePhoneBinding, getPhoneBindings, issueBindingCode } from './phoneBinding';
@@ -81,6 +82,8 @@ type Handler = (deps: Deps, viewer: Viewer, req: ApiRequest) => unknown;
 const staffActions: Record<string, Handler> = {
   me: (_deps, viewer) => viewer,
   banners: (deps, viewer) => getBanners(deps, viewer),
+  // 顏色與格線設定 as saved by the 主管 (everyone's tables use it).
+  appearance: (deps) => getAppearance(deps),
   weekRoster: (deps, viewer, req) =>
     getWeekRoster(deps, { week: req.week || undefined, me: viewer.staffId ?? undefined, visibleFrom: cutoffsFor(deps, viewer)?.roster }),
   periodGrid: (deps, viewer, req) => getPeriodGrid(deps, viewer, { periodId: req.periodId || undefined }),
@@ -239,6 +242,8 @@ const ownerActions: Record<string, Handler> = {
   // id: blank = add; date: YYYY-MM-DD; from / to: HH:MM, both blank = the whole day; note: optional.
   saveOwnerAway: (deps, viewer, req) => saveOwnerAway(deps, viewer, { id: req.id, date: req.date, from: req.from, to: req.to, note: req.note }),
   deleteOwnerAway: (deps, viewer, req) => deleteOwnerAway(deps, viewer, req.id),
+  // settings: JSON of the colours / grid lines (validated: #rrggbb, allow-listed choices); blank = restore the defaults.
+  saveAppearance: (deps, viewer, req) => saveAppearance(deps, viewer, req.settings),
 };
 
 /**

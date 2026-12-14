@@ -150,6 +150,7 @@ const READ_ACTIONS = new Set([
   'adminListStaff',
   'weekRoster',
   'banners',
+  'appearance',
   'periodGrid',
   'registration',
   'dayRegistrations',

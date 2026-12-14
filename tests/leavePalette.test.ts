@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  LEAVE_FILL, LEAVE_HATCH, LEAVE_INK, LEAVE_KEYS, LEAVE_NAME, LEAVE_PALETTE, LEAVE_SHORT, UNAVAILABLE, leavePaletteCss,
+  LEAVE_DEFAULTS, LEAVE_FILL, LEAVE_HATCH, LEAVE_KEYS, LEAVE_NAME, LEAVE_PALETTE, LEAVE_SHORT, UNAVAILABLE, leaveInk, leavePaletteCss,
 } from '../web/src/leavePalette';
 import { cellFace } from '../web/src/preLeaveFace';
 
@@ -32,10 +32,11 @@ describe('leave palette', () => {
     expect(new Set(LEAVE_KEYS.map((k) => LEAVE_HATCH[k])).size).toBe(LEAVE_KEYS.length); // grayscale print still tells them apart
   });
 
-  it('makes 指定休假 the mid-grey and every other kind a saturated hue, 60° apart', () => {
+  it('makes 指定休假 a soft light grey (much lighter than the old #b3b8bd) and every other kind a saturated hue, 60° apart', () => {
     expect(chroma(LEAVE_FILL.designated)).toBeLessThan(25);
-    expect(luminance(LEAVE_FILL.designated)).toBeGreaterThan(0.3);
-    expect(luminance(LEAVE_FILL.designated)).toBeLessThan(0.6);
+    expect(luminance(LEAVE_FILL.designated)).toBeGreaterThan(luminance('#b3b8bd') + 0.15);
+    expect(luminance(LEAVE_FILL.designated)).toBeLessThan(0.8); // still clearly visible on a white card
+    expect(contrast(LEAVE_FILL.designated, '#ffffff')).toBeGreaterThanOrEqual(1.3);
     const hues = (['special', 'annual', 'unknown'] as const).map((k) => {
       expect(chroma(LEAVE_FILL[k])).toBeGreaterThanOrEqual(45);
       return hue(LEAVE_FILL[k]);
@@ -48,12 +49,16 @@ describe('leave palette', () => {
     }
   });
 
-  it('keeps one dark ink readable on every fill (light and dark theme: the cell brings its own background)', () => {
-    for (const k of LEAVE_KEYS) expect(contrast(LEAVE_FILL[k], LEAVE_INK)).toBeGreaterThanOrEqual(7);
+  it('keeps the ink readable on every default fill, light and dark theme', () => {
+    for (const k of LEAVE_KEYS) {
+      expect(contrast(LEAVE_FILL[k], leaveInk(k))).toBeGreaterThanOrEqual(7);
+      expect(contrast(LEAVE_DEFAULTS.kinds[k].fill, leaveInk(k, 'dark'))).toBeGreaterThanOrEqual(7);
+    }
   });
 
   it('keeps 不排此班 clearly apart from the 指定休假 grey: much lighter, with its own lines', () => {
-    expect(contrast(UNAVAILABLE.fill, LEAVE_FILL.designated)).toBeGreaterThanOrEqual(1.8);
+    expect(contrast(UNAVAILABLE.fill, LEAVE_FILL.designated)).toBeGreaterThanOrEqual(1.2);
+    expect(luminance(UNAVAILABLE.fill)).toBeGreaterThan(luminance(LEAVE_FILL.designated));
     expect(luminance(UNAVAILABLE.fill)).toBeGreaterThan(0.85);
     expect(UNAVAILABLE.hatch).not.toBe('none');
     expect(LEAVE_KEYS.map((k) => LEAVE_HATCH[k])).not.toContain(UNAVAILABLE.hatch);
@@ -67,6 +72,9 @@ describe('leave palette', () => {
       expect(css).toContain(`.grid td.leave.lv-${k}`);
     }
     expect(css).toContain('prefers-color-scheme: dark');
+    for (const k of LEAVE_KEYS) expect(css).toContain(`--leave-ink-${k}:`);
+    for (const v of ['--gl-color', '--gl-w', '--gl-vw', '--gl-wk-w', '--gl-gap']) expect(css).toContain(v);
+    expect(css).toContain('.force-dark ');
     expect(css).toContain('.pl-cell.pl-blocked'); // 預排休 disabled cells share the 不排此班 look
   });
 

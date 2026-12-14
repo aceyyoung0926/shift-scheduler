@@ -1,3 +1,3 @@
-import { installLeavePalette } from './leavePalette';
+import { bootAppearance } from './appearanceStore';
 
-installLeavePalette();
+bootAppearance(); // installs the palette CSS (defaults + the copy of the saved settings kept on this device)

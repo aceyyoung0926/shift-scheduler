@@ -99,6 +99,10 @@ export class InMemoryRepository implements Repository {
     return { '員工可見班表起日': '2000-01-01', '員工可見請假起日': '2000-01-01', ...(this.data.rules ?? {}) };
   }
 
+  setRule(name: string, value: string): void {
+    this.data.rules = { ...(this.data.rules ?? {}), [name]: value };
+  }
+
   listRequirements(): RequirementRow[] {
     return [...(this.data.requirements ?? [])];
   }

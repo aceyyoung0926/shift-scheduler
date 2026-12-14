@@ -16,8 +16,6 @@ export { LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, type Hatch, type Leav
 
 export { UNAVAILABLE } from './leavePalette';
 /** Fill of 不排此班 on paper / images (light theme). */
-export const UNAVAILABLE_FILL = UNAVAILABLE.fill;
-export const UNAVAILABLE_HATCH = UNAVAILABLE.hatch;
 export const MAKEUP_RING = '#7b3fa0';
 export const MANUAL_RING = '#c0392b';
 /** Text colour of the short name, per shift (readable on white and in print). */
@@ -58,11 +56,12 @@ export interface LegendItem {
 export function legendItems(grid: PeriodGrid, opts: { showManual: boolean }): LegendItem[] {
   const cells = grid.shifts.flatMap((s) => s.rows.flatMap((r) => r.cells));
   const items: LegendItem[] = [{ label: '單字＝上班（同事簡稱）', swatch: { char: '字' } }];
-  for (const t of LEAVE_ORDER) items.push({ label: LEAVE_NAME[t], swatch: { fill: LEAVE_FILL[t], hatch: LEAVE_HATCH[t] } });
+  // cls = the palette's own class (colour, hatch and the theme twin come from the generated CSS).
+  for (const t of LEAVE_ORDER) items.push({ label: LEAVE_NAME[t], swatch: { fill: LEAVE_FILL[t], hatch: LEAVE_HATCH[t], cls: `lv-${t}` } });
   if (cells.some((c) => c.kind === 'leave' && !c.leaveType)) {
-    items.push({ label: LEAVE_NAME.unknown, swatch: { fill: LEAVE_FILL.unknown } });
+    items.push({ label: LEAVE_NAME.unknown, swatch: { fill: LEAVE_FILL.unknown, cls: 'lv-unknown' } });
   }
-  if (cells.some((c) => c.kind === 'unavailable')) items.push({ label: UNAVAILABLE.name, swatch: { fill: UNAVAILABLE_FILL, hatch: UNAVAILABLE_HATCH, cls: 'unavailable' } });
+  if (cells.some((c) => c.kind === 'unavailable')) items.push({ label: UNAVAILABLE.name, swatch: { fill: UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch, cls: 'unavailable' } });
   if (cells.some((c) => c.kind === 'on' && c.makeup)) {
     items.push({ label: '補班（預存時數，不計天數）', swatch: { ring: MAKEUP_RING, char: '字' } });
   }
