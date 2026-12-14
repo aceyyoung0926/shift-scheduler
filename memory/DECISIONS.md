@@ -260,5 +260,10 @@
 - 正規／目標 and the target rule are untouched (指定休假 still deducted per Rules 每期上班天數：扣指定休假 = 是 default; the cell stays as the owner set it).
 - Other kinds (事假, 病假 …) never appeared in this table: they live in 請假單 (年度統計), and the old 請假 total was only 指定休假＋特休＋年假. So nothing vanishes; the legend says 事假、病假等請假單不在此表. No 其他 column added. There is no CSV mirror of this table.
 
+## Hidden 模擬使用者 entry (2026-12-14)
+- The visible 「模擬使用者」 footer button is gone. Owner request: tap the name badge (`.who`, top right) 10 times in a row (gap ≤ 3 s, no visual hint) to open the existing picker; while acting, the badge shows the acted-as person and 10 taps return to the real identity.
+- Pure logic in `web/src/tapCounter.ts` (`createTapCounter` with an injected clock, `secretTapAction`); one delegated `click` listener on `document` (works for mouse and touch; `touch-action: manipulation` avoids double-tap zoom).
+- Gating uses the REAL stored session (`loadSession().viewer.isOwner`), because `session.viewer` is the target's while acting. For 店長 / 員工 the taps do nothing. This is UI only: the server still checks the real HMAC session is the 主管 on every `actAs` / `startActingAs` call; audit, no-nesting, notification suppression and phone-binding refusals are untouched.
+- The "正在以 X 身分操作" banner and its 「返回我的身分」 button stay as the visible safety exit.
 ## 2026-12-14 — 預排休 over 6 = red cell in 本期統計
 - Owner: 預排休 column strictly > 6 → red background, white text. One rule in `web/src/leavePalette.ts` (`preLeaveOver`, `PRE_LEAVE_OVER_DAYS` = the 每期指定休假上限 DEFAULT, 6 — not read from the live Rules row, so a changed Rules cap does not move the colour threshold). Fill = the 異常人數文字 colour (`alertColor`, solid, ignoring its alpha), ink = `pickInk(fill)` (white for the default red). Screen uses CSS `td.over` with `--over-fill/--over-ink` (follows the dark theme); PNG uses the light colour. Only the 預排休 column is affected.
