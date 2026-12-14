@@ -17,6 +17,11 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (預排休 two stacked grids, no scrollbars)
+- Branch `rework-manager-pre-leave`: owner decisions 2026-12-14. 預排休 page = two stacked grids (早班 above, 晚班 below), same people and dates, each fully operable. 休/特休/年假 are whole-day: one underlying leave, shown in both grids. Menu 晚班 = only late (stored 不排 early): × in the early grid, 晚 in the late grid; 早班 mirrors. 加班 is stored for the shift of the grid it is chosen in (overtime day + person can work it), shown only there. Same gestures; counts of people off per role under each grid (red over cap); per-person totals by the name. Pure helpers in `web/src/preLeaveFace.ts` (tests/preLeaveFace.test.ts).
+- Layout: `table-layout: fixed; width: 100%` with `<colgroup>`, cells sized to the viewport; no max-height, no inner vertical scroll; only the ordinary page scroll. One `.pl-scroll` (around BOTH grids) scrolls sideways only when the window is narrower than name column + 42 × 1.35rem (≈ <1015 px; phones 2.3rem columns). Measured in the demo at 1280 / 1366 / 1440 / 1536x864 / 1920 / 1100: no scrollbar except the page's; 390 px: the single `.pl-scroll`.
+- To go live: merge + Pages deploy (web only; no GAS change).
+
 ## 2026-12-14 (預排休: 主管 edits too)
 - Branch `pre-leave-owner-edit`: `adminSetPreLeave` moved from the 店長-only map to the admin map (店長 and 主管 both; audit actor = signed-in email), every other 主管 restriction unchanged. Roles: 店長 = Rules 店長 email, 主管 = Rules 主管 email (`resolveViewer`, both `isAdmin`; `isOwner` only marks the 主管). 預排休 button on the home screen (week + wide grid) for both roles, and on the 排班 and 休假管理 pages. 431 tests.
 - To go live: merge, `npm run deploy:gas` + Pages deploy (no new tab or scope).
