@@ -81,7 +81,7 @@ describe('請假單 emails', () => {
   it('tells the 店長 about a new form and again when it comes back fixed', () => {
     const { clock, leave, review, call, fresh, mailer } = setup();
     const f = leave('a1');
-    expect(fresh()).toEqual(['boss 【藥局排班】A1 的請假單待審核']);
+    expect(fresh()).toEqual(['boss 【藥局排班】A1 的請假單待審核', 'owner 【藥局排班】A1 的請假單待審核']);
     expect(mailer.sent[0].body).toContain('A1 送出請假單：12/9 病假');
     expect(mailer.sent[0].body).toContain(APP);
 
@@ -92,7 +92,7 @@ describe('請假單 emails', () => {
 
     clock.at(`${TUE}T09:02:00+08:00`);
     data(call('a1', 'resubmitLeaveForm', { formId: f.id, kind: 'sick', dates: WED, reason: '附上了' }));
-    expect(fresh()).toEqual(['boss 【藥局排班】A1 的請假單待審核']);
+    expect(fresh()).toEqual(['boss 【藥局排班】A1 的請假單待審核', 'owner 【藥局排班】A1 的請假單待審核']);
   });
 
   it('店長 approval: the applicant and the 職務代理人; 主管 approval: the applicant only', () => {
@@ -156,13 +156,13 @@ describe('出勤異常 emails', () => {
   it('new and fixed forms to the 店長, decisions to the applicant', () => {
     const { clock, late, call, fresh, mailer } = setup();
     const f = late('a1');
-    expect(fresh()).toEqual(['boss 【藥局排班】A1 的出勤異常申請待審核']);
+    expect(fresh()).toEqual(['boss 【藥局排班】A1 的出勤異常申請待審核', 'owner 【藥局排班】A1 的出勤異常申請待審核']);
     expect(mailer.sent[0].body).toContain('12/8 遲到 15 分');
     data(call('boss', 'reviewAttendance', { formId: f.id, decision: 'return', note: '時間不對' }));
     expect(fresh()).toEqual(['a1 【藥局排班】出勤異常申請被退回修改']);
     clock.at(`${TUE}T09:05:00+08:00`);
     data(call('a1', 'resubmitAttendance', { formId: f.id, date: TUE, late: '07:40', reasonKind: 'traffic' }));
-    expect(fresh()).toEqual(['boss 【藥局排班】A1 的出勤異常申請待審核']);
+    expect(fresh()).toEqual(['boss 【藥局排班】A1 的出勤異常申請待審核', 'owner 【藥局排班】A1 的出勤異常申請待審核']);
     data(call('boss', 'reviewAttendance', { formId: f.id, decision: 'approve' }));
     expect(fresh()).toEqual(['a1 【藥局排班】出勤異常申請已核准']);
   });
@@ -174,6 +174,33 @@ describe('出勤異常 emails', () => {
   });
 });
 
+describe('the 主管 also gets the manager-addressed notices', () => {
+  it('a new form goes to the 店長 and the 主管, each in their own mail', () => {
+    const { leave, fresh, mailer } = setup();
+    leave('a1');
+    expect(mailer.sent.map((m) => m.to).sort()).toEqual(['boss@example.com', 'owner@example.com']);
+    expect(mailer.sent.find((m) => m.to === 'owner@example.com')!.body).toMatch(/^主管 你好/);
+    fresh();
+  });
+
+  it('a blank 主管 email adds nobody; the same address as the 店長 gets one mail', () => {
+    const blank = setup({ rules: { [OWNER_EMAIL_RULE]: '  ' } });
+    blank.leave('a1');
+    expect(blank.mailer.sent.map((m) => m.to)).toEqual(['boss@example.com']);
+    const same = setup({ rules: { [OWNER_EMAIL_RULE]: 'BOSS@example.com' } });
+    same.leave('a1');
+    expect(same.mailer.sent.map((m) => m.to)).toEqual(['boss@example.com']);
+  });
+
+  it('with 寄送 Email 通知 = 否 neither of them is mailed', () => {
+    const { leave, late, mailer, repo } = setup({ rules: { '寄送 Email 通知': '否' } });
+    leave('a1');
+    late('a1');
+    expect(mailer.sent).toEqual([]);
+    expect(repo.listNoticeKeys()).toEqual([]);
+  });
+});
+
 describe('switch and failures', () => {
   it('寄送 Email 通知 ≠ 是: nothing sent, the AuditLog names who would get what', () => {
     const { leave, repo, mailer } = setup({ rules: { '寄送 Email 通知': '否' } });
@@ -181,7 +208,7 @@ describe('switch and failures', () => {
     expect(mailer.sent).toEqual([]);
     expect(repo.listNoticeKeys()).toEqual([]);
     const dry = repo.listAudit().filter((a) => a.action === '通知（試跑）');
-    expect(dry.map((a) => a.detail)).toEqual(['給 店長：【藥局排班】A1 的請假單待審核']);
+    expect(dry.map((a) => a.detail)).toEqual(['給 店長：【藥局排班】A1 的請假單待審核', '給 主管：【藥局排班】A1 的請假單待審核']);
   });
 
   it('a failed send does not undo the action', () => {
@@ -202,7 +229,7 @@ describe('switch and failures', () => {
   it('records each email so the same event is not mailed twice', () => {
     const { leave, repo } = setup();
     const f = leave('a1');
-    expect(repo.listNoticeKeys()).toEqual([`form:${f.id}:sent-managerPending:${f.updatedAt}:manager`]);
+    expect(repo.listNoticeKeys()).toEqual([`form:${f.id}:sent-managerPending:${f.updatedAt}:manager`, `form:${f.id}:sent-managerPending:${f.updatedAt}:owner`]);
   });
 });
 
@@ -278,9 +305,9 @@ describe('outbox (the request does not wait for MailApp)', () => {
     const { deps, leave, fresh } = setup({ outbox });
     leave('a1');
     expect(fresh()).toEqual([]); // nothing sent within the request
-    expect(outbox.list()).toHaveLength(1);
-    expect(flushOutbox(deps)).toEqual({ sent: 1, failed: 0 });
-    expect(fresh()).toEqual(['boss 【藥局排班】A1 的請假單待審核']);
+    expect(outbox.list()).toHaveLength(2);
+    expect(flushOutbox(deps)).toEqual({ sent: 2, failed: 0 });
+    expect(fresh()).toEqual(['boss 【藥局排班】A1 的請假單待審核', 'owner 【藥局排班】A1 的請假單待審核']);
     expect(outbox.list()).toEqual([]);
     expect(flushOutbox(deps)).toEqual({ sent: 0, failed: 0 });
     expect(fresh()).toEqual([]);
@@ -293,14 +320,14 @@ describe('outbox (the request does not wait for MailApp)', () => {
     expect(repo.listAudit().filter((a) => a.action === '通知（試跑）')).toEqual([]);
     flushOutbox(deps);
     expect(fresh()).toEqual([]);
-    expect(repo.listAudit().filter((a) => a.action === '通知（試跑）').map((a) => a.detail)).toEqual(['給 店長：【藥局排班】A1 的請假單待審核']);
+    expect(repo.listAudit().filter((a) => a.action === '通知（試跑）').map((a) => a.detail)).toEqual(['給 店長：【藥局排班】A1 的請假單待審核', '給 主管：【藥局排班】A1 的請假單待審核']);
     expect(outbox.list()).toEqual([]);
   });
 
   it('keeps what failed for the next flush, without sending twice what did go out', () => {
     const outbox = new MemoryOutbox();
     const flaky = new RecordingMailer(1); // one mail left today, then it throws
-    const { deps, leave, review } = setup({ outbox, mailer: flaky });
+    const { deps, leave, review } = setup({ outbox, mailer: flaky, rules: { [OWNER_EMAIL_RULE]: '' } }); // no 主管 email: one mail to the 店長
     const f = leave('a1', { substitutes: `${WED}:a2` });
     flushOutbox(deps); // to the 店長
     review('boss', f.id, 'approve'); // applicant + substitute

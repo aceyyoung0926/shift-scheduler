@@ -60,6 +60,15 @@ export function accountEmails(rules: Record<string, string>): { manager: string;
   return { manager: clean(rules[OWNER_EMAIL_RULE]), owner: '' };
 }
 
+/**
+ * Where manager-addressed notices go: the 店長 and the 主管 emails from the
+ * Rules tab, lower-cased, blanks skipped, the same address only once.
+ */
+export function managerNoticeEmails(rules: Record<string, string>): string[] {
+  const { manager, owner } = accountEmails(rules);
+  return [...new Set([manager, owner].filter(Boolean))];
+}
+
 export interface LoginResult {
   token: string;
   /** Expiry, epoch milliseconds. */
