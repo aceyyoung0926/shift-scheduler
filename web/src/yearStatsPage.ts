@@ -152,7 +152,7 @@ export function annualSectionHtml(a: AnnualSection): string {
   return `${title}<div class="grid-wrap"><table class="grid stats">
       <tr><th class="name"></th><th>剩餘年假<br>天數</th><th>已預排<br>年假</th><th>本季<br>保留</th><th>待補<br>天數</th></tr>${body}
     </table></div>
-    <p class="legend">年假季 ${mdText(a.season.startDate)}–${mdText(a.season.endDate)}（初一 ${mdText(a.season.chuyi)} 前後）；每人每季 ${a.perSeason} 天可分配。本期 ${mdText(a.startDate)}–${mdText(a.endDate)}。剩餘＝${a.perSeason} − 本期以外已有的年假天數（可由主管手動改，＊＝手動）；待補＝剩餘 − 已預排，本季保留為 0。主管在排班頁按「補排年假」寫進草稿。</p>`;
+    <p class="legend">年假季 ${mdText(a.season.startDate)}–${mdText(a.season.endDate)}（初一 ${mdText(a.season.chuyi)} 前後）；每人每季 ${a.perSeason} 天可分配。年假統計範圍 ${mdText(a.season.countStartDate)}–${mdText(a.season.endDate)}（含年假季前、同一期的日子）。本期 ${mdText(a.startDate)}–${mdText(a.endDate)}。剩餘＝${a.perSeason} − 本期以外已有的年假天數（可由主管手動改，＊＝手動）；待補＝剩餘 − 已預排，本季保留為 0。主管在排班頁按「補排年假」寫進草稿。</p>`;
 }
 
 // ---- 出勤異常 ----

@@ -6,7 +6,7 @@ const section = (over: Partial<AnnualSection> = {}): AnnualSection => ({
   periodId: '2027-01-11',
   startDate: '2027-01-11',
   endDate: '2027-02-21',
-  season: { chuyi: '2027-02-06', startDate: '2026-12-26', endDate: '2027-03-20' },
+  season: { chuyi: '2027-02-06', startDate: '2026-12-26', endDate: '2027-03-20', countStartDate: '2026-11-30' },
   perSeason: 2,
   canEdit: false,
   published: false,

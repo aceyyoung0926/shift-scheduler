@@ -23,6 +23,9 @@ import { annualSeasonWeeks, loadRules } from './rules';
 //    pending or approved) the system holds in the season OUTSIDE that period, plus the 主管's adjustment (the
 //    override). 已預排年假 = the person's 年假 days in the period AND the season. 待補 = max(0, 剩餘 − 已預排),
 //    0 for 本季保留.
+//  - Counting window (owner 2026-12-14): all 年假 counted above (已預排, 剩餘, 待補) comes from countStart(season) …
+//    season end, i.e. whole periods: the period containing the season's first day counts from its first day. 補排
+//    still only PLACES days inside the season ∩ the period.
 //  - 自動排班 never places 年假; the 主管's 補排年假 button writes them into the draft (`fillAnnual`).
 
 const isoSeconds = (ms: number) => new Date(ms).toISOString().slice(0, 19) + 'Z';
@@ -35,6 +38,16 @@ export function seasonFor(deps: Deps, period: Pick<Period, 'startDate' | 'endDat
   const { before, after } = annualSeasonWeeks(loadRules(deps.repo));
   const specials = deps.repo.listSpecialDays(addDays(period.startDate, -7 * after), addDays(period.endDate, 7 * before));
   return seasonOverlapping(specials, before, after, period.startDate, period.endDate);
+}
+
+/**
+ * First day of the 年假 counting window of a season (owner 2026-12-14): the START of the period that contains the
+ * season's first day, so a period that overlaps the season start is counted whole (年假 taken before the season
+ * proper but inside that period count). The window ends on the season's last day. No such period = the season start.
+ */
+export function countStart(deps: Deps, season: AnnualSeason): IsoDate {
+  const p = deps.repo.listPeriods().find((x) => x.startDate <= season.startDate && x.endDate >= season.startDate);
+  return p ? p.startDate : season.startDate;
 }
 
 /** One person's 年假 line for a period (the 年假 section of the stats page and the 補排年假 popup). */
@@ -58,7 +71,7 @@ export interface AnnualSection {
   startDate: IsoDate;
   endDate: IsoDate;
   /** Null: the period is outside every 年假季 (no rows). */
-  season: { chuyi: IsoDate; startDate: IsoDate; endDate: IsoDate } | null;
+  season: { chuyi: IsoDate; startDate: IsoDate; endDate: IsoDate; countStartDate: IsoDate } | null;
   perSeason: number;
   /** The viewer may edit 剩餘 and 本季保留 (the 主管). */
   canEdit: boolean;
@@ -83,7 +96,7 @@ function annualDetail(deps: Deps, period: Pick<Period, 'id' | 'startDate' | 'end
   if (!season) return [];
   const settings = new Map(deps.repo.listAnnualQuota(season.key).map((q) => [q.staffId, q]));
   const annual = deps.repo
-    .listLeaves(season.startDate, season.endDate)
+    .listLeaves(countStart(deps, season), season.endDate)
     .filter((l) => l.type === 'annual' && ACTIVE.includes(l.status));
   return staff
     .filter(isRostered)
@@ -108,7 +121,7 @@ export function getAnnualSection(deps: Deps, viewer: Viewer, period: Period): An
     periodId: period.id,
     startDate: period.startDate,
     endDate: period.endDate,
-    season: season ? { chuyi: season.chuyi, startDate: season.startDate, endDate: season.endDate } : null,
+    season: season ? { chuyi: season.chuyi, startDate: season.startDate, endDate: season.endDate, countStartDate: countStart(deps, season) } : null,
     perSeason: ANNUAL_PER_SEASON,
     canEdit: viewer.isOwner,
     published: period.status === 'published',
