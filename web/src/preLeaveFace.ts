@@ -1,4 +1,4 @@
-import type { PreLeaveCell, PreLeaveMark } from '../../src/app/preLeave';
+import type { PreLeaveCell, PreLeaveMark, PreLeaveOvertime } from '../../src/app/preLeave';
 import type { LeaveType, ShiftCode } from '../../src/domain/types';
 
 // Pure helpers of the 預排休 page (no DOM), so Vitest can check them.
@@ -6,7 +6,8 @@ import type { LeaveType, ShiftCode } from '../../src/domain/types';
 //  - 休 / 特休 / 年假 are whole-day leave: the same cell shows in both grids.
 //  - "only early" (stored as 不排 late) is 早 in the early grid and × (不排) in the late grid;
 //    "only late" is the mirror image.
-//  - 加班 belongs to one shift: it shows only in that shift's grid.
+//  - 加班 is separate from the cell: one sign-up per shift (both may exist the same day), each shown only in
+//    its own grid and removed there; it ignores 可上班別 and the only-one-shift mark.
 
 export const SHIFT_NAME: Record<ShiftCode, string> = { early: '早班', late: '晚班' };
 const LEAVE_LABEL: Record<LeaveType, string> = { designated: '休', special: '特', annual: '年' };
@@ -14,7 +15,19 @@ const LEAVE_NAME: Record<LeaveType, string> = { designated: '休假', special: '
 const other = (s: ShiftCode): ShiftCode => (s === 'early' ? 'late' : 'early');
 
 /** Text, class and tooltip of a cell as seen in the grid of `grid`. */
-export function cellFace(c: PreLeaveCell | null, grid: ShiftCode): { text: string; cls: string; title: string } {
+export function cellFace(
+  c: PreLeaveCell | null,
+  grid: ShiftCode,
+  overtime: PreLeaveOvertime | null = null,
+): { text: string; cls: string; title: string } {
+  if (overtime?.[grid]) {
+    const under = c && c.kind !== 'leave' ? `（另標：${cellFace(c, grid).title}）` : '';
+    return { text: '加', cls: 'pl-overtime', title: `加班（${SHIFT_NAME[grid]}）${under}` };
+  }
+  return mainFace(c, grid);
+}
+
+function mainFace(c: PreLeaveCell | null, grid: ShiftCode): { text: string; cls: string; title: string } {
   if (!c) return { text: '', cls: '', title: '' };
   if (c.kind === 'leave') {
     const pending = c.status === 'pending';
@@ -30,10 +43,6 @@ export function cellFace(c: PreLeaveCell | null, grid: ShiftCode): { text: strin
     }
     return { text: '×', cls: 'pl-blocked', title: `不排${SHIFT_NAME[grid]}（這天只上${SHIFT_NAME[c.shift]}）` };
   }
-  if (c.kind === 'overtime') {
-    if (c.shift !== grid) return { text: '', cls: '', title: '' };
-    return { text: '加', cls: 'pl-overtime', title: `加班（${SHIFT_NAME[c.shift]}）` };
-  }
   return { text: '×', cls: 'pl-blocked', title: '早晚班都不排' };
 }
 
@@ -42,7 +51,6 @@ export function markOf(c: PreLeaveCell | null): PreLeaveMark | '' {
   if (!c) return '';
   if (c.kind === 'leave') return c.type;
   if (c.kind === 'only') return c.shift === 'early' ? 'earlyOnly' : 'lateOnly';
-  if (c.kind === 'overtime') return c.shift === 'early' ? 'overtimeEarly' : 'overtimeLate';
   return '';
 }
 
@@ -52,22 +60,40 @@ export function optimistic(mark: PreLeaveMark | ''): PreLeaveCell | null {
   if (mark === 'designated' || mark === 'special' || mark === 'annual') return { kind: 'leave', id: '', type: mark, status: 'approved' };
   if (mark === 'earlyOnly') return { kind: 'only', shift: 'early' };
   if (mark === 'lateOnly') return { kind: 'only', shift: 'late' };
-  return { kind: 'overtime', id: '', shift: mark === 'overtimeEarly' ? 'early' : 'late' };
+  return null; // 加班 marks are not cells
 }
 
 /** The 加班 mark of a grid's shift. */
 export const overtimeMark = (grid: ShiftCode): PreLeaveMark => (grid === 'early' ? 'overtimeEarly' : 'overtimeLate');
+/** The mark that removes the 加班 of a grid's shift. */
+export const clearOvertimeMark = (grid: ShiftCode): PreLeaveMark => (grid === 'early' ? 'clearOvertimeEarly' : 'clearOvertimeLate');
 
-/** Why 加班 cannot be chosen in this grid for this person and day ('' = it can). */
+/** Applies a mark to the overtime sign-ups before the server answers (null when the mark is not about overtime). */
+export function optimisticOvertime(now: PreLeaveOvertime | null, mark: PreLeaveMark | ''): PreLeaveOvertime | null | undefined {
+  const next = { early: now?.early ?? null, late: now?.late ?? null };
+  if (mark === 'overtimeEarly') next.early = now?.early ?? 'pending';
+  else if (mark === 'overtimeLate') next.late = now?.late ?? 'pending';
+  else if (mark === 'clearOvertimeEarly') next.early = null;
+  else if (mark === 'clearOvertimeLate') next.late = null;
+  else return undefined; // not an overtime mark: unchanged
+  return next.early || next.late ? next : null;
+}
+
+/**
+ * Why 加班 cannot be chosen in this grid on this day ('' = it can). Only the day decides (an overtime day,
+ * not an early-only day's late shift) and a whole-day leave of the person that day; the person's
+ * 可上班別 and only-one-shift mark do not matter.
+ */
 export function overtimeRefusal(
-  person: { name: string; allowedShifts: ShiftCode[] },
+  _person: { name: string },
   day: { special: { kind: string; note?: string } | null },
   grid: ShiftCode,
+  cell: PreLeaveCell | null = null,
 ): string {
   const closed = closedReason(day, grid);
   if (closed) return closed;
   if (day.special?.kind !== 'overtime') return '這天不是加班日，不能報名加班';
-  if (!person.allowedShifts.includes(grid)) return `${person.name} 不能上${SHIFT_NAME[grid]}`;
+  if (cell?.kind === 'leave') return '這天已登記休假，請假和加班同一天不能並存；要加班請先清除休假';
   return '';
 }
 
@@ -76,10 +102,15 @@ export function markRefusal(
   person: { name: string; allowedShifts: ShiftCode[] },
   day: { special: { kind: string; note?: string } | null },
   mark: PreLeaveMark | '',
+  cell: PreLeaveCell | null = null,
+  overtime: PreLeaveOvertime | null = null,
 ): string {
   if (mark === 'lateOnly' || mark === 'overtimeLate') {
     const closed = closedReason(day, 'late');
     if (closed) return closed;
+  }
+  if ((mark === 'designated' || mark === 'special' || mark === 'annual') && (overtime?.early || overtime?.late)) {
+    return '這天已報名加班，請假和加班同一天不能並存；要請假請先取消加班';
   }
   if (mark === 'earlyOnly' || mark === 'lateOnly') {
     const keep: ShiftCode = mark === 'earlyOnly' ? 'early' : 'late';
@@ -87,7 +118,7 @@ export function markRefusal(
     if (!person.allowedShifts.includes(other(keep))) return `${person.name} 本來就只上${SHIFT_NAME[keep]}，不用另外標`;
   }
   if (mark === 'overtimeEarly' || mark === 'overtimeLate') {
-    return overtimeRefusal(person, day, mark === 'overtimeEarly' ? 'early' : 'late');
+    return overtimeRefusal(person, day, mark === 'overtimeEarly' ? 'early' : 'late', cell);
   }
   return '';
 }
@@ -105,6 +136,11 @@ export function specialLabel(day: { special: { kind: keyof typeof SPECIAL_LABEL;
   const sp = day.special;
   if (!sp) return '';
   if (sp.kind === 'earlyOnly') return sp.note && sp.note.length <= 4 ? sp.note : SPECIAL_LABEL.earlyOnly;
+  if (sp.kind === 'overtime') {
+    // 說明 naming the day (春節初一) reads 初一加班; anything else stays the generic 加班日.
+    const name = sp.note.trim().replace(/^春節/, '');
+    if (/初[一二三四五六七八九十]$/.test(name)) return `${name}加班`;
+  }
   return SPECIAL_LABEL[sp.kind];
 }
 
@@ -115,6 +151,6 @@ export function closedReason(day: { special: { kind: string; note?: string } | n
 }
 
 /** Active overtime sign-ups of one shift on one day (for the 1/3 display). */
-export function overtimeTaken(people: { cells: (PreLeaveCell | null)[] }[], index: number, shift: ShiftCode): number {
-  return people.filter((p) => p.cells[index]?.kind === 'overtime' && (p.cells[index] as { shift: ShiftCode }).shift === shift).length;
+export function overtimeTaken(people: { overtime: (PreLeaveOvertime | null)[] }[], index: number, shift: ShiftCode): number {
+  return people.filter((p) => !!p.overtime[index]?.[shift]).length;
 }

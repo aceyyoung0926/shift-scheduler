@@ -124,14 +124,18 @@ export class RosterState {
     if (!s) return ['unknownStaff'];
     const out: HardRule[] = [];
     if (!this.isEmployed(staffId, date)) out.push('notEmployed');
-    if (!s.allowedShifts.includes(shift)) out.push('shiftNotAllowed');
-    if (this.leave.has(`${date}/${staffId}`)) out.push('onLeave');
-    if (this.unavailable.has(`${date}/${staffId}/${shift}`)) out.push('shiftUnavailable');
     const special = this.specialByDate.get(date)?.kind;
+    // An overtime sign-up is explicit: it ignores 可上班別 and 不排 marks, and may cover both shifts of the day.
+    const signed = special === 'overtime' && this.signedUp.has(`${date}/${staffId}/${shift}`);
+    if (!signed && !s.allowedShifts.includes(shift)) out.push('shiftNotAllowed');
+    if (this.leave.has(`${date}/${staffId}`)) out.push('onLeave');
+    if (!signed && this.unavailable.has(`${date}/${staffId}/${shift}`)) out.push('shiftUnavailable');
     if (special === 'earlyOnly' && shift === 'late') out.push('shiftClosed');
-    if (special === 'overtime' && !this.signedUp.has(`${date}/${staffId}/${shift}`)) out.push('notSignedUp');
+    if (special === 'overtime' && !signed) out.push('notSignedUp');
     const already = this.shiftOn(staffId, date);
-    if (already) out.push('twoShiftsInADay');
+    const otherShift: ShiftCode = shift === 'early' ? 'late' : 'early';
+    const bothSignedUp = signed && already === otherShift && this.signedUp.has(`${date}/${staffId}/${otherShift}`);
+    if (already && !bothSignedUp) out.push('twoShiftsInADay');
     const weekAfter = this.daysInWeek(staffId, date) + (already ? 0 : 1);
     if (weekAfter > this.input.rules.maxDaysPerWeek) out.push('tooManyDaysInWeek');
     if (this.streakThrough(staffId, date) > this.input.rules.maxConsecutiveDays) {
