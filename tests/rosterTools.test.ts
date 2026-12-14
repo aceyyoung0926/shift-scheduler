@@ -1,0 +1,148 @@
+import { describe, expect, it } from 'vitest';
+import type { PeriodGrid } from '../src/app/getPeriodGrid';
+import type { PreLeaveView } from '../src/app/preLeave';
+import { LEAVE_FILL, LEAVE_HATCH, UNAVAILABLE } from '../web/src/leavePalette';
+import { buildPreLeaveSheet, preLeaveRows } from '../web/src/preLeaveSheet';
+import { rowHeightFor } from '../web/src/printSheet';
+import { gridForMode, gridSource, preLeaveSource, rosterToolsHtml, taipeiStamp } from '../web/src/rosterTools';
+
+const dates = ['2027-01-11', '2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15', '2027-01-16', '2027-01-17'].map((date, i) => ({
+  date,
+  weekday: i,
+  isToday: false,
+  special: i === 6 ? ({ kind: 'overtime', note: '加班' } as const) : null,
+}));
+
+const shiftGrid = (shift: 'early' | 'late') => ({
+  shift,
+  times: [],
+  rows: [{ staffId: 'a', name: '甲', shortName: '甲', role: 'pharmacist' as const, cells: dates.map(() => ({ kind: 'off' as const })) }],
+  counts: dates.map(() => ({ pharmacist: 0, assistant: 0 })),
+  mins: [],
+});
+
+const grid = (status?: 'published' | 'scheduling'): PeriodGrid =>
+  ({
+    period: { id: 'P', startDate: '2027-01-11', endDate: '2027-01-17', ...(status ? { status } : {}) },
+    periods: [],
+    dates,
+    shifts: [shiftGrid('early'), shiftGrid('late')],
+    stats: null,
+  }) as unknown as PeriodGrid;
+
+const view = (published = false): PreLeaveView =>
+  ({
+    window: { periodId: 'P', startDate: '2027-01-11', endDate: '2027-01-17', state: 'open' },
+    published,
+    windows: [],
+    dates: dates.map((d) => ({ date: d.date, weekday: d.weekday, special: d.special, overtimeQuota: 1 })),
+    people: [
+      {
+        staffId: 'p1', name: '王藥', shortName: '藥', role: 'pharmacist', allowedShifts: ['early', 'late'],
+        cells: [
+          { kind: 'leave', id: '1', type: 'special', status: 'approved' },
+          { kind: 'only', shift: 'early' },
+          null, null, null, null, null,
+        ],
+        overtime: [null, null, null, null, null, null, { early: null, late: 'x' }],
+      },
+      {
+        staffId: 'a1', name: '李助', shortName: '助', role: 'assistant', allowedShifts: ['early', 'late'],
+        cells: [{ kind: 'leave', id: '2', type: 'designated', status: 'approved' }, null, null, null, null, null, null],
+        overtime: [null, null, null, null, null, null, null],
+      },
+    ],
+    caps: { pharmacist: [], assistant: [] },
+    designatedCap: 6,
+  }) as unknown as PreLeaveView;
+
+describe('title-bar tools', () => {
+  it('has 列印 A4 / A3 and 下載圖片 buttons', () => {
+    const html = rosterToolsHtml();
+    expect(html).toContain('data-print="A4"');
+    expect(html).toContain('data-print="A3"');
+    expect(html).toContain('data-png');
+    expect(html).toContain('下載圖片');
+  });
+});
+
+describe('gridForMode (the 早班 / 晚班 / 全部 filter)', () => {
+  it('keeps one shift, or both', () => {
+    expect(gridForMode(grid(), 'early').shifts.map((s) => s.shift)).toEqual(['early']);
+    expect(gridForMode(grid(), 'late').shifts.map((s) => s.shift)).toEqual(['late']);
+    expect(gridForMode(grid(), 'all').shifts).toHaveLength(2);
+  });
+});
+
+describe('gridSource', () => {
+  it('prints the roster only and names the files after the shift scope and the period', () => {
+    const src = gridSource(grid('published'), 'late', () => Date.UTC(2027, 0, 13, 2, 0));
+    const sheet = src.forPrint('A4');
+    expect(sheet.tables).toHaveLength(1);
+    expect(sheet.baseName).toBe('班表-晚班-2027-01-11_2027-01-17');
+    expect(sheet.note).toBe('列印 2027/1/13 10:00');
+    expect(sheet.title).not.toContain('草稿');
+  });
+
+  it('marks an unpublished period as a draft, and a grid cached without a status as published', () => {
+    expect(gridSource(grid('scheduling')).forPrint('A4').title).toContain('草稿');
+    expect(gridSource(grid()).forPrint('A4').title).not.toContain('草稿');
+  });
+
+  it('saves the roster image alone when there are no statistics', () => {
+    expect(gridSource(grid('published')).images().map((s) => s.baseName)).toEqual(['班表-全部-2027-01-11_2027-01-17']);
+  });
+});
+
+describe('buildPreLeaveSheet', () => {
+  const sheet = buildPreLeaveSheet(view(), 'all', { printedAt: 'x' });
+  const row = (t: number, name: string) => sheet.tables[t].rows.find((r) => r.cells[0].text === name)!;
+
+  it('has an early and a late table over the same people, and the scope in the file name', () => {
+    expect(sheet.tables).toHaveLength(2);
+    expect(sheet.baseName).toBe('預排休-全部-2027-01-11_2027-01-17');
+    expect(buildPreLeaveSheet(view(), 'early', { printedAt: '' }).tables).toHaveLength(1);
+    expect(buildPreLeaveSheet(view(), 'late', { printedAt: '' }).baseName).toBe('預排休-晚班-2027-01-11_2027-01-17');
+    expect(buildPreLeaveSheet(view(), 'late', { printedAt: '' }).title).toContain('晚班');
+  });
+
+  it('colours leave with the one leave palette, in both tables', () => {
+    for (const t of [0, 1]) {
+      expect(row(t, '王藥').cells[1]).toMatchObject({ text: '特', fill: LEAVE_FILL.special, hatch: LEAVE_HATCH.special });
+      expect(row(t, '李助').cells[1]).toMatchObject({ text: '休', fill: LEAVE_FILL.designated, hatch: LEAVE_HATCH.designated });
+    }
+  });
+
+  it('shows only-early as 早 in the early table and as 不排此班 in the late one', () => {
+    expect(row(0, '王藥').cells[2]).toMatchObject({ text: '早' });
+    expect(row(1, '王藥').cells[2]).toMatchObject({ text: '', fill: UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch });
+  });
+
+  it('shows 加班 only in the shift it was signed up for', () => {
+    expect(row(0, '王藥').cells[7].text).toBe('');
+    expect(row(1, '王藥').cells[7].text).toBe('加');
+  });
+
+  it('counts whole-day leave per day under each table', () => {
+    const counts = sheet.tables[0].rows.at(-1)!.cells;
+    expect(counts[0].text).toBe('休假人數');
+    expect(counts[1].text).toBe('1+1');
+    expect(counts[2].text).toBe('0+0');
+  });
+
+  it('rowHeightFor stretches the person rows to fill the page, within limits', () => {
+    const v = view();
+    const h = rowHeightFor((rowHeight) => buildPreLeaveSheet(v, 'all', { printedAt: '', rowHeight }), preLeaveRows(v, 'all'), 'A4');
+    expect(h).toBeGreaterThanOrEqual(18);
+    expect(h).toBeLessThanOrEqual(30);
+    expect(preLeaveRows(v, 'all')).toBe(4);
+    expect(preLeaveRows(v, 'early')).toBe(2);
+  });
+
+  it('preLeaveSource builds the print sheet and the single image for the shown filter', () => {
+    const src = preLeaveSource(view(), 'early', () => Date.UTC(2027, 0, 13, 2, 0));
+    expect(src.forPrint('A3').baseName).toBe('預排休-早班-2027-01-11_2027-01-17');
+    expect(src.images().map((s) => s.baseName)).toEqual(['預排休-早班-2027-01-11_2027-01-17']);
+    expect(taipeiStamp(Date.UTC(2027, 0, 13, 2, 0))).toBe('2027/1/13 10:00');
+  });
+});

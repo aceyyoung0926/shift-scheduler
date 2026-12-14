@@ -41,6 +41,7 @@ import {
 } from './api';
 import { consumeRedirect, startGoogleLogin } from './googleLogin';
 import { gridHtml } from './grid';
+import { gridSource, rosterToolClick, rosterToolsHtml, setPageCtrlPrint } from './rosterTools';
 import { fitRosterGrid, onViewportChange } from './fitGrid';
 import { statsTableHtml } from './stats';
 import { showStatsPage, type StatsLoader } from './statsPage';
@@ -316,6 +317,7 @@ function footerHtml(): string {
 function openSubPage(show: (done: () => void) => (() => Promise<void>) | null): void {
   importing = true;
   document.body.classList.add('subpage');
+  setPageCtrlPrint(null); // the page below sets its own Ctrl+P sheet if it shows a roster
   toTop();
   subPageRefresh = show(() => {
     importing = false;
@@ -396,7 +398,10 @@ function renderGrid(grid: PeriodGrid, keepScroll: boolean): void {
   const wrap0 = app.querySelector<HTMLElement>('.grid-wrap');
   const left = wrap0?.scrollLeft ?? 0;
   shownGrid = grid;
-  app.innerHTML = syncHtml() + bannersHtml() + preLeaveShortcutHtml() + gridHtml(grid) + statsTableHtml(grid) + footerHtml();
+  // 店長 / 主管: 列印 and 下載圖片 sit in the title bar; Ctrl+P prints this roster.
+  const tools = session?.viewer.isAdmin;
+  setPageCtrlPrint(tools ? () => (shownGrid && isWide() && !importing ? gridSource(shownGrid) : null) : null);
+  app.innerHTML = syncHtml() + bannersHtml() + preLeaveShortcutHtml() + gridHtml(grid, tools ? rosterToolsHtml() : '') + statsTableHtml(grid) + footerHtml();
   const wrap = app.querySelector<HTMLElement>('.grid-wrap');
   fitMainGrid();
   if (keepScroll) {
@@ -622,6 +627,11 @@ function step(days: number): void {
 app.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   if (importing) return; // the import page handles its own clicks
+  const tool = shownGrid && session?.viewer.isAdmin ? rosterToolClick(t, gridSource(shownGrid)) : null;
+  if (tool) {
+    void tool;
+    return;
+  }
   const opensPage = ['data-leave', 'data-admin-leave', 'data-pre-leave', 'data-admin-roster', 'data-import', 'data-attendance', 'data-admin-attendance', 'data-time-bank', 'data-leave-forms', 'data-admin-leave-forms', 'data-owner-away', 'data-act-as', 'data-phone-binding', 'data-binding-approval'].some(
     (a) => t.hasAttribute(a),
   );

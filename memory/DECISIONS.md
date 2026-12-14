@@ -197,3 +197,5 @@
 - Grid lines are variables (`--gl-color/-w/-vw/-wk-w/-wk-color/-gap`) used by `.grid` (roster, stats, ...) and `.pl-grid` (預排休). Default direction is now both (the roster used to have only horizontal lines). `border-spacing` = cell gap; with a gap, the sticky name column shows the card colour in the gaps (accepted).
 - New default 指定休假 `#d6dade` (was mid-grey `#b3b8bd`, "too conspicuous"); 不排此班 stays `#f4f5f7` + vertical lines, so the two are told apart by the lines more than by tone (tests: contrast >= 1.2 and different hatch).
 - The preview is the real renderers (`gridTableHtml`, `preLeaveGridHtml` — hoisted out of showPreLeavePage —, `legendHtml`) fed with a fake 14-day period (web/src/appearanceSample.ts, fake names).
+
+- 2026-12-14: 列印 / 下載圖片 live in the page header (not below the grid) so they never fall below the fold; one `RosterSource` per page (gridSource / preLeaveSource) feeds the shared print/export code. #print-root holds a synchronously drawn canvas (an <img> data URL is not decoded in time for Ctrl+P's `beforeprint`). Print CSS hides the page only under `body:has(> #print-root)`.

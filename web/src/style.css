@@ -463,13 +463,26 @@ body.offline.subpage #app::before {
 .year-actions { margin: 12px; text-align: center; }
 .year-tiles.three { grid-template-columns: repeat(3, 1fr); }
 
+/* ---- 列印 / 下載圖片 in the title bar of every roster page (店長 / 主管) ---- */
+.roster-tools { display: flex; gap: 4px; flex: none; }
+.roster-tools .tool { min-height: 2rem; padding: 0 10px; border: 1px solid rgb(255 255 255 / 0.5); border-radius: 8px; background: rgb(255 255 255 / 0.15); color: #fff; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+.roster-tools .tool:disabled { opacity: 0.45; cursor: default; }
+.roster-tools .tool:hover:not(:disabled) { background: rgb(255 255 255 / 0.3); }
+/* Narrow windows: the tools take a row of their own under the title instead of squeezing it. */
+@media (max-width: 760px) {
+  header:has(.roster-tools) { flex-wrap: wrap; }
+  header:has(.roster-tools) .title { flex: 1 1 0; min-width: 8rem; }
+  header:has(.roster-tools) .roster-tools { order: 9; flex: 1 0 100%; justify-content: center; }
+}
+
 /* ---- print (T13): only the roster picture is printed ---- */
 #print-root { display: none; }
 @media print {
   html, body { margin: 0; padding: 0; background: #fff; }
-  body > :not(#print-root) { display: none !important; }
+  /* Only when something was put there to print (a roster sheet, a form): otherwise the page prints as it is. */
+  body:has(> #print-root) > :not(#print-root) { display: none !important; }
   #print-root { display: block; }
-  #print-root img { display: block; }
+  #print-root img, #print-root canvas { display: block; }
 }
 
 /* ---- printed forms (V8): 員工請假單・出勤異常申請表, A4 portrait ---- */
