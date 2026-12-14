@@ -63,8 +63,7 @@ import { showBindingApprovalPage } from './bindingApprovalPage';
 import { showPhoneBindingPage } from './phoneBindingPage';
 import { showAdminLeaveFormPage, showLeaveFormPage } from './leaveFormPage';
 import { installPullToRefresh } from './pullRefresh';
-import { setUserName, toTop, userBadge } from './ui';
-import { createTapCounter, secretTapAction } from './tapCounter';
+import { morphLabel, setMorphProvider, setUserName, toTop, userBadge } from './ui';
 import { setTitleNames } from './titleNames';
 import { freshenWeek, gridKey, gridKeysFor, lastUpdatedText, weekKey } from './offline';
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
@@ -579,11 +578,8 @@ function updateActingBar(): void {
     bar.id = 'acting-bar';
     bar.setAttribute('role', 'status');
     document.body.append(bar);
-    bar.addEventListener('click', (e) => {
-      if ((e.target as HTMLElement).closest('[data-act-stop]')) void endActing();
-    });
   }
-  bar.innerHTML = `<span>正在以 <b>${esc(a.name)}</b> 身分操作（模擬中不會寄出通知）</span><button data-act-stop>返回我的身分</button>`;
+  bar.innerHTML = `<span>正在以 <b>${esc(a.name)}</b> 身分操作（模擬中不會寄出通知）。按右上角「還原」回到自己</span>`;
 }
 
 /** Leaves the picker and shows the app as `target` sees it (the home screen). */
@@ -614,7 +610,7 @@ async function endActing(): Promise<void> {
   await loadView();
 }
 
-// ---- hidden entry to 模擬使用者: 10 quick taps on the name at the top right ----
+// ---- 變身 / 還原 button (header, 主管 only) ----
 
 function openActAs(): void {
   const real = loadSession();
@@ -622,15 +618,13 @@ function openActAs(): void {
   openSubPage((done) => showActAsPage(app, actAsApi(real), done, (target) => beginActing(real, target)).refresh);
 }
 
-const nameTaps = createTapCounter(() => {
-  // The real (stored) session decides, not the one on screen, which is the target's while acting.
-  const action = secretTapAction(!!loadSession()?.viewer.isOwner, !!getActing());
-  if (action === 'stop-acting') void endActing();
-  else if (action === 'open-picker' && !importing) openActAs();
-});
+// The real (stored) session decides, not the one on screen, which is the target's while acting.
+setMorphProvider(() => morphLabel(!!loadSession()?.viewer.isOwner, !!getActing()));
 
 document.addEventListener('click', (e) => {
-  if ((e.target as HTMLElement).closest('.who')) nameTaps.tap();
+  if (!(e.target as HTMLElement).closest('[data-morph]')) return;
+  if (getActing()) void endActing();
+  else if (!importing) openActAs();
 });
 
 // ---- events ----
