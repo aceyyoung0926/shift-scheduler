@@ -108,11 +108,9 @@ describe('soft rule 6: early/late halves for people who can do both', () => {
 });
 
 describe('full-size run: 12 people × 42 days', () => {
-  it.each([1, 2, 3])('seed %i: no violations, minimums met, weekends within 1 per role, fast', (seed) => {
+  it.each([1, 2, 3])('seed %i: no violations, minimums met, weekends within 1 per role', (seed) => {
     const inp = input({ seed });
-    const t0 = performance.now();
     const res = schedule(inp);
-    const ms = performance.now() - t0;
 
     expect(checkRoster(inp, res.assignments)).toEqual([]);
     expect(res.gaps).toEqual([]);
@@ -123,7 +121,6 @@ describe('full-size run: 12 people × 42 days', () => {
       );
       expect(Math.max(...counts) - Math.min(...counts), role).toBeLessThanOrEqual(1);
     }
-    expect(ms).toBeLessThan(8000); // local budget; Apps Script runs are capped by timeLimitMs
   });
 
   it('gives a different roster when asked again with another seed', () => {

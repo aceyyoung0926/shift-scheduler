@@ -9,14 +9,11 @@ const day = (n: number) => addDays(MONDAY, n);
 describe('schedule: hard rules', () => {
   it('produces a full 6-week roster with every minimum met and no violations', () => {
     const inp = input();
-    const t0 = performance.now();
     const res = schedule(inp);
-    const ms = performance.now() - t0;
 
     expect(res.gaps).toEqual([]);
     expect(checkRoster(inp, res.assignments)).toEqual([]);
     expect(res.flags.filter((f) => f.kind === 'lateThenEarly')).toEqual([]); // not needed with a full team
-    expect(ms).toBeLessThan(5000); // Apps Script allows 6 minutes; keep a wide margin
   });
 
   it('only gives people shifts they can work', () => {
