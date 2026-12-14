@@ -144,13 +144,17 @@ const leaveFormInput = (req: ApiRequest): LeaveFormInput => ({
 
 const ownerChoice = (req: ApiRequest): OwnerChoiceInput => ({ kind: req.kind, pay: req.pay, deduct: req.deduct });
 
-/** The 店長's read-only views: the 店長 and the 主管 may call them. */
+/** Actions open to the 店長 and the 主管: read-only views, plus the 預排休 grid. */
 const adminViewActions: Record<string, Handler> = {
   // Full staff list including emails.
   adminListStaff: (deps) => deps.repo.listStaff(),
   adminLeaveOverview: (deps, _viewer, req) => getLeaveOverview(deps, req.periodId || undefined),
-  // 預排休 grid of one period (default: the one being registered for). Read only for the 主管.
+  // 預排休 grid of one period (default: the one being registered for). The 店長 and the 主管 both fill it.
   adminPreLeave: (deps, _viewer, req) => getPreLeave(deps, req.periodId || undefined),
+  // 預排休 one cell: the 店長 AND the 主管 may set it (the audit actor is whoever is signed in).
+  // mark: designated | special | annual | earlyOnly | lateOnly | overtimeEarly | overtimeLate; blank = clear.
+  adminSetPreLeave: (deps, viewer, req) =>
+    setPreLeave(deps, viewer, { periodId: req.periodId || undefined, staffId: req.staffId, date: req.date, mark: req.mark }),
   adminDraft: (deps, viewer, req) => getDraft(deps, viewer, req.periodId || undefined),
   // month: YYYY-MM, default this month.
   adminAttendance: (deps, viewer, req) => getAttendanceAdmin(deps, viewer, req.month || undefined),
@@ -208,9 +212,6 @@ const adminActions: Record<string, Handler> = {
   adminRegisterLeaves: (deps, viewer, req) =>
     registerFor(deps, viewer, req.staffId, list(req.dates), parseLeaveType(req.type), req.periodId || undefined),
   adminCancelLeaves: (deps, viewer, req) => cancelFor(deps, viewer, list(req.leaveIds), req.periodId || undefined),
-  // 預排休 one cell. mark: designated | special | annual | earlyOnly | lateOnly | overtimeEarly | overtimeLate; blank = clear.
-  adminSetPreLeave: (deps, viewer, req) =>
-    setPreLeave(deps, viewer, { periodId: req.periodId || undefined, staffId: req.staffId, date: req.date, mark: req.mark }),
   // Roster flow. periodId defaults to the period being registered for / scheduled.
   adminAutoSchedule: (deps, viewer, req) => autoSchedule(deps, viewer, req.periodId || undefined),
   // from / to: staff ids; replace (both), add (to only) or remove (from only). makeup: "yes" = add as 補班.

@@ -50,6 +50,7 @@ export function showAdminRosterPage(
   api: AdminRosterApi,
   onDone: () => void,
   readOnly = false,
+  onOpenPreLeave?: () => void,
 ): { refresh: () => Promise<void> } {
   let view: DraftView | null = null;
   let periodId: string | undefined;
@@ -184,6 +185,7 @@ export function showAdminRosterPage(
       <section class="panel"><p class="notice">${status}</p>
         ${reg ? `<p class="over-note">${reg}</p>` : ''}
         ${view.pendingLeaves ? `<p class="over-note">還有 ${view.pendingLeaves} 筆休假待核准：排班不會把它當成休假，請先到休假管理處理。</p>` : ''}
+        ${onOpenPreLeave ? '<p><button class="primary small" data-open-pre-leave>預排休</button></p>' : ''}
         ${readOnly ? '<p class="fine">主管檢視模式：只能查看、列印，不能排班或修改。</p>' : ''}
         ${busy ? `<p class="ok">${esc(busy)}</p>` : ''}
         ${actions}</section>
@@ -274,6 +276,12 @@ export function showAdminRosterPage(
       app.removeEventListener('click', onClick);
       document.body.classList.remove('roster');
       onDone();
+      return;
+    }
+    if (t.hasAttribute('data-open-pre-leave') && onOpenPreLeave) {
+      app.removeEventListener('click', onClick);
+      document.body.classList.remove('roster');
+      onOpenPreLeave();
       return;
     }
     if (!view) return;

@@ -17,6 +17,10 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (預排休: 主管 edits too)
+- Branch `pre-leave-owner-edit`: `adminSetPreLeave` moved from the 店長-only map to the admin map (店長 and 主管 both; audit actor = signed-in email), every other 主管 restriction unchanged. Roles: 店長 = Rules 店長 email, 主管 = Rules 主管 email (`resolveViewer`, both `isAdmin`; `isOwner` only marks the 主管). 預排休 button on the home screen (week + wide grid) for both roles, and on the 排班 and 休假管理 pages. 431 tests.
+- To go live: merge, `npm run deploy:gas` + Pages deploy (no new tab or scope).
+
 ## 2026-12-14 (預排休 entry page)
 - Branch `pre-leave-entry`: 店長-only 預排休 grid (`src/app/preLeave.ts`, `web/src/preLeavePage.ts`, footer button 預排休, API `adminPreLeave` (店長 + 主管 read) / `adminSetPreLeave` (店長 only)). One cell = one mark: 休/特休/年假 (LeaveRequests via LeaveTx.register byManager: approved, past full days and the 6-day cap, audit 店長代登記), 早班/晚班 only (Unavailable: the other shift), 加班 (OvertimeSignups, only SpecialDays 加班日). Works before registration opens (period picker; byManager bypasses the window). Published period = read only. Warnings (daily cap, 6-day cap = 指定休假 + 特休, 年假 uncounted, overtime places) are red on the page, never refused. Tap = 休 / clear, double tap / long press / right click / Shift+Enter = menu. 409 tests; checked in the demo.
 - To go live: merge, `npm run deploy:gas` (no new tab, no new scope), Pages deploys on push. Unverified: touch gestures on a real phone, GAS latency per tap (optimistic UI, queued writes).
