@@ -39,7 +39,7 @@ const SPECIAL: SpecialDay[] = [
   { date: '2027-02-08', kind: 'overtime', note: '沒有名額', overtimeQuota: 0 },
 ];
 
-function setup(at = '2026-12-08T09:00:00+08:00') {
+function setup(at = '2026-12-08T09:00:00+08:00', extraRules: Record<string, string> = {}) {
   const clock = new FixedClock('2026-12-08');
   clock.at(at);
   const repo = new InMemoryRepository({
@@ -53,7 +53,7 @@ function setup(at = '2026-12-08T09:00:00+08:00') {
     ],
     periods: [{ id: '2026-11-30', startDate: '2026-11-30', endDate: '2027-01-10', status: 'published' }],
     roster: [],
-    rules: { [MANAGER_EMAIL_RULE]: 'boss@example.com' },
+    rules: { [MANAGER_EMAIL_RULE]: 'boss@example.com', ...extraRules },
     specialDays: SPECIAL,
   });
   const deps: Deps = { repo, clock, identity: new FakeIdentityVerifier(), tokens: new MemoryTokenService() };
@@ -97,9 +97,9 @@ describe('overtime sign-up window', () => {
 });
 
 describe('role and shift limits', () => {
-  it('refuses a shift the person may not work', () => {
+  it('ignores 可上班別: an early-only person may take the late shift too', () => {
     const { signup } = setup();
-    expect(code(signup('ae', NY1, 'late'))).toBe('FORBIDDEN');
+    expect(code(signup('ae', NY1, 'late'))).toBe('OK');
     expect(code(signup('ae', NY1, 'early'))).toBe('OK');
   });
 
@@ -108,11 +108,33 @@ describe('role and shift limits', () => {
     expect(code(signup('p1', '2027-02-08', 'early'))).toBe('FORBIDDEN');
   });
 
-  it('allows one shift per day', () => {
+  it('allows either shift or both on a day, once per shift', () => {
     const { signup } = setup();
     expect(code(signup('a1', NY1, 'early'))).toBe('OK');
+    expect(code(signup('a1', NY1, 'early'))).toBe('ALREADY');
+    expect(code(signup('a1', NY1, 'late'))).toBe('OK');
     expect(code(signup('a1', NY1, 'late'))).toBe('ALREADY');
     expect(code(signup('a1', NY2, 'late'))).toBe('OK');
+  });
+
+  it('cancels each of the two sign-ups on its own', () => {
+    const { signup, call, repo } = setup();
+    const early = signupOf(signup('a1', NY1, 'early'));
+    const late = signupOf(signup('a1', NY1, 'late'));
+    expect(code(call('a1', 'cancelOvertime', { signupId: early.id }))).toBe('OK');
+    const view = (call('a1', 'registration') as { data: RegistrationView }).data;
+    const ny1 = view.days.find((d) => d.date === NY1)!.overtime!;
+    expect(ny1.early.mine).toBeNull();
+    expect(ny1.late.mine).toBe(late.id);
+    expect(repo.listOvertime('2027-02-06', '2027-02-06').filter((o) => o.status === 'active').map((o) => o.shift)).toEqual(['late']);
+  });
+
+  it('still refuses a full shift and a late shift on 除夕 (not an overtime day)', () => {
+    const { signup } = setup();
+    expect(code(signup('a1', NY2, 'late'))).toBe('OK'); // quota 1
+    expect(code(signup('a2', NY2, 'late'))).toBe('FULL');
+    expect(code(signup('a2', NY2, 'early'))).toBe('OK'); // the other shift has its own place
+    expect(code(signup('a1', EVE, 'late'))).toBe('INVALID_DATE');
   });
 
   it('refuses someone on leave that day', () => {
@@ -162,8 +184,8 @@ describe('calendar and day list', () => {
     const ny1 = view.days.find((d) => d.date === NY1)!;
     expect(ny1.special?.kind).toBe('overtime');
     expect(ny1.overtime).toEqual({
-      early: { quota: 3, taken: 1, allowed: true, mine: null },
-      late: { quota: 3, taken: 0, allowed: false, mine: null },
+      early: { quota: 3, taken: 1, mine: null },
+      late: { quota: 3, taken: 0, mine: null },
     });
     expect(view.days.find((d) => d.date === '2027-01-13')!.special).toBeNull();
   });
@@ -175,6 +197,14 @@ describe('calendar and day list', () => {
     signup('a1', NY1, 'early');
     const list = (call('a1', 'dayOvertime', { date: NY1 }) as { data: OvertimeEntry[] }).data;
     expect(list.map((e) => `${e.name}/${e.shift}/${e.isMe}`)).toEqual(['A2/late/false', 'A1/early/true']);
+  });
+});
+
+describe('staff visibility cutoff', () => {
+  it('refuses a sign-up on a day before 員工可見請假起日 (staff only)', () => {
+    const { signup } = setup('2026-12-08T09:00:00+08:00', { '員工可見請假起日': '2027-02-07' });
+    expect(code(signup('a1', NY1, 'early'))).toBe('INVALID_DATE');
+    expect(code(signup('a1', NY2, 'early'))).toBe('OK');
   });
 });
 

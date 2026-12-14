@@ -109,8 +109,6 @@ export interface OvertimeSlot {
   /** Places on the shift (any role), and how many are taken. */
   quota: number;
   taken: number;
-  /** The viewer may work this shift. */
-  allowed: boolean;
   /** The viewer's own sign-up id for this shift. */
   mine: string | null;
 }
@@ -131,7 +129,6 @@ export function getRegistration(deps: Deps, viewer: Viewer): RegistrationView {
   const window = currentWindow(deps, rules);
   const staff = deps.repo.listStaff();
   const role: Role = staff.find((s) => s.id === viewer.staffId)?.role ?? 'assistant';
-  const me = staff.find((s) => s.id === viewer.staffId);
   const roleIds = new Set(staff.filter((s) => s.role === role).map((s) => s.id));
   const leaves = deps.repo
     .listLeaves(window.startDate, window.endDate)
@@ -155,7 +152,6 @@ export function getRegistration(deps: Deps, viewer: Viewer): RegistrationView {
       return {
         quota: special!.overtimeQuota,
         taken: on.length,
-        allowed: !!me?.allowedShifts.includes(shift),
         mine: on.find((o) => o.staffId === viewer.staffId)?.id ?? null,
       };
     };
