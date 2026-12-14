@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { addDays } from '../src/domain/dates';
 import { buildDemoData } from '../src/demo/seed';
 
 describe('buildDemoData', () => {
@@ -29,5 +30,14 @@ describe('buildDemoData', () => {
     }
     expect(count.size).toBe(42 * 2);
     expect([...count.values()].every((n) => n === 1)).toBe(true);
+  });
+
+  it('seeds every kind of leave (and 不排此班) in this and the next period, so every table shows each colour', () => {
+    const [period] = data.periods;
+    for (const periodId of [period.id, addDays(period.startDate, 42)]) {
+      const kinds = new Set((data.leaves ?? []).filter((l) => l.periodId === periodId).map((l) => l.type));
+      expect([...kinds].sort()).toEqual(['annual', 'designated', 'special']);
+      expect((data.unavailability ?? []).some((u) => u.periodId === periodId)).toBe(true);
+    }
   });
 });

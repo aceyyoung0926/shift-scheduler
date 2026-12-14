@@ -2,10 +2,11 @@ import type { BatchResult, DayEntry, DayStatus, RegistrationView } from '../../s
 import type { OvertimeEntry } from '../../src/app/overtime';
 import type { LeaveStatus, LeaveType, ShiftCode, SpecialDayKind } from '../../src/domain/types';
 
+import { LEAVE_NAME } from './leavePalette';
 import { toTop, userBadge } from './ui';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
-const TYPE_LABEL: Record<LeaveType, string> = { designated: '指定休假', special: '特休', annual: '年假' };
+const TYPE_LABEL: Record<LeaveType, string> = LEAVE_NAME;
 const SHIFT_LABEL: Record<ShiftCode, string> = { early: '早班', late: '晚班' };
 const SPECIAL_LABEL: Record<SpecialDayKind, string> = { holiday: '國定假日', earlyOnly: '只開早班', overtime: '加班日' };
 const STATUS_LABEL: Partial<Record<LeaveStatus, string>> = { active: '已登記', pending: '待核准', approved: '已核准' };

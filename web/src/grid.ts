@@ -1,6 +1,6 @@
 import type { GridCell, GridRow, PeriodGrid } from '../../src/app/getPeriodGrid';
 import { shiftTitle } from './shiftTitle';
-import { aliasOf, cellLook, legendItems, LEAVE_NAME, SPECIAL_TAG, SPECIAL_TITLE, type LegendItem } from './rosterCell';
+import { aliasOf, cellLook, legendItems, LEAVE_HATCH, LEAVE_NAME, SPECIAL_TAG, SPECIAL_TITLE, type LegendItem } from './rosterCell';
 
 import { userBadge } from './ui';
 
@@ -36,7 +36,7 @@ function cellHtml(c: GridCell, row: GridRow, shift: 'early' | 'late', colClass: 
     }
     return `<td class="${colClass} on ${shift}${ring}${sel}" title="${esc(notes.join('；'))}"${attrs}>${esc(look.text)}</td>`;
   }
-  if (look.kind === 'leave') return `<td class="${colClass} leave lv-${look.leave}${sel}" title="${LEAVE_NAME[look.leave]}"${attrs}></td>`;
+  if (look.kind === 'leave') return `<td class="${colClass} leave lv-${look.leave} hatch-${LEAVE_HATCH[look.leave]}${sel}" title="${LEAVE_NAME[look.leave]}"${attrs}></td>`;
   if (look.kind === 'unavailable') return `<td class="${colClass} unavailable${sel}" title="不排此班"${attrs}></td>`;
   return `<td class="${colClass} off${sel}"${attrs}></td>`;
 }
@@ -44,8 +44,9 @@ function cellHtml(c: GridCell, row: GridRow, shift: 'early' | 'late', colClass: 
 /** Legend row shared by the six-week grid and the manager's page. */
 export function legendHtml(items: LegendItem[]): string {
   const sw = (w: NonNullable<LegendItem['swatch']>) => {
-    const cls = ['sw', w.hatch && w.hatch !== 'none' ? `hatch-${w.hatch}` : '', w.ring ? 'ring' : ''].filter(Boolean).join(' ');
-    const style = [w.fill ? `background-color:${w.fill}` : '', w.ring ? `outline-color:${w.ring}` : ''].filter(Boolean).join(';');
+    // `cls` = a look the stylesheet owns (it follows the theme): no inline colour then.
+    const cls = ['sw', w.cls ?? '', !w.cls && w.hatch && w.hatch !== 'none' ? `hatch-${w.hatch}` : '', w.ring ? 'ring' : ''].filter(Boolean).join(' ');
+    const style = [w.fill && !w.cls ? `background-color:${w.fill}` : '', w.ring ? `outline-color:${w.ring}` : ''].filter(Boolean).join(';');
     return `<i class="${cls}"${style ? ` style="${style}"` : ''}>${w.char ?? ''}</i>`;
   };
   return `<p class="legend roster-legend">${items.map((i) => `<span class="lg">${i.swatch ? sw(i.swatch) : ''}${esc(i.label)}</span>`).join('')}</p>`;

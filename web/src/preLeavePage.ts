@@ -1,6 +1,7 @@
 import { preLeaveWarnings, type PreLeaveCell, type PreLeaveMark, type PreLeaveOvertime, type PreLeaveView } from '../../src/app/preLeave';
 import type { ShiftCode } from '../../src/domain/types';
 import { cellFace, clearOvertimeMark, closedReason, markOf, markRefusal, optimistic, optimisticOvertime, overtimeMark, overtimeRefusal, overtimeTaken, parseGridMode, SHIFT_NAME, specialLabel, colLit, rowLit, toggleHighlight, highlightAfterCellUse, type GridMode, type Highlight } from './preLeaveFace';
+import { LEAVE_NAME, LEAVE_SHORT } from './leavePalette';
 import { toTop, userBadge } from './ui';
 
 export { cellFace, markOf } from './preLeaveFace';
@@ -210,8 +211,8 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     return `<div class="pl-overlay" data-menu-close><div class="pl-menu" role="dialog" aria-label="選擇標記">
         <h3>${esc(person.name)}　${mmdd(day.date)}（${WEEKDAYS[day.weekday]}）<small>${SHIFT_NAME[grid]}格</small></h3>
         <div class="pl-items">
-          ${item('designated', '休假', ' t-designated')}${item('earlyOnly', '早班', ' t-early')}${item('lateOnly', '晚班', ' t-late')}
-          ${item('special', '特休', ' t-special')}${item('annual', '年假', ' t-annual')}${ot}
+          ${item('designated', LEAVE_NAME.designated, ' t-designated')}${item('earlyOnly', '早班', ' t-early')}${item('lateOnly', '晚班', ' t-late')}
+          ${item('special', LEAVE_NAME.special, ' t-special')}${item('annual', LEAVE_NAME.annual, ' t-annual')}${ot}
         </div>
         ${menu.reason ? `<p class="error">${esc(menu.reason)}</p>` : ''}
         <p class="fine">休假、特休、年假＝整天，兩個格子都會標。早班＝這天只上早班（晚班格顯示 ×）；晚班＝這天只上晚班（早班格顯示 ×）。加班記在這個格子的班別，早班、晚班可以同時加班，不受可上班別限制；已請假的那天不能加班。</p>
@@ -252,7 +253,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
             ? '格子內容：休＝指定休假　特＝特休　年＝年假　早／晚＝只上早班／晚班　×＝不排這個班　加＝加班報名（早班、晚班可同時報名）。'
             : '點一下＝休（再點一下清除）。快速點兩下、長按（或滑鼠右鍵）＝開選單：休假、早班、晚班、特休、年假、加班。'
         }</p>
-        <p class="pl-legend"><span class="pl-key pl-designated">休</span>指定休假 <span class="pl-key pl-special">特</span>特休 <span class="pl-key pl-annual">年</span>年假（以上整天，兩格都標） <span class="pl-key pl-only pl-early">早</span>只上早班 <span class="pl-key pl-only pl-late">晚</span>只上晚班 <span class="pl-key pl-blocked">×</span>不排這個班 <span class="pl-key pl-overtime">加</span>加班（記在該班別的格子） <span class="pl-key pl-pending">虛線</span>待核准</p>
+        <p class="pl-legend">${(["designated", "special", "annual"] as const).map((k) => `<span class="pl-key pl-${k}">${LEAVE_SHORT[k]}</span>${LEAVE_NAME[k]}`).join(" ")}（以上整天，兩格都標） <span class="pl-key pl-only pl-early">早</span>只上早班 <span class="pl-key pl-only pl-late">晚</span>只上晚班 <span class="pl-key pl-blocked">×</span>不排這個班 <span class="pl-key pl-overtime">加</span>加班（記在該班別的格子） <span class="pl-key pl-pending">虛線</span>待核准</p>
         ${specialSummary(v)}
         <p class="fine">姓名旁「3/6」＝指定休假＋特休天數／每期上限（＋N＝年假，不計入上限）；格子下方＝當天藥師、助理休假人數，紅色＝超過每日上限。日期底色：紅＝國定假日、紫＝加班日、橘＝只開早班。</p>
       </section>
