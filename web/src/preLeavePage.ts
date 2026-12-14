@@ -279,6 +279,21 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     const room = window.innerHeight - wrap.getBoundingClientRect().top - 12 - 8;
     if (room > table.offsetHeight) table.style.height = `${room}px`;
   };
+  /**
+   * After a 早班 / 晚班 / 全部 press: scroll so the grid starts right under the sticky title bar (its
+   * date header is the first thing visible; the help text and summaries above are scrolled away).
+   * The single-shift grid is stretched to the window from where it now starts, so fit() runs after
+   * the first scroll and the scroll is repeated once the page has its final height.
+   */
+  const alignGrid = () => {
+    const wrap = app.querySelector<HTMLElement>('.pl-scroll');
+    if (!wrap) return;
+    const bar = app.querySelector<HTMLElement>('header');
+    const go = () => window.scrollTo(0, Math.max(0, wrap.getBoundingClientRect().top + window.scrollY - (bar?.offsetHeight ?? 0)));
+    go();
+    fit();
+    go();
+  };
   const onResize = () => fit();
   window.addEventListener('resize', onResize);
 
@@ -442,7 +457,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
       saveMode(mode);
       menu = null;
       render();
-      window.scrollTo(0, 0);
+      alignGrid();
     } else if (t.dataset.goto) {
       periodId = t.dataset.goto;
       notice = '';

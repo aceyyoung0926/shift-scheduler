@@ -19,6 +19,7 @@
 
 ## 2026-12-14 (預排休: 加班 without shift limits)
 - Branch `overtime-no-shift-limit` (PR open, not deployed): 加班 on 加班日 has no early/late restriction in 預排休: any person, 早班 grid, 晚班 grid or both the same day, ignoring 可上班別 and earlyOnly/lateOnly marks; each grid shows and removes its own (tap on 加 = remove that grid's overtime; menu item toggles; 清除加班 / 清除標記 buttons). Still refused: whole-day leave the same day (both ways), 除夕 late shift, non-overtime day, quota 0; quota only warns. Auto-schedule now places such sign-ups (state.ts). Data model + before/after in DECISIONS.md. `npm run check` green (453 tests), build ok; not looked at in a real browser.
+- Same PR: pressing 早班 / 晚班 / 全部 scrolls so the grid's top (week + date header) sits directly under the sticky title bar (`alignGrid` in preLeavePage.ts; help text and summaries scroll away, not collapsed). Measured in the demo at 1280x543: grid top = header bottom for all three buttons; 1536x864 / 1920 not measured (same code path, fit() unchanged).
 - To go live: merge, Pages deploy + `npm run deploy:gas` (server rule changed).
 
 ## 2026-12-14 (預排休: special days)
