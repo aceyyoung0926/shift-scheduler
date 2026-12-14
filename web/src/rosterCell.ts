@@ -11,7 +11,7 @@
 import type { GridCell, GridRow, PeriodGrid } from '../../src/app/getPeriodGrid';
 import type { ShiftCode, SpecialDayKind } from '../../src/domain/types';
 import { countFlag } from '../../src/scheduler/days';
-import { UNAVAILABLE, LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, type Hatch, type LeaveKey } from './leavePalette';
+import { COUNT_ALERT, UNAVAILABLE, LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, type Hatch, type LeaveKey } from './leavePalette';
 
 export { LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, type Hatch, type LeaveKey } from './leavePalette';
 
@@ -22,8 +22,8 @@ export const MANUAL_RING = '#c0392b';
 /** Text colour of the short name, per shift (readable on white and in print). */
 export const SHIFT_INK: Record<ShiftCode, string> = { early: '#a35f00', late: '#3b4fb0' };
 
-/** Background / ink of an abnormal head count (print and image; the screen uses the .short class). */
-export const COUNT_ALERT = { fill: '#fde2df', color: '#c0392b' };
+/** Background / ink of an abnormal head count (print and image; the screen uses the .short / .pl-alert class). From the palette. */
+export { COUNT_ALERT };
 
 /**
  * The 人數 cell of one day: a normal day shows only the total ("4"); an abnormal day (see `countFlag`:
@@ -70,7 +70,7 @@ export function cellLook(cell: GridCell, alias: string, opts: { showManual: bool
 export interface LegendItem {
   label: string;
   /** Absent = a text-only note. */
-  swatch?: { fill?: string; hatch?: Hatch; ring?: string; char?: string; /** CSS class that carries the theme-aware look (disabled cells). */ cls?: string };
+  swatch?: { fill?: string; hatch?: Hatch; ring?: string; char?: string; /** Text colour of `char` on paper / images (the screen takes it from `cls`). */ charColor?: string; /** CSS class that carries the theme-aware look (disabled cells). */ cls?: string };
 }
 
 /** The legend under every roster picture, derived from what the grid actually contains. */
@@ -91,7 +91,7 @@ export function legendItems(grid: PeriodGrid, opts: { showManual: boolean }): Le
   }
   items.push({ label: '人數：正常顯示總數，異常顯示 藥師+助理（含晚班超過人數上限）' });
   if (grid.shifts.some((s) => s.counts.some((_, i) => countLabel(s, i).flag))) {
-    items.push({ label: '人數異常（低於最少、超過上限、無藥師）', swatch: { fill: COUNT_ALERT.fill, char: '1+3' } });
+    items.push({ label: '人數異常（低於最少、超過上限、無藥師）', swatch: { fill: COUNT_ALERT.fill, char: '1+3', charColor: COUNT_ALERT.color, cls: 'sw-alert' } });
   }
   const kinds = new Set(grid.dates.flatMap((d) => (d.special ? [d.special.kind] : [])));
   for (const k of ['holiday', 'earlyOnly', 'overtime'] as const) {

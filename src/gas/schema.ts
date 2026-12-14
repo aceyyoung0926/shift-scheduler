@@ -20,7 +20,7 @@ import type {
 // edits the Sheet directly; code reads columns by header, not by position.
 
 export const SHEETS = {
-  staff: { name: 'Staff', headers: ['id', '姓名', '單字代稱', '職務', '可上班別', 'Google email', '到職日', '離職日', '時段組', '預存時數'] },
+  staff: { name: 'Staff', headers: ['id', '姓名', '單字代稱', '職務', '可上班別', 'Google email', '到職日', '離職日', '時段組', '預存時數', '參與排班'] },
   // New columns go last: setupSheets appends missing columns to existing tabs.
   shifts: { name: 'Shifts', headers: ['代碼', '名稱', '開始', '結束', '時段組'] },
   periods: {

@@ -20,7 +20,7 @@ const dates = datesFrom(START, DAYS);
 
 /** One row of leave / blocked marks per person: [personIndex][dayIndex]. */
 const MARKS: Record<number, Record<number, LeaveType | 'unknown' | 'x' | 'only-early' | 'only-late'>> = {
-  0: { 2: 'designated', 3: 'designated', 9: 'special' },
+  0: { 2: 'designated', 3: 'designated', 5: 'designated', 9: 'special' }, // day 5 + 藥師乙 off too = an abnormal 休假人數
   1: { 5: 'annual', 6: 'annual', 10: 'designated' },
   2: { 1: 'unknown', 4: 'designated', 7: 'special', 11: 'x' },
   3: { 0: 'x', 8: 'designated', 12: 'annual' },

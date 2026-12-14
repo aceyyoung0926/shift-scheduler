@@ -1,5 +1,5 @@
 import { cutoffsFor } from './visibility';
-import { isRegular, type IsoDate, type LeaveStatus, type LeaveType, type Role, type Staff } from '../domain/types';
+import { isRegular, isRostered, type IsoDate, type LeaveStatus, type LeaveType, type Role, type Staff } from '../domain/types';
 import { countsAsWeekend } from '../scheduler/days';
 import type { Viewer } from './auth';
 import { AppError } from './errors';
@@ -127,7 +127,7 @@ export function getYearStats(deps: Deps, viewer: Viewer, input: { year?: string;
   const employedDuring = (s: Staff) => (!s.startDate || s.startDate <= to) && (!s.endDate || s.endDate >= from);
 
   const listed = viewer.isAdmin
-    ? staff.filter((s) => workedBy.has(s.id) || employedDuring(s))
+    ? staff.filter((s) => isRostered(s) && (workedBy.has(s.id) || employedDuring(s)))
     : staff.filter((s) => s.id === viewer.staffId);
 
   const rows = listed.map((s): YearRow => {

@@ -1,5 +1,5 @@
 import { datesFrom, weekdayIndex } from '../domain/dates';
-import { isRegular, type IsoDate, type LeaveStatus, type LeaveType, type Period, type PeriodStatus, type Role, type ShiftCode, type SpecialDayKind, type Staff } from '../domain/types';
+import { isRegular, isRostered, type IsoDate, type LeaveStatus, type LeaveType, type Period, type PeriodStatus, type Role, type ShiftCode, type SpecialDayKind, type Staff } from '../domain/types';
 import type { Viewer } from './auth';
 import { shiftTimesFor } from './attendance';
 import { AppError } from './errors';
@@ -110,22 +110,25 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
   const shown = (date: IsoDate) => dateIndex.has(date);
   const dateIndex = new Map(dates.map((d, i) => [d, i]));
 
-  const staff = deps.repo.listStaff();
+  const everyone = deps.repo.listStaff();
+  // 參與排班 = 否 accounts are not on the grid, in its counts or in its statistics (their rows stay in the Sheet).
+  const staff = everyone.filter(isRostered);
   const sheetOrder = new Map(staff.map((s, i) => [s.id, i]));
+  const rosteredIds = new Set(staff.map((s) => s.id));
   const roster = deps.repo
     .listRoster(period.startDate, period.endDate)
-    .filter((e) => e.periodId === period.id && shown(e.date));
+    .filter((e) => e.periodId === period.id && shown(e.date) && rosteredIds.has(e.staffId));
   const leaves = deps.repo
     .listLeaves(period.startDate, period.endDate)
-    .filter((l) => l.periodId === period.id && SHOWN_LEAVE.includes(l.status) && shown(l.date) && (!cut || l.date >= cut.leave));
+    .filter((l) => l.periodId === period.id && SHOWN_LEAVE.includes(l.status) && rosteredIds.has(l.staffId) && shown(l.date) && (!cut || l.date >= cut.leave));
   const unavailable = deps.repo
     .listUnavailability(period.startDate, period.endDate)
-    .filter((u) => u.periodId === period.id && shown(u.date) && (!cut || u.date >= cut.leave));
+    .filter((u) => u.periodId === period.id && rosteredIds.has(u.staffId) && shown(u.date) && (!cut || u.date >= cut.leave));
 
   const employedDuring = (s: Staff) =>
     (!s.startDate || s.startDate <= period.endDate) && (!s.endDate || s.endDate >= period.startDate);
 
-  const nameOf = new Map(staff.map((s) => [s.id, s.name]));
+  const nameOf = new Map(everyone.map((s) => [s.id, s.name]));
   const requirements = viewer.isAdmin ? loadRequirements(deps.repo) : null;
   const lateCap = lateShiftCap(loadRules(deps.repo));
   const specials = new Map(deps.repo.listSpecialDays(period.startDate, period.endDate).map((d) => [d.date, d]));

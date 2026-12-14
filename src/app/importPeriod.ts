@@ -1,12 +1,13 @@
 import { addDays, isIsoDate, weekdayIndex } from '../domain/dates';
-import type {
-  IsoDate,
-  LeaveRequest,
-  LeaveType,
-  RosterEntry,
-  ShiftCode,
-  ShiftUnavailability,
-  Staff,
+import {
+  isRostered,
+  type IsoDate,
+  type LeaveRequest,
+  type LeaveType,
+  type RosterEntry,
+  type ShiftCode,
+  type ShiftUnavailability,
+  type Staff,
 } from '../domain/types';
 import { AppError } from './errors';
 import type { Deps } from './ports';
@@ -91,6 +92,10 @@ export function importPeriod(deps: Deps, payload: ImportPayload, dryRun: boolean
     }
     const s = resolve(row.who, where);
     if (!s) continue;
+    if (!isRostered(s)) {
+      errors.push(`${where}：${s.name} 不參與排班（Staff 分頁「參與排班」= 否）`);
+      continue;
+    }
     const key = `${row.date}/${s.id}`;
     const already = seen.get(key);
     if (already === row.shift) continue; // duplicate mark on the same cell

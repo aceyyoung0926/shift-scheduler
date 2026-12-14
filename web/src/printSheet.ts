@@ -32,8 +32,6 @@ export interface SheetCell {
   size?: number;
   /** Thicker line on the left (start of a week). */
   ruleLeft?: boolean;
-  /** A 3px strip along the bottom edge (weekend marker on a coloured date header). */
-  underline?: string;
 }
 
 export interface SheetRow {
@@ -90,7 +88,6 @@ const LINE = '#c9ced4';
 const RULE = '#5b636b';
 export const HEAD_FILL = '#f1f3f5';
 export const WEEKEND_FILL = '#fdeeee';
-const WEEKEND_INK = '#c0392b';
 const LOW = { fill: '#fde2df', color: '#c0392b' };
 const HIGH = { fill: '#ffe8cc', color: '#c25700' };
 const SPECIAL_FILL: Record<SpecialDayKind, string> = { holiday: '#ffe7a8', earlyOnly: '#ffd7a8', overtime: '#e6dcf7' };
@@ -142,8 +139,8 @@ type HeaderDate = { date: string; weekday: number; special: { kind: SpecialDayKi
 /**
  * The date header of every roster-shaped sheet, one row per fact so nothing is stacked in a tiny cell:
  * 日期 (day of month; M/D on the first day and on the 1st), 週 (weekday), and — only when the period
- * has special days — 特殊日 (除夕 / 初一 / 假 / 早 / 加). Month colour, weekend strip (under the 週 row,
- * the bottom edge of the header) and the week dividers are kept.
+ * has special days — 特殊日 (除夕 / 初一 / 假 / 早 / 加). The 單月/雙月 colour is on the 日期 row ONLY;
+ * 週 and 特殊日 carry no month colour and no weekend strip. Week dividers are kept.
  */
 export function dateHeaderRows(dates: HeaderDate[], smallFont: number): SheetRow[] {
   const label = (text: string): SheetCell => ({ text, align: 'left', color: MUTED, size: smallFont, fill: HEAD_FILL });
@@ -166,7 +163,8 @@ export function dateHeaderRows(dates: HeaderDate[], smallFont: number): SheetRow
       height: HEAD_ROW_H,
       cells: [
         label('週'),
-        ...dates.map((d, i): SheetCell => ({ ...monthCell(d, i), text: WEEKDAYS[d.weekday], underline: d.weekday >= 5 ? WEEKEND_INK : undefined })),
+        // 週: no month colour, no fill (white), plain ink; weekends are told apart by the body-column tint only.
+        ...dates.map((d, i): SheetCell => ({ text: WEEKDAYS[d.weekday], color: INK, size: smallFont, ruleLeft: i > 0 && d.weekday === 0 })),
       ],
     },
   ];
@@ -441,10 +439,6 @@ export function drawSheet(sheet: PrintSheet, scale: number): HTMLCanvasElement {
           g.lineTo(x, y + row.height);
           g.stroke();
         }
-        if (c.underline) {
-          g.fillStyle = c.underline;
-          g.fillRect(x, y + row.height - 3, w, 3);
-        }
         if (c.ring) {
           g.strokeStyle = c.ring;
           g.lineWidth = 1.6;
@@ -503,7 +497,7 @@ export function drawSheet(sheet: PrintSheet, scale: number): HTMLCanvasElement {
           g.strokeRect(sx + 1.5, sy + 1.5, 17, 11);
         }
         if (sw.char) {
-          g.fillStyle = INK;
+          g.fillStyle = sw.charColor ?? INK;
           g.font = font(sheet.smallFont, true);
           g.textAlign = 'center';
           g.fillText(sw.char, sx + 10, cy);

@@ -79,7 +79,7 @@ export function preLeaveGridHtml(v: PreLeaveView, grid: ShiftCode, hl: Highlight
       .map((d, i) => `<th class="pl-splabel${d.special ? ` sp-${d.special.kind}` : ''}${wk(i)}${col(i)}"${dh(i)}${d.special ? ` title="${esc(`${mmdd(d.date)} ${SPECIAL_TITLE[d.special.kind]}${d.special.note ? `：${d.special.note}` : ''}`)}"` : ''}>${esc(specialLabel(d))}</th>`)
       .join('')}</tr>` : ''}
     <tr><th class="pl-name"></th>${v.dates
-      .map((d, i) => `<th class="pl-wday${d.weekday >= 5 ? ' we' : ''} mo-${monthParity(d.date)}${wk(i)}${col(i)}"${dh(i)}>${WEEKDAYS[d.weekday]}</th>`)
+      .map((d, i) => `<th class="pl-wday${wk(i)}${col(i)}"${dh(i)}>${WEEKDAYS[d.weekday]}</th>`)
       .join('')}</tr>`;
 
   const rows = v.people
@@ -111,7 +111,7 @@ export function preLeaveGridHtml(v: PreLeaveView, grid: ShiftCode, hl: Highlight
     .map((_, i) => {
       const c = leaveCountOn(v, i);
       const detail = `藥師休假 ${c.pharmacist}／上限 ${v.caps.pharmacist[i]}；助理休假 ${c.assistant}／上限 ${v.caps.assistant[i]}`;
-      return `<td class="pl-cnt${c.over ? ' pl-bad' : ''}${wk(i)}" title="${detail}">${c.over ? `${c.pharmacist}+${c.assistant}` : c.pharmacist + c.assistant}</td>`;
+      return `<td class="pl-cnt${c.over ? ' pl-alert' : ''}${wk(i)}" title="${detail}">${c.over ? `${c.pharmacist}+${c.assistant}` : c.pharmacist + c.assistant}</td>`;
     })
     .join('')}</tr>`;
 
