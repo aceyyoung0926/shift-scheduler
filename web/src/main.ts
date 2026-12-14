@@ -63,6 +63,7 @@ import { showBindingApprovalPage } from './bindingApprovalPage';
 import { showPhoneBindingPage } from './phoneBindingPage';
 import { showAdminLeaveFormPage, showLeaveFormPage } from './leaveFormPage';
 import { installPullToRefresh } from './pullRefresh';
+import { installToolsMenu } from './toolsMenu';
 import { morphLabel, setMorphProvider, setUserName, toTop, userBadge } from './ui';
 import { setTitleNames } from './titleNames';
 import { freshenWeek, gridKey, gridKeysFor, lastUpdatedText, weekKey } from './offline';
@@ -72,6 +73,7 @@ const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const SHIFT_LABEL = { early: '早', late: '晚' } as const;
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
+installToolsMenu(app);
 
 // A success line (form sent, approved, …) appears at the top of its page,
 // while the person is usually down at the 送出 button: jump up once so it is

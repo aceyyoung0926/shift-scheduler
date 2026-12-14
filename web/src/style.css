@@ -306,10 +306,6 @@ body.subpage #app { padding-bottom: 24px; }
 .proxy select { padding: 6px 8px; border-radius: 8px; font: inherit; }
 .cal-day .s { white-space: nowrap; }
 
-/* 變身 / 還原 (主管 only), left of the name */
-.morph { flex: none; min-height: 2rem; padding: 0 10px; border: 1px solid rgb(255 255 255 / 0.5); border-radius: 8px; background: rgb(255 255 255 / 0.3); color: #fff; font-size: 0.85rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
-.morph.on { background: #c0392b; border-color: #fff; }
-@media (max-width: 760px) { .morph { padding: 0 8px; font-size: 0.8rem; margin-left: auto; } .morph + .who { margin-left: 0; } }
 
 /* signed-in name in the header, left of the right-hand button (buttons stay at the outer edges) */
 .who {
@@ -469,20 +465,23 @@ body.offline.subpage #app::before {
 .year-actions { margin: 12px; text-align: center; }
 .year-tiles.three { grid-template-columns: repeat(3, 1fr); }
 
-/* ---- 列印 / 下載圖片 in the title bar of every roster page (店長 / 主管) ---- */
-.roster-tools { display: flex; gap: 4px; flex: none; flex-wrap: wrap; }
-.roster-tools .tool { min-height: 2rem; padding: 0 10px; border: 1px solid rgb(255 255 255 / 0.5); border-radius: 8px; background: rgb(255 255 255 / 0.15); color: #fff; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
-.roster-tools .tool.danger { background: #c0392b; border-color: #c0392b; }
-.roster-tools .tool-act { background: rgb(255 255 255 / 0.3); }
-.roster-tools .tool:disabled { opacity: 0.45; cursor: default; }
-.roster-tools .tool:hover:not(:disabled) { background: rgb(255 255 255 / 0.3); }
-/* Narrow windows: the tools take a row of their own under the title instead of squeezing it. */
-@media (max-width: 760px) {
-  header:has(.roster-tools) { flex-wrap: wrap; }
-  header:has(.roster-tools) .title { flex: 1 1 0; min-width: 8rem; }
-  header:has(.roster-tools) .roster-tools { order: 9; flex: 1 0 100%; justify-content: center; }
-  .roster-tools .tool { padding: 0 8px; font-size: 0.8rem; }
-}
+/* ---- 選單: every title-bar action lives in one dropdown at the top-left (web/src/toolsMenu.ts) ---- */
+header:has(.menu-panel:not([hidden])) { z-index: 60; }
+.tools-menu { position: relative; flex: none; }
+.menu-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 0 12px; border: 1px solid rgb(255 255 255 / 0.5); border-radius: 10px; background: rgb(255 255 255 / 0.2); color: #fff; font-size: 0.9rem; font-weight: 600; white-space: nowrap; justify-content: center; }
+.tools-menu.open .menu-btn { background: rgb(255 255 255 / 0.4); }
+.menu-icon { font-size: 1.15rem; line-height: 1; }
+.menu-panel { position: absolute; left: 0; top: calc(100% + 6px); z-index: 60; width: max-content; min-width: min(12rem, calc(100vw - 16px)); max-width: calc(100vw - 16px); max-height: calc(100vh - 5rem); max-height: calc(100dvh - 5rem); overflow-y: auto; overscroll-behavior: contain; padding: 6px; border: 1px solid rgb(127 127 127 / 0.4); border-radius: 12px; background: var(--card); color: var(--text); box-shadow: 0 8px 24px rgb(0 0 0 / 0.3); text-align: left; }
+.menu-panel[hidden] { display: none; }
+.menu-group { display: flex; flex-direction: column; gap: 2px; }
+.menu-sep { margin: 6px 4px; border: 0; border-top: 1px solid rgb(127 127 127 / 0.35); }
+.menu-item { display: block; width: 100%; min-height: 44px; padding: 0 14px; border: 0; border-radius: 8px; background: transparent; color: inherit; font-size: 1rem; font-weight: 600; text-align: left; white-space: nowrap; }
+.menu-item:hover:not(:disabled), .menu-item:focus-visible { background: rgb(127 127 127 / 0.2); }
+.menu-item.danger { background: #c0392b; color: #fff; }
+.menu-item.morph.on { color: #c0392b; }
+.menu-item:disabled { opacity: 0.45; cursor: default; }
+@media (max-width: 480px) { .menu-label { display: none; } .menu-btn { padding: 0; } }
+@media print { .tools-menu { display: none !important; } }
 
 /* ---- print (T13): only the roster picture is printed ---- */
 #print-root { display: none; }

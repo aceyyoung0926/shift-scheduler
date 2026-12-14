@@ -359,3 +359,5 @@
 - 2026-12-14: 本期統計 預排休 > 6 days → red cell (screen `td.over` + PNG fill), branch `aceyyoung0926/pre-leave-over-red`. No server change, no Rules row.
 
 - 2026-12-14: 年假 counting window = whole periods from the period containing the season start (11/30 period now counted for the 12/26 season); caption in the 年假 section. Server + web; GAS deploy needed for the numbers, Pages for the caption. Branch `aceyyoung0926/guitarfish`.
+
+- 2026-12-14: 標題欄選單 — all title-bar actions + 變身 / 還原 collapse into one ☰ 選單 button at the top-left (web/src/toolsMenu.ts, tests/toolsMenu.test.ts). Web only, no server / Sheet change; Pages deploy after merge. Verified in headless Chrome (closed by default, opens with focus, Esc / outside close, 390px layout).
