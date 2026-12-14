@@ -39,6 +39,7 @@ import {
 } from './api';
 import { consumeRedirect, startGoogleLogin } from './googleLogin';
 import { gridHtml } from './grid';
+import { fitRosterGrid, onViewportChange } from './fitGrid';
 import { statsTableHtml } from './stats';
 import { showStatsPage, type StatsLoader } from './statsPage';
 import { showYearStatsPage, type YearStatsLoader } from './yearStatsPage';
@@ -380,12 +381,20 @@ function loadView(): Promise<void> {
   return Promise.all([view, loadBanners()]).then(() => undefined);
 }
 
+/** Sizes the six-week grid to the window (no scrolling at a normal desktop size). */
+function fitMainGrid(): void {
+  if (!isWide()) return;
+  fitRosterGrid(app.querySelector<HTMLElement>('.grid-wrap.fit'), app.querySelector<HTMLElement>('header'));
+}
+onViewportChange(fitMainGrid, app);
+
 function renderGrid(grid: PeriodGrid, keepScroll: boolean): void {
   const wrap0 = app.querySelector<HTMLElement>('.grid-wrap');
   const left = wrap0?.scrollLeft ?? 0;
   shownGrid = grid;
   app.innerHTML = syncHtml() + bannersHtml() + preLeaveShortcutHtml() + gridHtml(grid) + statsTableHtml(grid) + footerHtml();
   const wrap = app.querySelector<HTMLElement>('.grid-wrap');
+  fitMainGrid();
   if (keepScroll) {
     if (wrap) wrap.scrollLeft = left;
     return;

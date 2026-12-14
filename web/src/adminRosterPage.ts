@@ -4,6 +4,7 @@ import type { PeriodStatus, ShiftCode } from '../../src/domain/types';
 import type { Flag, Violation } from '../../src/scheduler/types';
 
 import { gridTableHtml } from './grid';
+import { fitRosterGrid, onViewportChange } from './fitGrid';
 import { buildPrintSheet, downloadPng, printSheet, type Paper } from './printSheet';
 import { statsTableHtml } from './stats';
 import { toTop, userBadge } from './ui';
@@ -140,6 +141,9 @@ export function showAdminRosterPage(
    * top. Otherwise (tapping and editing cells) the page and the grid's
    * horizontal scroll stay where they were.
    */
+  const fit = () => fitRosterGrid(app.querySelector<HTMLElement>('.grid-wrap.fit'), app.querySelector<HTMLElement>('header'));
+  const offViewport = onViewportChange(fit, app);
+
   const render = (top = false) => {
     if (!view) return;
     const gridLeft = app.querySelector('.grid-wrap')?.scrollLeft ?? 0;
@@ -192,6 +196,8 @@ export function showAdminRosterPage(
         ${actions}</section>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       ${hasRoster ? `
+        ${gridTableHtml(view.grid, { editable: true, selected })}
+        <p class="legend">點格子可排上、移除或換人。● 上班　<span class="manual-key">●</span> 手動調整　補 補班（不計）　休 特 年 休假　× 不排此班　紅字人數＝低於最少</p>
         <section class="panel"><h2>缺口（${view.gaps.length}）</h2>${gaps}
           <h2>違反規則（${view.violations.length}）</h2>${violations}
           <h2>軟規則標記（${view.flags.length}）</h2>${flags}</section>
@@ -202,12 +208,11 @@ export function showAdminRosterPage(
             <button class="primary small" data-png>下載班表圖片（PNG）</button>
           </div>
           <p class="fine">一頁六週，上早班、下晚班，附本期統計；休假只印「休」。${published ? '' : '尚未發佈，會印上「草稿」。'}</p></section>
-        ${gridTableHtml(view.grid, { editable: true, selected })}
-        <p class="legend">點格子可排上、移除或換人。● 上班　<span class="manual-key">●</span> 手動調整　補 補班（不計）　休 特 年 休假　× 不排此班　紅字人數＝低於最少</p>
         ${statsTableHtml(view.grid)}`
         : `<section class="panel"><p class="fine">這一期還沒有班表。主管按「自動排班」產生草稿。</p></section>`}
       ${editBar() || (toast ? `<div class="pick-bar edit-bar"><div>${toast}</div><button class="link" data-toast-close>關閉</button></div>` : '')}`;
     const wrap = app.querySelector('.grid-wrap');
+    fit();
     if (top) toTop();
     else if (wrap) wrap.scrollLeft = gridLeft;
   };
@@ -275,12 +280,14 @@ export function showAdminRosterPage(
     if (!t) return;
     if (t.hasAttribute('data-back')) {
       app.removeEventListener('click', onClick);
+      offViewport();
       document.body.classList.remove('roster');
       onDone();
       return;
     }
     if (t.hasAttribute('data-open-pre-leave') && onOpenPreLeave) {
       app.removeEventListener('click', onClick);
+      offViewport();
       document.body.classList.remove('roster');
       onOpenPreLeave();
       return;

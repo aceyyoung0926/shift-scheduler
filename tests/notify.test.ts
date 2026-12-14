@@ -7,7 +7,7 @@ import {
   RecordingMailer,
 } from '../src/adapters/memory/InMemoryRepository';
 import { handleRequest, type ApiResponse } from '../src/app/api';
-import { MANAGER_EMAIL_RULE, type LoginResult } from '../src/app/auth';
+import { MANAGER_EMAIL_RULE, OWNER_EMAIL_RULE, type LoginResult } from '../src/app/auth';
 import type { Banner } from '../src/app/banners';
 import { runSchedule, sendTestNotice, taipeiDate } from '../src/app/notify';
 import type { Deps } from '../src/app/ports';
@@ -278,5 +278,46 @@ describe('home page banners', () => {
     expect(banners('a1')).toEqual([
       { kind: 'upcoming', text: '下期（2/22 起）休假登記 1/18（一）12:00 開放', opens: null },
     ]);
+  });
+});
+
+describe('the 主管 is on the manager-addressed mails', () => {
+  const both = { '寄送 Email 通知': '是', [OWNER_EMAIL_RULE]: 'owner@example.com' };
+
+  it('pending-leave digest and closing notice list the 店長 and the 主管 in one To', () => {
+    const { clock, mailer, run, register } = setup(both);
+    clock.at('2026-12-08T09:00:00+08:00');
+    run();
+    mailer.sent.length = 0;
+    register('a1', ['2027-01-13'], 'special');
+    run();
+    expect(mailer.sent).toHaveLength(1);
+    expect(mailer.sent[0].to).toBe('boss@example.com,owner@example.com');
+    clock.at('2026-12-21T12:05:00+08:00');
+    run();
+    const close = mailer.sent.filter((m) => m.subject.includes('已截止'));
+    expect(close).toHaveLength(1);
+    expect(close[0].to).toBe('boss@example.com,owner@example.com');
+  });
+
+  it('skips a blank 主管 email and a duplicate of the 店長', () => {
+    for (const [owner, expected] of [['', 'boss@example.com'], ['BOSS@example.com ', 'boss@example.com']]) {
+      const { clock, mailer, run, register } = setup({ ...both, [OWNER_EMAIL_RULE]: owner });
+      clock.at('2026-12-08T09:00:00+08:00');
+      register('a1', ['2027-01-13'], 'special');
+      run();
+      expect(mailer.sent.filter((m) => m.subject.includes('待核准')).map((m) => m.to)).toEqual([expected]);
+    }
+  });
+
+  it('with 寄送 Email 通知 = 否 nothing is sent to anyone', () => {
+    const { clock, mailer, repo, run, register } = setup({ ...both, '寄送 Email 通知': '否' });
+    clock.at('2026-12-08T09:00:00+08:00');
+    register('a1', ['2027-01-13'], 'special');
+    run();
+    clock.at('2026-12-21T12:05:00+08:00');
+    run();
+    expect(mailer.sent).toEqual([]);
+    expect(repo.listNoticeKeys()).toEqual([]);
   });
 });

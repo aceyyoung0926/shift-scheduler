@@ -135,6 +135,18 @@ footer .link { color: inherit; }
 /* ---- six-week grid (wide screens) ---- */
 body.wide #app { max-width: none; padding-bottom: 24px; }
 .grid-wrap { overflow-x: auto; margin: 12px; border-radius: 10px; background: var(--card); }
+/*
+ * Roster grids (.fit) are sized by web/src/fitGrid.ts through --fit-row / --fit-col / --fit-font
+ * so the whole grid fits one window; without the variables they keep the natural sizes below
+ * (phones and windows too small to fit keep scrolling).
+ */
+.grid-wrap.fit .grid { width: 100%; font-size: var(--fit-font, 0.8rem); }
+.grid-wrap.fit .grid th, .grid-wrap.fit .grid td { min-width: var(--fit-col, 34px); height: var(--fit-row, 26px); line-height: 1.15; }
+.grid-wrap.fit .grid th:not(.name) { font-size: var(--fit-hfont, inherit); }
+.grid-wrap.fit .grid .name { min-width: 64px; }
+.grid-wrap.fit .grid .section .name { padding-top: var(--fit-section-pad, 12px); }
+.grid-wrap.fit .grid tr.count td { font-size: min(0.72rem, var(--fit-font, 0.72rem)); }
+.grid-wrap.fit .grid th small { font-size: 0.85em; }
 .grid { border-collapse: separate; border-spacing: 0; font-size: 0.8rem; }
 .grid th, .grid td {
   min-width: 34px;
