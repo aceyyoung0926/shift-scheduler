@@ -1,14 +1,15 @@
 import { addDays, isIsoDate } from '../domain/dates';
-import { isRegular, isRostered, type IsoDate, type Period, type PeriodStatus, type Role, type RosterEntry, type ShiftCode } from '../domain/types';
+import { isRegular, isRostered, type IsoDate, type LeaveRequest, type Period, type PeriodStatus, type Role, type RosterEntry, type ShiftCode } from '../domain/types';
 import type { ImproveOptions } from '../scheduler/improve';
 import { reviewRoster } from '../scheduler/review';
 import { checkRoster } from '../scheduler/checker';
 import { schedule } from '../scheduler/schedule';
 import type { Flag, Gap, SchedulerInput, Score, Violation } from '../scheduler/types';
 import type { Viewer } from './auth';
+import { annualWarningText, planAutoAnnual, type AnnualWarning } from './annualLeave';
 import { AppError } from './errors';
 import { buildPeriodGrid, summary, type PeriodGrid } from './getPeriodGrid';
-import { managedWindow, windowsAround, type RegistrationWindow } from './leave';
+import { dailyCap, managedWindow, windowsAround, type RegistrationWindow } from './leave';
 import { deliver, isDryRun, publishNotices } from './notify';
 import { activeOvertime } from './overtime';
 import type { AuditEntry, Deps } from './ports';
@@ -54,6 +55,8 @@ export interface DraftView {
   /** Leave still waiting for a decision: the scheduler does not treat it as leave. */
   pendingLeaves: number;
   staff: DraftStaff[];
+  /** 自動排班 only: 年假 that could not be placed in full, or manual 年假 over the person's remaining days. */
+  annualWarnings?: AnnualWarning[];
 }
 
 export interface EditInput {
@@ -196,12 +199,17 @@ export function autoSchedule(deps: Deps, viewer: Viewer, periodId?: string, opti
   for (const e of periodRoster(deps, t.period).filter((x) => !isRegular(x))) {
     for (const shift of ['early', 'late'] as const) input.unavailability.push({ periodId: t.period.id, staffId: e.staffId, date: e.date, shift });
   }
+  // 年假 placed by an earlier run is recomputed, never carried over; the owner's own entries stay as they are.
+  input.leaves = input.leaves.filter((l) => !isAutoAnnual(l));
+  const annual = planAutoAnnual(deps, t.period, input, (role, date) => dailyCap(loadRules(deps.repo), role, date));
+  input.leaves.push(...annual.rows);
   const result = schedule(input, { timeLimitMs: AUTO_TIME_LIMIT_MS, ...options });
 
   deps.repo.runExclusive(() => {
     const fresh = deps.repo.listPeriods().find((p) => p.id === t.period.id);
     if (fresh?.status === 'published') throw new AppError('ALREADY', '這一期剛剛已發佈');
     if (!fresh) deps.repo.savePeriod(t.period);
+    const annualRows = replaceAutoAnnual(deps, t.period, annual.rows);
     // 補班 days are the 店長's own additions for 預存時數: a re-run keeps them.
     const makeup = periodRoster(deps, t.period).filter((e) => !isRegular(e));
     deps.repo.replacePeriodRoster(t.period.id, [
@@ -216,11 +224,28 @@ export function autoSchedule(deps: Deps, viewer: Viewer, periodId?: string, opti
         actor: viewer.email,
         action: '自動排班',
         target: t.period.id,
-        detail: `${result.assignments.length} 班，缺 ${missing} 人次，seed ${seed}，${Math.round((deps.clock.now() - startedAt) / 100) / 10} 秒`,
+        detail: `${result.assignments.length} 班，缺 ${missing} 人次，seed ${seed}，${Math.round((deps.clock.now() - startedAt) / 100) / 10} 秒${annualRows ? `，自動年假 ${annualRows} 天` : ''}`,
       },
+      ...annual.warnings.map((w) => ({ at: isoSeconds(deps.clock.now()), actor: viewer.email, action: '自動排年假警告', target: w.staffId, detail: annualWarningText(t.period.id, w) })),
     ]);
   });
-  return getDraft(deps, viewer, t.period.id);
+  return { ...getDraft(deps, viewer, t.period.id), annualWarnings: annual.warnings };
+}
+
+const isAutoAnnual = (l: LeaveRequest): boolean => !!l.auto && (l.status === 'active' || l.status === 'approved' || l.status === 'pending');
+
+/**
+ * Swaps the period's auto-placed 年假 rows for `rows` (inside the write lock): the old ones are removed, a day
+ * the person meanwhile filled by hand is skipped. Returns how many rows were written.
+ */
+function replaceAutoAnnual(deps: Deps, period: Period, rows: LeaveRequest[]): number {
+  const all = deps.repo.listLeaves(period.startDate, period.endDate).filter((l) => l.periodId === period.id);
+  if (!all.some(isAutoAnnual) && !rows.length) return 0;
+  const kept = all.filter((l) => !isAutoAnnual(l));
+  const taken = new Set(kept.filter((l) => l.status !== 'cancelled' && l.status !== 'rejected').map((l) => `${l.staffId}/${l.date}`));
+  const fresh = rows.filter((r) => !taken.has(`${r.staffId}/${r.date}`));
+  deps.repo.replacePeriodLeaves(period.id, [...kept, ...fresh]);
+  return fresh.length;
 }
 
 const violationKey = (v: Violation) => `${v.rule}/${v.date}/${v.staffId}/${v.shift ?? ''}`;

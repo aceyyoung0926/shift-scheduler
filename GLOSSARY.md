@@ -38,3 +38,7 @@ _Avoid_: 主管 (for this person), 管理員, admin
 **主管** (owner):
 The pharmacy owner: gives the final approval and runs payroll. There is no separate HR role.
 _Avoid_: 老闆, 人資, 負責人
+
+**剩餘年假天數** (remaining 年假):
+Per person and period, how many 年假 days the person still has (default 2, lowered by the 主管). 自動排班 places only the days not yet entered by hand, on the days with the most spare people; those rows are marked 來源 = 自動分配年假.
+_Avoid_: 年假配額

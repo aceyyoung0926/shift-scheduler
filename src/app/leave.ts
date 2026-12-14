@@ -12,6 +12,7 @@ import {
   type Staff,
 } from '../domain/types';
 import type { Viewer } from './auth';
+import { annualAccounts } from './annualLeave';
 import { AppError } from './errors';
 import type { AuditEntry, Deps } from './ports';
 import { loadRules, type Rules } from './rules';
@@ -121,7 +122,15 @@ export interface RegistrationView {
   /** Designated-leave days the viewer has in the period, and the period cap. */
   designatedUsed: number;
   designatedCap: number;
+  /** The viewer's own 年假 account for the period (read only; null for someone not on the roster). */
+  annual: { remaining: number; manual: number; auto: number } | null;
   days: DayStatus[];
+}
+
+function ownAnnual(deps: Deps, viewer: Viewer, window: RegistrationWindow): RegistrationView['annual'] {
+  const me = deps.repo.listStaff().find((s) => s.id === viewer.staffId);
+  const a = me && isRostered(me) ? annualAccounts(deps, window.periodId, window.startDate, window.endDate, [me]).get(me.id) : undefined;
+  return a ? { remaining: a.remaining, manual: a.manual, auto: a.auto } : null;
 }
 
 /** Calendar for the viewer's role: per-day usage against the cap, and own leave. */
@@ -172,6 +181,7 @@ export function getRegistration(deps: Deps, viewer: Viewer): RegistrationView {
     window,
     designatedUsed: leaves.filter((l) => l.staffId === viewer.staffId && countsTowardCap(l.type)).length,
     designatedCap: rules.num('每期指定休假上限'),
+    annual: ownAnnual(deps, viewer, window),
     days,
   };
 }
