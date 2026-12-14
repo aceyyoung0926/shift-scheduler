@@ -177,12 +177,11 @@ describe('regular days against 每期上班天數 (加班 on top) and the 請假
       leave('a2', DATES[3], 'designated'), // someone else
     ];
     const row = stats([], { leaves });
-    expect(row.leaveDays).toBe(5);
     expect(row.leaveByKind).toEqual({ designated: 2, special: 1, annual: 2 });
-    expect(stats([]).leaveDays).toBe(0);
+    expect(stats([]).leaveByKind).toEqual({ designated: 0, special: 0, annual: 0 });
   });
 
-  it('counts 補排／auto 年假 rows like any 年假, and 請假 is always the sum of the kinds', () => {
+  it('counts 補排／auto 年假 rows like any 年假, and the kinds never overlap', () => {
     const leaves = [
       leave('a1', DATES[8], 'special'),
       { ...leave('a1', DATES[9], 'annual'), auto: true },
@@ -191,7 +190,6 @@ describe('regular days against 每期上班天數 (加班 on top) and the 請假
     ];
     const row = stats([], { leaves, periodDays: 30 });
     expect(row.leaveByKind).toEqual({ designated: 1, special: 1, annual: 2 });
-    expect(row.leaveDays).toBe(row.leaveByKind.designated + row.leaveByKind.special + row.leaveByKind.annual);
     expect(row.targetDays).toBe(30 - 4); // every leave day lowers the target
   });
 });

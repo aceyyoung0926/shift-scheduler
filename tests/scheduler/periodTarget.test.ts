@@ -42,7 +42,7 @@ describe('每期上班天數 target', () => {
       periodDays: 30,
     }).rows[0];
     expect(row.targetDays).toBe(25);
-    expect(row.leaveDays).toBe(3);
+    expect(row.leaveByKind).toEqual({ designated: 0, special: 2, annual: 1 }); // 預排休 counts 指定休假 only
   });
 
   it('every kind lowers it, 指定休假 too; the Rules switch can turn that part off', () => {
