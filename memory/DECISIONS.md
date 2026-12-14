@@ -259,3 +259,6 @@
 - The 本期統計 column 請假 (sum of all kinds) is now 預排休 = `leaveByKind.designated` (指定休假 only), so the columns read 預排休 | 特休 | 年假 with no overlap. `StaffStats.leaveDays` was removed; screen (`web/src/stats.ts`), 統計 PNG (`printSheet.ts`) and tests all read `leaveByKind`.
 - 正規／目標 and the target rule are untouched (指定休假 still deducted per Rules 每期上班天數：扣指定休假 = 是 default; the cell stays as the owner set it).
 - Other kinds (事假, 病假 …) never appeared in this table: they live in 請假單 (年度統計), and the old 請假 total was only 指定休假＋特休＋年假. So nothing vanishes; the legend says 事假、病假等請假單不在此表. No 其他 column added. There is no CSV mirror of this table.
+
+## 2026-12-14 — 預排休 over 6 = red cell in 本期統計
+- Owner: 預排休 column strictly > 6 → red background, white text. One rule in `web/src/leavePalette.ts` (`preLeaveOver`, `PRE_LEAVE_OVER_DAYS` = the 每期指定休假上限 DEFAULT, 6 — not read from the live Rules row, so a changed Rules cap does not move the colour threshold). Fill = the 異常人數文字 colour (`alertColor`, solid, ignoring its alpha), ink = `pickInk(fill)` (white for the default red). Screen uses CSS `td.over` with `--over-fill/--over-ink` (follows the dark theme); PNG uses the light colour. Only the 預排休 column is affected.
