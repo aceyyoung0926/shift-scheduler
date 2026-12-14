@@ -1,6 +1,6 @@
 import { preLeaveWarnings, type PreLeaveCell, type PreLeaveMark, type PreLeaveView } from '../../src/app/preLeave';
 import type { ShiftCode } from '../../src/domain/types';
-import { cellFace, markOf, markRefusal, optimistic, overtimeMark, overtimeRefusal, SHIFT_NAME } from './preLeaveFace';
+import { cellFace, markOf, markRefusal, optimistic, overtimeMark, overtimeRefusal, parseGridMode, SHIFT_NAME, type GridMode } from './preLeaveFace';
 import { toTop, userBadge } from './ui';
 
 export { cellFace, markOf } from './preLeaveFace';
@@ -19,6 +19,23 @@ export interface PreLeaveApi {
   set(p: { periodId: string; staffId: string; date: string; mark: PreLeaveMark | '' }): Promise<{ cell: PreLeaveCell | null }>;
 }
 
+const MODE_KEY = 'preLeave.gridMode';
+const MODE_LABEL: Record<GridMode, string> = { all: '全部', early: '早班', late: '晚班' };
+const loadMode = (): GridMode => {
+  try {
+    return parseGridMode(localStorage.getItem(MODE_KEY));
+  } catch {
+    return 'all';
+  }
+};
+const saveMode = (m: GridMode) => {
+  try {
+    localStorage.setItem(MODE_KEY, m);
+  } catch {
+    /* private mode: the choice just isn't remembered across reloads */
+  }
+};
+
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const mmdd = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 
@@ -32,6 +49,8 @@ const mmdd = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 
 export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () => void, readOnly = false): { refresh: () => Promise<void> } {
   let view: PreLeaveView | null = null;
   let notice = '';
+  /** Which grid(s) to show: both stacked, or one filling the window's height. */
+  let mode: GridMode = loadMode();
   let menu: { staffId: string; date: string; grid: ShiftCode; reason: string } | null = null;
   /** Cell changes go to the server one after another, in the order they were made. */
   let queue: Promise<void> = Promise.resolve();
@@ -169,6 +188,9 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>預排休</h1><small>${mmdd(w.startDate)} – ${mmdd(w.endDate)}・${state}</small></div>
+        <div class="pl-modes" role="group" aria-label="顯示班別">${(['early', 'late', 'all'] as const)
+          .map((m) => `<button class="pl-mode${mode === m ? ' on' : ''}" data-mode="${m}" aria-pressed="${mode === m}">${MODE_LABEL[m]}</button>`)
+          .join('')}</div>
         ${userBadge()}</header>
       <section class="panel pl-bar">
         <button class="nav pl-nav" ${prev ? `data-goto="${prev.periodId}"` : 'disabled'} aria-label="上一期">◀</button>
@@ -187,9 +209,9 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
         <p class="fine">姓名旁「3/6」＝指定休假＋特休天數／每期上限（＋N＝年假，不計入上限）；格子下方＝當天藥師、助理休假人數，紅色＝超過每日上限。日期底色：紅＝國定假日、紫＝加班日、橘＝只開早班。</p>
       </section>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
-      <div class="pl-scroll">
-        ${gridHtml(v, 'early')}
-        ${gridHtml(v, 'late')}
+      <div class="pl-scroll${mode === 'all' ? '' : ' pl-single'}">
+        ${mode !== 'late' ? gridHtml(v, 'early') : ''}
+        ${mode !== 'early' ? gridHtml(v, 'late') : ''}
       </div>
       ${warningsHtml(v)}
       ${menuHtml()}`;
@@ -199,7 +221,24 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
       if (fresh) fresh.scrollLeft = keep.left;
       window.scrollTo(0, keep.top);
     }
+    fit();
   };
+
+  /**
+   * One shift only: stretch its grid down to the bottom of the window (the rows share
+   * the extra height, so the cells grow). Never shorter than the natural height.
+   */
+  const fit = () => {
+    const wrap = app.querySelector<HTMLElement>('.pl-scroll');
+    const table = wrap?.querySelector<HTMLElement>('.pl-grid');
+    if (!wrap || !table) return;
+    table.style.height = '';
+    if (mode === 'all') return;
+    const room = window.innerHeight - wrap.getBoundingClientRect().top - 12 - 8;
+    if (room > table.offsetHeight) table.style.height = `${room}px`;
+  };
+  const onResize = () => fit();
+  window.addEventListener('resize', onResize);
 
   // ---- loading and saving ----
 
@@ -348,6 +387,12 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     if (t.hasAttribute('data-back')) {
       detach();
       onDone();
+    } else if (t.dataset.mode) {
+      mode = parseGridMode(t.dataset.mode);
+      saveMode(mode);
+      menu = null;
+      render();
+      window.scrollTo(0, 0);
     } else if (t.dataset.goto) {
       periodId = t.dataset.goto;
       notice = '';
@@ -381,6 +426,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     app.removeEventListener('keydown', onKey);
     if (press) clearTimeout(press.timer);
     if (lastTap) clearTimeout(lastTap.timer);
+    window.removeEventListener('resize', onResize);
     document.body.classList.remove('roster');
   };
 
