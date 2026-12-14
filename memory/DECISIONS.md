@@ -183,3 +183,7 @@
 - Owner decision (via coordinator, 2026-12-14): 指定休假 (the 預排休 "休") is the MID-GREY `#b3b8bd`; 特休 yellow `#fff176` + diagonal hatch; 年假 green `#a5d6a7` + cross hatch; kind hidden from the viewer = pink `#f48fb1` + horizontal lines. 不排此班 / disabled is NOT leave: `#f4f5f7` + vertical lines (dark theme `#252a2f` + light lines), so it cannot be mistaken for the 指定休假 grey.
 - leavePalette.ts is the only file with these hex values (tests/leavePalette.test.ts greps style.css and every web/src/*.ts for them). It exports the constants (canvas print / images) and generates CSS (`--leave-<kind>`, `.grid td.leave.lv-*`, `.hatch-*`, disabled look) installed by paletteBoot.ts as a `<style>` appended after style.css. Stage of an own leave (registered / pending / approved) is the label + a dashed outline, no longer another colour (the old `--mine-* / --approved-*` colours are gone).
 - Demo seed now has every leave kind + 不排 markers in the current and next period (for screenshots).
+
+## CI flake: scheduling tests timed out at 5s (2026-12-14)
+- `tests/rosterAdmin.test.ts` "auto-schedule roles" calls `adminAutoSchedule` twice through the API, which runs the solver at default effort (the `FAST` options only reach direct `autoSchedule` calls). ~0.3-0.5s locally but >5s on a loaded CI runner, which failed the Pages deploy for #83-#85.
+- Fix: `testTimeout: 30_000` in `vitest.config.ts` for the whole suite. Other API-level `adminAutoSchedule` callers (rosterAdmin, preLeave, impersonation, auth) are covered by the same global timeout.
