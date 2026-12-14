@@ -38,6 +38,8 @@ export interface Viewer {
   timeBank?: true;
   /** Names the pages show instead of 店長 / 主管 (blank = keep the title). */
   titles?: TitleNames;
+  /** Set only while the 主管 is acting as this person (模擬使用者): the real signed-in person's name. */
+  actingAs?: { realName: string };
 }
 
 /** Rules key listing who may decide phone approvals (ids, comma separated). */
@@ -75,6 +77,26 @@ function resolveViewer(deps: Deps, email: string): Viewer {
   return { ...resolveAccount(deps, email), titles: titleNames(deps.repo) };
 }
 
+/** The Viewer of one Staff row (a colleague). */
+export function viewerForStaff(staff: Staff): Omit<Viewer, 'titles'> {
+  return {
+    email: staff.email.trim().toLowerCase(),
+    staffId: staff.id,
+    name: staff.name,
+    isAdmin: false,
+    isOwner: false,
+    ...(staff.timeBank ? { timeBank: true as const } : {}),
+  };
+}
+
+/** The Viewer of the 店長 account (with the 店長本人 Staff row when set and active). */
+export function managerViewer(deps: Deps): Omit<Viewer, 'titles'> | null {
+  const rules = deps.repo.getRules();
+  const { manager } = accountEmails(rules);
+  if (!manager) return null;
+  return resolveAccount(deps, manager);
+}
+
 function resolveAccount(deps: Deps, email: string): Omit<Viewer, 'titles'> {
   const normalized = email.trim().toLowerCase();
   const rules = deps.repo.getRules();
@@ -100,14 +122,12 @@ function resolveAccount(deps: Deps, email: string): Omit<Viewer, 'titles'> {
 
   const staff = deps.repo.listStaff().find((s) => s.email && s.email.toLowerCase() === normalized);
   if (!staff || !isActive(staff)) throw new AppError('NOT_ON_LIST', '你不在名單上，請找店長');
-  return {
-    email: normalized,
-    staffId: staff.id,
-    name: staff.name,
-    isAdmin: false,
-    isOwner: false,
-    ...(staff.timeBank ? { timeBank: true as const } : {}),
-  };
+  return viewerForStaff(staff);
+}
+
+/** The titles-bearing viewer for an already-resolved account (used by 模擬使用者). */
+export function withTitles(deps: Deps, account: Omit<Viewer, 'titles'>): Viewer {
+  return { ...account, titles: titleNames(deps.repo) };
 }
 
 /** Exchanges a Google ID token for a 30-day session token. */

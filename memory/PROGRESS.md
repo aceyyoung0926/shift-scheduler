@@ -17,6 +17,9 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (模擬使用者 / view-as)
+- Branch `owner-impersonation` (PR open, not deployed): the 主管 can act as the 店長 or any active colleague. Server: per-request `actAs` param, honoured only when the REAL session (HMAC token, allowlist re-checked) is the 主管; handler then sees only the target's Viewer (`src/app/impersonation.ts`, hooked in `handleRequest`). AuditLog actor = "<real email> 模擬 <target email>" for every write (repo proxy + outbox audit); `startActingAs` / `endActingAs` write start/end lines. Refused while acting: phone binding / 手機核准 actions, nesting, targeting the 主管 / ended staff / Staff on Rules 「禁止模擬（Staff id，逗號分隔）」. Web: footer button 模擬使用者 (主管 only) → picker by Staff id; red fixed bar 「正在以 X 身分操作 / 返回我的身分」 on every screen; state in sessionStorage (per tab), cleared on logout. Mail side effects are the normal ones of the action (reviewers / applicant get what they would get). Tests: tests/impersonation.test.ts. Not looked at in a real browser. To go live: Pages deploy + `npm run deploy:gas` (no new scope / tab).
+
 ## 2026-12-14 (role matrix: 主管 schedules + publishes, 店長 does not)
 - Branch `role-permissions-update` (PR open, not deployed): auto-schedule / re-run / publish = 主管 only; manual edit, import, leave, 預排休, 預存時數, 出勤異常代填 = 店長 and 主管. Roster page: 店長 sees no 自動排班 / 發佈 buttons (a hint line instead), 主管 sees both and can edit cells; 主管 leave page / 預存時數 no longer read-only. Matrix in plan doc §權限矩陣. `npm run check` green. To go live: Pages deploy + `npm run deploy:gas` (no new scope / tab).
 

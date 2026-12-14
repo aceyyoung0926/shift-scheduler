@@ -4,7 +4,11 @@ import type { Banner } from '../../src/app/banners';
 import type { RosterPerson, WeekRoster } from '../../src/app/getWeekRoster';
 import {
   ApiError,
+  actAsApi,
   clearSession,
+  getActing,
+  startActing,
+  stopActing,
   demoEmail,
   fetchBanners,
   fetchPeriodGrid,
@@ -47,6 +51,7 @@ import { showAdminRosterPage } from './adminRosterPage';
 import { showAdminAttendancePage, showAttendancePage } from './attendancePage';
 import { showTimeBankPage } from './timeBankPage';
 import { showOwnerAwayPage } from './ownerAwayPage';
+import { showActAsPage } from './actAsPage';
 import { showBindingApprovalPage } from './bindingApprovalPage';
 import { showPhoneBindingPage } from './phoneBindingPage';
 import { showAdminLeaveFormPage, showLeaveFormPage } from './leaveFormPage';
@@ -286,7 +291,7 @@ function footerHtml(): string {
         btn('data-time-bank', '預存時數'),
         btn('data-phone-binding', '打卡手機'),
         ...(v.approverId ? [btn('data-binding-approval', '手機核准')] : []),
-        ...(v.isOwner ? [btn('data-owner-away', '主管不在')] : []),
+        ...(v.isOwner ? [btn('data-owner-away', '主管不在'), btn('data-act-as', '模擬使用者')] : []),
       ]
     : [];
   // Wide screens show the stats under the grid; portrait phones open them on their own page.
@@ -534,7 +539,64 @@ async function boot(): Promise<void> {
   }
 
   if (!session) return showLogin();
+  if (getActing()) {
+    // Acting survives a reload in this tab: resolve the target again (the server re-checks it).
+    try {
+      session = await refreshViewer(session);
+    } catch {
+      session = await stopActing(session);
+    }
+    updateActingBar();
+  }
   return loadView();
+}
+
+// ---- 模擬使用者 ----
+
+/** The fixed bar shown on every screen (sub-pages included) while the 主管 acts as someone. */
+function updateActingBar(): void {
+  let bar = document.querySelector<HTMLDivElement>('#acting-bar');
+  const a = getActing();
+  document.body.classList.toggle('acting', !!a && !!session);
+  if (!a || !session) return void bar?.remove();
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'acting-bar';
+    bar.setAttribute('role', 'status');
+    document.body.append(bar);
+    bar.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('[data-act-stop]')) void endActing();
+    });
+  }
+  bar.innerHTML = `<span>正在以 <b>${esc(a.name)}</b> 身分操作</span><button data-act-stop>返回我的身分</button>`;
+}
+
+/** Leaves the picker and shows the app as `target` sees it (the home screen). */
+async function beginActing(s: Session, target: { id: string; name: string }): Promise<void> {
+  session = await startActing(s, target);
+  importing = false;
+  subPageRefresh = null;
+  document.body.classList.remove('subpage');
+  banners = [];
+  current = null;
+  shownGrid = null;
+  updateActingBar();
+  toTop();
+  await loadView();
+}
+
+async function endActing(): Promise<void> {
+  if (!session) return;
+  session = await stopActing(session);
+  importing = false;
+  subPageRefresh = null;
+  document.body.classList.remove('subpage');
+  banners = [];
+  current = null;
+  shownGrid = null;
+  updateActingBar();
+  toTop();
+  await loadView();
 }
 
 // ---- events ----
@@ -546,7 +608,7 @@ function step(days: number): void {
 app.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   if (importing) return; // the import page handles its own clicks
-  const opensPage = ['data-leave', 'data-admin-leave', 'data-pre-leave', 'data-admin-roster', 'data-import', 'data-attendance', 'data-admin-attendance', 'data-time-bank', 'data-leave-forms', 'data-admin-leave-forms', 'data-owner-away', 'data-phone-binding', 'data-binding-approval'].some(
+  const opensPage = ['data-leave', 'data-admin-leave', 'data-pre-leave', 'data-admin-roster', 'data-import', 'data-attendance', 'data-admin-attendance', 'data-time-bank', 'data-leave-forms', 'data-admin-leave-forms', 'data-owner-away', 'data-act-as', 'data-phone-binding', 'data-binding-approval'].some(
     (a) => t.hasAttribute(a),
   );
   if (opensPage && (offline || isOffline())) {
@@ -590,6 +652,9 @@ app.addEventListener('click', (e) => {
   } else if (t.hasAttribute('data-owner-away') && session) {
     const s = session;
     openSubPage((done) => showOwnerAwayPage(app, ownerAwayApi(s), done).refresh);
+  } else if (t.hasAttribute('data-act-as') && session) {
+    const s = session;
+    openSubPage((done) => showActAsPage(app, actAsApi(s), done, (target) => beginActing(s, target)).refresh);
   } else if (t.hasAttribute('data-phone-binding') && session) {
     const s = session;
     openSubPage((done) => showPhoneBindingPage(app, phoneBindingApi(s), done).refresh);
@@ -611,6 +676,7 @@ app.addEventListener('click', (e) => {
   } else if (t.hasAttribute('data-logout')) {
     clearSession();
     session = null;
+    updateActingBar();
     showLogin();
   }
 });

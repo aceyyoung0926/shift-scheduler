@@ -9,6 +9,7 @@ import {
 } from '../../src/adapters/memory/InMemoryRepository';
 import { handleRequest, type ApiRequest, type ApiResponse } from '../../src/app/api';
 import type { LoginResult, Viewer } from '../../src/app/auth';
+import type { ActAsTarget } from '../../src/app/impersonation';
 import type { Banner } from '../../src/app/banners';
 import type { ErrorCode } from '../../src/app/errors';
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
@@ -76,6 +77,7 @@ export function loadSession(): Session | null {
 }
 
 export function clearSession(): void {
+  setActing(null);
   localStorage.removeItem(SESSION_KEY);
   clearRosterCache(localStorage);
 }
@@ -88,11 +90,77 @@ export function rosterCache(session: Session): RosterCache {
   return new RosterCache(localStorage, session.viewer.email);
 }
 
+// ---- 模擬使用者 (the 主管 acting as someone) ----
+// Kept per tab (sessionStorage): closing the tab or signing out ends it. It is only
+// a request parameter; the server re-checks that the real session is the 主管 every time.
+
+const ACTING_KEY = 'actingAs';
+
+export interface Acting {
+  /** Staff id, or 'manager'. */
+  id: string;
+  name: string;
+}
+
+let acting: Acting | null = loadActing();
+
+function loadActing(): Acting | null {
+  try {
+    const a = JSON.parse(sessionStorage.getItem(ACTING_KEY) ?? 'null') as Acting | null;
+    return a && typeof a.id === 'string' && a.id ? a : null;
+  } catch {
+    return null;
+  }
+}
+
+export const getActing = (): Acting | null => acting;
+
+function setActing(next: Acting | null): void {
+  acting = next;
+  try {
+    if (next) sessionStorage.setItem(ACTING_KEY, JSON.stringify(next));
+    else sessionStorage.removeItem(ACTING_KEY);
+  } catch {
+    // storage blocked: acting then lasts until reload only
+  }
+}
+
+/** Actions that must go out as the real person (the server refuses them with actAs). */
+const REAL_ONLY = new Set(['login', 'actAsTargets', 'startActingAs', 'endActingAs']);
+
+export const actAsApi = (session: Session) => ({
+  targets: () => call<ActAsTarget[]>({ action: 'actAsTargets', token: session.token }),
+});
+
+/** Starts acting as `target`; returns the session as that person sees it (not stored). */
+export async function startActing(session: Session, target: Pick<ActAsTarget, 'id' | 'name'>): Promise<Session> {
+  const viewer = await call<Viewer>({ action: 'startActingAs', token: session.token, target: target.id });
+  clearRosterCache(localStorage);
+  setActing({ id: target.id, name: target.name });
+  return { ...session, viewer };
+}
+
+/** Ends acting; returns the real session. */
+export async function stopActing(session: Session): Promise<Session> {
+  const a = acting;
+  if (a) {
+    try {
+      await call<null>({ action: 'endActingAs', token: session.token, target: a.id });
+    } catch {
+      // the end note is best effort; leaving must always work
+    }
+  }
+  setActing(null);
+  clearRosterCache(localStorage);
+  return loadSession() ?? session;
+}
+
 // ---- transport ----
 
 let demoDeps: Deps | undefined;
 
 async function call<T>(req: ApiRequest): Promise<T> {
+  if (acting && req.token && !REAL_ONLY.has(req.action ?? '')) req = { ...req, actAs: acting.id };
   let res: ApiResponse;
   if (isDemo) {
     // Offline demo: the same application service runs in the browser.
@@ -152,7 +220,8 @@ export async function login(idToken: string): Promise<Session> {
 export async function refreshViewer(session: Session): Promise<Session> {
   const viewer = await call<Viewer>({ action: 'me', token: session.token });
   const next: Session = { ...session, viewer };
-  localStorage.setItem(SESSION_KEY, JSON.stringify(next));
+  // While acting, `viewer` is the target's: never store it as this device's sign-in.
+  if (!acting) localStorage.setItem(SESSION_KEY, JSON.stringify(next));
   return next;
 }
 

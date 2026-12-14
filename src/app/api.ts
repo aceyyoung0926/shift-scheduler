@@ -59,6 +59,7 @@ import { addProof, getProof, removeProof } from './proofs';
 import { deleteOwnerAway, getOwnerAway, saveOwnerAway } from './ownerAway';
 import { decideBindingApproval, getBindingApprovals } from './bindingApproval';
 import { decidePhoneBinding, getPhoneBindings, issueBindingCode } from './phoneBinding';
+import { BLOCKED_WHILE_ACTING, actingActor, actingDeps, listTargets, resolveTarget } from './impersonation';
 
 const list = (raw: string | undefined) => (raw ?? '').split(',').map((d) => d.trim()).filter(Boolean);
 import type { Deps } from './ports';
@@ -240,6 +241,28 @@ const ownerActions: Record<string, Handler> = {
   deleteOwnerAway: (deps, viewer, req) => deleteOwnerAway(deps, viewer, req.id),
 };
 
+/**
+ * 模擬使用者 (主管 only, never while already acting): the picker list, and
+ * the start of acting (checked, written to AuditLog, returns the target's Viewer).
+ */
+const actAsActions: Record<string, Handler> = {
+  actAsTargets: (deps, viewer) => listTargets(deps, viewer),
+  startActingAs: (deps, viewer, req) => {
+    const target = resolveTarget(deps, viewer, req.target ?? '');
+    deps.repo.appendAudits([
+      { at: new Date(deps.clock.now()).toISOString(), actor: actingActor(viewer.email, target), action: '模擬使用者開始', target: target.staffId ?? '店長', detail: target.name },
+    ]);
+    return target;
+  },
+  endActingAs: (deps, viewer, req) => {
+    const target = resolveTarget(deps, viewer, req.target ?? '');
+    deps.repo.appendAudits([
+      { at: new Date(deps.clock.now()).toISOString(), actor: actingActor(viewer.email, target), action: '模擬使用者結束', target: target.staffId ?? '店長', detail: target.name },
+    ]);
+    return null;
+  },
+};
+
 function parsePayload<T>(raw: string | undefined): T {
   try {
     const value = JSON.parse(raw ?? '');
@@ -262,11 +285,24 @@ export function handleRequest(deps: Deps, req: ApiRequest): ApiResponse {
     const reviewHandler = action ? reviewActions[action] : undefined;
     const ownerHandler = action ? ownerActions[action] : undefined;
     const schedulerHandler = action ? schedulerActions[action] : undefined;
-    if (!schedulerHandler && !staffHandler && !viewHandler && !adminHandler && !reviewHandler && !ownerHandler) {
+    const actAsHandler = action ? actAsActions[action] : undefined;
+    if (!actAsHandler && !schedulerHandler && !staffHandler && !viewHandler && !adminHandler && !reviewHandler && !ownerHandler) {
       throw new AppError('UNKNOWN_ACTION', `Unknown action: ${action ?? '(none)'}`);
     }
 
-    const viewer = authenticate(deps, req.token);
+    const signedIn = authenticate(deps, req.token);
+    if (actAsHandler) {
+      // Real person only: `actAs` here would be nesting, and the handlers check the real role.
+      if (req.actAs) throw new AppError('FORBIDDEN', '模擬中不能再模擬其他人');
+      return { ok: true, data: actAsHandler(deps, signedIn, req) };
+    }
+    let viewer = signedIn;
+    if (req.actAs !== undefined && req.actAs !== '') {
+      // The real session decides: only the 主管 may act as someone, on every request.
+      if (BLOCKED_WHILE_ACTING.has(action ?? '')) throw new AppError('FORBIDDEN', '模擬中不能做手機綁定／核准');
+      viewer = resolveTarget(deps, signedIn, req.actAs);
+      deps = actingDeps(deps, signedIn, viewer);
+    }
     if (viewHandler) {
       requireAdmin(viewer);
       return { ok: true, data: viewHandler(deps, viewer, req) };
