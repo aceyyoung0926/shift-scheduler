@@ -13,6 +13,7 @@ import {
   importPeriod,
   leaveApi,
   adminLeaveApi,
+  preLeaveApi,
   adminAttendanceApi,
   adminLeaveFormApi,
   leaveFormApi,
@@ -41,6 +42,7 @@ import type { YearStats } from '../../src/app/yearStats';
 import { showImportPage } from './importPage';
 import { showLeavePage } from './leavePage';
 import { showAdminLeavePage } from './adminLeavePage';
+import { showPreLeavePage } from './preLeavePage';
 import { showAdminRosterPage } from './adminRosterPage';
 import { showAdminAttendancePage, showAttendancePage } from './attendancePage';
 import { showTimeBankPage } from './timeBankPage';
@@ -266,6 +268,7 @@ function footerHtml(): string {
     ? [
         btn('data-admin-roster', '排班'),
         btn('data-admin-leave', '休假管理'),
+        btn('data-pre-leave', '預排休'),
         btn('data-admin-leave-forms', '請假單審核'),
         btn('data-admin-attendance', '出勤異常審核'),
         btn('data-time-bank', '預存時數'),
@@ -531,7 +534,7 @@ function step(days: number): void {
 app.addEventListener('click', (e) => {
   const t = e.target as HTMLElement;
   if (importing) return; // the import page handles its own clicks
-  const opensPage = ['data-leave', 'data-admin-leave', 'data-admin-roster', 'data-import', 'data-attendance', 'data-admin-attendance', 'data-time-bank', 'data-leave-forms', 'data-admin-leave-forms', 'data-owner-away', 'data-phone-binding', 'data-binding-approval'].some(
+  const opensPage = ['data-leave', 'data-admin-leave', 'data-pre-leave', 'data-admin-roster', 'data-import', 'data-attendance', 'data-admin-attendance', 'data-time-bank', 'data-leave-forms', 'data-admin-leave-forms', 'data-owner-away', 'data-phone-binding', 'data-binding-approval'].some(
     (a) => t.hasAttribute(a),
   );
   if (opensPage && (offline || isOffline())) {
@@ -551,6 +554,9 @@ app.addEventListener('click', (e) => {
   } else if (t.hasAttribute('data-admin-leave') && session) {
     const s = session;
     openSubPage((done) => showAdminLeavePage(app, adminLeaveApi(s), done, s.viewer.isOwner).refresh);
+  } else if (t.hasAttribute('data-pre-leave') && session) {
+    const s = session;
+    openSubPage((done) => showPreLeavePage(app, preLeaveApi(s), done, s.viewer.isOwner).refresh);
   } else if (t.hasAttribute('data-admin-roster') && session) {
     const s = session;
     openSubPage((done) => showAdminRosterPage(app, adminRosterApi(s), done, s.viewer.isOwner).refresh);

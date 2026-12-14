@@ -1,0 +1,333 @@
+import { describe, expect, it } from 'vitest';
+import {
+  FakeIdentityVerifier,
+  FixedClock,
+  InMemoryRepository,
+  MemoryTokenService,
+} from '../src/adapters/memory/InMemoryRepository';
+import { handleRequest, type ApiResponse } from '../src/app/api';
+import { MANAGER_EMAIL_RULE, OWNER_EMAIL_RULE, type LoginResult } from '../src/app/auth';
+import type { Deps, RequirementRow } from '../src/app/ports';
+import { defaultRequirementRows } from '../src/app/requirements';
+import { preLeaveWarnings, type PreLeaveCell, type PreLeaveView } from '../src/app/preLeave';
+import { autoSchedule } from '../src/app/rosterAdmin';
+import { datesFrom } from '../src/domain/dates';
+import type { ShiftCode, SpecialDay, Staff } from '../src/domain/types';
+
+// Period 2027-01-11 .. 2027-02-21: registration opens 2026-12-07 12:00. Most
+// tests run on 2026-12-01, i.e. BEFORE it opens: the manager works anyway.
+const NEXT = '2027-01-11';
+const WED = '2027-01-13';
+const THU = '2027-01-14';
+const SAT = '2027-01-16';
+const OT = '2027-02-06'; // overtime day (初一)
+const EVE = '2027-02-05'; // early-only day (除夕)
+
+const person = (id: string, role: Staff['role'], allowedShifts: ShiftCode[] = ['early', 'late']): Staff => ({
+  id,
+  name: id.toUpperCase(),
+  shortName: id[0],
+  role,
+  allowedShifts,
+  email: `${id}@example.com`,
+  startDate: null,
+  endDate: null,
+});
+
+const STAFF = [
+  person('p1', 'pharmacist'),
+  person('p2', 'pharmacist'),
+  person('a1', 'assistant'),
+  person('a2', 'assistant'),
+  person('a3', 'assistant'),
+  person('a4', 'assistant'),
+  person('ae', 'assistant', ['early']),
+];
+
+const SPECIAL: SpecialDay[] = [
+  { date: EVE, kind: 'earlyOnly', note: '除夕', overtimeQuota: 3 },
+  { date: OT, kind: 'overtime', note: '初一', overtimeQuota: 1 },
+];
+
+/** 1 pharmacist + 1 assistant per shift: small enough to schedule fast. */
+const SMALL: RequirementRow[] = defaultRequirementRows().map((r) => ({ ...r, min: 1, ideal: 1 }));
+
+function setup(today = '2026-12-01') {
+  const clock = new FixedClock(today);
+  const repo = new InMemoryRepository({
+    // Sheet order differs from id order on purpose: the page follows the Staff tab.
+    staff: [STAFF[2], STAFF[0], STAFF[3], STAFF[1], STAFF[4], STAFF[5], STAFF[6]],
+    periods: [{ id: '2026-11-30', startDate: '2026-11-30', endDate: '2027-01-10', status: 'published' }],
+    roster: [],
+    requirements: SMALL,
+    rules: { [MANAGER_EMAIL_RULE]: 'boss@example.com', [OWNER_EMAIL_RULE]: 'owner@example.com' },
+    specialDays: SPECIAL,
+  });
+  const deps: Deps = { repo, clock, identity: new FakeIdentityVerifier(), tokens: new MemoryTokenService() };
+  const tokens = new Map<string, string>();
+  const call = (who: string, action: string, params: Record<string, string> = {}) => {
+    if (!tokens.has(who)) {
+      const email = `${who}@example.com`;
+      tokens.set(who, (handleRequest(deps, { action: 'login', idToken: email }) as { data: LoginResult }).data.token);
+    }
+    return handleRequest(deps, { action, token: tokens.get(who)!, ...params });
+  };
+  const view = (who = 'boss', periodId = NEXT) => data<PreLeaveView>(call(who, 'adminPreLeave', { periodId }));
+  const set = (staffId: string, date: string, mark: string, who = 'boss') =>
+    call(who, 'adminSetPreLeave', { periodId: NEXT, staffId, date, mark });
+  const cellOf = (staffId: string, date: string): PreLeaveCell | null => {
+    const v = view();
+    return v.people.find((p) => p.staffId === staffId)!.cells[v.dates.findIndex((d) => d.date === date)];
+  };
+  return { clock, repo, deps, call, view, set, cellOf };
+}
+
+function data<T>(res: ApiResponse): T {
+  if (!res.ok) throw new Error(`${res.error.code}: ${res.error.message}`);
+  return res.data as T;
+}
+const code = (res: ApiResponse) => (res.ok ? 'OK' : res.error.code);
+const message = (res: ApiResponse) => (res.ok ? '' : res.error.message);
+
+describe('the empty period grid', () => {
+  it('lists every active person in roster order, one cell per day, before registration opens', () => {
+    const { view } = setup();
+    const v = view();
+    expect(v.window).toMatchObject({ periodId: NEXT, state: 'before' });
+    expect(v.dates).toHaveLength(42);
+    expect(v.dates[0]).toMatchObject({ date: NEXT, weekday: 0 });
+    // pharmacists first, then assistants; inside a role the Staff tab order (a1 is listed before a3 etc.)
+    expect(v.people.map((p) => p.staffId)).toEqual(['p1', 'p2', 'a1', 'a2', 'a3', 'a4', 'ae']);
+    expect(v.people.every((p) => p.cells.length === 42 && p.cells.every((c) => c === null))).toBe(true);
+  });
+
+  it('offers the periods around today and says which dates are special', () => {
+    const { view } = setup();
+    const v = view();
+    expect(v.windows.map((w) => w.periodId)).toContain(NEXT);
+    expect(v.dates.find((d) => d.date === OT)!.special).toMatchObject({ kind: 'overtime' });
+    expect(v.dates.find((d) => d.date === OT)!.overtimeQuota).toBe(1);
+    expect(v.caps.assistant[v.dates.findIndex((d) => d.date === WED)]).toBe(2);
+    expect(v.caps.assistant[v.dates.findIndex((d) => d.date === SAT)]).toBe(3);
+    expect(v.caps.pharmacist[0]).toBe(1);
+    expect(v.designatedCap).toBe(6);
+  });
+
+  it('shows registrations that already exist (colleagues registered, window open)', () => {
+    const { call, view, clock } = setup('2026-12-08');
+    clock.at('2026-12-08T09:00:00+08:00');
+    expect(code(call('a1', 'registerLeave', { date: WED }))).toBe('OK');
+    const cell = view().people.find((p) => p.staffId === 'a1')!.cells[2];
+    expect(cell).toMatchObject({ kind: 'leave', type: 'designated', status: 'active' });
+  });
+
+  it('is for the 店長 to change; the 主管 may look; colleagues are refused', () => {
+    const { call, set, view } = setup();
+    expect(code(call('a1', 'adminPreLeave', { periodId: NEXT }))).toBe('FORBIDDEN');
+    expect(code(set('a1', WED, 'designated', 'a2'))).toBe('FORBIDDEN');
+    expect(view('owner').dates).toHaveLength(42);
+    expect(code(set('a1', WED, 'designated', 'owner'))).toBe('FORBIDDEN');
+  });
+});
+
+describe('休 / 特休 / 年假 are leave entered on the person\'s behalf', () => {
+  it('registers approved leave before the window opens and audits the manager as actor', () => {
+    const { set, repo, cellOf } = setup();
+    expect(code(set('a1', WED, 'designated'))).toBe('OK');
+    expect(cellOf('a1', WED)).toMatchObject({ kind: 'leave', type: 'designated', status: 'approved' });
+    const leave = repo.listLeaves(WED, WED)[0];
+    expect(leave).toMatchObject({ periodId: NEXT, staffId: 'a1', status: 'approved' });
+    const audit = repo.listAudit().find((a) => a.target === `a1 ${WED}`)!;
+    expect(audit.actor).toBe('boss@example.com');
+    expect(audit.action).toBe('店長代登記');
+  });
+
+  it('maps 特休 and 年假 to their own leave types', () => {
+    const { set, cellOf } = setup();
+    set('a1', WED, 'special');
+    set('a1', THU, 'annual');
+    expect(cellOf('a1', WED)).toMatchObject({ type: 'special' });
+    expect(cellOf('a1', THU)).toMatchObject({ type: 'annual' });
+  });
+
+  it('accepts past the daily cap and the period cap, as the existing manager registration does (the page warns)', () => {
+    const { set, view } = setup();
+    for (const id of ['a1', 'a2', 'a3']) expect(code(set(id, WED, 'designated'))).toBe('OK');
+    const v = view();
+    expect(preLeaveWarnings(v).days).toEqual([{ date: WED, role: 'assistant', taken: 3, cap: 2 }]);
+    const seven = datesFrom('2027-02-01', 7);
+    for (const d of seven) set('a4', d, 'designated');
+    expect(preLeaveWarnings(view()).people).toEqual([{ staffId: 'a4', designated: 7, cap: 6 }]);
+  });
+
+  it('counts 特休 with 指定休假 toward the 6 days, but not 年假', () => {
+    const { set, view } = setup();
+    for (const d of datesFrom('2027-02-01', 5)) set('a4', d, 'designated');
+    set('a4', '2027-02-08', 'special');
+    set('a4', '2027-02-09', 'annual');
+    expect(preLeaveWarnings(view()).people).toEqual([]);
+    set('a4', '2027-02-10', 'special');
+    expect(preLeaveWarnings(view()).people).toEqual([{ staffId: 'a4', designated: 7, cap: 6 }]);
+  });
+
+  it('removes a leave when cleared, freeing the daily count', () => {
+    const { set, cellOf, repo } = setup();
+    set('a1', WED, 'designated');
+    expect(code(set('a1', WED, ''))).toBe('OK');
+    expect(cellOf('a1', WED)).toBeNull();
+    expect(repo.listLeaves(WED, WED)[0].status).toBe('cancelled');
+    expect(repo.listAudit().some((a) => a.action === '店長代取消')).toBe(true);
+  });
+
+  it('is idempotent: the same mark twice leaves one row', () => {
+    const { set, repo } = setup();
+    set('a1', WED, 'designated');
+    set('a1', WED, 'designated');
+    expect(repo.listLeaves(WED, WED).filter((l) => l.status !== 'cancelled')).toHaveLength(1);
+  });
+
+  it('refuses a published period and a date outside it', () => {
+    const { set, repo } = setup();
+    expect(code(set('a1', '2027-03-01', 'designated'))).toBe('INVALID_DATE');
+    expect(code(set('zz', WED, 'designated'))).toBe('NOT_FOUND');
+    repo.savePeriod({ id: NEXT, startDate: NEXT, endDate: '2027-02-21', status: 'published' });
+    expect(code(set('a1', WED, 'designated'))).toBe('ALREADY');
+  });
+});
+
+describe('早班 / 晚班 only (不排 the other shift)', () => {
+  it('早班 stores 不排 late; 晚班 stores 不排 early', () => {
+    const { set, repo, cellOf } = setup();
+    set('a1', WED, 'earlyOnly');
+    set('a2', WED, 'lateOnly');
+    expect(repo.listUnavailability(WED, WED)).toEqual(
+      expect.arrayContaining([
+        { periodId: NEXT, staffId: 'a1', date: WED, shift: 'late' },
+        { periodId: NEXT, staffId: 'a2', date: WED, shift: 'early' },
+      ]),
+    );
+    expect(cellOf('a1', WED)).toEqual({ kind: 'only', shift: 'early' });
+    expect(cellOf('a2', WED)).toEqual({ kind: 'only', shift: 'late' });
+  });
+
+  it('takes no leave allowance and is audited', () => {
+    const { set, repo, view } = setup();
+    set('a1', WED, 'earlyOnly');
+    expect(repo.listLeaves(WED, WED)).toEqual([]);
+    expect(preLeaveWarnings(view()).days).toEqual([]);
+    const audit = repo.listAudit().find((a) => a.target === `a1 ${WED}`)!;
+    expect(audit.actor).toBe('boss@example.com');
+  });
+
+  it('replaces another mark in the same cell, and clears', () => {
+    const { set, repo, cellOf } = setup();
+    set('a1', WED, 'designated');
+    set('a1', WED, 'lateOnly');
+    expect(cellOf('a1', WED)).toEqual({ kind: 'only', shift: 'late' });
+    expect(repo.listLeaves(WED, WED)[0].status).toBe('cancelled');
+    set('a1', WED, 'earlyOnly');
+    expect(repo.listUnavailability(WED, WED)).toEqual([{ periodId: NEXT, staffId: 'a1', date: WED, shift: 'late' }]);
+    set('a1', WED, '');
+    expect(repo.listUnavailability(WED, WED)).toEqual([]);
+    expect(cellOf('a1', WED)).toBeNull();
+  });
+
+  it('refuses a person who already works only that shift', () => {
+    const { set } = setup();
+    const res = set('ae', WED, 'earlyOnly');
+    expect(code(res)).toBe('INVALID_INPUT');
+    expect(message(res)).toContain('只上早班');
+    expect(code(set('ae', WED, 'lateOnly'))).toBe('FORBIDDEN');
+  });
+});
+
+describe('加班 (overtime sign-up)', () => {
+  it('signs the person up on an overtime day', () => {
+    const { set, repo, cellOf } = setup();
+    expect(code(set('a1', OT, 'overtimeEarly'))).toBe('OK');
+    expect(cellOf('a1', OT)).toMatchObject({ kind: 'overtime', shift: 'early' });
+    expect(repo.listOvertime(OT, OT)[0]).toMatchObject({ staffId: 'a1', shift: 'early', status: 'active', periodId: NEXT });
+    expect(repo.listAudit().find((a) => a.target === `a1 ${OT}`)!.actor).toBe('boss@example.com');
+  });
+
+  it('says why a normal day cannot take overtime', () => {
+    const { set } = setup();
+    const res = set('a1', WED, 'overtimeLate');
+    expect(code(res)).toBe('INVALID_DATE');
+    expect(message(res)).toContain('不是加班日');
+    expect(code(set('a1', EVE, 'overtimeEarly'))).toBe('INVALID_DATE');
+  });
+
+  it('refuses a shift the person may not work', () => {
+    const { set } = setup();
+    expect(code(set('ae', OT, 'overtimeLate'))).toBe('FORBIDDEN');
+  });
+
+  it('may pass the places (the page warns); clearing cancels the sign-up', () => {
+    const { set, view, repo, cellOf } = setup();
+    set('a1', OT, 'overtimeEarly');
+    expect(code(set('a2', OT, 'overtimeEarly'))).toBe('OK');
+    expect(preLeaveWarnings(view()).overtime).toEqual([{ date: OT, shift: 'early', taken: 2, quota: 1 }]);
+    set('a1', OT, '');
+    expect(cellOf('a1', OT)).toBeNull();
+    expect(repo.listOvertime(OT, OT).find((o) => o.staffId === 'a1')!.status).toBe('cancelled');
+  });
+
+  it('turns an overtime sign-up into leave when changed', () => {
+    const { set, cellOf, repo } = setup();
+    set('a1', OT, 'overtimeEarly');
+    set('a1', OT, 'designated');
+    expect(cellOf('a1', OT)).toMatchObject({ kind: 'leave' });
+    expect(repo.listOvertime(OT, OT)[0].status).toBe('cancelled');
+  });
+});
+
+describe('自動排班 takes these as inputs', () => {
+  it('keeps 早班only / 晚班only / 休假 / 加班 and the daily caps', () => {
+    const { set, deps, view } = setup('2026-12-22');
+    // the day the period is being scheduled: registration closed 12/21, manager enters nothing new except through the page
+    const early = ['a1', THU];
+    const late = ['a2', THU];
+    expect(code(set(early[0], early[1], 'earlyOnly'))).toBe('OK');
+    expect(code(set(late[0], late[1], 'lateOnly'))).toBe('OK');
+    set('a3', THU, 'designated');
+    set('a4', THU, 'special');
+    set('a1', WED, 'annual');
+    set('a2', SAT, 'overtimeLate');
+    expect(code(set('a2', OT, 'overtimeLate'))).toBe('OK');
+
+    const draft = autoSchedule(deps, { email: 'boss@example.com', staffId: null, name: '店長', isAdmin: true, isOwner: false }, NEXT, {
+      maxIterations: 3000,
+      patience: 1000,
+    });
+    const roster = deps.repo.listRoster(NEXT, '2027-02-21').filter((e) => e.periodId === NEXT);
+    const on = (id: string, date: string) => roster.filter((e) => e.staffId === id && e.date === date).map((e) => e.shift);
+
+    // a1: never late on THU (earlyOnly); a2: never early on THU (lateOnly)
+    expect(on('a1', THU)).not.toContain('late');
+    expect(on('a2', THU)).not.toContain('early');
+    // leave days are off
+    expect(on('a3', THU)).toEqual([]);
+    expect(on('a4', THU)).toEqual([]);
+    expect(on('a1', WED)).toEqual([]);
+    // overtime is placed exactly as signed up
+    expect(roster.filter((e) => e.date === OT).map((e) => `${e.staffId}/${e.shift}`)).toEqual(['a2/late']);
+    // the page's caps: the entries above stay within them and the draft has no hard-rule problem about them
+    expect(preLeaveWarnings(view()).days).toEqual([]);
+    expect(draft.violations.filter((v) => v.rule === 'shiftUnavailable' || v.rule === 'onLeave')).toEqual([]);
+  });
+
+  it('still honours a person marked 早班only when that is the only way to fill a shift: a gap, not a broken rule', () => {
+    const { set, deps } = setup('2026-12-22');
+    // every assistant who can work late is marked early-only on THU: the late shift cannot be filled by them
+    for (const id of ['a1', 'a2', 'a3', 'a4']) set(id, THU, 'earlyOnly');
+    autoSchedule(deps, { email: 'boss@example.com', staffId: null, name: '店長', isAdmin: true, isOwner: false }, NEXT, {
+      maxIterations: 3000,
+      patience: 1000,
+    });
+    const late = deps.repo
+      .listRoster(THU, THU)
+      .filter((e) => e.periodId === NEXT && e.shift === 'late' && STAFF.find((s) => s.id === e.staffId)!.role === 'assistant');
+    expect(late).toEqual([]);
+  });
+});

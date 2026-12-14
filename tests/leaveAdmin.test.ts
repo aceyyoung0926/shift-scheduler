@@ -64,13 +64,13 @@ const statusOf = (repo: InMemoryRepository, id: string) =>
   repo.listLeaves('2027-01-11', '2027-02-21').find((l: LeaveRequest) => l.id === id)!.status;
 
 describe('特休 / 年假 for colleagues', () => {
-  it('are always pending and do not use the 6-day designated allowance', () => {
+  it('are always pending; 特休 uses the 6-day allowance, 年假 does not', () => {
     const { register } = setup();
     expect(register('a1', WEEKDAYS.slice(0, 5)).every((r) => r.status === 'active')).toBe(true);
     expect(register('a1', [WEEKDAYS[5]], 'special')[0]).toMatchObject({ ok: true, status: 'pending' });
     expect(register('a1', ['2027-01-21'], 'annual')[0]).toMatchObject({ ok: true, status: 'pending' });
-    // Still only the 6th designated day: active.
-    expect(register('a1', [WEEKDAYS[6]])[0]).toMatchObject({ ok: true, status: 'active' });
+    // 5 designated + 1 特休 = 6 used: the next designated day is past the cap, so pending.
+    expect(register('a1', [WEEKDAYS[6]])[0]).toMatchObject({ ok: true, status: 'pending' });
   });
 
   it('count toward the daily cap', () => {
@@ -114,7 +114,7 @@ describe('manager overview', () => {
     ]);
     expect(o.pending.map((e) => e.name)).toEqual(['A1']);
     expect(o.notRegistered.map((p) => p.staffId)).toEqual(['p2', 'a3']);
-    expect(o.people.find((p) => p.staffId === 'a1')).toMatchObject({ designated: 0, special: 1, pending: 1 });
+    expect(o.people.find((p) => p.staffId === 'a1')).toMatchObject({ designated: 1, special: 1, pending: 1 });
   });
 
   it('stays on the period that just closed, so requests can still be decided', () => {

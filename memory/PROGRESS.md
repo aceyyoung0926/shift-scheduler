@@ -17,6 +17,10 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (預排休 entry page)
+- Branch `pre-leave-entry`: 店長-only 預排休 grid (`src/app/preLeave.ts`, `web/src/preLeavePage.ts`, footer button 預排休, API `adminPreLeave` (店長 + 主管 read) / `adminSetPreLeave` (店長 only)). One cell = one mark: 休/特休/年假 (LeaveRequests via LeaveTx.register byManager: approved, past full days and the 6-day cap, audit 店長代登記), 早班/晚班 only (Unavailable: the other shift), 加班 (OvertimeSignups, only SpecialDays 加班日). Works before registration opens (period picker; byManager bypasses the window). Published period = read only. Warnings (daily cap, 6-day cap = 指定休假 + 特休, 年假 uncounted, overtime places) are red on the page, never refused. Tap = 休 / clear, double tap / long press / right click / Shift+Enter = menu. 409 tests; checked in the demo.
+- To go live: merge, `npm run deploy:gas` (no new tab, no new scope), Pages deploys on push. Unverified: touch gestures on a real phone, GAS latency per tap (optimistic UI, queued writes).
+
 ## 2026-12-14 (staff visibility cutoffs)
 - Branch `staff-visibility-cutoff`: Rules 員工可見班表起日 / 員工可見請假起日 (default 2027-01-11), `src/app/visibility.ts`, enforced server-side for non-admin viewers in week roster, period grid + stats, year stats, 休假登記, overtime day list, 請假單, 出勤異常, proofs, 預存時數 lines, banners and mails. Docs: docs/staff-visibility.md + plan §7. 406 tests. In-memory test repo defaults both to 2000-01-01.
 - To go live: merge, `npm run deploy:gas`, run setupSheets (adds the two Rules rows). Phones keep old data in the offline cache until they refresh; not verified on real devices.

@@ -14,6 +14,7 @@ import {
   registerLeave,
   registerLeaves,
 } from './leave';
+import { getPreLeave, setPreLeave } from './preLeave';
 import { cancelOvertime, getDayOvertime, signupOvertime } from './overtime';
 import { cancelFor, decideLeaves, getLeaveOverview, registerFor } from './leaveAdmin';
 import { autoSchedule, editRoster, getDraft, publishRoster } from './rosterAdmin';
@@ -148,6 +149,8 @@ const adminViewActions: Record<string, Handler> = {
   // Full staff list including emails.
   adminListStaff: (deps) => deps.repo.listStaff(),
   adminLeaveOverview: (deps, _viewer, req) => getLeaveOverview(deps, req.periodId || undefined),
+  // 預排休 grid of one period (default: the one being registered for). Read only for the 主管.
+  adminPreLeave: (deps, _viewer, req) => getPreLeave(deps, req.periodId || undefined),
   adminDraft: (deps, viewer, req) => getDraft(deps, viewer, req.periodId || undefined),
   // month: YYYY-MM, default this month.
   adminAttendance: (deps, viewer, req) => getAttendanceAdmin(deps, viewer, req.month || undefined),
@@ -205,6 +208,9 @@ const adminActions: Record<string, Handler> = {
   adminRegisterLeaves: (deps, viewer, req) =>
     registerFor(deps, viewer, req.staffId, list(req.dates), parseLeaveType(req.type), req.periodId || undefined),
   adminCancelLeaves: (deps, viewer, req) => cancelFor(deps, viewer, list(req.leaveIds), req.periodId || undefined),
+  // 預排休 one cell. mark: designated | special | annual | earlyOnly | lateOnly | overtimeEarly | overtimeLate; blank = clear.
+  adminSetPreLeave: (deps, viewer, req) =>
+    setPreLeave(deps, viewer, { periodId: req.periodId || undefined, staffId: req.staffId, date: req.date, mark: req.mark }),
   // Roster flow. periodId defaults to the period being registered for / scheduled.
   adminAutoSchedule: (deps, viewer, req) => autoSchedule(deps, viewer, req.periodId || undefined),
   // from / to: staff ids; replace (both), add (to only) or remove (from only). makeup: "yes" = add as 補班.
