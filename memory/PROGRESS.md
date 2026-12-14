@@ -17,6 +17,11 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (roster grids fit one screen)
+- Branch `aceyyoung0926/large-roster-grid-layout` (PR open, web only): `web/src/fitGrid.ts` (shared, pure parts tested in tests/fitGrid.test.ts) sizes the six-week grid (wide main view) and the manager 排班 page grid to the window via CSS vars `--fit-row/--fit-font/--fit-hfont/--fit-col` on `.grid-wrap.fit`. Tier 1: whole grid fits from where it starts at scroll 0; tier 2: fits under the sticky title bar (scroll-margin set); else natural size + scroll (phones, small windows). Rows 19–30 px, text ≥ 11 px (date headers down to 10 px), touch screens min row 24. Re-fits on resize and when content above the grid changes (ResizeObserver on #app).
+- Manager 排班 page: grid now sits right under the status panel; 缺口 / 違規 / 列印 / 統計 moved below it.
+- Measured in headless Chrome (demo): 1536x864 main (as 主管 with 2 banners) bottom 849, manager page bottom 827, no sideways scroll; 1920x1080 natural 26–29 px rows; 1280x720 / 1024x600 fall back to scroll; phone portrait (week cards) and landscape phone unchanged. 預排休 untouched. Stats / year-stats / list tables are not roster grids and were not changed.
+
 ## 2026-12-14 (主管 may auto-schedule)
 - Branch `owner-auto-schedule` (PR open, not deployed): `adminAutoSchedule` moved to `schedulerActions` (`requireScheduler` = 店長 or 主管). 主管 still refused: publish, manual roster edit, leave approve/register. Roster page shows 自動排班 to the 主管, hides 發佈. `npm run check` green (461 tests). To go live: Pages deploy + `npm run deploy:gas`.
 
