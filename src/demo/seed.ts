@@ -159,21 +159,6 @@ export function buildDemoData(anchor: IsoDate): MemoryData {
     away(addDays(start, 12), null, null, '', 1),
     away(addDays(start, 15), '14:00', '17:30', '拜訪廠商', 1),
   ];
-  // 打卡手機: two phones waiting (one is the 店長本人's, for the 主管), one approved.
-  const phone = (deviceId: string, staffId: string, n: number, description: string, decided = false) => ({
-    deviceId,
-    staffId,
-    status: decided ? ('approved' as const) : ('pending' as const),
-    requestedAt: `${addDays(start, n)}T02:15:00Z`,
-    description,
-    decidedBy: decided ? 'manager@example.com' : null,
-    decidedAt: decided ? `${addDays(start, n)}T03:00:00Z` : null,
-  });
-  const phoneBindings = [
-    phone('demo-dev-1', 'a2', 1, 'Android・Pixel 8', true),
-    phone('demo-dev-2', 'a1', 9, 'iPhone 15'),
-    phone('demo-dev-3', 'p1', 9, 'Android・Galaxy S24'),
-  ];
   // 手機核准: a first phone, the 店長本人's own first phone (the 主管 decides it), a change of phone
   // (主管 only), and one already approved.
   const ask = (id: string, staffId: string, n: number, kind: 'first' | 'change', device: string, checkCode: string, decided = false) => ({
@@ -212,5 +197,5 @@ export function buildDemoData(anchor: IsoDate): MemoryData {
     unavailability.push({ periodId: next, staffId: id, date: addDays(next, n), shift });
     unavailability.push({ periodId: period.id, staffId: id, date: addDays(start, 24 + n), shift });
   }
-  return { staff, periods: [period], roster, leaves, unavailability, specialDays, punches, leaveForms, attendance, ownerAway, phoneBindings, bindingRequests, rules: { '預存時數起算日': start } };
+  return { staff, periods: [period], roster, leaves, unavailability, specialDays, punches, leaveForms, attendance, ownerAway, bindingRequests, rules: { '預存時數起算日': start } };
 }

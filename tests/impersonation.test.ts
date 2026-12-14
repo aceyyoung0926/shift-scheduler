@@ -126,12 +126,11 @@ describe('模擬使用者: permissions are exactly the target’s', () => {
     expect(code(call('owner', 'ownerAway', { actAs: 'manager' }))).toBe('FORBIDDEN');
   });
 
-  it('phone binding / punch-clock steps are refused while acting, allowed otherwise', () => {
+  it('phone approval / punch-clock steps are refused while acting', () => {
     const { call } = setup();
-    for (const action of ['phoneBindings', 'issueBindingCode', 'decidePhoneBinding', 'bindingApprovals', 'decideBindingApproval']) {
+    for (const action of ['bindingApprovals', 'decideBindingApproval']) {
       for (const actAs of ['manager', 's02']) expect(code(call('owner', action, { actAs, staffId: 's02' }))).toBe('FORBIDDEN');
     }
-    expect(code(call('owner', 'phoneBindings'))).toBe('OK');
   });
 });
 

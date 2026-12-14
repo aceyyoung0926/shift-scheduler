@@ -9,8 +9,6 @@ import type {
   LeavePayrollRow,
   OwnerAway,
   AnnualQuota,
-  BindingCode,
-  PhoneBinding,
   BindingRequest,
   BindingDecision,
   BoundDevice,
@@ -35,7 +33,6 @@ import {
   LEAVE_TYPE,
   OVERTIME_STATUS,
   PERIOD_STATUS,
-  PHONE_BINDING_STATUS,
   PROOF_DELETED,
   PROOF_FORM,
   REASON,
@@ -444,69 +441,6 @@ export class SheetRepository implements Repository {
       () => true,
       items.map((a) => ({ id: a.id, 日期: a.date, 開始: a.from ?? '', 結束: a.to ?? '', 備註: a.note, 更新時間: a.updatedAt })),
     );
-  }
-
-  listBindingCodes(): BindingCode[] {
-    return this.rows(SHEETS.bindingCodes.name).flatMap((r) => {
-      const staffId = this.text(r['人員']);
-      const codeHash = this.text(r['綁定碼雜湊']);
-      if (!staffId || !codeHash) return [];
-      return [{ staffId, codeHash, issuedBy: this.text(r['發出者']), issuedAt: this.text(r['發出時間']), expiresAt: this.text(r['到期時間']) }];
-    });
-  }
-
-  replaceBindingCodes(codes: BindingCode[]): void {
-    this.replaceWhere(
-      SHEETS.bindingCodes,
-      () => true,
-      codes.map((c) => ({ 人員: c.staffId, 綁定碼雜湊: c.codeHash, 發出者: c.issuedBy, 發出時間: c.issuedAt, 到期時間: c.expiresAt })),
-    );
-  }
-
-  listPhoneBindings(): PhoneBinding[] {
-    return this.rows(SHEETS.phoneBindings.name).flatMap((r) => {
-      const deviceId = this.text(r['裝置編號']);
-      const staffId = this.text(r['人員']);
-      // A blank 狀態 is a new request too.
-      const status = this.text(r['狀態']) === '' ? 'pending' : PHONE_BINDING_STATUS.parse(this.text(r['狀態']));
-      if (!deviceId || !staffId || !status) return [];
-      return [
-        {
-          deviceId,
-          staffId,
-          status,
-          requestedAt: this.stamp(r['申請時間']),
-          description: this.text(r['裝置說明']),
-          decidedBy: this.text(r['處理人']) || null,
-          decidedAt: this.text(r['處理時間']) || null,
-        },
-      ];
-    });
-  }
-
-  /** Writes only 狀態 / 處理人 / 處理時間, row by row: the host may append rows meanwhile. */
-  updatePhoneBindings(items: PhoneBinding[]): void {
-    if (!items.length) return;
-    const sheet = this.ensureSheet(SHEETS.phoneBindings);
-    const header = this.header(sheet);
-    const col = (h: string) => header.indexOf(h) + 1;
-    const last = sheet.getLastRow();
-    const keys = last > 1 ? sheet.getRange(2, 1, last - 1, header.length).getValues() : [];
-    for (const p of items) {
-      const i = keys.findIndex((r) => this.text(r[col('裝置編號') - 1]) === p.deviceId && this.stamp(r[col('申請時間') - 1]) === p.requestedAt);
-      if (i < 0) throw new Error(`${SHEETS.phoneBindings.name} ${p.deviceId} ${p.requestedAt} not found`);
-      const values: [string, string][] = [
-        ['狀態', PHONE_BINDING_STATUS.label(p.status)],
-        ['處理人', p.decidedBy ?? ''],
-        ['處理時間', p.decidedAt ?? ''],
-      ];
-      for (const [h, v] of values) {
-        const range = sheet.getRange(i + 2, col(h), 1, 1);
-        range.setNumberFormat('@');
-        range.setValues([[v]]);
-      }
-    }
-    this.wrote(SHEETS.phoneBindings.name);
   }
 
   listBindingRequests(): BindingRequest[] {
@@ -977,11 +911,6 @@ export class SheetRepository implements Repository {
 
   private text(v: unknown): string {
     return v == null ? '' : String(v).trim();
-  }
-
-  /** A time stamp the host wrote: text as is; a date-time cell as ISO 8601 UTC to the second. */
-  private stamp(v: unknown): string {
-    return v instanceof Date ? v.toISOString().slice(0, 19) + 'Z' : this.text(v);
   }
 
   /**

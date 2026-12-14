@@ -4,7 +4,7 @@
 
 export type NavKey =
   | 'home' | 'leave' | 'leave-forms' | 'attendance' | 'time-bank' | 'admin-roster' | 'admin-leave' | 'pre-leave'
-  | 'admin-leave-forms' | 'admin-attendance' | 'phone-binding' | 'binding-approval' | 'owner-away' | 'appearance'
+  | 'admin-leave-forms' | 'admin-attendance' | 'binding-approval' | 'owner-away' | 'appearance'
   | 'stats' | 'year-stats' | 'import' | 'logout';
 
 export interface NavViewer {
@@ -40,7 +40,6 @@ export function navItems(v: NavViewer, wide: boolean): NavItem[] {
         ['admin-leave-forms', '請假單審核'],
         ['admin-attendance', '出勤異常審核'],
         ['time-bank', '預存時數'],
-        ['phone-binding', '打卡手機'],
         ...(v.approverId ? ([['binding-approval', '手機核准']] as [NavKey, string][]) : []),
         ...(v.isOwner ? ([['owner-away', '主管不在'], ['appearance', '顏色與格線設定']] as [NavKey, string][]) : []),
       ]

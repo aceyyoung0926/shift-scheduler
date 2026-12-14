@@ -60,7 +60,6 @@ import { addProof, getProof, removeProof } from './proofs';
 import { getAppearance, saveAppearance } from './appearance';
 import { deleteOwnerAway, getOwnerAway, saveOwnerAway } from './ownerAway';
 import { decideBindingApproval, getBindingApprovals, getBoundDevices, revokeBoundDevice } from './bindingApproval';
-import { decidePhoneBinding, getPhoneBindings, issueBindingCode } from './phoneBinding';
 import { BLOCKED_WHILE_ACTING, actingActor, actingDeps, listTargets, resolveTarget } from './impersonation';
 
 const list = (raw: string | undefined) => (raw ?? '').split(',').map((d) => d.trim()).filter(Boolean);
@@ -197,12 +196,6 @@ const reviewActions: Record<string, Handler> = {
   // 取消請假 (店長 or 主管). dates: comma-separated days to take off (default every day not started); some = 拆單.
   adminCancelLeaveForm: (deps, viewer, req) =>
     notifyLeaveFormCancelled(deps, viewer, cancelLeaveForm(deps, viewer, req.formId, req.note, list(req.dates))),
-  // 手機綁定 (punch-clock): the 店長 for colleagues, the 主管 for the 店長本人 (checked by the service).
-  phoneBindings: (deps, viewer) => getPhoneBindings(deps, viewer),
-  issueBindingCode: (deps, viewer, req) => issueBindingCode(deps, viewer, req.staffId),
-  // deviceId + requestedAt name the request; decision: approve | reject.
-  decidePhoneBinding: (deps, viewer, req) =>
-    decidePhoneBinding(deps, viewer, { deviceId: req.deviceId, requestedAt: req.requestedAt, decision: req.decision }),
   // 手機核准 (punch-clock approvals through the Sheet): listed approvers only, checked by the service.
   bindingApprovals: (deps, viewer) => getBindingApprovals(deps, viewer),
   // id + requestedAt name the request (as the host wrote them); decision: approve | reject.

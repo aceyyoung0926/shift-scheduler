@@ -170,7 +170,6 @@ const READ_ACTIONS = new Set([
   'adminLeaveFormDay',
   'proofPhoto',
   'ownerAway',
-  'phoneBindings',
   'bindingApprovals',
   'boundDevices',
 ]);

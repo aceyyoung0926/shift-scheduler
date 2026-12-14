@@ -3,7 +3,7 @@
 The punch-clock host (punch-clock PR #40, `docs/approval-sync.md` there) writes each phone-binding
 request to a `BindingRequests` tab and reads decisions back from a `BindingDecisions` tab. This app
 shows the requests on the 手機核准 page and appends the decisions. The older codes-and-PhoneBindings
-flow is described in `phone-binding.md`; this one is separate and does not touch those tabs.
+flow (打卡手機 page) was removed; see `phone-binding.md` (the old tabs are obsolete and can be deleted by hand).
 
 The Sheet carries **no photo and no PIN**. The approver asks the person to read out the 4-digit
 核對碼 and compares it with the one on the page; the photo stays on the host (`/approve`).

@@ -37,9 +37,6 @@ export const NO_IMPERSONATION_RULE = '禁止模擬（Staff id，逗號分隔）'
  * physical possession of a phone, so they must not be done on someone's behalf.
  */
 export const BLOCKED_WHILE_ACTING = new Set([
-  'phoneBindings',
-  'issueBindingCode',
-  'decidePhoneBinding',
   'bindingApprovals',
   'decideBindingApproval',
   'boundDevices',
