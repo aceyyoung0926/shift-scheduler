@@ -623,6 +623,17 @@ button.banner.returned { background: #c0392b; }
 .pl-shiftname.pl-early { background: var(--early); color: #111; }
 .pl-shiftname.pl-late { background: var(--late); color: #fff; }
 .pl-date { padding: 2px 0; font-size: 0.75rem; font-weight: 700; border-bottom: 0 !important; }
+.pl-splabel { padding: 0; font-size: 0.55rem; line-height: 1.1; font-weight: 700; writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 0; text-align: center; border-bottom: 0 !important; }
+.pl-splabel.sp-holiday { color: #c0392b; }
+.pl-splabel.sp-overtime { color: #8e44ad; }
+.pl-splabel.sp-earlyOnly { color: #b9770e; }
+.pl-spsum { margin: 6px 0 0; font-size: 0.8rem; line-height: 1.8; }
+.pl-spitem { display: inline-block; margin: 0 6px 0 0; padding: 0 6px; border-radius: 4px; background: rgb(127 127 127 / 0.15); }
+.pl-spitem.sp-holiday { border-left: 3px solid #c0392b; }
+.pl-spitem.sp-overtime { border-left: 3px solid #8e44ad; }
+.pl-spitem.sp-earlyOnly { border-left: 3px solid var(--early); }
+.pl-cell.pl-closed { background-color: rgb(127 127 127 / 0.35); color: var(--muted); cursor: not-allowed; font-size: 0.7rem; opacity: 0.75; }
+.pl-cell.pl-closed:hover { outline: none; }
 .pl-wday { padding: 0 0 2px; font-size: 0.65rem; font-weight: 400; color: var(--muted); }
 .pl-date.we, .pl-wday.we, .pl-cell.we { background-color: rgb(192 57 43 / 0.08); }
 .pl-date.sp-holiday { background-color: #c0392b; color: #fff; }

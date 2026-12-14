@@ -313,6 +313,58 @@ describe('加班 (overtime sign-up)', () => {
   });
 });
 
+describe('special days in 預排休', () => {
+  it('reports each special day with its kind and quota to the grid', () => {
+    const { view } = setup();
+    const v = view();
+    const eve = v.dates.find((d) => d.date === EVE)!;
+    expect(v.dates.length).toBe(42);
+    expect(eve.special).toEqual({ kind: 'earlyOnly', note: '除夕' });
+    expect(v.dates.find((d) => d.date === OT)!.special?.kind).toBe('overtime');
+  });
+
+  it('refuses every late-shift mark on an early-only day, on the server', () => {
+    const { set, cellOf, repo } = setup();
+    for (const mark of ['lateOnly', 'overtimeLate', 'overtimeEarly']) {
+      const res = set('a1', EVE, mark);
+      expect(code(res), mark).not.toBe('OK');
+    }
+    const late = set('a1', EVE, 'lateOnly');
+    expect(code(late)).toBe('FORBIDDEN');
+    expect(message(late)).toContain('只開早班');
+    expect(code(set('a1', EVE, 'overtimeLate'))).toBe('FORBIDDEN');
+    expect(cellOf('a1', EVE)).toBeNull();
+    expect(repo.listOvertime(EVE, EVE)).toEqual([]);
+    expect(repo.listUnavailability(EVE, EVE)).toEqual([]);
+  });
+
+  it('keeps the early shift and whole-day leave working on an early-only day', () => {
+    const { set, cellOf } = setup();
+    expect(code(set('a1', EVE, 'earlyOnly'))).toBe('OK');
+    expect(cellOf('a1', EVE)).toMatchObject({ kind: 'only', shift: 'early' });
+    expect(code(set('a2', EVE, 'designated'))).toBe('OK');
+    expect(cellOf('a2', EVE)).toMatchObject({ kind: 'leave' });
+  });
+
+  it('a refused late mark leaves what was there in place', () => {
+    const { set, cellOf } = setup();
+    set('a1', EVE, 'earlyOnly');
+    expect(code(set('a1', EVE, 'lateOnly'))).toBe('FORBIDDEN');
+    expect(cellOf('a1', EVE)).toMatchObject({ kind: 'only', shift: 'early' });
+  });
+
+  it('takes 加班 in both shifts of an overtime day, up to its quota shown to the page', () => {
+    const { set, view } = setup();
+    expect(code(set('a1', OT, 'overtimeEarly'))).toBe('OK');
+    expect(code(set('a2', OT, 'overtimeLate'))).toBe('OK');
+    const v = view();
+    const i = v.dates.findIndex((d) => d.date === OT);
+    expect(v.dates[i].overtimeQuota).toBe(1);
+    expect(v.people.filter((p) => p.cells[i]?.kind === 'overtime').length).toBe(2);
+    expect(preLeaveWarnings(v).overtime).toEqual([]); // 1 per shift, quota 1
+  });
+});
+
 describe('自動排班 takes these as inputs', () => {
   it('keeps 早班only / 晚班only / 休假 / 加班 and the daily caps', () => {
     const { set, deps, view } = setup('2026-12-22');
