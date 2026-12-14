@@ -17,6 +17,9 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (預排休 header highlight)
+- Tapping a name (row header) or a date (column header) on 預排休 highlights that row / column in BOTH grids (amber tint + outline on the headers); tap again clears, another header replaces; one highlight at a time, kept across redraws, cleared on period change. Header taps never reach the cell gesture handlers. Helpers `toggleHighlight` / `rowLit` / `colLit` in preLeaveFace.ts; not looked at in a real browser.
+
 ## 2026-12-14 (staff self-service overtime: both shifts)
 - Branch `staff-self-service-overtime` (PR open, not deployed): colleagues may sign up for 早班, 晚班 or both on 加班日, ignoring 可上班別; each cancelled separately; calendar cell shows own shifts. Staff quota still refuses when full (unchanged). Visibility cutoff now enforced in `signupOvertime`. 456 tests, `npm run check` green; not looked at in a real browser. To go live: merge, Pages deploy + `npm run deploy:gas`.
 

@@ -154,3 +154,16 @@ export function closedReason(day: { special: { kind: string; note?: string } | n
 export function overtimeTaken(people: { overtime: (PreLeaveOvertime | null)[] }[], index: number, shift: ShiftCode): number {
   return people.filter((p) => !!p.overtime[index]?.[shift]).length;
 }
+
+/** The one highlighted line of the grids: a person's row or a date's column (both grids show it). */
+export type Highlight = { kind: 'row'; staffId: string } | { kind: 'col'; date: string } | null;
+
+/** Clicking the highlighted header again clears it; any other header replaces it. */
+export function toggleHighlight(cur: Highlight, next: NonNullable<Highlight>): Highlight {
+  if (cur && cur.kind === next.kind && (cur.kind === 'row' ? cur.staffId === (next as { staffId: string }).staffId : cur.date === (next as { date: string }).date)) return null;
+  return next;
+}
+
+/** Is this person's row / this date's column the highlighted one? */
+export const rowLit = (h: Highlight, staffId: string): boolean => h?.kind === 'row' && h.staffId === staffId;
+export const colLit = (h: Highlight, date: string): boolean => h?.kind === 'col' && h.date === date;

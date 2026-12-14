@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PreLeaveCell, PreLeaveOvertime } from '../src/app/preLeave';
-import { cellFace, closedReason, overtimeTaken, specialLabel, markOf, markRefusal, optimistic, optimisticOvertime, clearOvertimeMark, overtimeMark, overtimeRefusal, parseGridMode } from '../web/src/preLeaveFace';
+import { cellFace, closedReason, overtimeTaken, specialLabel, markOf, markRefusal, optimistic, optimisticOvertime, clearOvertimeMark, overtimeMark, overtimeRefusal, parseGridMode, toggleHighlight, rowLit, colLit } from '../web/src/preLeaveFace';
 
 const leave: PreLeaveCell = { kind: 'leave', id: 'l1', type: 'designated', status: 'approved' };
 const onlyLate: PreLeaveCell = { kind: 'only', shift: 'late' };
@@ -114,5 +114,25 @@ describe('special days on the 預排休 grids', () => {
     expect(optimisticOvertime(otEarly, 'clearOvertimeEarly')).toBeNull();
     expect(optimisticOvertime(otEarly, 'designated')).toBeUndefined();
     expect(clearOvertimeMark('late')).toBe('clearOvertimeLate');
+  });
+});
+
+describe('header highlight', () => {
+  it('picks a row or a column, clears on the same header, replaces on another', () => {
+    const a = { kind: 'row', staffId: 's1' } as const;
+    const d = { kind: 'col', date: '2027-02-06' } as const;
+    expect(toggleHighlight(null, a)).toEqual(a);
+    expect(toggleHighlight(a, a)).toBeNull();
+    expect(toggleHighlight(a, { kind: 'row', staffId: 's2' })).toEqual({ kind: 'row', staffId: 's2' });
+    expect(toggleHighlight(a, d)).toEqual(d);
+    expect(toggleHighlight(d, d)).toBeNull();
+    expect(toggleHighlight(d, { kind: 'col', date: '2027-02-07' })).toEqual({ kind: 'col', date: '2027-02-07' });
+  });
+  it('lights only the picked line', () => {
+    expect(rowLit({ kind: 'row', staffId: 's1' }, 's1')).toBe(true);
+    expect(rowLit({ kind: 'row', staffId: 's1' }, 's2')).toBe(false);
+    expect(rowLit({ kind: 'col', date: 'x' }, 'x')).toBe(false);
+    expect(colLit({ kind: 'col', date: 'x' }, 'x')).toBe(true);
+    expect(colLit(null, 'x')).toBe(false);
   });
 });
