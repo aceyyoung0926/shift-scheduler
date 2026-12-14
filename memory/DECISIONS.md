@@ -205,3 +205,7 @@
 - 人數 "abnormal" is defined once in `countFlag` (src/scheduler/days.ts), reusing `needOn` (min = 缺口, cap = holiday / 除夕 limits). Overtime days are never "over" (sign-ups only), so `capsOn` maps them to no ceiling.
 - 預排休's 休假人數 row still shows `藥師+助理` (not a staffing count; no abnormal definition).
 - 預排休 休假人數 abnormal = same per-role daily caps as the red warning (藥師 cap 1; 助理 2 weekday / 3 weekend, from Rules), via `leaveCountOn`; a literal 'total > 2' was NOT used because 1 pharmacist + 2 assistants (3 people) is legal under the caps.
+## 2026-12-14 — 參與排班 = 否 (non-rostered accounts)
+- Staff column `參與排班`; `Staff.rostered` (unset/true = rostered, only the literal 否 excludes) and `isRostered()` in src/domain/types.ts. The account stays a normal Staff row everywhere that is about identity (login, leave, forms, 模擬使用者, 休假管理), and is filtered at read in roster-shaped code: buildSchedulerInput (staff, leaves, unavailability, history, overtime), getPeriodGrid, getWeekRoster, getPreLeave, activeOvertime, leave caps (leave.ts / leaveAdmin.ts), admin year stats, 職務代理人 candidates, publish mails. editRoster / setPreLeave / signupOvertime / importPeriod refuse it.
+- Existing Roster / Unavailable / OvertimeSignups rows of such an account are never deleted: rosterAdmin's `hiddenRoster` carries them through auto-schedule and manual-edit rewrites.
+- Why not a repo-level filter: the account must keep working in leave and form flows, so only roster-shaped readers filter.

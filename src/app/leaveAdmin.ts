@@ -1,5 +1,5 @@
 import { datesFrom, weekdayIndex } from '../domain/dates';
-import { BLOCKING_LEAVE_STATUSES, type IsoDate, type LeaveStatus, type LeaveType, type Role } from '../domain/types';
+import { BLOCKING_LEAVE_STATUSES, isRostered, type IsoDate, type LeaveStatus, type LeaveType, type Role } from '../domain/types';
 import type { Viewer } from './auth';
 import { AppError } from './errors';
 import { dailyCap, inLeaveTx, managedWindow, type BatchResult, type RegistrationWindow } from './leave';
@@ -71,7 +71,8 @@ export function getLeaveOverview(deps: Deps, periodId?: string): LeaveOverview {
   const len = Math.round((Date.parse(window.endDate) - Date.parse(window.startDate)) / 86_400_000) + 1;
   const days = datesFrom(window.startDate, len).map((date): OverviewDay => {
     const that = leaves.filter((l) => l.date === date);
-    const count = (role: Role) => that.filter((l) => byId.get(l.staffId)!.role === role).length;
+    // 參與排班 = 否 accounts keep their leave visible here but never use up the daily cap.
+    const count = (role: Role) => that.filter((l) => byId.get(l.staffId)!.role === role && isRostered(byId.get(l.staffId)!)).length;
     const pharmacist = { taken: count('pharmacist'), cap: dailyCap(rules, 'pharmacist', date) };
     const assistant = { taken: count('assistant'), cap: dailyCap(rules, 'assistant', date) };
     return {
@@ -103,7 +104,7 @@ export function getLeaveOverview(deps: Deps, periodId?: string): LeaveOverview {
     days,
     pending: leaves.filter((l) => l.status === 'pending').map(entry),
     people,
-    notRegistered: people.filter((p) => p.designated + p.special + p.annual === 0).map((p) => ({ staffId: p.staffId, name: p.name })),
+    notRegistered: people.filter((p) => p.designated + p.special + p.annual === 0 && isRostered(byId.get(p.staffId)!)).map((p) => ({ staffId: p.staffId, name: p.name })),
   };
 }
 

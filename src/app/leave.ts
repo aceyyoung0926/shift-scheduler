@@ -1,6 +1,7 @@
 import { addDays, datesFrom, isIsoDate, weekdayIndex } from '../domain/dates';
 import {
   BLOCKING_LEAVE_STATUSES,
+  isRostered,
   type IsoDate,
   type LeaveRequest,
   type LeaveStatus,
@@ -129,7 +130,7 @@ export function getRegistration(deps: Deps, viewer: Viewer): RegistrationView {
   const window = currentWindow(deps, rules);
   const staff = deps.repo.listStaff();
   const role: Role = staff.find((s) => s.id === viewer.staffId)?.role ?? 'assistant';
-  const roleIds = new Set(staff.filter((s) => s.role === role).map((s) => s.id));
+  const roleIds = new Set(staff.filter((s) => s.role === role && isRostered(s)).map((s) => s.id));
   const leaves = deps.repo
     .listLeaves(window.startDate, window.endDate)
     .filter((l) => l.periodId === window.periodId && ACTIVE.includes(l.status));
@@ -325,8 +326,13 @@ export class LeaveTx {
     if (this.active.some((l) => l.staffId === staffId && l.date === date)) {
       throw new AppError('ALREADY', `${md(date)} ${person.name} 已經登記過了`);
     }
-    if (!byManager) {
-      const taken = this.active.filter((l) => l.date === date && this.staff.get(l.staffId)?.role === person.role).length;
+    // A 參與排班 = 否 account neither uses up nor is stopped by the daily cap.
+    if (!byManager && isRostered(person)) {
+      const same = (l: LeaveRequest) => {
+        const s = this.staff.get(l.staffId);
+        return !!s && s.role === person.role && isRostered(s);
+      };
+      const taken = this.active.filter((l) => l.date === date && same(l)).length;
       if (taken >= dailyCap(this.rules, person.role, date)) throw new AppError('FULL', `${md(date)} 已額滿，請找店長`);
     }
     const used = this.active.filter((l) => l.staffId === staffId && countsTowardCap(l.type)).length;

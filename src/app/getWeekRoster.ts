@@ -1,5 +1,5 @@
 import { addDays, datesFrom, isIsoDate, mondayOf, weekdayIndex } from '../domain/dates';
-import { isRegular, type IsoDate, type Period, type Role, type ShiftCode, type Staff } from '../domain/types';
+import { isRegular, isRostered, type IsoDate, type Period, type Role, type ShiftCode, type Staff } from '../domain/types';
 import { managedWindow } from './leave';
 import { when } from './notify';
 import { AppError } from './errors';
@@ -67,7 +67,7 @@ export function getWeekRoster(deps: Deps, input: GetWeekRosterInput = {}): WeekR
   const weekStart = mondayOf(anchor);
   const weekEnd = addDays(weekStart, 6);
 
-  const staff = deps.repo.listStaff();
+  const staff = deps.repo.listStaff().filter(isRostered);
   const staffById = new Map(staff.map((s) => [s.id, s]));
   const staffOrder = new Map(staff.map((s, i) => [s.id, i]));
   const periods = deps.repo.listPeriods();

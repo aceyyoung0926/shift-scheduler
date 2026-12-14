@@ -1,5 +1,5 @@
 import { addDays, isIsoDate } from '../domain/dates';
-import { isRegular, type IsoDate, type Period, type PeriodStatus, type Role, type RosterEntry, type ShiftCode } from '../domain/types';
+import { isRegular, isRostered, type IsoDate, type Period, type PeriodStatus, type Role, type RosterEntry, type ShiftCode } from '../domain/types';
 import type { ImproveOptions } from '../scheduler/improve';
 import { reviewRoster } from '../scheduler/review';
 import { checkRoster } from '../scheduler/checker';
@@ -105,15 +105,18 @@ const dayCount = (p: Period) => Math.round((Date.parse(p.endDate) - Date.parse(p
 export function buildSchedulerInput(deps: Deps, period: Period, seed = 1): SchedulerInput {
   const rules = loadRules(deps.repo);
   const { startDate, endDate } = period;
+  // 參與排班 = 否 accounts never reach the scheduler: not as staff, nor through their leave, history or sign-ups.
+  const staff = deps.repo
+    .listStaff()
+    .filter((s) => isRostered(s) && (!s.startDate || s.startDate <= endDate) && (!s.endDate || s.endDate >= startDate));
+  const ids = new Set(staff.map((s) => s.id));
   return {
     startDate,
     days: dayCount(period),
-    staff: deps.repo
-      .listStaff()
-      .filter((s) => (!s.startDate || s.startDate <= endDate) && (!s.endDate || s.endDate >= startDate)),
+    staff,
     requirements: loadRequirements(deps.repo),
-    leaves: deps.repo.listLeaves(startDate, endDate).filter((l) => l.periodId === period.id),
-    unavailability: deps.repo.listUnavailability(startDate, endDate).filter((u) => u.periodId === period.id),
+    leaves: deps.repo.listLeaves(startDate, endDate).filter((l) => l.periodId === period.id && ids.has(l.staffId)),
+    unavailability: deps.repo.listUnavailability(startDate, endDate).filter((u) => u.periodId === period.id && ids.has(u.staffId)),
     rules: {
       maxDaysPerWeek: rules.num('每週上班上限'),
       maxConsecutiveDays: rules.num('連續上班上限'),
@@ -121,11 +124,11 @@ export function buildSchedulerInput(deps: Deps, period: Period, seed = 1): Sched
     },
     history: deps.repo
       .listRoster(addDays(startDate, -HISTORY_DAYS), addDays(startDate, -1))
-      .filter(isRegular)
+      .filter((e) => isRegular(e) && ids.has(e.staffId))
       .map((e) => ({ date: e.date, shift: e.shift, staffId: e.staffId })),
     seed,
     specialDays: deps.repo.listSpecialDays(startDate, endDate),
-    overtime: activeOvertime(deps, { periodId: period.id, startDate, endDate }).map((o) => ({
+    overtime: activeOvertime(deps, { periodId: period.id, startDate, endDate }).filter((o) => ids.has(o.staffId)).map((o) => ({
       date: o.date,
       shift: o.shift,
       staffId: o.staffId,
@@ -133,8 +136,22 @@ export function buildSchedulerInput(deps: Deps, period: Period, seed = 1): Sched
   };
 }
 
-const periodRoster = (deps: Deps, p: Period): RosterEntry[] =>
+const periodRows = (deps: Deps, p: Period): RosterEntry[] =>
   deps.repo.listRoster(p.startDate, p.endDate).filter((e) => e.periodId === p.id);
+
+const unrosteredIds = (deps: Deps): Set<string> => new Set(deps.repo.listStaff().filter((s) => !isRostered(s)).map((s) => s.id));
+
+/** Roster rows of people who take part in the roster; rows of 參與排班 = 否 accounts are hidden, not deleted. */
+const periodRoster = (deps: Deps, p: Period): RosterEntry[] => {
+  const out = unrosteredIds(deps);
+  return periodRows(deps, p).filter((e) => !out.has(e.staffId));
+};
+
+/** Rows of hidden accounts: a rewrite of the period's roster carries them along untouched. */
+const hiddenRoster = (deps: Deps, p: Period): RosterEntry[] => {
+  const out = unrosteredIds(deps);
+  return periodRows(deps, p).filter((e) => out.has(e.staffId));
+};
 
 /** The slots the rules apply to: 補班 days are extra and never checked or counted. */
 const regularRoster = (deps: Deps, p: Period): RosterEntry[] => periodRoster(deps, p).filter(isRegular);
@@ -187,6 +204,7 @@ export function autoSchedule(deps: Deps, viewer: Viewer, periodId?: string, opti
     // 補班 days are the 店長's own additions for 預存時數: a re-run keeps them.
     const makeup = periodRoster(deps, t.period).filter((e) => !isRegular(e));
     deps.repo.replacePeriodRoster(t.period.id, [
+      ...hiddenRoster(deps, t.period),
       ...result.assignments.map((a) => ({ periodId: t.period.id, ...a, source: 'auto' as const })),
       ...makeup,
     ]);
@@ -233,6 +251,7 @@ export function editRoster(deps: Deps, viewer: Viewer, req: EditInput): EditResu
     const staff = deps.repo.listStaff();
     const nameOf = (id: string) => staff.find((s) => s.id === id)?.name ?? id;
     if (to && !staff.some((s) => s.id === to)) throw new AppError('NOT_FOUND', `名單上沒有這個人：${to}`);
+    if (to && !isRostered(staff.find((s) => s.id === to)!)) throw new AppError('FORBIDDEN', `${nameOf(to)} 不參與排班（Staff 分頁「參與排班」= 否），不能排進班表`);
     if (makeup && !staff.find((s) => s.id === to)?.timeBank) {
       throw new AppError('INVALID_INPUT', `${nameOf(to!)} 沒有啟用預存時數，不能排補班`);
     }
@@ -258,7 +277,7 @@ export function editRoster(deps: Deps, viewer: Viewer, req: EditInput): EditResu
     const before = new Set(checkRoster(input, roster.filter(isRegular)).map(violationKey));
     const warnings = checkRoster(input, next.filter(isRegular)).filter((v) => !before.has(violationKey(v)));
 
-    deps.repo.replacePeriodRoster(period.id, next);
+    deps.repo.replacePeriodRoster(period.id, [...hiddenRoster(deps, period), ...next]);
     const wasMakeup = !!leaving && !isRegular(leaving);
     const what =
       from && to ? `${nameOf(from)} → ${nameOf(to)}` : to ? `排上${makeup ? '補班' : ''} ${nameOf(to)}` : `移除${wasMakeup ? '補班' : ''} ${nameOf(from!)}`;

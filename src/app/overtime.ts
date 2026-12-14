@@ -1,6 +1,7 @@
 import { isIsoDate } from '../domain/dates';
 import {
   BLOCKING_LEAVE_STATUSES,
+  isRostered,
   type IsoDate,
   type OvertimeSignup,
   type Role,
@@ -30,7 +31,10 @@ const md = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8,
 
 /** Active sign-ups of a period. */
 export function activeOvertime(deps: Deps, w: Pick<RegistrationWindow, 'periodId' | 'startDate' | 'endDate'>): OvertimeSignup[] {
-  return deps.repo.listOvertime(w.startDate, w.endDate).filter((o) => o.periodId === w.periodId && o.status === 'active');
+  const out = new Set(deps.repo.listStaff().filter((s) => !isRostered(s)).map((s) => s.id));
+  return deps.repo
+    .listOvertime(w.startDate, w.endDate)
+    .filter((o) => o.periodId === w.periodId && o.status === 'active' && !out.has(o.staffId));
 }
 
 export interface OvertimeEntry {
@@ -91,6 +95,7 @@ export function signupOvertime(deps: Deps, viewer: Viewer, date: string | undefi
     if (!day) throw new AppError('INVALID_DATE', `${md(date)} 不是加班日`);
     const person = deps.repo.listStaff().find((s) => s.id === me);
     if (!person) throw new AppError('NOT_FOUND', '名單上沒有這個人');
+    if (!isRostered(person)) throw new AppError('FORBIDDEN', '這個帳號不參與排班，不能報名加班');
     const quota = day.overtimeQuota;
     if (quota <= 0) throw new AppError('FORBIDDEN', `${md(date)} 沒有加班名額`);
 
