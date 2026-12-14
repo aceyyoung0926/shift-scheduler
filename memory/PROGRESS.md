@@ -18,6 +18,8 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (變身 / 還原 按鈕，取代連按 10 次)
+- Branch `aceyyoung0926/mullet` (PR open, web only, not deployed): see DECISIONS 「變身 / 還原 button」. Header button left of the name, 主管 only (real session), 變身 opens the picker, 還原 returns at once; tap counter deleted; banner's own button removed. To go live: Pages deploy only.
 ## 2026-12-14 (預排休 按鈕移到標題列)
 - Branch `aceyyoung0926/pre-leave-title-bar` (PR open, web only, not deployed). Owner: 「主管頁面把預排休也整合進標題」. The 預排休 page itself already had 列印 A4/A3 / 下載圖片 in the title bar and has no other page-level buttons (only ◀ ▶ period nav and the 早/晚/全部 switch, both already in header/panel), so nothing to move there. What was still in the body: the 「預排休」 entry button on the 排班 page (now first button of the title-bar toolbar, left of 自動排班; `preLeaveToolHtml`) and on the 休假管理 page (now a one-button toolbar in its title bar; `preLeaveToolsHtml`). Both in rosterTools.ts, tested in rosterTools.test.ts.
 - NOT changed, for the owner to decide: the home screen 「預排休」 panel (main.ts `preLeaveShortcutHtml`, plus footer button); in-body actions on 出勤 (代填申請, 批次核准), 年度統計 (CSV downloads), 休假管理 (核准/退回/代登記), 主管不在 (新增/儲存). These are form actions or per-row actions, not page-level roster tools, so I left them.

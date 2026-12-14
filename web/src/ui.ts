@@ -11,9 +11,28 @@ function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
-/** The signed-in person's name, shown at the right end of the green header. */
+/**
+ * The 變身 / 還原 button label: only when the REAL signed-in account is the 主管 (never for anyone else,
+ * nor for the acted-as person's own login); 還原 while acting. null = no button.
+ */
+export function morphLabel(realIsOwner: boolean, acting: boolean): '變身' | '還原' | null {
+  if (!realIsOwner) return null;
+  return acting ? '還原' : '變身';
+}
+
+let morphProvider: () => '變身' | '還原' | null = () => null;
+
+/** Registered once by main.ts; asked every time a header is drawn. */
+export function setMorphProvider(fn: () => '變身' | '還原' | null): void {
+  morphProvider = fn;
+}
+
+/** The signed-in person's name at the right end of the green header, with 變身 / 還原 left of it (主管 only). */
 export function userBadge(): string {
-  return userName ? `<span class="who">${esc(userName)}</span>` : '<span class="nav-space"></span>';
+  if (!userName) return '<span class="nav-space"></span>';
+  const m = morphProvider();
+  const btn = m ? `<button type="button" class="morph${m === '還原' ? ' on' : ''}" data-morph title="${m === '變身' ? '以別人的身分操作' : '回到我自己的身分'}">${m}</button>` : '';
+  return `${btn}<span class="who">${esc(userName)}</span>`;
 }
 
 /**

@@ -306,6 +306,11 @@ body.subpage #app { padding-bottom: 24px; }
 .proxy select { padding: 6px 8px; border-radius: 8px; font: inherit; }
 .cal-day .s { white-space: nowrap; }
 
+/* 變身 / 還原 (主管 only), left of the name */
+.morph { flex: none; min-height: 2rem; padding: 0 10px; border: 1px solid rgb(255 255 255 / 0.5); border-radius: 8px; background: rgb(255 255 255 / 0.3); color: #fff; font-size: 0.85rem; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.morph.on { background: #c0392b; border-color: #fff; }
+@media (max-width: 760px) { .morph { padding: 0 8px; font-size: 0.8rem; margin-left: auto; } .morph + .who { margin-left: 0; } }
+
 /* signed-in name in the header, left of the right-hand button (buttons stay at the outer edges) */
 .who {
   flex: none;
@@ -742,7 +747,6 @@ button.banner.returned { background: #c0392b; }
 body.acting { padding-bottom: 56px; }
 body.acting::before { content: ''; position: fixed; inset: 0; border: 4px solid #c0392b; pointer-events: none; z-index: 999; }
 #acting-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: #c0392b; color: #fff; font-size: 15px; box-shadow: 0 -2px 8px rgb(0 0 0 / 0.3); }
-#acting-bar button { background: #fff; color: #c0392b; border: 0; border-radius: 6px; padding: 8px 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .act-as-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .act-as-row { display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px; border: 1px solid #8884; border-radius: 8px; background: transparent; color: inherit; font-size: 16px; cursor: pointer; }
 .act-as-row .act-as-id { min-width: 3.5em; font-variant-numeric: tabular-nums; opacity: 0.7; }

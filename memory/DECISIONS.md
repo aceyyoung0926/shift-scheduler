@@ -260,7 +260,7 @@
 - 正規／目標 and the target rule are untouched (指定休假 still deducted per Rules 每期上班天數：扣指定休假 = 是 default; the cell stays as the owner set it).
 - Other kinds (事假, 病假 …) never appeared in this table: they live in 請假單 (年度統計), and the old 請假 total was only 指定休假＋特休＋年假. So nothing vanishes; the legend says 事假、病假等請假單不在此表. No 其他 column added. There is no CSV mirror of this table.
 
-## Hidden 模擬使用者 entry (2026-12-14)
+## Hidden 模擬使用者 entry (2026-12-14) — SUPERSEDED by 變身 / 還原 below
 - The visible 「模擬使用者」 footer button is gone. Owner request: tap the name badge (`.who`, top right) 10 times in a row (gap ≤ 3 s, no visual hint) to open the existing picker; while acting, the badge shows the acted-as person and 10 taps return to the real identity.
 - Pure logic in `web/src/tapCounter.ts` (`createTapCounter` with an injected clock, `secretTapAction`); one delegated `click` listener on `document` (works for mouse and touch; `touch-action: manipulation` avoids double-tap zoom).
 - Gating uses the REAL stored session (`loadSession().viewer.isOwner`), because `session.viewer` is the target's while acting. For 店長 / 員工 the taps do nothing. This is UI only: the server still checks the real HMAC session is the 主管 on every `actAs` / `startActingAs` call; audit, no-nesting, notification suppression and phone-binding refusals are untouched.
@@ -273,3 +273,9 @@
 - Used for everything counted: 已預排年假 (period ∩ window), 剩餘年假 auto value (2 − distinct days outside the shown period inside the window), 待補天數, and the 補排年假 popup defaults (same rows). Sources are all the blocking LeaveRequests 年假 rows (pre-scheduled, pending, approved, auto/補排), de-duplicated per person per day (Set of dates).
 - 補排年假 still PLACES only on days inside the season ∩ the period (`inSeason` in `fillAnnual`); a person with 12/5 年假 therefore has 剩餘 1 and gets at most 1 more day, placed in the season.
 - The 年假 section answer carries `season.countStartDate`; the page legend prints 「年假統計範圍 11/30–3/20」. Existing tests whose assumption was 「before season start does not count」 were moved to 「before the period containing the season start」.
+
+## 變身 / 還原 button replaces the 10-tap gesture (2026-12-14)
+- Owner reversed #107: no hidden gesture. `web/src/tapCounter.ts`, its test and the document `click` wiring on `.who` are deleted.
+- A visible 「變身」 button sits in every page header, immediately left of the name badge: it is part of `userBadge()` (web/src/ui.ts), which all pages (home, 排班, 預排休, 休假管理, stats, forms, settings, sub-pages incl. the picker) already render, so it is reachable everywhere without per-page work. main.ts registers `setMorphProvider` and one delegated click on `[data-morph]`: not acting -> open the #82 picker (`openActAs`); acting -> `endActing()` immediately, no picker. Label comes from `morphLabel(realIsOwner, acting)`: 變身 / 還原 / null.
+- Visibility is judged by the REAL stored session (`loadSession().viewer.isOwner`), as in #107: it stays visible while acting (the on-screen viewer is the target) and never exists for 店長 / 員工 / the acted-as person's own login. UI only; server checks (主管-only, audit, no nesting, notification suppression, phone-binding refusals) unchanged.
+- The red banner keeps its text (and says to press 還原 at the top right) but its own 「返回我的身分」 button was removed: exactly one 還原 control. The header button turns red while acting. Mobile: smaller padding at <=760px, pushed to the right edge next to the name.
