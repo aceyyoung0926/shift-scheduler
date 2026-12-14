@@ -179,8 +179,6 @@ body.wide #app { max-width: none; padding-bottom: 24px; }
 .grid tr.hd .name { font-size: 0.72rem; font-weight: 400; color: var(--muted); }
 .grid tr.hd-sp th { height: 20px; }
 .grid .we { background: rgb(192 57 43 / 0.07); }
-/* Weekend marker on a date header whose fill is the month colour: a red strip along the bottom, so the ink stays exact. */
-.grid th.we, .pl-wday.we { background-image: linear-gradient(#c0392b, #c0392b); background-size: 100% 3px; background-position: bottom; background-repeat: no-repeat; }
 .grid .wk { border-left: var(--gl-wk-w, 2px) solid var(--gl-wk-color, rgb(127 127 127 / 0.35)); }
 .grid .today { box-shadow: inset 2px 0 var(--accent), inset -2px 0 var(--accent); }
 .grid td.on { font-weight: 700; }
@@ -678,7 +676,7 @@ button.banner.returned { background: #c0392b; }
 .pl-cell.pl-closed { color: var(--muted); cursor: not-allowed; font-size: 0.7rem; opacity: 0.75; }
 .pl-cell.pl-closed:hover { outline: none; }
 .pl-wday { padding: 0 0 2px; font-size: 0.65rem; font-weight: 400; color: var(--muted); }
-.pl-date.we, .pl-wday.we, .pl-cell.we { background-color: rgb(192 57 43 / 0.08); }
+.pl-date.we, .pl-cell.we { background-color: rgb(192 57 43 / 0.08); }
 .pl-date.sp-holiday { background-color: #c0392b; color: #fff; }
 .pl-date.sp-overtime { background-color: #8e44ad; color: #fff; }
 .pl-date.sp-earlyOnly { background-color: var(--early); color: #111; }

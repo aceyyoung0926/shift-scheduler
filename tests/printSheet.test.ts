@@ -131,10 +131,11 @@ describe('buildRosterSheet', () => {
     expect(dates.every((t) => !t.includes('\n'))).toBe(true);
     expect(marks[26]).toBe('初一'); // 2027-02-06, note 初一
     expect(marks[0]).toBe('');
-    // weekend strip on the 週 row, month colour on both rows
-    expect(early.rows[3].cells[6].underline).toBeTruthy();
-    expect(early.rows[3].cells[1].underline).toBeUndefined();
-    expect(early.rows[2].cells[1].fill).toBe(early.rows[3].cells[1].fill);
+    // month colour on the 日期 row only; the 週 row is neutral (no fill, no weekend strip)
+    expect(early.rows[2].cells[1].fill).toBeTruthy();
+    expect(early.rows[3].cells[1].fill).toBeUndefined();
+    expect(early.rows[3].cells[6].fill).toBeUndefined();
+    expect(early.rows[3].cells[6]).not.toHaveProperty('underline');
   });
 
   it('has no 特殊日 row when the period has no special days', () => {

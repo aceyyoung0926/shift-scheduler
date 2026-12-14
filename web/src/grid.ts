@@ -60,6 +60,7 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
   );
 
   // One row per fact (日期 / 週 / 特殊日): the date, the weekday and the tag never share a cell.
+  // Only the 日期 row carries the month colour; 週 / 特殊日 are neutral (no weekend tint on header cells).
   const noWe = (i: number) => colClass[i].replace(/\bwe\b/, '').trim();
   const mo = (d: PeriodGrid['dates'][number]) => `mo-${monthParity(d.date)}`;
   const hasSpecial = grid.dates.some((d) => d.special);
@@ -68,7 +69,7 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
       .map((d, i) => `<th class="${`${noWe(i)} ${mo(d)}`.trim()}">${i === 0 || d.date.endsWith('-01') ? mmdd(d.date) : Number(d.date.slice(8, 10))}</th>`)
       .join('')}</tr>
     <tr class="hd hd-wday"><th class="name">週</th>${grid.dates
-      .map((d, i) => `<th class="${`${colClass[i]} ${mo(d)}`.trim()}">${WEEKDAYS[d.weekday]}</th>`)
+      .map((d, i) => `<th class="${noWe(i)}">${WEEKDAYS[d.weekday]}</th>`)
       .join('')}</tr>${
       hasSpecial
         ? `

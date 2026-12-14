@@ -117,7 +117,7 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
     const darkValue = monthFill(work, m, 'dark');
     return `<section class="panel ap-card" data-card="month-${m}">
       <h2><i class="ap-sw sw mo-${m}"></i> ${esc(MONTH_LABEL[m].title)} <button type="button" class="link small" data-reset-month="${m}">還原這項</button></h2>
-      <p class="fine">${esc(MONTH_LABEL[m].note)}（預排休、班表、列印與匯出圖片都一樣）。週末仍會在標題下緣加紅線，除夕／初一／初二照舊標示。</p>
+      <p class="fine">${esc(MONTH_LABEL[m].note)}（預排休、班表、列印與匯出圖片都一樣）。只有「日期」那一列（幾月幾日）會用這個顏色，「週」那一列不上色，週末只靠下方欄位的淡紅底色分辨；除夕／初一／初二照舊標示。</p>
       <div class="ap-row"><label>顏色 <input type="color" value="${s.fill}" data-month="${m}" data-f="fill"></label><code data-hex="month.${m}.fill">${s.fill}</code>${presets(MONTH_PRESETS, `month:${m}`, 'fill')}</div>
       <div class="ap-row"><label><input type="checkbox" data-month="${m}" data-f="darkAuto"${auto ? ' checked' : ''}> 深色模式自動</label>
         <label>深色 <input type="color" value="${darkValue}" data-month="${m}" data-f="darkFill"${auto ? ' disabled' : ''}></label><code data-hex="month.${m}.dark">${darkValue}</code></div>

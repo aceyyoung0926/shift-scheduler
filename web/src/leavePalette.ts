@@ -187,8 +187,8 @@ function themeCss(a: Appearance, theme: 'light' | 'dark', scope: string, rootSel
   for (const m of MONTH_KEYS) {
     const f = withAlpha(monthFill(a, m, theme), a.months[m].alpha);
     vars.push(`--mo-${m}:${f};--mo-ink-${m}:${inkOver(monthFill(a, m, theme), a.months[m].alpha, theme)};`);
-    rules.push(`${scope}.grid th.mo-${m},${scope}.pl-date.mo-${m},${scope}.pl-wday.mo-${m},${scope}.sw.mo-${m}{background-color:var(--mo-${m});color:var(--mo-ink-${m})}`);
-    rules.push(`${scope}.grid th.mo-${m} small,${scope}.pl-wday.mo-${m}{color:var(--mo-ink-${m})}`);
+    rules.push(`${scope}.grid th.mo-${m},${scope}.pl-date.mo-${m},${scope}.sw.mo-${m}{background-color:var(--mo-${m});color:var(--mo-ink-${m})}`);
+    rules.push(`${scope}.grid th.mo-${m} small{color:var(--mo-ink-${m})}`);
   }
   const ub = kindFill(a, 'unavailable', theme);
   const ua = a.kinds.unavailable.alpha;

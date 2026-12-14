@@ -64,11 +64,31 @@ describe('單月 / 雙月 date header colours', () => {
     const dates = sampleGrid().dates.map((d) => d.date);
     expect(dates).toContain('2027-01-31');
     expect(dates).toContain('2027-02-01');
-    // weekend markers keep their class
-    expect(g).toMatch(/class="we[^"]*mo-/);
   });
 
-  it('print / exported image header uses the month fill, ink and a weekend underline', () => {
+  it('month colour is on the 日期 row only: 週 / 特殊日 header cells carry no parity class, no weekend class', () => {
+    const rowOf = (html: string, re: RegExp) => html.match(re)?.[0] ?? '';
+    const g = gridTableHtml(sampleGrid());
+    const gw = rowOf(g, /<tr class="hd hd-wday">.*?<\/tr>/s);
+    expect(gw).toContain('日');
+    expect(gw).not.toMatch(/mo-(odd|even)/);
+    expect(gw).not.toMatch(/class="[^"]*\bwe\b/);
+    expect(rowOf(g, /<tr class="hd hd-date">.*?<\/tr>/s)).toMatch(/mo-odd/);
+    const gs = rowOf(g, /<tr class="hd hd-sp">.*?<\/tr>/s);
+    expect(gs).not.toMatch(/mo-(odd|even)/);
+    for (const shift of ['early', 'late'] as const) {
+      const pl = preLeaveGridHtml(samplePreLeave(), shift);
+      const wd = pl.match(/<th class="pl-wday[^"]*"/g) ?? [];
+      expect(wd.length).toBeGreaterThan(10);
+      for (const t of wd) expect(t).not.toMatch(/mo-|\bwe\b/);
+      for (const t of pl.match(/<th class="pl-splabel[^"]*"/g) ?? []) expect(t).not.toMatch(/mo-/);
+      expect(pl).toMatch(/<th class="pl-date[^"]*mo-odd/);
+    }
+    const css = leavePaletteCss();
+    expect(css).not.toContain('pl-wday.mo-');
+  });
+
+  it('print / exported image: month fill + ink on the 日期 row only; 週 and 特殊日 rows carry no month colour', () => {
     applyAppearance({ months: { odd: { fill: '#112233' } } });
     const sheet = buildRosterSheet(sampleGrid(), { draft: false, printedAt: 'x' } as never);
     const head = sheet.tables[0].rows[1].cells.slice(1);
@@ -77,8 +97,14 @@ describe('單月 / 雙月 date header colours', () => {
       const odd = monthParity(dates[i].date) === 'odd';
       expect(c.fill).toBe(odd ? '#112233' : '#f5c040');
       expect(c.color).toBe(odd ? '#ffffff' : '#111111');
-      expect(!!c.underline).toBe(dates[i].weekday >= 5);
     });
+    for (const r of sheet.tables[0].rows.slice(2, 5)) {
+      if (r.cells[0].text === '日期') continue;
+      for (const c of r.cells.slice(1)) {
+        expect(c.fill === undefined || !/#112233|#f5c040|#4584d3/.test(c.fill)).toBe(true);
+        expect(c).not.toHaveProperty('underline');
+      }
+    }
   });
 });
 

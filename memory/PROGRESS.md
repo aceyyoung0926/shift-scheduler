@@ -17,6 +17,8 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (月份顏色只在日期列)
+- Branch `aceyyoung0926/remove-weekday-header-color` (PR open, web only, not deployed): 單月/雙月 colour now only on the 日期 row (月日). 週 row (預排休 both grids, six-week + 排班 grids, print, PNG incl. 預排休 image) = neutral: no month class/fill, plain ink, red weekend bottom strip removed (CSS rule + `SheetCell.underline` deleted); weekends are told apart by the existing body-column tint. 特殊日 row never used month colours. Header-tap highlight (`pl-lit`) still tints the 週 cell. Settings page note updated (preview uses the same renderers). Tests in tests/monthColors.test.ts + printSheet.test.ts. To go live: Pages deploy only.
 ## 2026-12-14 (預排休 休假人數：異常才拆分)
 - Branch `aceyyoung0926/preleave-count-abnormal` (PR open, web only, not deployed): the 預排休 page's two rows 藥師休假 / 助理休假 became ONE row 休假人數 (same as the print / PNG sheet): normal day = total only, abnormal = red `藥師+助理` (print/PNG: COUNT_ALERT fill + legend 「休假人數異常」). Abnormal = `leaveCountOn(view,i).over` in src/app/preLeave.ts = pharmacists off > 每日休假上限：藥師 OR assistants off > 助理 cap (平日/週末) — the very condition of the red per-day warning (`preLeaveWarnings().days` now uses the same function). Whole-day leave of any kind (休/特休/年假) counts.
 ## 2026-12-14 (列印 / 圖片版面：日期週分列、人數只顯示異常拆分)
