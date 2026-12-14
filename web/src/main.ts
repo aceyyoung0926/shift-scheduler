@@ -53,6 +53,7 @@ import { showLeavePage } from './leavePage';
 import { showAdminLeavePage } from './adminLeavePage';
 import { showPreLeavePage } from './preLeavePage';
 import { showAdminRosterPage } from './adminRosterPage';
+import { canDragRoster } from './rosterMove';
 import { showAdminAttendancePage, showAttendancePage } from './attendancePage';
 import { showTimeBankPage } from './timeBankPage';
 import { showOwnerAwayPage } from './ownerAwayPage';
@@ -603,7 +604,7 @@ function openPage(key: NavKey, s: Session): void {
       return openSubPage((done) => showAdminLeavePage(app, adminLeaveApi(s), done, false, () => openPreLeave(s)).refresh, key);
     case 'pre-leave': return openPreLeave(s);
     case 'admin-roster':
-      return openSubPage((done) => showAdminRosterPage(app, adminRosterApi(s), done, s.viewer.isOwner, () => openPreLeave(s)).refresh, key);
+      return openSubPage((done) => showAdminRosterPage(app, adminRosterApi(s), done, s.viewer.isOwner, () => openPreLeave(s), canDragRoster(s.viewer)).refresh, key);
     case 'attendance': return openSubPage((done) => showAttendancePage(app, attendanceApi(s), proofApi(s), done, s.viewer.isAdmin).refresh, key);
     case 'admin-attendance':
       return openSubPage((done) => showAdminAttendancePage(app, adminAttendanceApi(s), proofApi(s), done, s.viewer.isOwner).refresh, key);

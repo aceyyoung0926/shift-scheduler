@@ -6,6 +6,8 @@ import type { Flag, Violation } from '../../src/scheduler/types';
 
 import { gridTableHtml, legendHtml } from './grid';
 import { legendItems } from './rosterCell';
+import { attachRosterDrag } from './rosterDrag';
+import { mergeWarnings, moveOps, moveText, rollbackOp, undoOps, type EditOp, type MoveSpec } from './rosterMove';
 import { fitRosterGrid, onViewportChange } from './fitGrid';
 import { annualFillDialogHtml, clampFillDays, gridSource, rosterToolClick, preLeaveToolHtml, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, setPageCtrlPrint } from './rosterTools';
 import { statsTableHtml } from './stats';
@@ -48,6 +50,8 @@ export function showAdminRosterPage(
   onDone: () => void,
   canSchedule = false,
   onOpenPreLeave?: () => void,
+  /** Drag-and-drop moves (店長 / 主管 only; the caller decides with `canDragRoster`). */
+  canDrag = false,
 ): { refresh: () => Promise<void> } {
   let view: DraftView | null = null;
   let periodId: string | undefined;
@@ -58,6 +62,8 @@ export function showAdminRosterPage(
   let confirming: 'auto' | 'publish' | null = null;
   /** Result of the last cell edit, shown at the bottom so the grid stays where it is. */
   let toast = '';
+  /** The last drag move, for 復原 (cleared by any other action). */
+  let lastMove: MoveSpec | null = null;
   /** The 補排年假 popup (null = closed). */
   let fillRows: AnnualFillPlan['rows'] | null = null;
 
@@ -141,6 +147,18 @@ export function showAdminRosterPage(
    */
   const fit = () => fitRosterGrid(app.querySelector<HTMLElement>('.grid-wrap.fit'), app.querySelector<HTMLElement>('header'));
   const offViewport = onViewportChange(fit, app);
+  const detachDrag = canDrag
+    ? attachRosterDrag({
+        root: app,
+        getGrid: () => view?.grid ?? null,
+        enabled: () => !busy && !fillRows,
+        onDrop: (m) => void applyMove(m, false),
+        onReject: (reason) => {
+          toast = `<span class="over-note">不能移到那裡：${esc(reason)}</span>`;
+          render();
+        },
+      })
+    : () => undefined;
 
   const render = (top = false) => {
     if (!view) return;
@@ -185,7 +203,7 @@ export function showAdminRosterPage(
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       ${hasRoster ? `
         ${gridTableHtml(view.grid, { editable: true, selected })}
-        <p class="legend">點格子可排上、移除或換人。</p>
+        <p class="legend">點格子可排上、移除或換人。${canDrag ? '拖曳（手機：長按再拖）上班的格子到同一個人的空白日，可直接換班。' : ''}</p>
         ${legendHtml(legendItems(view.grid, { showManual: true }))}
         <section class="panel"><h2>缺口（${view.gaps.length}）</h2>${gaps}
           <h2>違反規則（${view.violations.length}）</h2>${violations}
@@ -229,6 +247,7 @@ export function showAdminRosterPage(
     if (!view || !selected || busy) return;
     const s = selected;
     const pid = view.period.id;
+    lastMove = null;
     busy = '儲存中…';
     selected = null;
     toast = '<span class="ok">儲存中…</span>';
@@ -248,6 +267,49 @@ export function showAdminRosterPage(
     render();
   };
 
+  /** Runs the two edits of a move (or of its undo) one after the other. */
+  const applyMove = async (m: MoveSpec, undo: boolean) => {
+    if (!view || busy) return;
+    const pid = view.period.id;
+    const ops: EditOp[] = undo ? undoOps(m) : moveOps(m);
+    busy = undo ? '復原中…' : '移動中…';
+    selected = null;
+    lastMove = null;
+    toast = `<span class="ok">${busy}</span>`;
+    render();
+    const warnings: { message: string }[][] = [];
+    let done = 0;
+    try {
+      for (const op of ops) {
+        const res = await api.edit({ periodId: pid, ...op });
+        view = res.draft;
+        warnings.push(res.warnings);
+        done++;
+      }
+      const w = mergeWarnings(warnings);
+      const text = undo ? `已復原：${esc(nameOf(m.staffId))} 回到 ${mmdd(m.from.date)}` : `${esc(moveText(nameOf(m.staffId), m))}（<button class="link" data-undo-move>復原</button>）`;
+      if (!undo) lastMove = m;
+      toast = `<span class="ok">${text}</span>${w.length ? `<br><span class="over-note">違反規則（已儲存）：${w.map(esc).join('；')}</span>` : ''}`;
+    } catch (err) {
+      let extra = '';
+      if (done === 1) {
+        // The first edit went through, the second did not: put the person back.
+        const first = ops[0];
+        const back = first.from ? rollbackOp(undo ? { staffId: m.staffId, from: m.to, to: m.from } : m) : null;
+        try {
+          if (back) view = (await api.edit({ periodId: pid, ...back })).draft;
+          extra = '，已把原本的班排回去';
+        } catch {
+          extra = '，而且原本的班也沒能排回去，請檢查班表';
+        }
+      }
+      toast = `<span class="over-note">${esc((err as Error).message)}${extra}</span>`;
+      await api.draft(pid).then((d) => (view = d)).catch(() => undefined);
+    }
+    busy = '';
+    render();
+  };
+
   app.addEventListener('click', function onClick(e) {
     const target = e.target as HTMLElement;
     const td = target.closest<HTMLElement>('td[data-cell]');
@@ -255,6 +317,7 @@ export function showAdminRosterPage(
       const [shift, staffId, date] = td.dataset.cell!.split('|');
       selected = { shift: shift as ShiftCode, staffId, date };
       confirming = null;
+      lastMove = null;
       toast = '';
       render();
       return;
@@ -274,6 +337,7 @@ export function showAdminRosterPage(
     if (t.hasAttribute('data-back')) {
       app.removeEventListener('click', onClick);
       offViewport();
+      detachDrag();
       setPageCtrlPrint(null);
       document.body.classList.remove('roster');
       onDone();
@@ -282,6 +346,7 @@ export function showAdminRosterPage(
     if (t.hasAttribute('data-open-pre-leave') && onOpenPreLeave) {
       app.removeEventListener('click', onClick);
       offViewport();
+      detachDrag();
       setPageCtrlPrint(null);
       document.body.classList.remove('roster');
       onOpenPreLeave();
@@ -290,6 +355,7 @@ export function showAdminRosterPage(
     if (!view) return;
     if (t.dataset.goto) {
       periodId = t.dataset.goto;
+      lastMove = null;
       selected = null;
       notice = '';
       confirming = null;
@@ -361,6 +427,8 @@ export function showAdminRosterPage(
           : `已寄出 ${res.sent.length} 封通知${res.deferred.length ? `，${res.deferred.length} 封因今日額度用完沒寄` : ''}。`;
         return `<p class="ok">已發佈，同事現在看得到這一期班表。</p><p class="fine">${mail}</p>`;
       });
+    } else if (t.hasAttribute('data-undo-move')) {
+      if (lastMove) void applyMove(lastMove, true);
     } else if (t.hasAttribute('data-toast-close')) {
       toast = '';
       render();
