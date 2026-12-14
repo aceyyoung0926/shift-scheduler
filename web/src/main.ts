@@ -64,6 +64,7 @@ import { showPhoneBindingPage } from './phoneBindingPage';
 import { showAdminLeaveFormPage, showLeaveFormPage } from './leaveFormPage';
 import { installPullToRefresh } from './pullRefresh';
 import { setUserName, toTop, userBadge } from './ui';
+import { createTapCounter, secretTapAction } from './tapCounter';
 import { setTitleNames } from './titleNames';
 import { freshenWeek, gridKey, gridKeysFor, lastUpdatedText, weekKey } from './offline';
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
@@ -298,7 +299,7 @@ function footerHtml(): string {
         btn('data-time-bank', '預存時數'),
         btn('data-phone-binding', '打卡手機'),
         ...(v.approverId ? [btn('data-binding-approval', '手機核准')] : []),
-        ...(v.isOwner ? [btn('data-owner-away', '主管不在'), btn('data-act-as', '模擬使用者'), btn('data-appearance', '顏色與格線設定')] : []),
+        ...(v.isOwner ? [btn('data-owner-away', '主管不在'), btn('data-appearance', '顏色與格線設定')] : []),
       ]
     : [];
   // Wide screens show the stats under the grid; portrait phones open them on their own page.
@@ -619,6 +620,25 @@ async function endActing(): Promise<void> {
   await loadView();
 }
 
+// ---- hidden entry to 模擬使用者: 10 quick taps on the name at the top right ----
+
+function openActAs(): void {
+  const real = loadSession();
+  if (!real || offline || isOffline()) return;
+  openSubPage((done) => showActAsPage(app, actAsApi(real), done, (target) => beginActing(real, target)).refresh);
+}
+
+const nameTaps = createTapCounter(() => {
+  // The real (stored) session decides, not the one on screen, which is the target's while acting.
+  const action = secretTapAction(!!loadSession()?.viewer.isOwner, !!getActing());
+  if (action === 'stop-acting') void endActing();
+  else if (action === 'open-picker' && !importing) openActAs();
+});
+
+document.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('.who')) nameTaps.tap();
+});
+
 // ---- events ----
 
 function step(days: number): void {
@@ -633,7 +653,7 @@ app.addEventListener('click', (e) => {
     void tool;
     return;
   }
-  const opensPage = ['data-leave', 'data-admin-leave', 'data-pre-leave', 'data-admin-roster', 'data-import', 'data-attendance', 'data-admin-attendance', 'data-time-bank', 'data-leave-forms', 'data-admin-leave-forms', 'data-owner-away', 'data-act-as', 'data-phone-binding', 'data-binding-approval'].some(
+  const opensPage = ['data-leave', 'data-admin-leave', 'data-pre-leave', 'data-admin-roster', 'data-import', 'data-attendance', 'data-admin-attendance', 'data-time-bank', 'data-leave-forms', 'data-admin-leave-forms', 'data-owner-away', 'data-phone-binding', 'data-binding-approval'].some(
     (a) => t.hasAttribute(a),
   );
   if (opensPage && (offline || isOffline())) {
@@ -677,9 +697,6 @@ app.addEventListener('click', (e) => {
   } else if (t.hasAttribute('data-owner-away') && session) {
     const s = session;
     openSubPage((done) => showOwnerAwayPage(app, ownerAwayApi(s), done).refresh);
-  } else if (t.hasAttribute('data-act-as') && session) {
-    const s = session;
-    openSubPage((done) => showActAsPage(app, actAsApi(s), done, (target) => beginActing(s, target)).refresh);
   } else if (t.hasAttribute('data-appearance') && session) {
     const s = session;
     openSubPage((done) => showAppearancePage(app, appearanceApi(s), done).refresh);

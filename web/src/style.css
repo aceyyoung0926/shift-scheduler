@@ -320,6 +320,10 @@ body.subpage #app { padding-bottom: 24px; }
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation; /* no double-tap zoom: the name is tapped repeatedly */
 }
 
 /* leave page: status on the left, leave type chips on the right */

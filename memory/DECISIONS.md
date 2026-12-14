@@ -253,3 +253,9 @@
 - The 本期統計 column 請假 (sum of all kinds) is now 預排休 = `leaveByKind.designated` (指定休假 only), so the columns read 預排休 | 特休 | 年假 with no overlap. `StaffStats.leaveDays` was removed; screen (`web/src/stats.ts`), 統計 PNG (`printSheet.ts`) and tests all read `leaveByKind`.
 - 正規／目標 and the target rule are untouched (指定休假 still deducted per Rules 每期上班天數：扣指定休假 = 是 default; the cell stays as the owner set it).
 - Other kinds (事假, 病假 …) never appeared in this table: they live in 請假單 (年度統計), and the old 請假 total was only 指定休假＋特休＋年假. So nothing vanishes; the legend says 事假、病假等請假單不在此表. No 其他 column added. There is no CSV mirror of this table.
+
+## Hidden 模擬使用者 entry (2026-12-14)
+- The visible 「模擬使用者」 footer button is gone. Owner request: tap the name badge (`.who`, top right) 10 times in a row (gap ≤ 3 s, no visual hint) to open the existing picker; while acting, the badge shows the acted-as person and 10 taps return to the real identity.
+- Pure logic in `web/src/tapCounter.ts` (`createTapCounter` with an injected clock, `secretTapAction`); one delegated `click` listener on `document` (works for mouse and touch; `touch-action: manipulation` avoids double-tap zoom).
+- Gating uses the REAL stored session (`loadSession().viewer.isOwner`), because `session.viewer` is the target's while acting. For 店長 / 員工 the taps do nothing. This is UI only: the server still checks the real HMAC session is the 主管 on every `actAs` / `startActingAs` call; audit, no-nesting, notification suppression and phone-binding refusals are untouched.
+- The "正在以 X 身分操作" banner and its 「返回我的身分」 button stay as the visible safety exit.

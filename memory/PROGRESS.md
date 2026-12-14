@@ -350,3 +350,6 @@
 - 2026-12-14: 本期統計 now has separate 特休 and 年假 columns next to 請假 (on-screen table `web/src/stats.ts` and the 統計 PNG `buildStatsSheet`); no setupSheets needed, no server change. Branch `aceyyoung0926/own-pr-until-merge-2`.
 
 - 2026-12-14: stats 請假 column renamed 預排休 (指定休假 only; 特休／年假 separate). PR pending merge; see DECISIONS.
+
+## 2026-12-14 (hidden 模擬使用者 entry)
+- Branch `aceyyoung0926/mussel` (PR open, web only, not deployed): footer 模擬使用者 button removed; 10 quick taps on the header name open the picker (主管 only), 10 taps while acting return. Banner exit kept. Tests: tests/tapCounter.test.ts.
