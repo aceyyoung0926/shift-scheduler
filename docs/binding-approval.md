@@ -53,7 +53,7 @@ Every decision is written to AuditLog (`手機核准` / `手機退回`).
   first-or-change, request time, device summary and 核對碼, and 核准 / 退回 with a confirm tap;
   below it the recently decided ones.
 * A banner 「有 N 筆打卡手機待核准」 is pinned (sticky) at the top of the home page while N > 0, where
-  N counts the requests that approver can decide now. It opens the page.
+  N counts the requests that approver can decide now. Tapping the whole banner opens the 手機核准 page (a real button: keyboard and screen-reader accessible, ≥44px tall).
 
 ## To go live (owner)
 

@@ -300,3 +300,6 @@
 - Owner: 「統計的部份只要預排、特休總數加起來超過6就都顯示紅框」. Per person, if 預排休 + 特休 (the two column values; 年假 NOT included) is strictly greater than 6, BOTH the 預排休 and the 特休 cell get the red highlight; exactly 6 = none. 預排休 alone > 6 is a subset, so it stays covered.
 - 「紅框」 was interpreted as the SAME red cell highlight as the rule above (background fill = 異常人數文字 colour, ink via `pickInk`), applied to both cells — not a border outline. Say so if the owner meant an actual border.
 - One shared rule: `preLeaveOver(designated, special)` in `web/src/leavePalette.ts` (threshold `PRE_LEAVE_OVER_DAYS` still = 每期指定休假上限 default 6, no Rules row); used by the screen table (`web/src/stats.ts`, `td.over`) and the 統計 PNG (`preLeaveSheetCell` in printSheet.ts). Legends updated. Other columns, target calculation and Rules untouched.
+
+## Home banners open pages through data-nav (2026-12-14)
+After the footer row became the 前往 menu, the old `data-leave` / `data-binding-approval` click handlers were deleted but banners still emitted those attributes, so no banner opened anything. Banners now emit `data-nav="<NavKey>"` (mapping in `web/src/bannerHtml.ts`, tested against `navItems`). New banner targets must exist as a NavKey.

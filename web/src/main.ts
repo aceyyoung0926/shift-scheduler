@@ -64,6 +64,7 @@ import { showPhoneBindingPage } from './phoneBindingPage';
 import { showAdminLeaveFormPage, showLeaveFormPage } from './leaveFormPage';
 import { installPullToRefresh } from './pullRefresh';
 import { installToolsMenu, setNavProvider } from './toolsMenu';
+import { bannersHtml as bannersHtmlFor } from './bannerHtml';
 import { navItems, navSectionHtml, type NavKey } from './navMenu';
 import { morphLabel, setMorphProvider, setUserName, toTop, userBadge } from './ui';
 import { setTitleNames } from './titleNames';
@@ -117,38 +118,7 @@ function esc(s: string): string {
 
 // ---- screens ----
 
-const BANNER_OPENS = {
-  leave: 'data-leave',
-  adminLeave: 'data-admin-leave',
-  adminRoster: 'data-admin-roster',
-  attendance: 'data-attendance',
-  adminAttendance: 'data-admin-attendance',
-  timeBank: 'data-time-bank',
-  adminTimeBank: 'data-time-bank',
-  leaveForms: 'data-leave-forms',
-  adminLeaveForms: 'data-admin-leave-forms',
-  bindingApproval: 'data-binding-approval',
-} as const;
-
-/**
- * The reminders. 手機核准 is pinned: it sits outside the list, sticks to the top of the
- * screen while the home page scrolls, and stays until the requests are decided.
- */
-function bannersHtml(): string {
-  const pinned = banners
-    .filter((b) => b.kind === 'approval')
-    .map((b) => `<button class="banner approval pinned" ${b.opens ? BANNER_OPENS[b.opens] : ''}>${esc(b.text)} ›</button>`)
-    .join('');
-  const items = banners
-    .filter((b) => b.kind !== 'approval')
-    .map((b) =>
-      b.opens
-        ? `<button class="banner ${b.kind}" ${BANNER_OPENS[b.opens]}>${esc(b.text)} ›</button>`
-        : `<p class="banner ${b.kind}">${esc(b.text)}</p>`,
-    )
-    .join('');
-  return `<div class="banners-slot" data-banners>${pinned}<div class="banners">${items}</div></div>`;
-}
+const bannersHtml = (): string => bannersHtmlFor(banners);
 
 /** Re-fetches the banners and patches them into the current view. */
 async function loadBanners(): Promise<void> {
