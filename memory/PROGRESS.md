@@ -17,6 +17,9 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (主管 also gets the manager-addressed mails)
+- Branch `owner-gets-manager-mails` (PR open, not deployed): pending-leave digest + registration-closed notice go to one To `店長,主管` (Rules `店長 email` + `主管 email`; blank skipped, same address once); 請假單 / 出勤異常 待審核 mails go to both, one mail each. 試寄 stays 店長-only. 寄送 Email 通知 ≠ 是 still sends nothing (tests). 469 tests, `npm run check` green. To go live: `npm run deploy:gas` only; fill Rules `主管 email`.
+
 ## 2026-12-14 (role matrix: 主管 schedules + publishes, 店長 does not)
 - Branch `role-permissions-update` (PR open, not deployed): auto-schedule / re-run / publish = 主管 only; manual edit, import, leave, 預排休, 預存時數, 出勤異常代填 = 店長 and 主管. Roster page: 店長 sees no 自動排班 / 發佈 buttons (a hint line instead), 主管 sees both and can edit cells; 主管 leave page / 預存時數 no longer read-only. Matrix in plan doc §權限矩陣. `npm run check` green. To go live: Pages deploy + `npm run deploy:gas` (no new scope / tab).
 

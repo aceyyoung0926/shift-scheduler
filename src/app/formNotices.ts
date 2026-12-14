@@ -42,9 +42,13 @@ function staffRecipient(staff: Map<string, Staff>, id: string): Recipient | null
   return s?.email ? { id, name: s.name, email: s.email.trim().toLowerCase() } : null;
 }
 
-function managerRecipient(deps: Deps): Recipient | null {
-  const email = accountEmails(deps.repo.getRules()).manager;
-  return email ? { id: 'manager', name: '店長', email } : null;
+/** The 店長 and the 主管 (each one mail; one address listed twice gets one). */
+function managerRecipients(deps: Deps): Recipient[] {
+  const { manager, owner } = accountEmails(deps.repo.getRules());
+  const out: Recipient[] = [];
+  if (manager) out.push({ id: 'manager', name: '店長', email: manager });
+  if (owner && owner !== manager) out.push({ id: 'owner', name: '主管', email: owner });
+  return out;
 }
 
 /**
@@ -145,13 +149,10 @@ function substituteNotices(staff: Map<string, Staff>, form: LeaveForm, subject: 
 /** Sent or resent by the colleague, or filled in by the 店長 / 主管 (代填). */
 export function notifyLeaveFormSent(deps: Deps, viewer: Viewer, form: LeaveForm): LeaveForm {
   if (form.status === 'managerPending') {
-    const to = managerRecipient(deps);
     const name = people(deps).get(form.staffId)?.name ?? form.staffId;
-    if (to) {
-      send(deps, viewer, form, 'sent', [
-        { to, subject: `【藥局排班】${name} 的請假單待審核`, lines: [`${name} 送出請假單：${leaveText(form)}。`, '請到 App 審核。'] },
-      ]);
-    }
+    send(deps, viewer, form, 'sent', managerRecipients(deps).map((to) => (
+      { to, subject: `【藥局排班】${name} 的請假單待審核`, lines: [`${name} 送出請假單：${leaveText(form)}。`, '請到 App 審核。'] }
+    )));
   } else if (form.status === 'ownerPending' && form.managerApprovedAt === form.updatedAt) {
     // 代填: counts as approved by the 店長, so it reads like that approval.
     notifyLeaveFormDecided(deps, viewer, form, 'approve');
@@ -205,13 +206,10 @@ export function notifyLeaveFormCancelled(deps: Deps, viewer: Viewer, result: Can
 /** Sent or resent by the colleague, or filled in by the 店長 (代填 = approved). */
 export function notifyAttendanceSent(deps: Deps, viewer: Viewer, form: AttendanceForm): AttendanceForm {
   if (form.status === 'managerPending') {
-    const to = managerRecipient(deps);
     const name = people(deps).get(form.staffId)?.name ?? form.staffId;
-    if (to) {
-      send(deps, viewer, form, 'sent', [
-        { to, subject: `【藥局排班】${name} 的出勤異常申請待審核`, lines: [`${name} 送出出勤異常申請：${summarizeAttendance(form)}。`, '請到 App 審核。'] },
-      ]);
-    }
+    send(deps, viewer, form, 'sent', managerRecipients(deps).map((to) => (
+      { to, subject: `【藥局排班】${name} 的出勤異常申請待審核`, lines: [`${name} 送出出勤異常申請：${summarizeAttendance(form)}。`, '請到 App 審核。'] }
+    )));
   } else if (form.status === 'approved') {
     notifyAttendanceDecided(deps, viewer, form, 'approve');
   }
