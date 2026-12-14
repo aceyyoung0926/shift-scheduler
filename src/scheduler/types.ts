@@ -28,6 +28,17 @@ export interface SchedulerRules {
   targetDaysPerWeek: number;
   /** Most people (藥師 + 助理, sign-ups included) on one late shift (hard in the scheduler, a violation when broken); absent = no ceiling. */
   lateShiftCap?: number;
+  /**
+   * 每期上班天數 for this period (already scaled to its length): each person works exactly this many regular
+   * (non-overtime-day) days less their 特休／年假 days. Hard: never more (the scheduler), and the checker reports
+   * more or fewer. Absent = no per-period rule. 加班 days are on top and never count.
+   */
+  periodDays?: number;
+  /**
+   * Fewest regular days in a week (soft, with the week limit as the top of the band): a week may run from
+   * target − (targetDaysPerWeek − minDaysPerWeek) up to the limit; the period total is what is hard. Absent = no band.
+   */
+  minDaysPerWeek?: number;
 }
 
 export interface SchedulerInput {
@@ -75,10 +86,14 @@ export type Flag =
  * always outweighs every later one.
  */
 export interface Score {
+  /** 0. Sum over people of |regular days worked − 每期上班天數 target|; ranks above the minimum headcount. */
+  totalDeviation: number;
   /** 1. People missing below each shift's minimum. */
   missingTotal: number;
   /** 2. Late shift followed by an early shift the next day. */
   lateThenEarly: number;
+  /** 2b. Person-weeks below the flexible weekly band (target − slack), in days short. */
+  weekOutOfBand: number;
   /** 3. Sum over people and weeks of |days worked − target|. */
   weekDeviation: number;
   /** 4. People missing below each shift's ideal headcount. */
@@ -90,7 +105,9 @@ export interface Score {
 }
 
 export const SCORE_ORDER: readonly (keyof Score)[] = [
+  'totalDeviation',
   'missingTotal',
+  'weekOutOfBand',
   'lateThenEarly',
   'weekDeviation',
   'idealShortfall',
@@ -119,7 +136,13 @@ export type HardRule =
   /** An overtime-day shift the person did not sign up for. */
   | 'notSignedUp'
   /** More people on one late shift than the 晚班人數上限 (a day-level finding: staffId is empty). */
-  | 'lateOverCap';
+  | 'lateOverCap'
+  /** More regular days than the person's 每期上班天數 target (reported on the day that goes over). */
+  | 'periodDaysOver'
+  /** Fewer regular days than the target (a person-level finding: dated the last day of the period). */
+  | 'periodDaysUnder'
+  /** Fewer regular days in a week than the flexible lower bound (dated the last day of that week). */
+  | 'weekDaysUnder';
 
 export interface Violation {
   rule: HardRule;

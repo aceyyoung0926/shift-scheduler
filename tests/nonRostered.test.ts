@@ -87,7 +87,8 @@ describe('參與排班 = 否 account (s13-shaped row next to normal staff)', () 
       expect(s.counts.every((c) => c.pharmacist + c.assistant <= 5)).toBe(true);
     }
     expect(d.staff.map((s) => s.id)).not.toContain('s13');
-    expect(d.violations).toEqual([]);
+    // Two pharmacists cannot fill every pharmacist shift, so the per-period / per-week count findings are expected here.
+    expect(d.violations.filter((v) => !/^(periodDays|weekDays)/.test(v.rule))).toEqual([]);
   });
 
   it('refuses a manual placement on the server, and a rewrite keeps hidden rows', () => {

@@ -248,3 +248,15 @@ describe('晚班人數上限', () => {
     expect(buildSchedulerInput(bad.deps, p).rules.lateShiftCap).toBe(4);
   });
 });
+
+describe('每期上班天數 does not limit 加班', () => {
+  it('a person whose regular days are already at the target can still sign up (加班 is on top)', () => {
+    const { signup, deps } = setup('2026-12-08T09:00:00+08:00');
+    // The scheduler input a person with 30 regular days would be scheduled under carries the per-period rule …
+    const input = buildSchedulerInput(deps, { id: '2027-01-11', startDate: '2027-01-11', endDate: '2027-02-21', status: 'scheduling' });
+    expect(input.rules.periodDays).toBe(30);
+    // … and the sign-up is accepted regardless.
+    expect(code(signup('a1', NY1, 'early'))).toBe('OK');
+    expect(code(signup('a1', NY2, 'early'))).toBe('OK');
+  });
+});

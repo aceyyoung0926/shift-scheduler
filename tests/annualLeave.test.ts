@@ -256,3 +256,23 @@ describe('年假 line on the 預排休 rows', () => {
     expect(annualTotals([{ annual: a(2, 1, 0) }, { annual: a(2, 0, 2) }, { annual: a(1, 3, 0) }])).toEqual({ remaining: 5, placed: 6, waiting: 1 });
   });
 });
+
+describe('自動分配年假 and 每期上班天數 (exact total)', () => {
+  it('the auto-placed 年假 lowers each person\'s target by the days it removes: regular days = 30 − 年假, no per-period finding', () => {
+    const { run, repo, leaves_ } = setup([], [], { '預設剩餘年假天數': '2' });
+    const draft = run();
+    const auto = leaves_().filter((l) => l.auto && l.type === 'annual' && l.status !== 'cancelled');
+    expect(auto.length).toBeGreaterThan(0);
+    const rostered = STAFF.filter((s) => s.rostered !== false);
+    let checked = 0;
+    for (const s of rostered) {
+      const placed = auto.filter((l) => l.staffId === s.id).length;
+      const days = new Set(repo.listRoster(NEXT, '2027-02-21').filter((e) => e.staffId === s.id).map((e) => e.date)).size;
+      // Pharmacists / assistants with the plan's thin small team may not reach the target; those show up as findings, not silently.
+      const finding = draft.violations.some((v) => v.staffId === s.id && v.rule === 'periodDaysUnder');
+      if (!finding) { expect(days, s.id).toBe(30 - placed); checked++; }
+      expect(draft.violations.some((v) => v.staffId === s.id && v.rule === 'periodDaysOver')).toBe(false);
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+});

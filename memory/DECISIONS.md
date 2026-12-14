@@ -212,6 +212,13 @@
 - Existing Roster / Unavailable / OvertimeSignups rows of such an account are never deleted: rosterAdmin's `hiddenRoster` carries them through auto-schedule and manual-edit rewrites.
 - Why not a repo-level filter: the account must keep working in leave and form flows, so only roster-shaped readers filter.
 
+## 2026-12-14 — 每期上班天數 (exact per-person period total)
+- Target definition lives in `RosterState.periodTarget`: `periodDays` (rule scaled by period length, `periodWorkDays`) − days of 特休／年假 on non-overtime days (same definition as the weekly target and the stats legend; 指定休假 does not lower it), never above the regular days the person could work at all. 加班 days are not counted anywhere in it (`countsTowardPeriod`); the stats `regularDays` uses the same rule. Computed from the final leave entries, so auto-placed 年假 (other branch) lower it automatically.
+- Priority: totalDeviation > missingTotal (缺口) > weekOutOfBand > lateThenEarly > weekDeviation > ... The ceiling is a hard blocker so the constructive pass cannot exceed it; `topUpPeriodDays` raises everyone to the target before local search; `improve` swaps adds for relocations so totals stay exact. If a person cannot reach the target (no legal slot) it shows as `periodDaysUnder` in 違規.
+- `SchedulerRules.periodDays` / `minDaysPerWeek` are optional: absent = old behaviour (existing fixtures and tests unchanged). Weekly Flag `weekDays` is only emitted below the band when `minDaysPerWeek` is set.
+- Pitfall: with exact totals a small test team (e.g. 3 pharmacists, 84 shifts) is over-supplied, so everyone works every spare day; tests that assumed spare people had to pick a day with a free person.
+- `tests/scheduler/schedule.test.ts` asserts a 5 s wall-clock budget (baseline ≈ 4.3 s alone); it flakes on a loaded machine, unrelated to this change.
+
 ## 2026-12-14 — 剩餘年假天數 + 自動排年假
 - Owner's first wording was 「年假配額」 (a number the 主管 gives); the same day it became 「剩餘年假天數」: per person per period, DEFAULT 2 (Rules `預設剩餘年假天數`, missing AnnualQuota row = default, stored 0 = off). to_place = max(0, remaining − manual 年假 in the period); manual = LeaveRequests annual rows with blocking status and no `auto`. Manual > remaining only warns.
 - Storage: new tab `AnnualQuota` (期別/人員/天數, written with `replacePeriodAnnualQuota`); LeaveRequests got a last column `來源` (`自動分配年假` = `LeaveRequest.auto`). **Deploy order: run setupSheets before `deploy:gas`** — without the 來源 column the adapter silently drops the flag and auto rows would read as manual ones (then never be replaced). Old tabs without the column read fine.

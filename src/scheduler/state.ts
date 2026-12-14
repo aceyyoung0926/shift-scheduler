@@ -22,9 +22,14 @@ export class RosterState {
   readonly specialByDate: Map<IsoDate, SpecialDay>;
   private readonly signedUp = new Set<string>(); // date/staffId/shift
   private readonly needs = new Map<string, SlotNeed>(); // date/shift/role
+  private readonly dateSet: Set<IsoDate>;
+  /** staffId -> regular (non-overtime-day) days worked in the period. */
+  private readonly regular = new Map<string, number>();
+  private readonly targets = new Map<string, number | null>();
 
   constructor(readonly input: SchedulerInput) {
     this.dates = datesFrom(input.startDate, input.days);
+    this.dateSet = new Set(this.dates);
     this.staffById = new Map(input.staff.map((s) => [s.id, s]));
     for (const l of input.leaves) {
       if (EFFECTIVE_LEAVE.includes(l.status)) this.leave.set(`${l.date}/${l.staffId}`, l.type);
@@ -39,7 +44,14 @@ export class RosterState {
 
   private mark(staffId: string, date: IsoDate, shift: ShiftCode): void {
     if (!this.worked.has(staffId)) this.worked.set(staffId, new Map());
-    this.worked.get(staffId)!.set(date, shift);
+    const days = this.worked.get(staffId)!;
+    if (this.input.rules.periodDays !== undefined && !days.has(date) && this.countsTowardPeriod(date)) this.regular.set(staffId, (this.regular.get(staffId) ?? 0) + 1);
+    days.set(date, shift);
+  }
+
+  /** A day of this period that is not an overtime day: the days 每期上班天數 counts. */
+  private countsTowardPeriod(date: IsoDate): boolean {
+    return this.dateSet.has(date) && !this.isOvertimeDay(date);
   }
 
   /** Headcount of a shift and role on a date, special days applied. */
@@ -92,7 +104,41 @@ export class RosterState {
   }
 
   unassign(a: Assignment): void {
-    this.worked.get(a.staffId)?.delete(a.date);
+    if (this.worked.get(a.staffId)?.delete(a.date) && this.input.rules.periodDays !== undefined && this.countsTowardPeriod(a.date)) {
+      this.regular.set(a.staffId, (this.regular.get(a.staffId) ?? 1) - 1);
+    }
+  }
+
+  /** Regular (non-overtime) days the person works in this period so far. */
+  regularDays(staffId: string): number {
+    return this.regular.get(staffId) ?? 0;
+  }
+
+  /**
+   * The person's 每期上班天數 target: the rule less their 特休／年假 days (指定休假 does not lower it), never
+   * more than the regular days they could work at all. Null when the input sets no per-period rule.
+   */
+  periodTarget(staffId: string): number | null {
+    const base = this.input.rules.periodDays;
+    if (base === undefined) return null;
+    let t = this.targets.get(staffId);
+    if (t === undefined) {
+      const days = this.dates.filter((d) => !this.isOvertimeDay(d));
+      const paid = days.filter((d) => {
+        const kind = this.leaveOn(staffId, d);
+        return kind === 'special' || kind === 'annual';
+      }).length;
+      const available = days.filter((d) => this.isAvailableDay(staffId, d)).length;
+      t = Math.max(0, Math.min(base - paid, available));
+      this.targets.set(staffId, t);
+    }
+    return t;
+  }
+
+  /** Is the person still short of their target (room for one more regular day)? */
+  belowPeriodTarget(staffId: string): boolean {
+    const t = this.periodTarget(staffId);
+    return t !== null && this.regularDays(staffId) < t;
   }
 
   /** Days worked in the Monday–Sunday week containing `date`. */
@@ -143,6 +189,10 @@ export class RosterState {
     if (already && !bothSignedUp) out.push('twoShiftsInADay');
     const weekAfter = this.daysInWeek(staffId, date) + (already ? 0 : 1);
     if (weekAfter > this.input.rules.maxDaysPerWeek) out.push('tooManyDaysInWeek');
+    const target = this.periodTarget(staffId);
+    if (target !== null && !already && this.countsTowardPeriod(date) && this.regularDays(staffId) + 1 > target) {
+      out.push('periodDaysOver');
+    }
     if (this.streakThrough(staffId, date) > this.input.rules.maxConsecutiveDays) {
       out.push('tooManyConsecutiveDays');
     }

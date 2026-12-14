@@ -216,11 +216,13 @@ describe('buildStatsSheet', () => {
     expect(st.tables).toHaveLength(1);
     expect(st.title).toContain('本期統計');
     const ming = texts(st.tables[0], '王小明');
-    // 6 weeks, total, early, weekend, holiday, overtime.
-    expect(ming).toHaveLength(11);
+    // 6 weeks, total, 正規／目標, 請假, early, weekend, holiday, overtime.
+    expect(ming).toHaveLength(13);
     expect(ming[0]).toBe('1');
     expect(ming[6]).toBe('1');
-    expect(ming[7]).toBe('1');
+    expect(ming[7]).toMatch(/^1／\d+$/);
+    expect(ming[8]).toMatch(/^\d+$/);
+    expect(ming[9]).toBe('1');
     expect(st.baseName).toBe('統計-全部-2027-01-11_2027-02-21');
     expect(sheet().baseName).toBe('班表-全部-2027-01-11_2027-02-21');
   });

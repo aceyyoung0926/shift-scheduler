@@ -15,7 +15,9 @@ export const RULE_DEFAULTS = {
   '每日休假上限：藥師': 1,
   '每日休假上限：助理平日': 2,
   '每日休假上限：助理週末': 3,
+  '每期上班天數': 30,
   '每週上班目標': 5,
+  '每週上班下限': 4,
   '每週上班上限': 6,
   '連續上班上限': 6,
   '寄送 Email 通知': '否',
@@ -67,7 +69,9 @@ export const RULE_NOTES: Record<RuleName, string> = {
   '每日休假上限：藥師': '同一天最多幾位藥師休假（含特休、年假）',
   '每日休假上限：助理平日': '平日同一天最多幾位助理休假',
   '每日休假上限：助理週末': '週六日同一天最多幾位助理休假',
+  '每期上班天數': '六週（42 天）一期，每人要上的正規班天數（硬規則：不多排、不少排）；實際＝這個數字扣掉本期特休、年假天數。加班日不算在內，可以超過。期別不是 42 天時按週數換算（5 天 × 週數）。正整數',
   '每週上班目標': '排班時每人每週目標天數（扣特休、年假）',
+  '每週上班下限': '每週正規班最少幾天（彈性範圍下限；上限＝每週上班上限）。每週在下限～上限之間可彈性調整，以每期上班天數為準；特休、年假的週同步降低。整數 0 ～ 每週上班目標',
   '每週上班上限': '每週最多上幾天',
   '連續上班上限': '最多連續上幾天（跨期也算）',
   '寄送 Email 通知': '「是」才真的寄信；其他值只記錄會寄什麼（試跑）',
@@ -127,6 +131,25 @@ export function loadRules(repo: Repository): Rules {
 export function lateShiftCap(rules: Rules): number {
   const v = rules.num('晚班人數上限');
   return Number.isInteger(v) && v >= 1 ? v : RULE_DEFAULTS['晚班人數上限'];
+}
+
+/**
+ * 每期上班天數 for a period of `days` days: the rule's value is for six weeks (42 days) and scales with the
+ * number of weeks (5 × weeks by default). A bad value (not a positive whole number) falls back to the default,
+ * so a typo in the sheet can never lift the rule.
+ */
+export function periodWorkDays(rules: Rules, days: number): number {
+  const v = rules.num('每期上班天數');
+  const base = Number.isInteger(v) && v >= 1 ? v : RULE_DEFAULTS['每期上班天數'];
+  return Math.round((base * days) / 42);
+}
+
+/** 每週上班下限: a whole number from 0 to the weekly target, otherwise the default (capped at the target). */
+export function weekMinDays(rules: Rules): number {
+  const v = rules.num('每週上班下限');
+  const target = rules.num('每週上班目標');
+  const base = Number.isInteger(v) && v >= 0 ? v : RULE_DEFAULTS['每週上班下限'];
+  return Math.min(base, target);
 }
 
 /** 預設剩餘年假天數: a non-negative whole number, otherwise the default. */

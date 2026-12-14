@@ -63,7 +63,7 @@ export function showAdminRosterPage(
     const weeks = flags.filter((f): f is Extract<Flag, { kind: 'weekDays' }> => f.kind === 'weekDays');
     const byPerson = new Map<string, string[]>();
     for (const w of weeks) {
-      byPerson.set(w.staffId, [...(byPerson.get(w.staffId) ?? []), `${mmdd(w.weekStart)} 週 ${w.days} 天（目標 ${w.target}）`]);
+      byPerson.set(w.staffId, [...(byPerson.get(w.staffId) ?? []), `${mmdd(w.weekStart)} 週 ${w.days} 天（目標 ${w.target}，低於彈性下限）`]);
     }
     return [
       ...lte.map((f) => `<li>${esc(nameOf(f.staffId))}：${mdw(f.date)} 晚班隔天接早班</li>`),

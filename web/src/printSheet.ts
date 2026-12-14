@@ -290,6 +290,13 @@ export function rowHeightForPage(grid: PeriodGrid, paper: Paper): number {
   return rowHeightFor((rowHeight) => buildRosterSheet(grid, { draft: false, printedAt: '', rowHeight }), personRows(grid), paper);
 }
 
+/** 正規／目標 cell of the stats picture, coloured like the week cells (fewer = red, more = orange). */
+function targetSheetCell(r: NonNullable<PeriodGrid['stats']>['rows'][number]): SheetCell {
+  if (r.targetDays == null) return { text: '–', color: INK };
+  const mark = r.totalMark === 'low' ? LOW : r.totalMark === 'high' ? HIGH : null;
+  return { text: `${r.regularDays}／${r.targetDays}`, fill: mark?.fill, color: mark?.color ?? INK, bold: !!mark };
+}
+
 /** The 本期統計 picture on its own (image 2). Null for a grid cached before the stats existed. */
 export function buildStatsSheet(grid: PeriodGrid, opts: Pick<SheetOptions, 'draft' | 'printedAt'>): PrintSheet | null {
   if (!grid.stats) return null;
@@ -297,7 +304,7 @@ export function buildStatsSheet(grid: PeriodGrid, opts: Pick<SheetOptions, 'draf
   const rowH = 28;
   const bodyFont = 16;
   const smallFont = 13;
-  const cols = ['總天數', '早班', '週末', '國定\n假日', '加班'];
+  const cols = ['總天數', '正規\n／目標', '請假', '早班', '週末', '國定\n假日', '加班'];
   const widths = [90, ...weeks.map(() => 64), ...cols.map(() => 62)];
   const head: SheetCell[] = [
     { text: '', fill: HEAD_FILL },
@@ -316,6 +323,8 @@ export function buildStatsSheet(grid: PeriodGrid, opts: Pick<SheetOptions, 'draf
           return { text: String(w.days), fill: mark?.fill, color: mark?.color ?? INK, bold: !!mark };
         }),
         { text: String(r.totalDays), bold: true, color: INK },
+        targetSheetCell(r),
+        { text: String(r.leaveDays ?? '–'), color: INK },
         ...[r.earlyShifts, r.weekendDays, r.holidayDays, r.overtimeDays].map((v) => ({ text: String(v), color: INK })),
       ],
     })),
@@ -323,8 +332,10 @@ export function buildStatsSheet(grid: PeriodGrid, opts: Pick<SheetOptions, 'draf
   const tableW = sum(widths);
   const legend = wrapLegend(
     [
-      { label: '低於每週目標（目標＝每週目標扣掉特休、年假）', swatch: { fill: LOW.fill } },
+      { label: '低於每週彈性下限（每週 4–6 天可彈性調整、以每期總天數為準）', swatch: { fill: LOW.fill } },
       { label: '達每週上限', swatch: { fill: HIGH.fill } },
+      { label: '正規／目標：本期正規班天數對每期上班天數扣特休、年假（紅＝少、橘＝多）' },
+      { label: '請假＝指定休假＋特休＋年假' },
       { label: '每週天數含加班日' },
       { label: '週末不含國定假日與加班日' },
     ],

@@ -1,5 +1,5 @@
 import { addDays } from '../domain/dates';
-import type { IsoDate } from '../domain/types';
+import type { IsoDate, ShiftCode } from '../domain/types';
 import { Board, ROLES, SHIFTS, type Slot } from './board';
 import { DEFAULT_IMPROVE, improve, type ImproveOptions } from './improve';
 import { evaluate, scoringContext, softFlags } from './score';
@@ -84,7 +84,7 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
     const role = state.staffById.get(a.staffId)!.role;
     return board.count(a.date, a.shift, role) > state.need(a.date, a.shift, role).min;
   };
-  const RELIEVABLE = new Set(['tooManyDaysInWeek', 'tooManyConsecutiveDays', 'twoShiftsInADay']);
+  const RELIEVABLE = new Set(['tooManyDaysInWeek', 'tooManyConsecutiveDays', 'twoShiftsInADay', 'periodDaysOver']);
   for (let round = 0; round < 3; round++) {
     let progress = false;
     for (const date of state.dates) {
@@ -128,10 +128,47 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
     return false;
   }
 
+  // 2b. 每期上班天數: everyone is brought up to their exact target (the ceiling was kept all along).
+  topUpPeriodDays(state, board, random);
+
   // 3. Soft rules.
   const ctx = scoringContext(state);
   improve(state, board, ctx, random, { ...DEFAULT_IMPROVE, ...options });
 
   // 4. Report.
   return { assignments: board.assignments(), gaps: gapsOf(board), flags: softFlags(state, ctx), score: evaluate(state, board, ctx) };
+}
+
+/**
+ * Brings every person who is below their 每期上班天數 target up to it, one day per person per round, each day on
+ * the slot furthest below its ideal headcount (past the ideal only when nothing else is open). Only hard-rule
+ * legal slots are used; someone with no legal slot left stays short and shows up as a violation.
+ */
+export function topUpPeriodDays(state: RosterState, board: Board, random: () => number): void {
+  const staff = state.input.staff.filter((s) => state.periodTarget(s.id) !== null);
+  for (let progress = true; progress; ) {
+    progress = false;
+    for (const s of staff) {
+      if (!state.belowPeriodTarget(s.id)) continue;
+      let best: { date: IsoDate; shift: ShiftCode; c: number } | null = null;
+      for (const date of state.dates) {
+        if (state.isOvertimeDay(date)) continue;
+        for (const shift of SHIFTS) {
+          if (!board.hasRoom(date, shift) || !state.canAssign(s.id, date, shift)) continue;
+          const need = state.need(date, shift, s.role);
+          const have = board.count(date, shift, s.role);
+          if (have >= need.cap) continue;
+          let c = (have - (have < need.min ? need.min : need.ideal)) * 5 + state.daysInWeek(s.id, date) * 10 + state.streakBefore(s.id, date) * 4;
+          if (shift === 'early' && state.shiftOn(s.id, addDays(date, -1)) === 'late') c += 1000;
+          if (s.allowedShifts.length > 1) c += 1;
+          c += random();
+          if (!best || c < best.c) best = { date, shift, c };
+        }
+      }
+      if (best) {
+        board.add({ date: best.date, shift: best.shift, staffId: s.id });
+        progress = true;
+      }
+    }
+  }
 }
