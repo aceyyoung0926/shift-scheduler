@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GridCell, PeriodGrid } from '../src/app/getPeriodGrid';
-import { canDragRoster, canPickUp, checkDrop, dropTargets, mergeWarnings, moveOps, moveText, rollbackOp, undoOps } from '../web/src/rosterMove';
+import { canDragRoster, canPickUp, checkDrop, dropTargets, moveText } from '../web/src/rosterMove';
 
 const dates = ['2027-01-18', '2027-01-19', '2027-01-20', '2027-01-21', '2027-01-22'];
 const row = (staffId: string, cells: GridCell[]) => ({ staffId, name: staffId, shortName: staffId, role: 'pharmacist' as const, isMe: false, cells });
@@ -61,23 +61,9 @@ describe('roster drag move', () => {
     );
   });
 
-  it('move = remove at A then add at B; undo is the inverse', () => {
-    const m = { staffId: 'li', from: A, to: { date: dates[2], shift: 'early' as const } };
-    expect(moveOps(m)).toEqual([
-      { date: dates[0], shift: 'early', from: 'li' },
-      { date: dates[2], shift: 'early', to: 'li' },
-    ]);
-    expect(undoOps(m)).toEqual([
-      { date: dates[2], shift: 'early', from: 'li' },
-      { date: dates[0], shift: 'early', to: 'li' },
-    ]);
-    expect(rollbackOp(m)).toEqual({ date: dates[0], shift: 'early', to: 'li' });
-  });
-
   it('texts and warnings', () => {
     const m = { from: A, to: { date: dates[2], shift: 'early' as const } };
     expect(moveText('李', m)).toBe('已把 李 的 1/18 早班 移到 1/20');
     expect(moveText('李', { from: A, to: { date: dates[0], shift: 'late' } })).toBe('已把 李 的 1/18 早班 移到 1/18 晚班');
-    expect(mergeWarnings([[{ message: 'a' }], [{ message: 'a' }, { message: 'b' }]])).toEqual(['a', 'b']);
   });
 });

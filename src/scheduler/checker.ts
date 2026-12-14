@@ -105,3 +105,13 @@ function weekDaysUnder(state: RosterState, sorted: Assignment[]): Violation[] {
   }
   return out;
 }
+
+/** A per-period count finding is told apart by its message (it carries the counts), so a further change warns again. */
+export const violationKey = (v: Violation): string =>
+  `${v.rule}/${v.date}/${v.staffId}/${v.shift ?? ''}${v.rule === 'periodDaysUnder' || v.rule === 'weekDaysUnder' ? `/${v.message}` : ''}`;
+
+/** The violations in `after` that `before` did not already have (what a change introduced). */
+export function newViolations(before: Violation[], after: Violation[]): Violation[] {
+  const seen = new Set(before.map(violationKey));
+  return [...new Map(after.filter((v) => !seen.has(violationKey(v))).map((v) => [violationKey(v), v])).values()];
+}

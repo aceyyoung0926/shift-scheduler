@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   FakeIdentityVerifier,
   FixedClock,
@@ -15,7 +15,9 @@ import { defaultRequirementRows, loadRequirements } from '../src/app/requirement
 import {
   autoSchedule,
   buildSchedulerInput,
+  applyRosterChanges,
   editRoster,
+  editRosterLite,
   getDraft,
   publishRoster,
   type DraftView,
@@ -503,5 +505,115 @@ describe('補班 (預存時數)', () => {
     const workedDays = new Set(week.me!.shifts.filter((s) => !s.makeup).map((s) => s.date)).size;
     expect(week.me!.days).toBe(workedDays);
     expect(week.me!.shifts.filter((s) => s.date === date)).toEqual([expect.objectContaining({ makeup: true })]);
+  });
+});
+
+
+describe('applyRosterChanges (staged drag-and-drop batch)', () => {
+  /** A scheduled early/late slot of p1 plus a day p1 does not work at all. */
+  function moveOfP1(repo: InMemoryRepository) {
+    const roster = repo.listRoster(NEXT, '2027-02-21').filter((e) => e.staffId === 'p1');
+    const from = roster[0];
+    const free = Array.from({ length: 42 }, (_, i) => addDays(NEXT, i)).find((d) => !roster.some((e) => e.date === d))!;
+    return { from, to: { date: free, shift: from.shift } };
+  }
+  const opsOf = (m: ReturnType<typeof moveOfP1>) => [
+    { date: m.from.date, shift: m.from.shift, from: 'p1' },
+    { date: m.to.date, shift: m.to.shift, to: 'p1' },
+  ];
+  const rows = (repo: InMemoryRepository) =>
+    repo.listRoster(NEXT, '2027-02-21').map((e) => `${e.date}|${e.shift}|${e.staffId}|${e.source}`).sort();
+
+  it('gives the same roster as remove + add through editRoster, with ONE audit entry and a full set of touched cells', () => {
+    const a = setup();
+    autoSchedule(a.deps, manager, undefined, FAST);
+    const b = setup();
+    autoSchedule(b.deps, manager, undefined, FAST);
+    const m = moveOfP1(a.repo);
+    const auditsBefore = a.repo.listAudit().length;
+
+    const res = applyRosterChanges(a.deps, manager, { ops: opsOf(m) });
+    for (const op of opsOf(m)) editRoster(b.deps, manager, op);
+
+    expect(rows(a.repo)).toEqual(rows(b.repo));
+    expect(a.repo.listAudit().length).toBe(auditsBefore + 1);
+    expect(b.repo.listAudit().length).toBe(auditsBefore + 2);
+    expect(a.repo.listAudit().at(-1)).toMatchObject({ actor: manager.email, action: '手動調整' });
+    expect(a.repo.listAudit().at(-1)!.detail).toContain(m.from.date);
+    expect(res.cells).toEqual([
+      expect.objectContaining({ staffId: 'p1', date: m.from.date, cell: { kind: 'off' } }),
+      expect.objectContaining({ staffId: 'p1', date: m.to.date, cell: expect.objectContaining({ kind: 'on', manual: expect.any(Object) }) }),
+    ]);
+    // The moved slot is a manual one, like an edit-bar change.
+    expect(a.repo.listRoster(NEXT, '2027-02-21').find((e) => e.staffId === 'p1' && e.date === m.to.date)).toMatchObject({ source: 'manual' });
+  });
+
+  it('is all or nothing: a failing step writes nothing and names the step', () => {
+    const { deps, repo } = setup();
+    autoSchedule(deps, manager, undefined, FAST);
+    const m = moveOfP1(repo);
+    const before = rows(repo);
+    const audits = repo.listAudit().length;
+    // step 3 removes someone who is not on that slot
+    const ops = [...opsOf(m), { date: m.to.date, shift: m.to.shift === 'early' ? 'late' : 'early', from: 'p1' }];
+    expect(() => applyRosterChanges(deps, manager, { ops })).toThrow(/第 3 項/);
+    expect(rows(repo)).toEqual(before);
+    expect(repo.listAudit().length).toBe(audits);
+    expect(() => applyRosterChanges(deps, manager, { ops: [] })).toThrow();
+    expect(() => applyRosterChanges(deps, manager, { ops: [{ date: '2030-01-01', shift: 'early', from: 'p1' }] })).toThrow(/第 1 項/);
+    expect(rows(repo)).toEqual(before);
+  });
+
+  it('writes the roster once for the whole batch (one rewrite, however many moves)', () => {
+    const { deps, repo } = setup();
+    autoSchedule(deps, manager, undefined, FAST);
+    const spy = vi.spyOn(repo, 'replacePeriodRoster');
+    const m = moveOfP1(repo);
+    applyRosterChanges(deps, manager, { ops: opsOf(m) });
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports what the batch introduced as warnings and still saves', () => {
+    const { deps, repo } = setup();
+    autoSchedule(deps, manager, undefined, FAST);
+    const m = moveOfP1(repo);
+    // remove only: p1 drops below the period total
+    const res = applyRosterChanges(deps, manager, { ops: [opsOf(m)[0]] });
+    expect(res.warnings.length).toBeGreaterThan(0);
+    expect(repo.listRoster(NEXT, '2027-02-21').some((e) => e.staffId === 'p1' && e.date === m.from.date && e.shift === m.from.shift)).toBe(false);
+  });
+
+  it('logs 修改已發佈班表 on a published period', () => {
+    const roster: RosterEntry[] = [{ periodId: CUR, date: CUR, shift: 'early', staffId: 'p1', source: 'import' }];
+    const { deps, repo } = setup({ roster });
+    applyRosterChanges(deps, manager, { periodId: CUR, ops: [{ date: CUR, shift: 'early', from: 'p1' }, { date: addDays(CUR, 1), shift: 'early', to: 'p1' }] });
+    expect(repo.listAudit().at(-1)).toMatchObject({ action: '修改已發佈班表' });
+  });
+
+  it('is open to the 店長 and the 主管 only, and refused while acting as a colleague', () => {
+    const { deps, repo, call } = setup();
+    autoSchedule(deps, manager, undefined, FAST);
+    const m = moveOfP1(repo);
+    const params = { ops: JSON.stringify(opsOf(m)) };
+    const before = rows(repo);
+    expect(call('p1@example.com', 'adminApplyRosterChanges', params).ok).toBe(false);
+    expect(rows(repo)).toEqual(before);
+    expect(call(owner.email, 'adminApplyRosterChanges', { ...params, actAs: 'p2' })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    expect(rows(repo)).toEqual(before);
+    expect(call(owner.email, 'adminApplyRosterChanges', { ops: 'nope' })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+    expect((data(call(manager.email, 'adminApplyRosterChanges', params)) as { cells: unknown[] }).cells).toHaveLength(2);
+    expect(rows(repo)).not.toEqual(before);
+  });
+
+  it('a lite manual edit answers with the touched cells instead of the whole draft', () => {
+    const { deps, repo, call } = setup();
+    autoSchedule(deps, manager, undefined, FAST);
+    const m = moveOfP1(repo);
+    const lite = editRosterLite(deps, manager, { date: m.from.date, shift: m.from.shift, from: 'p1' });
+    expect(lite).not.toHaveProperty('draft');
+    expect(lite.cells).toEqual([expect.objectContaining({ staffId: 'p1', date: m.from.date, cell: { kind: 'off' } })]);
+    const res = data(call(manager.email, 'adminEditRoster', { lite: 'yes', date: m.from.date, shift: m.from.shift, to: 'p1' }));
+    expect(res).toHaveProperty('cells');
+    expect(res).not.toHaveProperty('draft');
   });
 });

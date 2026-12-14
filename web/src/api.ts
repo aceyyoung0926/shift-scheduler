@@ -17,7 +17,7 @@ import type { BatchResult, DayEntry, RegistrationView } from '../../src/app/leav
 import type { LeaveOverview } from '../../src/app/leaveAdmin';
 import type { PreLeaveCell, PreLeaveMark, PreLeaveOvertime, PreLeaveView } from '../../src/app/preLeave';
 import type { AnnualFillPlan, AnnualFillResult, AnnualRow } from '../../src/app/annualLeave';
-import type { DraftView, EditResult, PublishResult } from '../../src/app/rosterAdmin';
+import type { ChangeOp, ChangesResult, DraftView, EditResult, LiteEditResult, PublishResult } from '../../src/app/rosterAdmin';
 import type { WeekRoster } from '../../src/app/getWeekRoster';
 import type { YearStats } from '../../src/app/yearStats';
 import type { AttendanceAdminView, AttendanceView, DayShift } from '../../src/app/attendance';
@@ -286,8 +286,12 @@ export const preLeaveApi = (session: Session) => ({
 export const adminRosterApi = (session: Session) => ({
   draft: (periodId?: string) => call<DraftView>({ action: 'adminDraft', token: session.token, periodId }),
   autoSchedule: (periodId: string) => call<DraftView>({ action: 'adminAutoSchedule', token: session.token, periodId }),
+  // lite: only the touched cells come back (an older server ignores it and sends the whole draft).
   edit: (p: { periodId: string; date: string; shift: ShiftCode; from?: string; to?: string; makeup?: 'yes' }) =>
-    call<EditResult>({ action: 'adminEditRoster', token: session.token, ...p }),
+    call<EditResult | LiteEditResult>({ action: 'adminEditRoster', token: session.token, lite: 'yes', ...p }),
+  // The staged drag-and-drop moves in one request (all or nothing).
+  applyChanges: (periodId: string, ops: ChangeOp[]) =>
+    call<ChangesResult>({ action: 'adminApplyRosterChanges', token: session.token, periodId, ops: JSON.stringify(ops) }),
   publish: (periodId: string) => call<PublishResult>({ action: 'adminPublishRoster', token: session.token, periodId }),
   annualPreview: (periodId: string) => call<AnnualFillPlan>({ action: 'adminAnnualFillPreview', token: session.token, periodId }),
   fillAnnual: (periodId: string, fill: Record<string, number>) =>

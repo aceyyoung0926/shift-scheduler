@@ -1,5 +1,5 @@
 import type { AnnualFillPlan, AnnualFillResult } from '../../src/app/annualLeave';
-import type { DraftView, EditResult, PublishResult } from '../../src/app/rosterAdmin';
+import type { ChangeOp, ChangesResult, DraftView, EditResult, LiteEditResult, PublishResult } from '../../src/app/rosterAdmin';
 import { weekdayIndex } from '../../src/domain/dates';
 import type { PeriodStatus, ShiftCode } from '../../src/domain/types';
 import type { Flag, Violation } from '../../src/scheduler/types';
@@ -7,9 +7,11 @@ import type { Flag, Violation } from '../../src/scheduler/types';
 import { gridTableHtml, legendHtml } from './grid';
 import { legendItems } from './rosterCell';
 import { attachRosterDrag } from './rosterDrag';
-import { mergeWarnings, moveOps, moveText, rollbackOp, undoOps, type EditOp, type MoveSpec } from './rosterMove';
+import { moveText, type MoveSpec } from './rosterMove';
+import { createPendingStack } from './pendingStack';
+import { pendingWarnings, settle, withPending } from './rosterPending';
 import { fitRosterGrid, onViewportChange } from './fitGrid';
-import { annualFillDialogHtml, clampFillDays, gridSource, rosterToolClick, preLeaveToolHtml, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, setPageCtrlPrint } from './rosterTools';
+import { annualFillDialogHtml, clampFillDays, gridSource, pendingToolHtml, rosterToolClick, preLeaveToolHtml, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, setPageCtrlPrint } from './rosterTools';
 import { statsTableHtml } from './stats';
 import { toTop, userBadge } from './ui';
 
@@ -21,7 +23,9 @@ const STATUS_NAME: Record<PeriodStatus, string> = { notOpen: '未開放', regist
 export interface AdminRosterApi {
   draft(periodId?: string): Promise<DraftView>;
   autoSchedule(periodId: string): Promise<DraftView>;
-  edit(p: { periodId: string; date: string; shift: ShiftCode; from?: string; to?: string; makeup?: 'yes' }): Promise<EditResult>;
+  edit(p: { periodId: string; date: string; shift: ShiftCode; from?: string; to?: string; makeup?: 'yes' }): Promise<EditResult | LiteEditResult>;
+  /** The staged drag-and-drop moves, saved together (all or nothing). */
+  applyChanges(periodId: string, ops: ChangeOp[]): Promise<ChangesResult>;
   publish(periodId: string): Promise<PublishResult>;
   /** 補排年假 (主管): the popup's rows, then the write. */
   annualPreview(periodId: string): Promise<AnnualFillPlan>;
@@ -62,11 +66,22 @@ export function showAdminRosterPage(
   let confirming: 'auto' | 'publish' | null = null;
   /** Result of the last cell edit, shown at the bottom so the grid stays where it is. */
   let toast = '';
-  /** The last drag move, for 復原 (cleared by any other action). */
-  let lastMove: MoveSpec | null = null;
+  /** Server-confirmed draft; `view` is this with the staged drag moves applied. */
+  let base: DraftView | null = null;
+  /** Staged drops (復原 takes the last one off) and the save-or-discard guard. Nothing reaches the server until 儲存. */
+  const pending = createPendingStack();
   /** The 補排年假 popup (null = closed). */
   let fillRows: AnnualFillPlan['rows'] | null = null;
 
+  const pendingCount = () => pending.count();
+  const setBase = (v: DraftView) => {
+    base = v;
+    pending.clear();
+    view = v;
+  };
+  const restage = () => {
+    view = base ? withPending(base, [...pending.moves], new Date().toISOString()) : null;
+  };
   const nameOf = (id: string) => view?.staff.find((s) => s.id === id)?.name ?? id;
 
   const flagLines = (flags: Flag[]) => {
@@ -83,6 +98,10 @@ export function showAdminRosterPage(
   };
 
   const violationLines = (vs: Violation[]) => vs.map((v) => `<li>${esc(v.message)}${v.shift ? `（${SHIFT_NAME[v.shift]}）` : ''}</li>`).join('');
+
+  const guardBarHtml = () =>
+    `<div class="pick-bar edit-bar"><div><strong>有 ${pendingCount()} 項變更尚未儲存</strong><br><span class="fine">要先儲存嗎？不儲存的話這些變更會消失。</span></div>
+      <div class="edit-actions"><button class="primary small" data-guard-save${busy ? ' disabled' : ''}>儲存並繼續</button><button class="link" data-guard-discard${busy ? ' disabled' : ''}>放棄並繼續</button><button class="link" data-guard-cancel>取消</button></div></div>`;
 
   /** The bottom bar for the tapped cell. */
   const editBar = () => {
@@ -151,8 +170,8 @@ export function showAdminRosterPage(
     ? attachRosterDrag({
         root: app,
         getGrid: () => view?.grid ?? null,
-        enabled: () => !busy && !fillRows,
-        onDrop: (m) => void applyMove(m, false),
+        enabled: () => !busy && !fillRows && !pending.asking,
+        onDrop: (m) => stage(m),
         onReject: (reason) => {
           toast = `<span class="over-note">不能移到那裡：${esc(reason)}</span>`;
           render();
@@ -191,7 +210,7 @@ export function showAdminRosterPage(
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <button class="nav" ${prev ? `data-goto="${prev.id}"` : 'disabled'} aria-label="上一期">◀</button>
         <div class="title"><h1>排班 ${mmdd(p.startDate)} – ${mmdd(p.endDate)}</h1><small>${STATUS_NAME[p.status]}</small></div>
-        ${rosterToolsHtml(hasRoster, preLeaveToolHtml(!!onOpenPreLeave) + scheduleActionsHtml(actionState))}
+        ${rosterToolsHtml(hasRoster, pendingToolHtml(pendingCount(), !!busy) + preLeaveToolHtml(!!onOpenPreLeave) + scheduleActionsHtml(actionState))}
         ${userBadge()}
         <button class="nav" ${next ? `data-goto="${next.id}"` : 'disabled'} aria-label="下一期">▶</button></header>
       <section class="panel"><p class="notice">${status}</p>
@@ -202,8 +221,9 @@ export function showAdminRosterPage(
         ${confirmNote ? `<p class="over-note">${esc(confirmNote)}</p>` : ''}</section>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       ${hasRoster ? `
+        ${pendingCount() ? `<div class="pending-pill"><span>${pendingCount()} 項變更尚未儲存</span><button type="button" data-undo-move ${busy ? 'disabled' : ''}>復原</button><button type="button" data-save-pending ${busy ? 'disabled' : ''}>儲存</button><button type="button" data-discard-pending ${busy ? 'disabled' : ''}>放棄</button></div>` : ''}
         ${gridTableHtml(view.grid, { editable: true, selected })}
-        <p class="legend">點格子可排上、移除或換人。${canDrag ? '拖曳（手機：長按再拖）上班的格子到同一個人的空白日，可直接換班。' : ''}</p>
+        <p class="legend">點格子可排上、移除或換人。${canDrag ? '拖曳（手機：長按再拖）上班的格子到同一個人的空白日可以換班；可以連拖好幾個，確認沒問題再按「儲存」才會送出。' : ''}</p>
         ${legendHtml(legendItems(view.grid, { showManual: true }))}
         <section class="panel"><h2>缺口（${view.gaps.length}）</h2>${gaps}
           <h2>違反規則（${view.violations.length}）</h2>${violations}
@@ -211,7 +231,7 @@ export function showAdminRosterPage(
         ${statsTableHtml(view.grid)}`
         : `<section class="panel"><p class="fine">這一期還沒有班表。主管按「自動排班」產生草稿。</p></section>`}
       ${fillRows ? annualFillDialogHtml(fillRows, !!busy) : ''}
-      ${editBar() || (toast ? `<div class="pick-bar edit-bar"><div>${toast}</div><button class="link" data-toast-close>關閉</button></div>` : '')}`;
+      ${pending.asking ? guardBarHtml() : editBar() || (toast ? `<div class="pick-bar edit-bar"><div>${toast}</div><button class="link" data-toast-close>關閉</button></div>` : '')}`;
     const wrap = app.querySelector('.grid-wrap');
     fit();
     if (top) toTop();
@@ -219,8 +239,8 @@ export function showAdminRosterPage(
   };
 
   const reload = async (top = false) => {
-    view = await api.draft(periodId);
-    periodId = view.period.id;
+    setBase(await api.draft(periodId));
+    periodId = view!.period.id;
     render(top);
   };
 
@@ -244,70 +264,123 @@ export function showAdminRosterPage(
   };
 
   const edit = async (from?: string, to?: string, makeup = false) => {
-    if (!view || !selected || busy) return;
+    if (!view || !selected || busy || pendingCount()) return;
     const s = selected;
     const pid = view.period.id;
-    lastMove = null;
     busy = '儲存中…';
     selected = null;
     toast = '<span class="ok">儲存中…</span>';
     render();
     try {
       const res = await api.edit({ periodId: pid, date: s.date, shift: s.shift, from, to, ...(makeup ? { makeup: 'yes' as const } : {}) });
-      view = res.draft;
+      // A current server sends only the touched cells; an older one the whole draft.
+      if ('draft' in res) setBase(res.draft);
+      else setBase(settle(view!, res.cells));
       const what = from && to ? `${esc(nameOf(from))} → ${esc(nameOf(to))}` : to ? `排上${makeup ? '補班' : ''} ${esc(nameOf(to))}` : `移除 ${esc(nameOf(from!))}`;
       toast = `<span class="ok">已儲存：${mdw(s.date)} ${SHIFT_NAME[s.shift]} ${what}</span>${
         res.warnings.length ? `<br><span class="over-note">違反規則（已儲存）：${res.warnings.map((w) => esc(w.message)).join('；')}</span>` : ''
       }`;
     } catch (err) {
       toast = `<span class="over-note">${esc((err as Error).message)}</span>`;
-      await api.draft(pid).then((d) => (view = d)).catch(() => undefined);
+      await api.draft(pid).then(setBase).catch(() => undefined);
     }
     busy = '';
     render();
   };
 
-  /** Runs the two edits of a move (or of its undo) one after the other. */
-  const applyMove = async (m: MoveSpec, undo: boolean) => {
+  const warningText = () => {
+    const w = base && view ? pendingWarnings(base, view) : [];
+    return w.length ? `<br><span class="over-note">這樣排會違反規則（仍可儲存）：${w.map((x) => esc(x.message)).join('；')}</span>` : '';
+  };
+
+  /** A drop: only the page changes; the manager saves (or discards) the whole stack later. */
+  const stage = (m: MoveSpec) => {
     if (!view || busy) return;
-    const pid = view.period.id;
-    const ops: EditOp[] = undo ? undoOps(m) : moveOps(m);
-    busy = undo ? '復原中…' : '移動中…';
+    pending.push(m);
     selected = null;
-    lastMove = null;
-    toast = `<span class="ok">${busy}</span>`;
+    restage();
+    toast = `<span class="ok">${esc(moveText(nameOf(m.staffId), m))}（尚未儲存，共 ${pendingCount()} 項變更）</span>${warningText()}`;
     render();
-    const warnings: { message: string }[][] = [];
-    let done = 0;
+  };
+
+  /** 復原: takes the last staged drop off. */
+  const undoLast = () => {
+    if (busy || !pending.undo()) return;
+    restage();
+    toast = pendingCount() ? `<span class="ok">已復原上一次拖曳（還有 ${pendingCount()} 項變更尚未儲存）</span>${warningText()}` : '<span class="ok">已復原，沒有待儲存的變更</span>';
+    render();
+  };
+
+  const discard = () => {
+    pending.clear();
+    restage();
+    toast = '<span class="ok">已放棄尚未儲存的變更</span>';
+    render();
+  };
+
+  /** 儲存: ONE request for the whole stack. Any failing step writes nothing and the stack stays. Returns whether it was saved. */
+  const savePending = async (): Promise<boolean> => {
+    if (!base || !view || busy) return false;
+    const pid = base.period.id;
+    const ops = pending.ops();
+    if (!ops.length) {
+      discard();
+      return true;
+    }
+    const staged = view;
+    busy = '儲存中…';
+    toast = `<span class="ok">儲存中…（${pendingCount()} 項變更）</span>`;
+    render();
+    let ok = false;
     try {
-      for (const op of ops) {
-        const res = await api.edit({ periodId: pid, ...op });
-        view = res.draft;
-        warnings.push(res.warnings);
-        done++;
+      let result: { warnings: { message: string }[]; cells: ChangesResult['cells'] };
+      try {
+        result = await api.applyChanges(pid, ops);
+      } catch (err) {
+        if ((err as { code?: string }).code !== 'UNKNOWN_ACTION') throw err;
+        // Server without the batch action yet: the same steps one by one (older, slower path).
+        const warnings: { message: string }[] = [];
+        for (const op of ops) warnings.push(...(await api.edit({ periodId: pid, ...op, shift: op.shift as ShiftCode })).warnings);
+        result = { warnings: [...new Map(warnings.map((w) => [w.message, w])).values()], cells: [] };
+        setBase(await api.draft(pid));
       }
-      const w = mergeWarnings(warnings);
-      const text = undo ? `已復原：${esc(nameOf(m.staffId))} 回到 ${mmdd(m.from.date)}` : `${esc(moveText(nameOf(m.staffId), m))}（<button class="link" data-undo-move>復原</button>）`;
-      if (!undo) lastMove = m;
-      toast = `<span class="ok">${text}</span>${w.length ? `<br><span class="over-note">違反規則（已儲存）：${w.map(esc).join('；')}</span>` : ''}`;
+      if (result.cells.length) setBase(settle(staged, result.cells));
+      toast = `<span class="ok">已儲存 ${ops.length / 2} 項變更</span>${
+        result.warnings.length ? `<br><span class="over-note">違反規則（已儲存）：${result.warnings.map((w) => esc(w.message)).join('；')}</span>` : ''
+      }`;
+      ok = true;
     } catch (err) {
-      let extra = '';
-      if (done === 1) {
-        // The first edit went through, the second did not: put the person back.
-        const first = ops[0];
-        const back = first.from ? rollbackOp(undo ? { staffId: m.staffId, from: m.to, to: m.from } : m) : null;
-        try {
-          if (back) view = (await api.edit({ periodId: pid, ...back })).draft;
-          extra = '，已把原本的班排回去';
-        } catch {
-          extra = '，而且原本的班也沒能排回去，請檢查班表';
-        }
-      }
-      toast = `<span class="over-note">${esc((err as Error).message)}${extra}</span>`;
-      await api.draft(pid).then((d) => (view = d)).catch(() => undefined);
+      // Nothing was written: the staged changes stay, so the manager can fix the roster and save again.
+      toast = `<span class="over-note">沒有儲存：${esc((err as Error).message)}（變更還在，可以調整後再按儲存）</span>`;
     }
     busy = '';
     render();
+    return ok;
+  };
+
+  /** Runs `go` now, or after the manager decided about staged changes. */
+  const afterPending = (go: () => void) => {
+    if (pending.ask(go)) return;
+    selected = null;
+    render();
+  };
+
+  const onKey = (e: KeyboardEvent) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && pending.moves.length && !(e.target as HTMLElement)?.closest('input, select, textarea')) {
+      e.preventDefault();
+      undoLast();
+    }
+  };
+  const onBeforeUnload = (e: BeforeUnloadEvent) => {
+    if (!pending.shouldWarnOnUnload()) return;
+    e.preventDefault();
+    e.returnValue = '';
+  };
+  document.addEventListener('keydown', onKey);
+  window.addEventListener('beforeunload', onBeforeUnload);
+  const detachPending = () => {
+    document.removeEventListener('keydown', onKey);
+    window.removeEventListener('beforeunload', onBeforeUnload);
   };
 
   app.addEventListener('click', function onClick(e) {
@@ -315,11 +388,12 @@ export function showAdminRosterPage(
     const td = target.closest<HTMLElement>('td[data-cell]');
     if (td && view && !busy) {
       const [shift, staffId, date] = td.dataset.cell!.split('|');
-      selected = { shift: shift as ShiftCode, staffId, date };
-      confirming = null;
-      lastMove = null;
-      toast = '';
-      render();
+      afterPending(() => {
+        selected = { shift: shift as ShiftCode, staffId, date };
+        confirming = null;
+        toast = '';
+        render();
+      });
       return;
     }
     const t = target.closest<HTMLElement>('button');
@@ -334,8 +408,46 @@ export function showAdminRosterPage(
       });
       return;
     }
+    // Staged drag changes first: save or discard them before anything that would replace or leave the roster.
+    if (t.hasAttribute('data-save-pending')) {
+      void savePending();
+      return;
+    }
+    if (t.hasAttribute('data-discard-pending')) {
+      if (!busy) discard();
+      return;
+    }
+    if (t.hasAttribute('data-guard-cancel')) {
+      pending.cancel();
+      render();
+      return;
+    }
+    if (t.hasAttribute('data-guard-discard') || t.hasAttribute('data-guard-save')) {
+      if (!pending.asking || busy) return;
+      const saving = t.hasAttribute('data-guard-save');
+      void (saving ? savePending() : Promise.resolve(true)).then((ok) => {
+        if (!ok) {
+          pending.cancel();
+          return render();
+        }
+        if (!saving) {
+          pending.clear();
+          restage();
+        }
+        pending.resolve(false);
+      });
+      return;
+    }
+    const GUARDED = ['data-back', 'data-open-pre-leave', 'data-goto', 'data-auto', 'data-fill-annual', 'data-publish'];
+    const gated = GUARDED.find((a) => t.hasAttribute(a));
+    if (gated && !busy && pendingCount() && !pending.asking) {
+      const sel = `button[${gated}${t.dataset.goto ? `="${t.dataset.goto}"` : ''}]`;
+      afterPending(() => app.querySelector<HTMLElement>(sel)?.click());
+      return;
+    }
     if (t.hasAttribute('data-back')) {
       app.removeEventListener('click', onClick);
+      detachPending();
       offViewport();
       detachDrag();
       setPageCtrlPrint(null);
@@ -345,6 +457,7 @@ export function showAdminRosterPage(
     }
     if (t.hasAttribute('data-open-pre-leave') && onOpenPreLeave) {
       app.removeEventListener('click', onClick);
+      detachPending();
       offViewport();
       detachDrag();
       setPageCtrlPrint(null);
@@ -355,7 +468,6 @@ export function showAdminRosterPage(
     if (!view) return;
     if (t.dataset.goto) {
       periodId = t.dataset.goto;
-      lastMove = null;
       selected = null;
       notice = '';
       confirming = null;
@@ -374,8 +486,8 @@ export function showAdminRosterPage(
       const pid = view.period.id;
       selected = null;
       void run('自動排班中…（最多約 1 分鐘）', async () => {
-        view = await api.autoSchedule(pid);
-        return `<p class="ok">已產生草稿：缺口 ${view.gaps.length} 個、違規 ${view.violations.length} 個。</p>`;
+        setBase(await api.autoSchedule(pid));
+        return `<p class="ok">已產生草稿：缺口 ${view!.gaps.length} 個、違規 ${view!.violations.length} 個。</p>`;
       });
     } else if (t.hasAttribute('data-fill-annual')) {
       if (!canSchedule || busy) return;
@@ -406,7 +518,7 @@ export function showAdminRosterPage(
       fillRows = null;
       void run('補排年假中…', async () => {
         const res = await api.fillAnnual(pid, fill);
-        view = await api.draft(pid);
+        setBase(await api.draft(pid));
         const lines = res.placed.map((x) => `<li>${esc(x.name)}：${mdw(x.date)}</li>`).join('');
         const short = res.shortfalls.map((x) => `<li>${esc(x.name)}：要補 ${x.wanted} 天，只找到 ${x.placed} 天可以補（其餘日子上班人數不夠）</li>`).join('');
         return `<p class="ok">${res.placed.length ? `已補排 ${res.placed.length} 天年假。` : '沒有補排任何年假。'}</p>${lines ? `<ul class="issues">${lines}</ul>` : ''}${short ? `<p class="over-note">沒補滿：</p><ul class="issues">${short}</ul>` : ''}`;
@@ -421,14 +533,14 @@ export function showAdminRosterPage(
       selected = null;
       void run('發佈中…', async () => {
         const res = await api.publish(pid);
-        view = await api.draft(pid);
+        setBase(await api.draft(pid));
         const mail = res.dryRun
           ? `試跑模式（規則「寄送 Email 通知」不是「是」）：沒有寄信，原本會寄 ${res.sent.length} 封。`
           : `已寄出 ${res.sent.length} 封通知${res.deferred.length ? `，${res.deferred.length} 封因今日額度用完沒寄` : ''}。`;
         return `<p class="ok">已發佈，同事現在看得到這一期班表。</p><p class="fine">${mail}</p>`;
       });
     } else if (t.hasAttribute('data-undo-move')) {
-      if (lastMove) void applyMove(lastMove, true);
+      undoLast();
     } else if (t.hasAttribute('data-toast-close')) {
       toast = '';
       render();
@@ -458,5 +570,14 @@ export function showAdminRosterPage(
   reload(true).catch((err) => {
     app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;
   });
-  return { refresh: reload };
+  // A background refresh must not silently drop staged changes: ask first.
+  return {
+    refresh: async () => {
+      if (pendingCount()) {
+        afterPending(() => void reload().catch(() => render()));
+        return;
+      }
+      await reload();
+    },
+  };
 }

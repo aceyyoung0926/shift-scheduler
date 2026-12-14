@@ -17,7 +17,7 @@ import {
 import { getPreLeave, setPreLeave } from './preLeave';
 import { cancelOvertime, getDayOvertime, signupOvertime } from './overtime';
 import { cancelFor, decideLeaves, getLeaveOverview, registerFor } from './leaveAdmin';
-import { autoSchedule, editRoster, getDraft, managedPeriod, publishRoster } from './rosterAdmin';
+import { applyRosterChanges, type ChangeOp, autoSchedule, editRoster, editRosterLite, getDraft, managedPeriod, publishRoster } from './rosterAdmin';
 import { fillAnnual, previewAnnualFill, setAnnual } from './annualLeave';
 import { getYearStats } from './yearStats';
 import {
@@ -221,8 +221,13 @@ const adminActions: Record<string, Handler> = {
   adminCancelLeaves: (deps, viewer, req) => cancelFor(deps, viewer, list(req.leaveIds), req.periodId || undefined),
   // Roster flow. periodId defaults to the period being registered for / scheduled.
   // from / to: staff ids; replace (both), add (to only) or remove (from only). makeup: "yes" = add as 補班.
-  adminEditRoster: (deps, viewer, req) =>
-    editRoster(deps, viewer, { periodId: req.periodId, date: req.date, shift: req.shift, from: req.from, to: req.to, makeup: req.makeup }),
+  // lite: "yes" = answer with the touched cells only (the page patches its own copy) instead of the whole draft.
+  adminEditRoster: (deps, viewer, req) => {
+    const edit = { periodId: req.periodId, date: req.date, shift: req.shift, from: req.from, to: req.to, makeup: req.makeup };
+    return req.lite === 'yes' ? editRosterLite(deps, viewer, edit) : editRoster(deps, viewer, edit);
+  },
+  // Staged batch (drag-and-drop moves saved with 儲存): ops = JSON array of {date, shift, from?, to?}, all or nothing.
+  adminApplyRosterChanges: (deps, viewer, req) => applyRosterChanges(deps, viewer, { periodId: req.periodId, ops: parseOps(req.ops) }),
   // payload: JSON-encoded ImportPayload; dryRun: "false" to write, anything else previews.
   adminImportPeriod: (deps, _viewer, req) =>
     importPeriod(deps, parsePayload<ImportPayload>(req.payload), req.dryRun !== 'false'),
@@ -271,6 +276,16 @@ const actAsActions: Record<string, Handler> = {
     return null;
   },
 };
+
+function parseOps(raw: string | undefined): ChangeOp[] {
+  try {
+    const value = JSON.parse(raw ?? '');
+    if (Array.isArray(value) && value.every((o) => o && typeof o === 'object')) return value as ChangeOp[];
+  } catch {
+    // fall through
+  }
+  throw new AppError('INVALID_INPUT', 'ops 不是有效的 JSON 陣列');
+}
 
 function parseFill(raw: string | undefined): Record<string, number> {
   const value = parsePayload<Record<string, unknown>>(raw);

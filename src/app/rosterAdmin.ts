@@ -1,13 +1,13 @@
 import { addDays, isIsoDate } from '../domain/dates';
-import { isRegular, isRostered, type IsoDate, type Period, type PeriodStatus, type Role, type RosterEntry, type ShiftCode } from '../domain/types';
+import { isRegular, isRostered, type IsoDate, type Period, type PeriodStatus, type Role, type RosterEntry, type ShiftCode, type Staff } from '../domain/types';
 import type { ImproveOptions } from '../scheduler/improve';
 import { reviewRoster } from '../scheduler/review';
-import { checkRoster } from '../scheduler/checker';
+import { checkRoster, newViolations, violationKey } from '../scheduler/checker';
 import { schedule } from '../scheduler/schedule';
 import type { Flag, Gap, SchedulerInput, Score, Violation } from '../scheduler/types';
 import type { Viewer } from './auth';
 import { AppError } from './errors';
-import { buildPeriodGrid, summary, type PeriodGrid } from './getPeriodGrid';
+import { buildPeriodGrid, summary, type GridCell, type PeriodGrid } from './getPeriodGrid';
 import { managedWindow, windowsAround, type RegistrationWindow } from './leave';
 import { deliver, isDryRun, publishNotices } from './notify';
 import { activeOvertime } from './overtime';
@@ -54,6 +54,11 @@ export interface DraftView {
   /** Leave still waiting for a decision: the scheduler does not treat it as leave. */
   pendingLeaves: number;
   staff: DraftStaff[];
+  /**
+   * Everything the checker needs (emails removed), so the page can re-run the review, the statistics and the
+   * headcounts on its own staged (not yet saved) changes without asking the server.
+   */
+  checkInput: SchedulerInput;
   /** 自動排班 only: 年假 that could not be placed in full, or manual 年假 over the person's remaining days. */
 }
 
@@ -181,6 +186,7 @@ function draftOf(deps: Deps, viewer: Viewer, t: Target): DraftView {
     ...review,
     pendingLeaves: input.leaves.filter((l) => l.status === 'pending').length,
     staff: input.staff.map((s) => ({ id: s.id, name: s.name, role: s.role, allowedShifts: s.allowedShifts, timeBank: !!s.timeBank })),
+    checkInput: { ...input, staff: input.staff.map((s) => ({ ...s, email: '' })) },
   };
 }
 
@@ -234,8 +240,72 @@ export function autoSchedule(deps: Deps, viewer: Viewer, periodId?: string, opti
   return getDraft(deps, viewer, t.period.id);
 }
 
-// A per-period count finding is told apart by its message (it carries the counts), so a further change warns again.
-const violationKey = (v: Violation) => `${v.rule}/${v.date}/${v.staffId}/${v.shift ?? ''}${v.rule === 'periodDaysUnder' || v.rule === 'weekDaysUnder' ? `/${v.message}` : ''}`;
+
+/** The authoritative cell of one person on one slot after a write (the client takes the 來源 marks from here). */
+export interface ChangedCell {
+  shift: ShiftCode;
+  staffId: string;
+  date: string;
+  cell: GridCell;
+}
+
+interface SlotOp {
+  date: string;
+  shift: ShiftCode;
+  from?: string;
+  to?: string;
+  makeup: boolean;
+}
+
+/** Validates one slot change against `roster` and returns the roster after it (shared by 換人 / 移除 / 排上 and by a move). */
+function applySlotOp(period: Period, staff: Staff[], roster: RosterEntry[], op: SlotOp, at: string): { next: RosterEntry[]; what: string } {
+  const { date, shift, from, to, makeup } = op;
+  const nameOf = (id: string) => staff.find((s) => s.id === id)?.name ?? id;
+  if (to && !staff.some((s) => s.id === to)) throw new AppError('NOT_FOUND', `名單上沒有這個人：${to}`);
+  if (to && !isRostered(staff.find((s) => s.id === to)!)) throw new AppError('FORBIDDEN', `${nameOf(to)} 不參與排班（Staff 分頁「參與排班」= 否），不能排進班表`);
+  if (makeup && !staff.find((s) => s.id === to)?.timeBank) {
+    throw new AppError('INVALID_INPUT', `${nameOf(to!)} 沒有啟用預存時數，不能排補班`);
+  }
+
+  const onSlot = (id: string) => (e: RosterEntry) => e.date === date && e.shift === shift && e.staffId === id;
+  const leaving = from ? roster.find(onSlot(from)) : undefined;
+  if (from && !leaving) throw new AppError('NOT_FOUND', `${nameOf(from)} 已經不在這一班了，請重新整理`);
+  if (to && roster.some(onSlot(to))) throw new AppError('ALREADY', `${nameOf(to)} 已經在這一班了`);
+  if (leaving && to && !isRegular(leaving)) throw new AppError('INVALID_INPUT', '補班不能換人，請先移除再排上');
+
+  const next = roster.filter((e) => e !== leaving);
+  if (to && makeup) {
+    next.push({ periodId: period.id, date, shift, staffId: to, source: 'makeup', modifiedAt: at, originalStaffId: null });
+  } else if (to) {
+    // Keep the person from before the first manual change, not an intermediate one.
+    const original = leaving ? (leaving.source === 'manual' && leaving.modifiedAt ? leaving.originalStaffId ?? null : leaving.staffId) : null;
+    next.push({ periodId: period.id, date, shift, staffId: to, source: 'manual', modifiedAt: at, originalStaffId: original });
+  }
+  const wasMakeup = !!leaving && !isRegular(leaving);
+  const what =
+    from && to ? `${nameOf(from)} → ${nameOf(to)}` : to ? `排上${makeup ? '補班' : ''} ${nameOf(to)}` : `移除${wasMakeup ? '補班' : ''} ${nameOf(from!)}`;
+  return { next, what };
+}
+
+const cellOf = (e: RosterEntry | undefined, nameOf: (id: string) => string, viewer: Viewer): GridCell => {
+  if (!e) return { kind: 'off' };
+  if (!isRegular(e)) return { kind: 'on', makeup: true };
+  return viewer.isAdmin && e.source === 'manual' && e.modifiedAt
+    ? { kind: 'on', manual: { at: e.modifiedAt, originalName: e.originalStaffId ? nameOf(e.originalStaffId) : null } }
+    : { kind: 'on' };
+};
+
+const checkDay = (period: Period, date: string): string => {
+  if (!isIsoDate(date) || date < period.startDate || date > period.endDate) throw new AppError('INVALID_DATE', `日期不在這一期內：${date}`);
+  return date;
+};
+const checkShift = (shift: string | undefined): ShiftCode => {
+  if (shift !== 'early' && shift !== 'late') throw new AppError('INVALID_INPUT', '班別要是 early 或 late');
+  return shift;
+};
+const requireExisting = (t: Target) => {
+  if (!t.exists) throw new AppError('NOT_FOUND', '這一期還沒有班表，請先自動排班或匯入');
+};
 
 /**
  * One manual change to a slot: replace `from` with `to`, add `to`, or remove
@@ -244,15 +314,28 @@ const violationKey = (v: Violation) => `${v.rule}/${v.date}/${v.staffId}/${v.shi
  * change; every change goes to the audit log.
  */
 export function editRoster(deps: Deps, viewer: Viewer, req: EditInput): EditResult {
+  const { t, warnings } = editCore(deps, viewer, req);
+  return { warnings, draft: draftOf(deps, viewer, t) };
+}
+
+export interface LiteEditResult {
+  warnings: Violation[];
+  /** The touched cells; the client recomputes counts, statistics and the review itself. */
+  cells: ChangedCell[];
+}
+
+/** `editRoster` without rebuilding and sending the whole draft (the page patches its own copy). */
+export function editRosterLite(deps: Deps, viewer: Viewer, req: EditInput): LiteEditResult {
+  const { warnings, cells } = editCore(deps, viewer, req);
+  return { warnings, cells };
+}
+
+function editCore(deps: Deps, viewer: Viewer, req: EditInput): { t: Target; warnings: Violation[]; cells: ChangedCell[] } {
   const t = target(deps, req.periodId || undefined);
-  if (!t.exists) throw new AppError('NOT_FOUND', '這一期還沒有班表，請先自動排班或匯入');
+  requireExisting(t);
   const { period } = t;
-  const date = req.date ?? '';
-  if (!isIsoDate(date) || date < period.startDate || date > period.endDate) {
-    throw new AppError('INVALID_DATE', `日期不在這一期內：${date}`);
-  }
-  if (req.shift !== 'early' && req.shift !== 'late') throw new AppError('INVALID_INPUT', '班別要是 early 或 late');
-  const shift: ShiftCode = req.shift;
+  const date = checkDay(period, req.date ?? '');
+  const shift = checkShift(req.shift);
   const from = req.from || undefined;
   const to = req.to || undefined;
   if (!from && !to) throw new AppError('INVALID_INPUT', '請選擇要換下或排上的人');
@@ -260,40 +343,17 @@ export function editRoster(deps: Deps, viewer: Viewer, req: EditInput): EditResu
   const makeup = req.makeup === 'yes';
   if (makeup && (from || !to)) throw new AppError('INVALID_INPUT', '補班只能排上一個人');
 
-  const warnings = deps.repo.runExclusive(() => {
+  const { warnings, cells } = deps.repo.runExclusive(() => {
     const staff = deps.repo.listStaff();
-    const nameOf = (id: string) => staff.find((s) => s.id === id)?.name ?? id;
-    if (to && !staff.some((s) => s.id === to)) throw new AppError('NOT_FOUND', `名單上沒有這個人：${to}`);
-    if (to && !isRostered(staff.find((s) => s.id === to)!)) throw new AppError('FORBIDDEN', `${nameOf(to)} 不參與排班（Staff 分頁「參與排班」= 否），不能排進班表`);
-    if (makeup && !staff.find((s) => s.id === to)?.timeBank) {
-      throw new AppError('INVALID_INPUT', `${nameOf(to!)} 沒有啟用預存時數，不能排補班`);
-    }
-
     const roster = periodRoster(deps, period);
-    const onSlot = (id: string) => (e: RosterEntry) => e.date === date && e.shift === shift && e.staffId === id;
-    const leaving = from ? roster.find(onSlot(from)) : undefined;
-    if (from && !leaving) throw new AppError('NOT_FOUND', `${nameOf(from)} 已經不在這一班了，請重新整理`);
-    if (to && roster.some(onSlot(to))) throw new AppError('ALREADY', `${nameOf(to)} 已經在這一班了`);
-    if (leaving && to && !isRegular(leaving)) throw new AppError('INVALID_INPUT', '補班不能換人，請先移除再排上');
-
     const at = isoSeconds(deps.clock.now());
-    const next = roster.filter((e) => e !== leaving);
-    if (to && makeup) {
-      next.push({ periodId: period.id, date, shift, staffId: to, source: 'makeup', modifiedAt: at, originalStaffId: null });
-    } else if (to) {
-      // Keep the person from before the first manual change, not an intermediate one.
-      const original = leaving ? (leaving.source === 'manual' && leaving.modifiedAt ? leaving.originalStaffId ?? null : leaving.staffId) : null;
-      next.push({ periodId: period.id, date, shift, staffId: to, source: 'manual', modifiedAt: at, originalStaffId: original });
-    }
+    const { next, what } = applySlotOp(period, staff, roster, { date, shift, from, to, makeup }, at);
 
     const input = buildSchedulerInput(deps, period);
     const before = new Set(checkRoster(input, roster.filter(isRegular)).map(violationKey));
     const warnings = checkRoster(input, next.filter(isRegular)).filter((v) => !before.has(violationKey(v)));
 
     deps.repo.replacePeriodRoster(period.id, [...hiddenRoster(deps, period), ...next]);
-    const wasMakeup = !!leaving && !isRegular(leaving);
-    const what =
-      from && to ? `${nameOf(from)} → ${nameOf(to)}` : to ? `排上${makeup ? '補班' : ''} ${nameOf(to)}` : `移除${wasMakeup ? '補班' : ''} ${nameOf(from!)}`;
     const audit: AuditEntry = {
       at,
       actor: viewer.email,
@@ -302,9 +362,108 @@ export function editRoster(deps: Deps, viewer: Viewer, req: EditInput): EditResu
       detail: warnings.length ? `${what}（警告：${warnings.map((w) => w.message).join('；')}）` : what,
     };
     deps.repo.appendAudits([audit]);
-    return warnings;
+    const nameOf = (id: string) => staff.find((x) => x.id === id)?.name ?? id;
+    const cells = [from, to].flatMap((id) =>
+      id ? [{ shift, staffId: id, date, cell: cellOf(next.find((e) => e.staffId === id && e.date === date && e.shift === shift), nameOf, viewer) }] : [],
+    );
+    return { warnings, cells };
   });
-  return { warnings, draft: draftOf(deps, viewer, t) };
+  return { t, warnings, cells };
+}
+
+// ---- applyRosterChanges: a staged batch (drag-and-drop moves) in ONE request ----
+
+/** One step of a batch: the same shape as a manual edit of one slot (remove = `from` only, add = `to` only). */
+export interface ChangeOp {
+  date: string;
+  shift: string;
+  from?: string;
+  to?: string;
+}
+
+export interface ChangesInput {
+  periodId?: string;
+  ops: ChangeOp[];
+}
+
+export interface ChangesResult {
+  /** Hard-rule violations the whole batch introduced compared with before it (saved anyway). */
+  warnings: Violation[];
+  cells: ChangedCell[];
+}
+
+const MAX_OPS = 200;
+
+/**
+ * Applies a list of slot changes (what drag-and-drop moves stage on the
+ * client: a move = remove at A + add at B) as ONE request: every step is
+ * validated in order against the result of the steps before it, and only if
+ * all pass is the roster written once, under one lock, with one audit entry
+ * listing the steps. Any failing step ("第 N 項…") writes nothing. Same checks
+ * and 來源 marks as `editRoster`; warnings are what the batch as a whole
+ * introduced (never blocking). Only the touched cells come back.
+ */
+export function applyRosterChanges(deps: Deps, viewer: Viewer, req: ChangesInput): ChangesResult {
+  const t = target(deps, req.periodId || undefined);
+  requireExisting(t);
+  const { period } = t;
+  if (!Array.isArray(req.ops) || !req.ops.length) throw new AppError('INVALID_INPUT', '沒有要儲存的變更');
+  if (req.ops.length > MAX_OPS) throw new AppError('INVALID_INPUT', `一次最多 ${MAX_OPS} 項變更`);
+  const ops = req.ops.map((o, i) => {
+    const step = `第 ${i + 1} 項`;
+    try {
+      const from = o.from || undefined;
+      const to = o.to || undefined;
+      if (!from && !to) throw new AppError('INVALID_INPUT', '請選擇要換下或排上的人');
+      if (from === to) throw new AppError('INVALID_INPUT', '換上的人和原本的人相同');
+      return { date: checkDay(period, o.date ?? ''), shift: checkShift(o.shift), from, to, makeup: false };
+    } catch (err) {
+      throw err instanceof AppError ? new AppError(err.code, `${step}：${err.message}`) : err;
+    }
+  });
+
+  return deps.repo.runExclusive(() => {
+    const staff = deps.repo.listStaff();
+    const nameOf = (id: string) => staff.find((s) => s.id === id)?.name ?? id;
+    const roster = periodRoster(deps, period);
+    const at = isoSeconds(deps.clock.now());
+    let next = roster;
+    const lines: string[] = [];
+    ops.forEach((op, i) => {
+      try {
+        const leaving = op.from ? next.find((e) => e.date === op.date && e.shift === op.shift && e.staffId === op.from) : undefined;
+        if (leaving && !isRegular(leaving)) throw new AppError('INVALID_INPUT', '補班不能用拖曳調整，請用班表上的編輯');
+        const r = applySlotOp(period, staff, next, op, at);
+        next = r.next;
+        lines.push(`${op.date} ${SHIFT_NAME[op.shift]} ${r.what}`);
+      } catch (err) {
+        throw err instanceof AppError ? new AppError(err.code, `第 ${i + 1} 項（${op.date} ${SHIFT_NAME[op.shift]}）：${err.message}`) : err;
+      }
+    });
+
+    const input = buildSchedulerInput(deps, period);
+    const warnings = newViolations(checkRoster(input, roster.filter(isRegular)), checkRoster(input, next.filter(isRegular)));
+
+    deps.repo.replacePeriodRoster(period.id, [...hiddenRoster(deps, period), ...next]);
+    const detail = `${ops.length} 項：${lines.join('；')}`;
+    deps.repo.appendAudits([
+      {
+        at,
+        actor: viewer.email,
+        action: period.status === 'published' ? '修改已發佈班表' : '手動調整',
+        target: `${period.id} 批次調整`,
+        detail: warnings.length ? `${detail}（警告：${warnings.map((w) => w.message).join('；')}）` : detail,
+      },
+    ]);
+
+    const touched = new Map<string, { shift: ShiftCode; staffId: string; date: string }>();
+    for (const o of ops) for (const id of [o.from, o.to]) if (id) touched.set(`${o.shift}|${id}|${o.date}`, { shift: o.shift, staffId: id, date: o.date });
+    const cells = [...touched.values()].map((k) => ({
+      ...k,
+      cell: cellOf(next.find((e) => e.staffId === k.staffId && e.date === k.date && e.shift === k.shift), nameOf, viewer),
+    }));
+    return { warnings, cells };
+  });
 }
 
 /**

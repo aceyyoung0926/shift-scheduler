@@ -20,6 +20,8 @@
 
 ## 2026-12-15 (移除舊「打卡手機」發核准碼頁)
 - Branch `aceyyoung0926/remove-binding-code-page` (PR open, not deployed): removed the 打卡手機 page, its menu entry, actions phoneBindings / issueBindingCode / decidePhoneBinding, the BindingCodes + PhoneBindings tab definitions and repo methods, Rules 綁定碼有效（分鐘）, RandomSource / sha256 (only used for codes), demo seed phones, their tests. Kept untouched: 手機核准 page, banner (`bindingApproval`), BindingRequests / BindingDecisions / BoundDevices / DeviceRevocations. Checked punch-clock docs + code: nothing there uses BindingCodes or PhoneBindings (its binding_codes table is dropped in v8). To go live: `npm run deploy:gas` + Pages deploy; setupSheets no longer creates the two tabs. Owner may delete the BindingCodes / PhoneBindings tabs and the Rules row 綁定碼有效（分鐘） by hand (data was not touched).
+## 2026-12-15 (拖放慢 30 秒 → 暫存 + 儲存)
+- Branch `aceyyoung0926/own-pr-until-ready-4` (PR open, NOT deployed). Drops are staged locally (instant), saved with 儲存 as ONE `adminApplyRosterChanges` request; manual edits use `lite`. See DECISIONS 「drag-and-drop is STAGED」. To go live: `npm run deploy:gas` (new action + `checkInput` in adminDraft) THEN Pages deploy; no setupSheets. After deploy: run showPerfLog and compare `adminApplyRosterChanges` / `adminEditRoster` with the old `adminEditRoster` ×2 per drop. Not tried in a real browser / phone.
 ## 2026-12-15 (排班格拖曳換班)
 - Branch `aceyyoung0926/own-pr-until-ready-3` (PR open, web only, not deployed): drag a worked cell to the same person's free day on the 排班 grid (see DECISIONS 「drag-and-drop shift move」). Not tried in a real browser / phone yet. To go live: Pages deploy only.
 ## 2026-12-14 (變身 / 還原 按鈕，取代連按 10 次)

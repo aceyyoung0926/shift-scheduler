@@ -126,6 +126,12 @@ export function annualFillDialogHtml(rows: { staffId: string; name: string; toFi
 export const preLeaveToolHtml = (available: boolean): string =>
   available ? '<button type="button" class="tool tool-act" data-open-pre-leave title="開啟預排休">預排休</button>' : '';
 
+/** 儲存（N 項變更） / 放棄變更: shown in the title bar while drag-and-drop changes are staged ('' when none). */
+export const pendingToolHtml = (n: number, busy: boolean): string =>
+  n
+    ? `<button type="button" class="tool tool-act pending-save" data-save-pending title="把 ${n} 項變更一次存到班表"${busy ? ' disabled' : ''}>儲存（${n} 項變更）</button><button type="button" class="tool tool-act danger" data-discard-pending title="放棄尚未儲存的變更"${busy ? ' disabled' : ''}>放棄變更</button>`
+    : '';
+
 /** A title-bar group holding only the 預排休 button (pages without 列印 / 下載圖片, e.g. 休假管理). '' when unavailable. */
 export const preLeaveToolsHtml = (available: boolean): string =>
   available ? `<div class="roster-tools" role="group" aria-label="預排休">${preLeaveToolHtml(true)}</div>` : '';
