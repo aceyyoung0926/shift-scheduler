@@ -92,11 +92,11 @@ describe('special days on the 預排休 grids', () => {
   it('labels special days for the header', () => {
     expect(specialLabel(eve)).toBe('除夕');
     expect(specialLabel({ special: { kind: 'earlyOnly', note: '' } })).toBe('只開早班');
-    expect(specialLabel({ special: { kind: 'overtime', note: '初一' } })).toBe('初一加班');
+    expect(specialLabel({ special: { kind: 'overtime', note: '初一' } })).toBe('初一');
     expect(specialLabel({ special: { kind: 'holiday', note: '' } })).toBe('國定假日');
-    expect(specialLabel({ special: { kind: 'overtime', note: '春節初一' } })).toBe('初一加班');
-    expect(specialLabel({ special: { kind: 'overtime', note: '春節初二' } })).toBe('初二加班');
-    expect(specialLabel({ special: { kind: 'overtime', note: '初三' } })).toBe('初三加班');
+    expect(specialLabel({ special: { kind: 'overtime', note: '春節初一' } })).toBe('初一');
+    expect(specialLabel({ special: { kind: 'overtime', note: '春節初二' } })).toBe('初二');
+    expect(specialLabel({ special: { kind: 'overtime', note: '初三' } })).toBe('初三');
     expect(specialLabel({ special: { kind: 'overtime', note: '春節加班' } })).toBe('加班日');
     expect(specialLabel({ special: { kind: 'holiday', note: '春節初一' } })).toBe('國定假日');
     expect(specialLabel({ special: { kind: 'earlyOnly', note: '除夕' } })).toBe('除夕');
