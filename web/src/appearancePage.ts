@@ -3,6 +3,7 @@ import {
   contrastRatio, compositeOver, deriveDark, inkOver, DARK_SURFACE, LIGHT_SURFACE, HATCHES, MONTH_KEYS,
   type Appearance, type AppearancePatch, type Hatch, type KindKey, type MonthKey,
 } from '../../src/domain/appearance';
+import { pageToolsHtml, type ToolButton } from './rosterTools';
 import { sampleGrid, samplePreLeave } from './appearanceSample';
 import { rememberAppearance } from './appearanceStore';
 import { gridTableHtml, legendHtml } from './grid';
@@ -51,6 +52,15 @@ const ratio = (a: string, b: string) => contrastRatio(a, b).toFixed(1);
  * page applies the unsaved values to the whole document (the palette module), and puts the saved ones
  * back when it is left without saving.
  */
+/** 儲存 / 還原預設 / 取消更動, the page's three actions in the title bar. */
+export function appearanceTools(s: { busy: boolean; dirty: boolean; confirmReset: boolean }): ToolButton[] {
+  return [
+    { attr: 'data-save', label: s.busy ? '儲存中…' : s.dirty ? '儲存' : '沒有更動', disabled: s.busy || !s.dirty },
+    { attr: 'data-reset-all', label: s.confirmReset ? '再按一次：全部還原預設' : '還原預設', danger: s.confirmReset, disabled: s.busy },
+    { attr: 'data-undo', label: '取消更動', disabled: s.busy || !s.dirty },
+  ];
+}
+
 export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: () => void): { refresh: () => Promise<void> } {
   let saved: Appearance = currentAppearance();
   let work: Appearance = clone(saved);
@@ -192,13 +202,14 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
     </section>`;
   };
 
-  const header = `<header><button class="nav" data-back aria-label="返回">✕</button>
+  const header = () => `<header><button class="nav" data-back aria-label="返回">✕</button>
       <div class="title"><h1>顏色與格線設定</h1><small>預排休、班表、日曆、列印、匯出圖片都用這一套</small></div>
+      ${pageToolsHtml('儲存與還原', appearanceTools({ busy, dirty: dirty(), confirmReset }))}
       ${userBadge()}</header>`;
 
   function draw(): void {
     const scroll = window.scrollY;
-    app.innerHTML = `${header}<main>
+    app.innerHTML = `${header()}<main>
       ${error ? `<p class="error ap-msg">${esc(error)}</p>` : ''}${notice ? `<p class="ok ap-msg">${esc(notice)}</p>` : ''}
       <section class="panel"><p class="fine">改完按「儲存」，所有人（手機、電腦、列印、匯出圖片）就會用新的顏色；其他人下次開啟或回到 App 時更新，最慢不超過幾分鐘。文字顏色自動選黑或白，不用自己挑。</p></section>
       ${previewHtml()}
@@ -206,11 +217,6 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
       ${MONTH_KEYS.map(monthCard).join('')}
       ${alertCard()}
       ${gridCard()}
-      <div class="ap-bar">
-        <button class="primary" data-save ${busy || !dirty() ? 'disabled' : ''}>${busy ? '儲存中…' : dirty() ? '儲存' : '沒有更動'}</button>
-        <button class="primary small${confirmReset ? ' danger' : ''}" data-reset-all ${busy ? 'disabled' : ''}>${confirmReset ? '再按一次：全部還原預設' : '還原預設'}</button>
-        <button class="primary small" data-undo ${busy || !dirty() ? 'disabled' : ''}>取消更動</button>
-      </div>
     </main>`;
     window.scrollTo(0, scroll);
   }

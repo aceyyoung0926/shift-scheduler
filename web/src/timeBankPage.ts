@@ -1,3 +1,4 @@
+import { pageToolsHtml } from './rosterTools';
 import { weekdayIndex } from '../../src/domain/dates';
 import type { LedgerKind, LedgerLine, TimeBankAccount, TimeBankAdminView, TimeBankView } from '../../src/app/timeBank';
 import { toTop, userBadge } from './ui';
@@ -54,12 +55,13 @@ export function showTimeBankPage(
   let busy = false;
   const form = { staffId: '', minutes: '', reason: '', date: today() };
 
-  const header = `<header><button class="nav" data-back aria-label="返回">✕</button>
+  const header = (tools = '') => `<header><button class="nav" data-back aria-label="返回">✕</button>
       <div class="title"><h1>預存時數</h1><small>${mode === 'mine' ? '我的帳' : '全部啟用的同事'}</small></div>
+      ${tools}
       ${userBadge()}</header>`;
 
   function renderMine(v: TimeBankView): void {
-    app.innerHTML = `${header}
+    app.innerHTML = `${header()}
       <section class="panel">${
         v.account
           ? `${balanceHtml(v.account, v.threshold)}<h2>紀錄</h2>${linesHtml(v.account.lines)}${rulesNote(v.startDate)}`
@@ -90,10 +92,9 @@ export function showTimeBankPage(
             <label>日期 <input data-f="date" type="date" value="${esc(form.date)}"></label>
             <label>原因 <input data-f="reason" placeholder="例 紙本結轉" value="${esc(form.reason)}"></label>
           </div>
-          <div class="actions"><button class="primary small" data-adjust ${busy ? 'disabled' : ''}>${busy ? '儲存中…' : '送出調整'}</button></div>
         </section>`
         : '';
-    app.innerHTML = `${header}
+    app.innerHTML = `${header(adjust ? pageToolsHtml('預存時數', [{ attr: 'data-adjust', label: busy ? '儲存中…' : '送出調整', disabled: busy }]) : '')}
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       <section class="panel">
         ${v.accounts.length

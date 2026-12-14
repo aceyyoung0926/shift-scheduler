@@ -1,7 +1,8 @@
 import type { AttendanceAdminView, AttendanceView, DayShift } from '../../src/app/attendance';
 import type { AttendanceForm, AttendanceReason } from '../../src/domain/types';
 
-import { attendancePrint, batchButton, bindFormPrint, byDateThenName, printButton } from './formPrint';
+import { pageToolsHtml } from './rosterTools';
+import { attendancePrint, batchTool, bindFormPrint, byDateThenName, printButton } from './formPrint';
 import { MAX_PROOFS, bindProofs, pickerHtml, proofsHtml, uploadAll, type PendingPhoto, type ProofApi } from './proofPhotos';
 import { toTop, userBadge } from './ui';
 
@@ -141,7 +142,7 @@ function dayText(day: DayShift | null): string {
 }
 
 /** room: photos that may still be added; null = no photo picker (editing an approved form). */
-function editorHtml(d: Draft, day: DayShift | null, busy: boolean, submitLabel: string, extra = '', room: number | null = MAX_PROOFS): string {
+function editorHtml(d: Draft, day: DayShift | null, extra = '', room: number | null = MAX_PROOFS): string {
   const m = minutesText(d, day);
   const scheduled = !!day?.shifts.length;
   const check = (key: 'late' | 'early' | 'makeup', label: string, disabled = false) =>
@@ -162,7 +163,6 @@ function editorHtml(d: Draft, day: DayShift | null, busy: boolean, submitLabel: 
     <div class="chips">${REASONS.map(([k, label]) => `<button class="chip${d.reasonKind === k ? ' on' : ''}" data-reason="${k}">${label}</button>`).join('')}</div>
     <textarea data-f="reason" rows="2" maxlength="500" placeholder="${d.reasonKind === 'other' ? '請說明原因（必填）' : '補充說明（可不填）'}">${esc(d.reason)}</textarea>
     ${room === null ? '' : pickerHtml(d.photos, room)}
-    <div class="actions"><button class="primary small" data-submit ${busy ? 'disabled' : ''}>${submitLabel}</button></div>
   </div>`;
 }
 
@@ -289,15 +289,16 @@ export function showAttendancePage(
       : '<p class="fine">還沒有申請。</p>';
     const room = MAX_PROOFS - (fixing?.proofs.filter((p) => !p.expired).length ?? 0);
     const head = fixing
-      ? `<p class="notice">修改 ${mmdd(fixing.date)} 被退回的申請（原因：${esc(fixing.note)}），送出後回到${fixing.authority === 'owner' ? '主管' : '店長'}。 <button class="link" data-fix-cancel>不改了</button></p>`
+      ? `<p class="notice">修改 ${mmdd(fixing.date)} 被退回的申請（原因：${esc(fixing.note)}），送出後回到${fixing.authority === 'owner' ? '主管' : '店長'}。</p>`
       : '';
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>出勤異常申請</h1><small>遲到・早退・補時數</small></div>
+        ${pageToolsHtml('申請', [fixing && { attr: 'data-fix-cancel', label: '不改了' }, { attr: 'data-submit', label: fixing ? '重送' : '送出', disabled: busy }])}
         ${userBadge()}</header>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       <section class="panel"><h2>${fixing ? '修改後重送' : '新的申請'}</h2>
-        ${editorHtml(draft, day, busy, fixing ? '重送' : '送出', head, room)}
+        ${editorHtml(draft, day, head, room)}
         <p class="fine">送出後由${reviewer}審核；不影響班表與薪資。超過時限才送出會標記「逾期申請」。</p></section>
       <section class="panel"><h2>我的申請</h2>${list}</section>`;
   };
@@ -500,14 +501,20 @@ export function showAdminAttendancePage(
               .map((s) => `<option value="${s.staffId}" ${s.staffId === e.staffId ? 'selected' : ''}>${esc(s.name)}</option>`)
               .join('')}</select></label>`
           : `<p class="notice">修改 ${esc(v.forms.find((f) => f.id === e.formId)?.name ?? '')} 已核准的申請（留 AuditLog）。</p>`;
-      editor = `<section class="panel"><h2>${e.mode === 'proxy' ? '代填' : '修改'} <button class="link" data-edit-cancel>取消</button></h2>
-        ${e.staffId ? editorHtml(e.draft, e.day, busy, e.mode === 'proxy' ? '代填送出' : '儲存修改', staffSelect, e.mode === 'proxy' ? MAX_PROOFS : null) : staffSelect}
+      editor = `<section class="panel"><h2>${e.mode === 'proxy' ? '代填' : '修改'}</h2>
+        ${e.staffId ? editorHtml(e.draft, e.day, staffSelect, e.mode === 'proxy' ? MAX_PROOFS : null) : staffSelect}
         ${e.mode === 'proxy' ? '<p class="fine">店長或主管代填直接算已核准，單上註明「由店長代填」；店長本人的單會送主管。</p>' : ''}</section>`;
     }
 
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>出勤異常審核</h1><small>遲到・早退・補時數</small></div>
+        ${pageToolsHtml('代填與批次列印', [
+          !editing && { attr: 'data-proxy', label: '代填申請' },
+          editing && { attr: 'data-edit-cancel', label: '取消' },
+          !!editing?.staffId && { attr: 'data-submit', label: editing.mode === 'proxy' ? '代填送出' : '儲存修改', disabled: busy },
+          isOwner && batchTool(approvedInMonth(v).length),
+        ])}
         ${userBadge()}</header>
       ${isOwner ? '<section class="panel"><p class="fine">主管：審核店長本人的申請；其他同事的申請由店長審核，主管可以代填。</p></section>' : ''}
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
@@ -515,8 +522,7 @@ export function showAdminAttendancePage(
       <section class="panel"><h2>待審核（${v.pending.length}）</h2>${pending}</section>
       <section class="panel"><div class="att-month"><button class="chip" data-month="-1">◀ 上月</button>
         <h2>${y} 年 ${Number(m)} 月</h2><button class="chip" data-month="1">下月 ▶</button></div>
-        ${list}
-        <div class="actions">${!editing ? '<button class="primary small" data-proxy>代填申請</button>' : ''}${isOwner ? batchButton(approvedInMonth(v).length) : ''}</div></section>`;
+        ${list}</section>`;
   };
 
   const reload = async () => {

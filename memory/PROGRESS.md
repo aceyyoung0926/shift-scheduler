@@ -5,6 +5,7 @@
 - Private Sheet holds the real staff list (12) and the imported 2026-11-30 period. Rules tab holds business rules (seeded by setupSheets).
 - **T7 #9 closed** (offline cache, phone-verified). **T12a #14 closed** (per-period stats, matches the manager's Excel). Period 2026-11-30 is published again with the manual roster.
 - **T11 #13 deployed** (GAS @12, PR #18 merged, Pages deployed, Requirements tab created by setupSheets). #13 reopened until the real-device run (auto-schedule → publish on a phone, period 2027-01-11). Then T10 #12 special days, T7 offline, T12–T14.
+- **Title-bar toolbar for every page** (2026-12-14, branch aceyyoung0926/palolo): all page-level action buttons moved into the sticky title bar via `pageToolsHtml` (rosterTools.ts); see DECISIONS. Needs a visual check on a phone (wrapping) after Pages deploy.
 - v2: V3 #30 + V4 #31 live (PRs #46, #47 merged, GAS @22, setupSheets run 2026-12-09). Next: payroll-calculator#9 reads LeavePayroll; V5 #32 / V6 #33 / V7 #34 / V8 #35.
 - **V6–V9 live** (2026-12-10): PRs #49–#52 merged to main, GAS @27, Pages deployed, setupSheets run (created OwnerAway; added Rules 主管摘要時間, 主管姓名). Waiting on the user: fill Rules 主管姓名; real print preview (#35); check 主管不在 page as 主管 (#36); then close #33–#36. Next tickets: #45 / #42 triage, 主管不在 roster display (not yet written).
 - **V9 #36 built** (2026-12-10, branch `v9-owner-away`, PR based on `v8-form-print` / #51): 主管不在 page + OwnerAway tab; see dated entry. Next: the 主管不在 display on the roster (separate ticket, not yet written), #42 / #45 triage.
