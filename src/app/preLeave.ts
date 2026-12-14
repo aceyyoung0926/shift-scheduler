@@ -192,6 +192,19 @@ export function getPreLeave(deps: Deps, periodId?: string): PreLeaveView {
   };
 }
 
+/**
+ * Whole-day leave (休 / 特休 / 年假) on day `i`, per role, and whether the day is over the daily cap of
+ * either role (藥師 `每日休假上限：藥師`, 助理 weekday / weekend caps in `view.caps`). One source for the
+ * red warning (`preLeaveWarnings`) and for the 休假人數 row, which shows the total on a normal day and
+ * the 藥師+助理 split only when `over`.
+ */
+export function leaveCountOn(view: PreLeaveView, i: number): { pharmacist: number; assistant: number; over: boolean } {
+  const n = (role: Role) => view.people.filter((p) => p.role === role && p.cells[i]?.kind === 'leave').length;
+  const pharmacist = n('pharmacist');
+  const assistant = n('assistant');
+  return { pharmacist, assistant, over: pharmacist > view.caps.pharmacist[i] || assistant > view.caps.assistant[i] };
+}
+
 export interface PreLeaveWarnings {
   /** Days with more people of a role off than the daily cap. */
   days: { date: IsoDate; role: Role; taken: number; cap: number }[];
@@ -209,7 +222,7 @@ export function preLeaveWarnings(view: PreLeaveView): PreLeaveWarnings {
   const out: PreLeaveWarnings = { days: [], people: [], overtime: [] };
   view.dates.forEach((d, i) => {
     for (const role of ['pharmacist', 'assistant'] as const) {
-      const taken = view.people.filter((p) => p.role === role && p.cells[i]?.kind === 'leave').length;
+      const taken = leaveCountOn(view, i)[role];
       const cap = view.caps[role][i];
       if (taken > cap) out.days.push({ date: d.date, role, taken, cap });
     }

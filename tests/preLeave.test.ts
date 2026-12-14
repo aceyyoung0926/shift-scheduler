@@ -9,7 +9,7 @@ import { handleRequest, type ApiResponse } from '../src/app/api';
 import { MANAGER_EMAIL_RULE, OWNER_EMAIL_RULE, type LoginResult } from '../src/app/auth';
 import type { Deps, RequirementRow } from '../src/app/ports';
 import { defaultRequirementRows } from '../src/app/requirements';
-import { preLeaveWarnings, type PreLeaveCell, type PreLeaveView } from '../src/app/preLeave';
+import { leaveCountOn, preLeaveWarnings, type PreLeaveCell, type PreLeaveView } from '../src/app/preLeave';
 import { autoSchedule } from '../src/app/rosterAdmin';
 import { datesFrom } from '../src/domain/dates';
 import type { ShiftCode, SpecialDay, Staff } from '../src/domain/types';
@@ -194,6 +194,8 @@ describe('休 / 特休 / 年假 are leave entered on the person\'s behalf', () =
     for (const id of ['a1', 'a2', 'a3']) expect(code(set(id, WED, 'designated'))).toBe('OK');
     const v = view();
     expect(preLeaveWarnings(v).days).toEqual([{ date: WED, role: 'assistant', taken: 3, cap: 2 }]);
+    const wedI = v.dates.findIndex((d) => d.date === WED);
+    expect(leaveCountOn(v, wedI)).toEqual({ pharmacist: 0, assistant: 3, over: true });
     const seven = datesFrom('2027-02-01', 7);
     for (const d of seven) set('a4', d, 'designated');
     expect(preLeaveWarnings(view()).people).toEqual([{ staffId: 'a4', designated: 7, cap: 6 }]);
@@ -465,5 +467,24 @@ describe('自動排班 takes these as inputs', () => {
       .listRoster(THU, THU)
       .filter((e) => e.periodId === NEXT && e.shift === 'late' && STAFF.find((s) => s.id === e.staffId)!.role === 'assistant');
     expect(late).toEqual([]);
+  });
+});
+
+describe('休假人數 abnormal flag follows the red daily-cap warning', () => {
+  it('is over exactly when preLeaveWarnings lists the day (either role over its cap)', () => {
+    const { set, view } = setup();
+    set('a1', WED, 'designated');
+    set('a2', WED, 'designated');
+    set('p1', WED, 'designated'); // 1 pharmacist + 2 assistants = at both caps
+    let v = view();
+    const i = v.dates.findIndex((d) => d.date === WED);
+    expect(leaveCountOn(v, i)).toEqual({ pharmacist: 1, assistant: 2, over: false });
+    expect(preLeaveWarnings(v).days).toEqual([]);
+    set('p2', WED, 'designated'); // a second pharmacist
+    v = view();
+    expect(leaveCountOn(v, i)).toMatchObject({ pharmacist: 2, assistant: 2, over: true });
+    expect(preLeaveWarnings(v).days).toEqual([{ date: WED, role: 'pharmacist', taken: 2, cap: 1 }]);
+    // every day: flag <=> some warning on that date
+    v.dates.forEach((d, k) => expect(leaveCountOn(v, k).over).toBe(preLeaveWarnings(v).days.some((w) => w.date === d.date)));
   });
 });

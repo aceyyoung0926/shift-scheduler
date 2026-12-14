@@ -204,3 +204,4 @@
 - Date header = separate rows (日期 / 週 / 特殊日), never date + weekday stacked in one cell; every roster-shaped sheet uses `dateHeaderRows`.
 - 人數 "abnormal" is defined once in `countFlag` (src/scheduler/days.ts), reusing `needOn` (min = 缺口, cap = holiday / 除夕 limits). Overtime days are never "over" (sign-ups only), so `capsOn` maps them to no ceiling.
 - 預排休's 休假人數 row still shows `藥師+助理` (not a staffing count; no abnormal definition).
+- 預排休 休假人數 abnormal = same per-role daily caps as the red warning (藥師 cap 1; 助理 2 weekday / 3 weekend, from Rules), via `leaveCountOn`; a literal 'total > 2' was NOT used because 1 pharmacist + 2 assistants (3 people) is legal under the caps.
