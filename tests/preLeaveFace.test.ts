@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PreLeaveCell } from '../src/app/preLeave';
-import { cellFace, markOf, markRefusal, optimistic, overtimeMark, overtimeRefusal } from '../web/src/preLeaveFace';
+import { cellFace, markOf, markRefusal, optimistic, overtimeMark, overtimeRefusal, parseGridMode } from '../web/src/preLeaveFace';
 
 const leave: PreLeaveCell = { kind: 'leave', id: 'l1', type: 'designated', status: 'approved' };
 const onlyLate: PreLeaveCell = { kind: 'only', shift: 'late' };
@@ -44,5 +44,15 @@ describe('預排休 two-grid faces', () => {
     expect(markRefusal(earlyOnlyPerson, plain, 'earlyOnly')).toMatch(/本來就只上早班/);
     expect(markRefusal(both, plain, 'lateOnly')).toBe('');
     expect(markRefusal(both, plain, 'overtimeLate')).toMatch(/不是加班日/);
+  });
+});
+
+describe('parseGridMode', () => {
+  it('keeps early / late and falls back to all', () => {
+    expect(parseGridMode('early')).toBe('early');
+    expect(parseGridMode('late')).toBe('late');
+    expect(parseGridMode('all')).toBe('all');
+    expect(parseGridMode(null)).toBe('all');
+    expect(parseGridMode('junk')).toBe('all');
   });
 });

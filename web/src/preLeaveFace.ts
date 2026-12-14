@@ -85,3 +85,9 @@ export function markRefusal(
   }
   return '';
 }
+
+/** Which grid(s) the 預排休 page shows: both stacked, or only one filling the window. */
+export type GridMode = 'all' | 'early' | 'late';
+
+/** Reads a stored / dataset value; anything unknown means 全部. */
+export const parseGridMode = (raw: string | null | undefined): GridMode => (raw === 'early' || raw === 'late' ? raw : 'all');

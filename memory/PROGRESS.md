@@ -17,6 +17,9 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (預排休 班別切換)
+- Branch `pre-leave-shift-filter`: title-bar buttons 早班 / 晚班 / 全部 (default 全部 = stacked). 早班 or 晚班 shows only that grid, stretched to the window's bottom (`fit()` in `web/src/preLeavePage.ts` sets the table height; rows share it, so cells grow; never below natural height). Choice kept in `localStorage` key `preLeave.gridMode` (`parseGridMode` in `preLeaveFace.ts`). Editing, counts, whole-day leave unchanged. Web only; not measured at 1536x864 / 1920 in a real browser yet.
+
 ## 2026-12-14 (預排休 two stacked grids, no scrollbars)
 - Branch `rework-manager-pre-leave`: owner decisions 2026-12-14. 預排休 page = two stacked grids (早班 above, 晚班 below), same people and dates, each fully operable. 休/特休/年假 are whole-day: one underlying leave, shown in both grids. Menu 晚班 = only late (stored 不排 early): × in the early grid, 晚 in the late grid; 早班 mirrors. 加班 is stored for the shift of the grid it is chosen in (overtime day + person can work it), shown only there. Same gestures; counts of people off per role under each grid (red over cap); per-person totals by the name. Pure helpers in `web/src/preLeaveFace.ts` (tests/preLeaveFace.test.ts).
 - Layout: `table-layout: fixed; width: 100%` with `<colgroup>`, cells sized to the viewport; no max-height, no inner vertical scroll; only the ordinary page scroll. One `.pl-scroll` (around BOTH grids) scrolls sideways only when the window is narrower than name column + 42 × 1.35rem (≈ <1015 px; phones 2.3rem columns). Measured in the demo at 1280 / 1366 / 1440 / 1536x864 / 1920 / 1100: no scrollbar except the page's; 390 px: the single `.pl-scroll`.
