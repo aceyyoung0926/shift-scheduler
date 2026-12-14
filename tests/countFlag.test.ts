@@ -59,3 +59,29 @@ describe('晚班人數上限 (total ceiling of the late shift)', () => {
     expect(countFlag({ pharmacist: 2, assistant: 6 }, MIN, NONE)).toBeNull();
   });
 });
+
+describe('週末早／晚班人數上限 (capsOn)', () => {
+  const NONE = { pharmacist: null, assistant: null };
+  const caps = { late: 4, weekendEarly: 4, weekendLate: 3 };
+  const sat = '2027-03-06';
+  const sun = '2027-03-07';
+  const tue = '2027-03-02';
+  it('weekend early / late carry the weekend totals; the weekend late cap replaces the 晚班人數上限', () => {
+    expect(capsOn(PLAN_REQUIREMENTS, undefined, sat, 'early', caps)).toEqual({ ...NONE, total: 4 });
+    expect(capsOn(PLAN_REQUIREMENTS, undefined, sun, 'late', caps)).toEqual({ ...NONE, total: 3 });
+  });
+  it('weekdays: no early total, the late total stays the 晚班人數上限', () => {
+    expect(capsOn(PLAN_REQUIREMENTS, undefined, tue, 'early', caps)).toEqual(NONE);
+    expect(capsOn(PLAN_REQUIREMENTS, undefined, tue, 'late', caps)).toEqual({ ...NONE, total: 4 });
+  });
+  it('a holiday on a weekday is not a weekend; a holiday on Saturday is', () => {
+    expect(capsOn(PLAN_REQUIREMENTS, { date: tue, kind: 'holiday', note: '', overtimeQuota: 0 }, tue, 'early', caps).total).toBeUndefined();
+    expect(capsOn(PLAN_REQUIREMENTS, { date: sat, kind: 'holiday', note: '', overtimeQuota: 0 }, sat, 'early', caps).total).toBe(4);
+  });
+  it('a weekend day over the caps is abnormal (red), at the cap is not', () => {
+    const MIN = { pharmacist: 1, assistant: 2 };
+    const max = capsOn(PLAN_REQUIREMENTS, undefined, sat, 'early', caps);
+    expect(countFlag({ pharmacist: 1, assistant: 4 }, MIN, max)).toBe('over');
+    expect(countFlag({ pharmacist: 1, assistant: 3 }, MIN, max)).toBeNull();
+  });
+});

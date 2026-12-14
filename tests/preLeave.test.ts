@@ -492,11 +492,13 @@ describe('休假人數 abnormal flag follows the red daily-cap warning', () => {
 describe('晚班人數上限 warning', () => {
   it('turns red when the late overtime sign-ups alone exceed the ceiling, but still saves', () => {
     const { set, view } = setup();
-    for (const id of ['p1', 'a1', 'a2', 'a3']) expect(code(set(id, OT, 'overtimeLate'))).toBe('OK');
+    // OT is a Saturday: the 週末晚班人數上限 (3) replaces the 晚班人數上限 (4).
+    for (const id of ['p1', 'a1', 'a2']) expect(code(set(id, OT, 'overtimeLate'))).toBe('OK');
     expect(preLeaveWarnings(view()).lateOver).toEqual([]);
-    expect(code(set('a4', OT, 'overtimeLate'))).toBe('OK');
+    expect(code(set('a3', OT, 'overtimeLate'))).toBe('OK');
     expect(view().lateCap).toBe(4);
-    expect(preLeaveWarnings(view()).lateOver).toEqual([{ date: OT, taken: 5, cap: 4 }]);
+    expect(view().weekendLateCap).toBe(3);
+    expect(preLeaveWarnings(view()).lateOver).toEqual([{ date: OT, shift: 'late', taken: 4, cap: 3 }]);
     // The early shift has no total ceiling.
     expect(preLeaveWarnings(view()).overtime.every((w) => w.shift === 'late' || w.taken > 0)).toBe(true);
   });

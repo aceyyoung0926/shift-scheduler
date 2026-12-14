@@ -11,6 +11,8 @@ export const RULE_DEFAULTS = {
   '登記開放時間': '12:00',
   '每期指定休假上限': 6,
   '晚班人數上限': 4,
+  '週末早班人數上限': 4,
+  '週末晚班人數上限': 3,
   '年假季：初一前幾週': 6,
   '年假季：初一後幾週': 6,
   '每日休假上限：藥師': 1,
@@ -67,6 +69,8 @@ export const RULE_NOTES: Record<RuleName, string> = {
   '登記開放時間': '開放、截止、公佈的時刻（台北時間）',
   '每期指定休假上限': '超過的天數變成「待核准」',
   '晚班人數上限': '每天晚班（藥師＋助理合計，含加班報名）最多幾人；自動排班不會超過，手動超過會紅字警告，同事自己報名加班超過會被擋。正整數',
+  '週末早班人數上限': '每個週六、週日早班（藥師＋助理合計，含加班報名）最多幾人（硬規則）；自動排班不會超過，手動超過會紅字警告，同事自己報名加班超過會被擋。只看日曆上的週六日（平日的國定假日不適用）。正整數',
+  '週末晚班人數上限': '每個週六、週日晚班（藥師＋助理合計，含加班報名）最多幾人（硬規則），週六日用這個數字取代「晚班人數上限」。其他同上。正整數',
   '年假季：初一前幾週': '年假季從初一往前幾週算起（初一日期取自 SpecialDays 分頁，說明為「初一」的那天）；每人每季有 2 天可分配的年假。非負整數，預設 6',
   '年假季：初一後幾週': '年假季到初一往後幾週為止。非負整數，預設 6',
   '每日休假上限：藥師': '同一天最多幾位藥師休假（含特休、年假）',
@@ -129,6 +133,15 @@ export function loadRules(repo: Repository): Rules {
       return (raw[name] ?? '').trim() || String(RULE_DEFAULTS[name]);
     },
   };
+}
+
+/** 週末早／晚班人數上限: a positive whole number, otherwise the default (same convention as 晚班人數上限). */
+export function weekendShiftCaps(rules: Rules): { early: number; late: number } {
+  const pick = (name: '週末早班人數上限' | '週末晚班人數上限') => {
+    const v = rules.num(name);
+    return Number.isInteger(v) && v >= 1 ? v : RULE_DEFAULTS[name];
+  };
+  return { early: pick('週末早班人數上限'), late: pick('週末晚班人數上限') };
 }
 
 /** 晚班人數上限: a positive whole number, otherwise the default (a typo in the sheet must never lift the ceiling). */

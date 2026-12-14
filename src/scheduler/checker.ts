@@ -1,4 +1,4 @@
-import { addDays } from '../domain/dates';
+import { addDays, weekdayIndex } from '../domain/dates';
 import { weekTargets } from './score';
 import { RosterState } from './state';
 import type { Assignment, HardRule, SchedulerInput, Violation } from './types';
@@ -15,6 +15,7 @@ const MESSAGES: Record<HardRule, string> = {
   shiftClosed: '這天不開晚班',
   notSignedUp: '加班日沒有報名這一班',
   lateOverCap: '晚班人數超過上限',
+  weekendOverCap: '週末人數超過上限',
   periodDaysOver: '超過每期上班天數',
   periodDaysUnder: '少於每期上班天數',
   weekDaysUnder: '這週上班少於下限',
@@ -43,17 +44,28 @@ export function checkRoster(input: SchedulerInput, assignments: Assignment[]): V
 
   violations.push(...periodDaysUnder(state, sorted), ...weekDaysUnder(state, sorted));
 
-  // 晚班人數上限: one finding per over-full late shift (not per person), so a manual edit only warns when it makes a day newly over.
-  const cap = state.lateCap;
-  if (Number.isFinite(cap)) {
-    const late = new Map<string, Set<string>>();
+  // 晚班人數上限 / 週末早／晚班人數上限: one finding per over-full shift (not per person), so a manual edit only warns when it makes a day newly over.
+  const r = state.input.rules;
+  if (r.lateShiftCap !== undefined || r.weekendEarlyCap !== undefined || r.weekendLateCap !== undefined) {
+    const slots = new Map<string, { date: string; shift: 'early' | 'late'; people: Set<string> }>();
     for (const a of sorted) {
-      if (a.shift === 'late' && state.staffById.has(a.staffId)) late.set(a.date, (late.get(a.date) ?? new Set()).add(a.staffId));
+      if (!state.staffById.has(a.staffId)) continue;
+      const k = `${a.date}/${a.shift}`;
+      const slot = slots.get(k) ?? { date: a.date, shift: a.shift, people: new Set<string>() };
+      slot.people.add(a.staffId);
+      slots.set(k, slot);
     }
-    for (const [date, people] of late) {
-      if (people.size > cap) {
-        violations.push({ rule: 'lateOverCap', date, staffId: '', shift: 'late', message: `${date} 晚班超過 ${cap} 人（現在 ${people.size} 人）` });
-      }
+    for (const { date, shift, people } of slots.values()) {
+      const cap = state.totalCap(date, shift);
+      if (people.size <= cap) continue;
+      const weekend = weekdayIndex(date) >= 5;
+      violations.push({
+        rule: weekend ? 'weekendOverCap' : 'lateOverCap',
+        date,
+        staffId: '',
+        shift,
+        message: `${date} ${weekend ? (weekdayIndex(date) === 5 ? '週六' : '週日') : ''}${shift === 'late' ? '晚班' : '早班'}超過 ${cap} 人（現在 ${people.size} 人）`,
+      });
     }
     violations.sort((x, y) => x.date.localeCompare(y.date));
   }

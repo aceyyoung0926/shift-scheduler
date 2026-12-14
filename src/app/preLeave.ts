@@ -15,9 +15,10 @@ import {
 import type { Viewer } from './auth';
 import { AppError } from './errors';
 import { countsTowardCap, currentWindow, dailyCap, LeaveTx, windowsAround, type RegistrationWindow } from './leave';
+import { totalCapOn } from '../scheduler/days';
 import { activeOvertime } from './overtime';
 import type { AuditEntry, Deps } from './ports';
-import { lateShiftCap, loadRules } from './rules';
+import { lateShiftCap, loadRules, weekendShiftCaps } from './rules';
 
 // 預排休: the 店長 fills a whole period for everyone on one grid, before or
 // while registration is open. Every cell holds ONE mark:
@@ -110,6 +111,9 @@ export interface PreLeaveView {
   designatedCap: number;
   /** 晚班人數上限 (Rules). */
   lateCap: number;
+  /** 週末早／晚班人數上限 (Rules). */
+  weekendEarlyCap: number;
+  weekendLateCap: number;
 }
 
 const ROLE_ORDER: Record<Role, number> = { pharmacist: 0, assistant: 1 };
@@ -193,6 +197,8 @@ export function getPreLeave(deps: Deps, periodId?: string): PreLeaveView {
     },
     designatedCap: rules.num('每期指定休假上限'),
     lateCap: lateShiftCap(rules),
+    weekendEarlyCap: weekendShiftCaps(rules).early,
+    weekendLateCap: weekendShiftCaps(rules).late,
   };
 }
 
@@ -216,8 +222,8 @@ export interface PreLeaveWarnings {
   people: { staffId: string; designated: number; cap: number }[];
   /** Overtime shifts with more sign-ups than places. */
   overtime: { date: IsoDate; shift: ShiftCode; taken: number; quota: number }[];
-  /** Late shifts whose overtime sign-ups alone are more than the 晚班人數上限. */
-  lateOver: { date: IsoDate; taken: number; cap: number }[];
+  /** Shifts whose overtime sign-ups alone are more than the 晚班人數上限 (weekday late) / 週末早／晚班人數上限 (Saturday, Sunday). */
+  lateOver: { date: IsoDate; shift: ShiftCode; taken: number; cap: number }[];
 }
 
 /**
@@ -237,7 +243,8 @@ export function preLeaveWarnings(view: PreLeaveView): PreLeaveWarnings {
         return !!p.overtime[i]?.[shift];
       }).length;
       if (taken > d.overtimeQuota) out.overtime.push({ date: d.date, shift, taken, quota: d.overtimeQuota });
-      if (shift === 'late' && taken > view.lateCap) out.lateOver.push({ date: d.date, taken, cap: view.lateCap });
+      const cap = totalCapOn({ late: view.lateCap, weekendEarly: view.weekendEarlyCap, weekendLate: view.weekendLateCap }, d.date, shift);
+      if (cap && taken > cap) out.lateOver.push({ date: d.date, shift, taken, cap });
     }
   });
   for (const p of view.people) {

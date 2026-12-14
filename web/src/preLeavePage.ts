@@ -181,7 +181,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     const lines = [
       ...w.days.map((x) => `${mmdd(x.date)}（${WEEKDAYS[v.dates.find((d) => d.date === x.date)!.weekday]}）${x.role === 'pharmacist' ? '藥師' : '助理'}休 ${x.taken} 人，每日上限 ${x.cap}`),
       ...w.people.map((x) => `${esc(name(x.staffId))} 指定休假＋特休 ${x.designated} 天，每期上限 ${x.cap}`),
-      ...w.lateOver.map((x) => `${mmdd(x.date)} 晚班加班報名 ${x.taken} 人，超過晚班人數上限 ${x.cap}`),
+      ...w.lateOver.map((x) => `${mmdd(x.date)} ${x.shift === 'early' ? '早' : '晚'}班加班報名 ${x.taken} 人，超過人數上限 ${x.cap}`),
       ...w.overtime.map((x) => `${mmdd(x.date)} ${SHIFT_NAME[x.shift]}加班報名 ${x.taken} 人，名額 ${x.quota}`),
     ];
     return lines.length
