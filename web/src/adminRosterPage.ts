@@ -3,9 +3,10 @@ import { weekdayIndex } from '../../src/domain/dates';
 import type { PeriodStatus, ShiftCode } from '../../src/domain/types';
 import type { Flag, Violation } from '../../src/scheduler/types';
 
-import { gridTableHtml } from './grid';
+import { gridTableHtml, legendHtml } from './grid';
+import { legendItems } from './rosterCell';
 import { fitRosterGrid, onViewportChange } from './fitGrid';
-import { buildPrintSheet, downloadPng, printSheet, type Paper } from './printSheet';
+import { buildRosterSheet, buildStatsSheet, downloadPngs, printSheet, rowHeightForPage, type Paper } from './printSheet';
 import { statsTableHtml } from './stats';
 import { toTop, userBadge } from './ui';
 
@@ -36,8 +37,7 @@ function taipeiStamp(ms: number): string {
   return `${t.slice(0, 4)}/${Number(t.slice(5, 7))}/${Number(t.slice(8, 10))} ${t.slice(11, 16)}`;
 }
 
-const sheetOf = (view: DraftView) =>
-  buildPrintSheet(view.grid, { draft: view.period.status !== 'published', printedAt: taipeiStamp(Date.now()) });
+const sheetOpts = (view: DraftView) => ({ draft: view.period.status !== 'published', printedAt: taipeiStamp(Date.now()) });
 
 type Selected = { shift: ShiftCode; staffId: string; date: string };
 
@@ -197,7 +197,8 @@ export function showAdminRosterPage(
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       ${hasRoster ? `
         ${gridTableHtml(view.grid, { editable: true, selected })}
-        <p class="legend">點格子可排上、移除或換人。● 上班　<span class="manual-key">●</span> 手動調整　補 補班（不計）　休 特 年 休假　× 不排此班　紅字人數＝低於最少</p>
+        <p class="legend">點格子可排上、移除或換人。</p>
+        ${legendHtml(legendItems(view.grid, { showManual: true }))}
         <section class="panel"><h2>缺口（${view.gaps.length}）</h2>${gaps}
           <h2>違反規則（${view.violations.length}）</h2>${violations}
           <h2>軟規則標記（${view.flags.length}）</h2>${flags}</section>
@@ -205,9 +206,9 @@ export function showAdminRosterPage(
           <div class="actions">
             <button class="primary small" data-print="A4">列印 A4</button>
             <button class="primary small" data-print="A3">列印 A3</button>
-            <button class="primary small" data-png>下載班表圖片（PNG）</button>
+            <button class="primary small" data-png>下載圖片（班表＋統計）</button>
           </div>
-          <p class="fine">一頁六週，上早班、下晚班，附本期統計；休假只印「休」。${published ? '' : '尚未發佈，會印上「草稿」。'}</p></section>
+          <p class="fine">列印只印班表：一頁六週，上早班、下晚班，格子只寫簡稱，休假用顏色表示。下載圖片會一次存兩張：班表、本期統計。${published ? '' : '尚未發佈，會印上「草稿」。'}</p></section>
         ${statsTableHtml(view.grid)}`
         : `<section class="panel"><p class="fine">這一期還沒有班表。主管按「自動排班」產生草稿。</p></section>`}
       ${editBar() || (toast ? `<div class="pick-bar edit-bar"><div>${toast}</div><button class="link" data-toast-close>關閉</button></div>` : '')}`;
@@ -333,12 +334,15 @@ export function showAdminRosterPage(
         return `<p class="ok">已發佈，同事現在看得到這一期班表。</p><p class="fine">${mail}</p>`;
       });
     } else if (t.dataset.print) {
-      printSheet(sheetOf(view), t.dataset.print as Paper);
+      // The roster only (the statistics are a separate image), stretched to fill the page.
+      const paper = t.dataset.print as Paper;
+      printSheet(buildRosterSheet(view.grid, { ...sheetOpts(view), rowHeight: rowHeightForPage(view.grid, paper) }), paper);
     } else if (t.hasAttribute('data-png')) {
-      const sheet = sheetOf(view);
-      void downloadPng(sheet, `班表_${view.period.startDate}.png`).then((how) => {
+      // Two images in one go: the roster, then 本期統計 on its own.
+      const sheets = [buildRosterSheet(view.grid, sheetOpts(view)), buildStatsSheet(view.grid, sheetOpts(view))].filter((x) => x !== null);
+      void downloadPngs(sheets).then((how) => {
         if (how === 'downloaded') {
-          toast = '<span class="ok">已下載班表圖片。</span>';
+          toast = `<span class="ok">已下載 ${sheets.length} 張圖片：${sheets.map((x) => esc(x.baseName)).join('、')}。</span>`;
           render();
         }
       });

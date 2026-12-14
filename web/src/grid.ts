@@ -1,16 +1,10 @@
-import type { GridCell, PeriodGrid } from '../../src/app/getPeriodGrid';
+import type { GridCell, GridRow, PeriodGrid } from '../../src/app/getPeriodGrid';
 import { shiftTitle } from './shiftTitle';
-import type { LeaveType, SpecialDayKind } from '../../src/domain/types';
+import { aliasOf, cellLook, legendItems, LEAVE_NAME, SPECIAL_TAG, SPECIAL_TITLE, type LegendItem } from './rosterCell';
 
 import { userBadge } from './ui';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
-const LEAVE_LABEL: Record<LeaveType, string> = { designated: '休', special: '特', annual: '年' };
-const LEAVE_TITLE: Record<LeaveType, string> = { designated: '指定休假', special: '特休', annual: '年假' };
-/** Tag under the weekday for special days. */
-const SPECIAL_TAG: Record<SpecialDayKind, string> = { holiday: '假', earlyOnly: '早', overtime: '加' };
-const SPECIAL_TITLE: Record<SpecialDayKind, string> = { holiday: '國定假日', earlyOnly: '只開早班', overtime: '加班日' };
-
 const mmdd = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 
 function esc(s: string): string {
@@ -30,23 +24,31 @@ export interface GridOptions {
   selected?: { shift: string; staffId: string; date: string } | null;
 }
 
-function cellHtml(c: GridCell, shift: 'early' | 'late', colClass: string, attrs: string, selected: boolean): string {
+function cellHtml(c: GridCell, row: GridRow, shift: 'early' | 'late', colClass: string, attrs: string, selected: boolean, showManual: boolean): string {
   const sel = selected ? ' sel' : '';
-  if (c.kind === 'on') {
-    if (c.makeup) return `<td class="${colClass} on ${shift} makeup${sel}" title="補班（預存時數，不算上班天數）"${attrs}>補</td>`;
-    if (c.manual) {
-      const title = `手動調整 ${taipeiShort(c.manual.at)}${c.manual.originalName ? `，原本：${c.manual.originalName}` : ''}`;
-      return `<td class="${colClass} on ${shift} manual${sel}" title="${esc(title)}"${attrs}>●</td>`;
+  const look = cellLook(c, aliasOf(row), { showManual });
+  if (look.kind === 'on') {
+    const ring = look.ring ? ` ring-${look.ring}` : '';
+    const notes: string[] = [row.name];
+    if (c.kind === 'on' && c.makeup) notes.push('補班（預存時數，不算上班天數）');
+    else if (c.kind === 'on' && c.manual && showManual) {
+      notes.push(`手動調整 ${taipeiShort(c.manual.at)}${c.manual.originalName ? `，原本：${c.manual.originalName}` : ''}`);
     }
-    return `<td class="${colClass} on ${shift}${sel}"${attrs}>●</td>`;
+    return `<td class="${colClass} on ${shift}${ring}${sel}" title="${esc(notes.join('；'))}"${attrs}>${esc(look.text)}</td>`;
   }
-  if (c.kind === 'leave') {
-    const label = c.leaveType ? LEAVE_LABEL[c.leaveType] : '休';
-    const title = c.leaveType ? LEAVE_TITLE[c.leaveType] : '休';
-    return `<td class="${colClass} leave${sel}" title="${title}"${attrs}>${label}</td>`;
-  }
-  if (c.kind === 'unavailable') return `<td class="${colClass} unavailable${sel}" title="不排此班"${attrs}>×</td>`;
-  return `<td class="${colClass}${sel}"${attrs}></td>`;
+  if (look.kind === 'leave') return `<td class="${colClass} leave lv-${look.leave}${sel}" title="${LEAVE_NAME[look.leave]}"${attrs}></td>`;
+  if (look.kind === 'unavailable') return `<td class="${colClass} unavailable${sel}" title="不排此班"${attrs}></td>`;
+  return `<td class="${colClass} off${sel}"${attrs}></td>`;
+}
+
+/** Legend row shared by the six-week grid and the manager's page. */
+export function legendHtml(items: LegendItem[]): string {
+  const sw = (w: NonNullable<LegendItem['swatch']>) => {
+    const cls = ['sw', w.hatch && w.hatch !== 'none' ? `hatch-${w.hatch}` : '', w.ring ? 'ring' : ''].filter(Boolean).join(' ');
+    const style = [w.fill ? `background-color:${w.fill}` : '', w.ring ? `outline-color:${w.ring}` : ''].filter(Boolean).join(';');
+    return `<i class="${cls}"${style ? ` style="${style}"` : ''}>${w.char ?? ''}</i>`;
+  };
+  return `<p class="legend roster-legend">${items.map((i) => `<span class="lg">${i.swatch ? sw(i.swatch) : ''}${esc(i.label)}</span>`).join('')}</p>`;
 }
 
 /** The early and late tables of a period (no header). */
@@ -77,7 +79,7 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
                 const date = grid.dates[i].date;
                 const attrs = opts.editable ? ` data-cell="${s.shift}|${r.staffId}|${date}"` : '';
                 const sel = opts.selected?.shift === s.shift && opts.selected.staffId === r.staffId && opts.selected.date === date;
-                return cellHtml(c, s.shift, colClass[i], attrs, !!sel);
+                return cellHtml(c, r, s.shift, colClass[i], attrs, !!sel, !!opts.editable);
               })
               .join('')}
           </tr>`,
@@ -113,5 +115,5 @@ export function gridHtml(grid: PeriodGrid): string {
       <button class="nav" ${next ? `data-period="${next.id}"` : 'disabled'} aria-label="下一期">▶</button>
     </header>
     ${gridTableHtml(grid)}
-    <p class="legend">● 上班　補 補班　休 休假　特 特休　年 年假　× 不排此班　人數＝藥師+助理　假 國定假日　早 只開早班　加 加班日</p>`;
+    ${legendHtml(legendItems(grid, { showManual: false }))}`;
 }

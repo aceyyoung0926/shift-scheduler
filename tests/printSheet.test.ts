@@ -4,7 +4,8 @@ import type { Viewer } from '../src/app/auth';
 import { getPeriodGrid } from '../src/app/getPeriodGrid';
 import type { Deps } from '../src/app/ports';
 import type { LeaveRequest, LeaveType, Staff } from '../src/domain/types';
-import { buildPrintSheet, fitOnPage, type PrintSheet, type SheetTable } from '../web/src/printSheet';
+import { buildRosterSheet, buildStatsSheet, fitOnPage, rowHeightForPage, wrapLegend, type PrintSheet, type SheetTable } from '../web/src/printSheet';
+import { LEAVE_FILL, LEAVE_HATCH, UNAVAILABLE_FILL } from '../web/src/rosterCell';
 
 const person = (id: string, name: string, shortName: string, role: Staff['role'], allowed: Staff['allowedShifts'] = ['early', 'late']): Staff => ({
   id, name, shortName, role, allowedShifts: allowed, email: `${id}@example.com`, startDate: null, endDate: null,
@@ -40,20 +41,24 @@ function setup(): Deps {
   };
 }
 
+const gridOf = () => getPeriodGrid(setup(), manager, { periodId: 'P1' });
 function sheet(): PrintSheet {
-  return buildPrintSheet(getPeriodGrid(setup(), manager, { periodId: 'P1' }), { draft: true, printedAt: '2027/1/13 10:00' });
+  return buildRosterSheet(gridOf(), { draft: true, printedAt: '2027/1/13 10:00' });
 }
+const statsSheet = () => buildStatsSheet(gridOf(), { draft: true, printedAt: '2027/1/13 10:00' })!;
 
 const rowNamed = (t: SheetTable, name: string) => t.rows.find((r) => r.cells[0].text === name)!;
 const texts = (t: SheetTable, name: string) => rowNamed(t, name).cells.slice(1).map((c) => c.text);
 
-describe('buildPrintSheet', () => {
-  it('has the early table on top, the late table below and the stats underneath', () => {
+describe('buildRosterSheet', () => {
+  it('has the early table on top and the late table below, and NO statistics', () => {
     const s = sheet();
-    expect(s.tables).toHaveLength(3);
+    expect(s.tables).toHaveLength(2);
     expect(s.tables[0].rows[0].cells[0].text).toContain('早班');
     expect(s.tables[1].rows[0].cells[0].text).toContain('晚班');
-    expect(s.tables[2].rows[0].cells[0].text).toBe('本期統計');
+    const all = s.tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text)));
+    expect(all).not.toContain('本期統計');
+    expect(all).not.toContain('總天數');
     expect(s.title).toContain('2027/1/11');
     expect(s.title).toContain('2027/2/21');
     expect(s.title).toContain('草稿');
@@ -64,10 +69,10 @@ describe('buildPrintSheet', () => {
   it('titles each shift with every time group on it, and falls back to the default times for an old cached grid', () => {
     const grid = getPeriodGrid(setup(), manager, { periodId: 'P1' });
     grid.shifts[0].times = ['07:30–16:00', '08:00–16:30'];
-    const s = buildPrintSheet(grid, { draft: false, printedAt: '' });
+    const s = buildRosterSheet(grid, { draft: false, printedAt: '' });
     expect(s.tables[0].rows[0].cells[0].text).toBe('早班 07:30–16:00／08:00–16:30');
     delete (grid.shifts[1] as { times?: string[] }).times;
-    expect(buildPrintSheet(grid, { draft: false, printedAt: '' }).tables[1].rows[0].cells[0].text).toBe('晚班 15:00–23:00');
+    expect(buildRosterSheet(grid, { draft: false, printedAt: '' }).tables[1].rows[0].cells[0].text).toBe('晚班 15:00–23:00');
   });
 
   it("puts the person's one-character alias in the days they work", () => {
@@ -78,14 +83,31 @@ describe('buildPrintSheet', () => {
     expect(texts(early, '李大華')[0]).toBe('');
   });
 
-  it('shows every kind of leave only as 休, even when printed by the manager', () => {
+  it('draws leave as a background only (no text), one colour and hatch per kind', () => {
     const [early, late] = sheet().tables;
-    expect(texts(early, '李大華')[1]).toBe('休'); // 特休
-    expect(texts(late, '李大華')[1]).toBe('休');
-    expect(texts(early, '陳美美')[2]).toBe('休'); // 年假
-    expect(texts(early, '王小明')[3]).toBe('休'); // 指定休假
+    const cell = (t: SheetTable, name: string, i: number) => rowNamed(t, name).cells[i + 1];
+    expect(cell(early, '李大華', 1)).toMatchObject({ text: '', fill: LEAVE_FILL.special, hatch: LEAVE_HATCH.special }); // 特休
+    expect(cell(late, '李大華', 1)).toMatchObject({ text: '', fill: LEAVE_FILL.special });
+    expect(cell(early, '陳美美', 2)).toMatchObject({ text: '', fill: LEAVE_FILL.annual, hatch: LEAVE_HATCH.annual }); // 年假
+    expect(cell(early, '王小明', 3)).toMatchObject({ text: '', fill: LEAVE_FILL.designated }); // 指定休假
+    const fills = new Set([LEAVE_FILL.special, LEAVE_FILL.annual, LEAVE_FILL.designated]);
+    expect(fills.size).toBe(3);
+    // The only text in a person's row is the alias of a working day.
     const all = sheet().tables.flatMap((t) => t.rows.flatMap((r) => r.cells.map((c) => c.text)));
-    expect(all.some((t) => t === '特' || t === '年')).toBe(false);
+    expect(all.some((t) => t === '休' || t === '特' || t === '年' || t === '●' || t === '×')).toBe(false);
+  });
+
+  it('greys a shift a person is marked 不排 on, with no text', () => {
+    const grid = gridOf();
+    grid.shifts[1].rows.find((r) => r.name === '李大華')!.cells[5] = { kind: 'unavailable' };
+    const late = buildRosterSheet(grid, { draft: false, printedAt: '' }).tables[1];
+    expect(rowNamed(late, '李大華').cells[6]).toMatchObject({ text: '', fill: UNAVAILABLE_FILL });
+  });
+
+  it('has a legend mapping every leave colour to its name', () => {
+    const labels = sheet().legend.flat().map((i) => i.label);
+    expect(labels).toEqual(expect.arrayContaining(['指定休假', '特休', '年假']));
+    expect(labels).not.toContain('手動調整'); // the posted paper has no manager marks
   });
 
   it('labels the header with month on the first day and on the 1st, the weekday, and special-day tags', () => {
@@ -96,15 +118,22 @@ describe('buildPrintSheet', () => {
     expect(header[26]).toEqual(['6', '六', '加']);
   });
 
-  it('ends each shift table with the head count and lists the stats per person', () => {
-    const [early, , stats] = sheet().tables;
+  it('ends each shift table with the head count', () => {
+    const [early] = sheet().tables;
     expect(texts(early, '人數')[0]).toBe('1+1');
-    const ming = texts(stats, '王小明');
-    // 6 weeks, total, early, weekend, holiday, overtime.
-    expect(ming).toHaveLength(11);
-    expect(ming[0]).toBe('1');
-    expect(ming[6]).toBe('1');
-    expect(ming[7]).toBe('1');
+  });
+
+  it('stretches the rows to fill the page for print, within limits', () => {
+    const grid = gridOf();
+    for (const paper of ['A4', 'A3'] as const) {
+      const k = rowHeightForPage(grid, paper);
+      expect(k).toBeGreaterThanOrEqual(18);
+      expect(k).toBeLessThanOrEqual(30);
+      const s = buildRosterSheet(grid, { draft: false, printedAt: '', rowHeight: k });
+      const f = fitOnPage(s, paper);
+      expect(f.w).toBeGreaterThan(0);
+      expect(s.bodyFont).toBeGreaterThanOrEqual(11);
+    }
   });
 
   it('fits one landscape page on A4 and on A3', () => {
@@ -117,5 +146,36 @@ describe('buildPrintSheet', () => {
       expect(Math.abs(f.w / f.h - s.width / s.height)).toBeLessThan(0.01);
     }
     expect(fitOnPage(s, 'A3').w).toBeGreaterThan(fitOnPage(s, 'A4').w);
+  });
+});
+
+describe('buildStatsSheet', () => {
+  it('is a separate picture holding only the 本期統計 table', () => {
+    const st = statsSheet();
+    expect(st.tables).toHaveLength(1);
+    expect(st.title).toContain('本期統計');
+    const ming = texts(st.tables[0], '王小明');
+    // 6 weeks, total, early, weekend, holiday, overtime.
+    expect(ming).toHaveLength(11);
+    expect(ming[0]).toBe('1');
+    expect(ming[6]).toBe('1');
+    expect(ming[7]).toBe('1');
+    expect(st.baseName).toBe('統計-全部-2027-01-11_2027-02-21');
+    expect(sheet().baseName).toBe('班表-全部-2027-01-11_2027-02-21');
+  });
+
+  it('is skipped for a grid cached before the stats existed', () => {
+    const grid = gridOf();
+    delete (grid as { stats?: unknown }).stats;
+    expect(buildStatsSheet(grid, { draft: false, printedAt: '' })).toBeNull();
+  });
+});
+
+describe('wrapLegend', () => {
+  it('breaks into lines that fit and keeps every item', () => {
+    const items = Array.from({ length: 12 }, (_, i) => ({ label: `項目${i}項目` }));
+    const lines = wrapLegend(items, 300, 12);
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.flat()).toHaveLength(12);
   });
 });
