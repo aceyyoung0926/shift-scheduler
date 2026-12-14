@@ -7,7 +7,7 @@ import type { Deps } from './ports';
 import { cutoffsFor } from './visibility';
 import { computePeriodStats, type PeriodStats } from './periodStats';
 import { loadRequirements } from './requirements';
-import { lateShiftCap, loadRules } from './rules';
+import { lateShiftCap, loadRules, periodWorkDays, weekMinDays } from './rules';
 import { capsOn, needOn, type RoleCaps } from '../scheduler/days';
 
 export type GridCell =
@@ -209,6 +209,8 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
     specials,
     targetDaysPerWeek: rules.num('每週上班目標'),
     maxDaysPerWeek: rules.num('每週上班上限'),
+    minDaysPerWeek: weekMinDays(rules),
+    periodDays: periodWorkDays(rules, dayCount),
   });
 
   return {

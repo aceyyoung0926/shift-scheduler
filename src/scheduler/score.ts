@@ -17,9 +17,9 @@ export function compareScores(a: Score, b: Score): number {
  * any overtime days they signed up for. Overtime days themselves do not count
  * toward the target (plan §3.6). Only whole weeks count.
  */
-export function weekTargets(state: RosterState): { weekStart: IsoDate; staffId: string; target: number }[] {
+export function weekTargets(state: RosterState): { weekStart: IsoDate; staffId: string; target: number; min: number }[] {
   const { input, dates } = state;
-  const out: { weekStart: IsoDate; staffId: string; target: number }[] = [];
+  const out: { weekStart: IsoDate; staffId: string; target: number; min: number }[] = [];
   for (let w = 0; w + 7 <= dates.length; w += 7) {
     const week = dates.slice(w, w + 7);
     const regular = week.filter((d) => !state.isOvertimeDay(d));
@@ -34,10 +34,16 @@ export function weekTargets(state: RosterState): { weekStart: IsoDate; staffId: 
         0,
         Math.min(input.rules.targetDaysPerWeek - paidLeave, available, input.rules.maxDaysPerWeek - overtime),
       );
-      out.push({ weekStart: week[0], staffId: s.id, target });
+      out.push({ weekStart: week[0], staffId: s.id, target, min: weekMin(state, target) });
     }
   }
   return out;
+}
+
+/** The flexible lower bound of a week: the target less the slack the 每週上班下限 allows (the target itself when the input sets none). */
+export function weekMin(state: RosterState, target: number): number {
+  const min = state.input.rules.minDaysPerWeek;
+  return min === undefined ? target : Math.max(0, target - Math.max(0, state.input.rules.targetDaysPerWeek - min));
 }
 
 /** Roster-independent facts the score needs; computed once per run. */
@@ -77,6 +83,12 @@ export function evaluate(state: RosterState, board: Board, ctx: ScoringContext):
   const staff = input.staff;
   const targets = ctx.targets;
 
+  let totalDeviation = 0;
+  for (const s of staff) {
+    const target = state.periodTarget(s.id);
+    if (target !== null) totalDeviation += Math.abs(state.regularDays(s.id) - target);
+  }
+
   let missingTotal = 0;
   let idealShortfall = 0;
   for (const date of dates) {
@@ -98,10 +110,13 @@ export function evaluate(state: RosterState, board: Board, ctx: ScoringContext):
   }
 
   let weekDeviation = 0;
+  let weekOutOfBand = 0;
+  const banded = input.rules.minDaysPerWeek !== undefined;
   for (const t of targets) {
     let days = 0;
     for (const d of ctx.weekDates.get(t.weekStart)!) if (state.shiftOn(t.staffId, d)) days++;
     weekDeviation += Math.abs(days - t.target);
+    if (banded) weekOutOfBand += Math.max(0, t.min - days);
   }
 
   // Weekend fairness within a role: compare each person's weekend days with
@@ -135,7 +150,9 @@ export function evaluate(state: RosterState, board: Board, ctx: ScoringContext):
   }
 
   return {
+    totalDeviation,
     missingTotal,
+    weekOutOfBand,
     lateThenEarly,
     weekDeviation,
     idealShortfall,
@@ -157,7 +174,10 @@ export function softFlags(state: RosterState, ctx: ScoringContext): Flag[] {
   for (const t of ctx.targets) {
     let days = 0;
     for (const d of ctx.weekDates.get(t.weekStart)!) if (state.shiftOn(t.staffId, d)) days++;
-    if (days !== t.target) flags.push({ kind: 'weekDays', weekStart: t.weekStart, staffId: t.staffId, days, target: t.target });
+    // With a weekly band only a week below its lower bound is worth showing; the legal ceiling is a hard rule.
+    if (days < t.min || (state.input.rules.minDaysPerWeek === undefined && days !== t.target)) {
+      flags.push({ kind: 'weekDays', weekStart: t.weekStart, staffId: t.staffId, days, target: t.target });
+    }
   }
   return flags;
 }

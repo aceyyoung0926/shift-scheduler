@@ -99,6 +99,8 @@ export function improve(
   const proposeMove = (): Op[] | null => {
     const all = board.assignments();
     const r = random();
+    // With a 每期上班天數 target nobody can gain a day, so adds become relocations (the person's total is kept).
+    if (state.input.rules.periodDays !== undefined && r < 0.34) return r < 0.17 ? proposeTopUp() : all.length ? proposeRelocate(all) : null;
     if (r < 0.2) return proposeFill();
     if (r < 0.3 || !all.length) {
       // Add someone to a shift.
@@ -140,6 +142,39 @@ export function improve(
     const b = pick(all.filter((x) => x.date !== a.date && x.staffId !== a.staffId && state.staffById.get(x.staffId)!.role === role));
     return b ? trade(a, b) : null;
   };
+
+  /** Adds a day for someone still below their 每期上班天數 target. */
+  function proposeTopUp(): Op[] | null {
+    const short = staff.filter((s) => state.belowPeriodTarget(s.id));
+    if (!short.length) return null;
+    const s = pick(short);
+    return [{ kind: 'add', a: { date: pick(dates), shift: pick(s.allowedShifts), staffId: s.id } }];
+  }
+
+  /**
+   * Moves one of a person's regular days elsewhere: half the time onto a slot below its minimum / ideal headcount
+   * (taking the day from a slot above its ideal), otherwise to any other day. The person's total stays the same.
+   */
+  function proposeRelocate(all: Assignment[]): Op[] | null {
+    const a = pick(all);
+    if (state.isOvertimeDay(a.date)) return null;
+    const role = state.staffById.get(a.staffId)!.role;
+    const person = state.staffById.get(a.staffId)!;
+    if (random() < 0.5) {
+      const date = pick(dates);
+      const shift = pick(person.allowedShifts);
+      if (date === a.date && shift === a.shift) return null;
+      return [{ kind: 'remove', a }, { kind: 'add', a: { date, shift, staffId: a.staffId } }];
+    }
+    // From a slot above its ideal to a short one.
+    const over = board.count(a.date, a.shift, role) > state.need(a.date, a.shift, role).ideal;
+    if (!over) return null;
+    const date = pick(dates);
+    const shift = pick(person.allowedShifts);
+    const need = state.need(date, shift, role);
+    if (board.count(date, shift, role) >= need.ideal) return null;
+    return [{ kind: 'remove', a }, { kind: 'add', a: { date, shift, staffId: a.staffId } }];
+  }
 
   /**
    * Targeted weekend fairness: the person in a role furthest above their fair

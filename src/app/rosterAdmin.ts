@@ -13,7 +13,7 @@ import { deliver, isDryRun, publishNotices } from './notify';
 import { activeOvertime } from './overtime';
 import type { AuditEntry, Deps } from './ports';
 import { loadRequirements } from './requirements';
-import { lateShiftCap, loadRules } from './rules';
+import { lateShiftCap, loadRules, periodWorkDays, weekMinDays } from './rules';
 
 // The manager's roster flow: auto-schedule → preview → manual edits → publish.
 // A period's draft is simply its Roster rows while the period is not
@@ -122,6 +122,8 @@ export function buildSchedulerInput(deps: Deps, period: Period, seed = 1): Sched
       maxConsecutiveDays: rules.num('連續上班上限'),
       targetDaysPerWeek: rules.num('每週上班目標'),
       lateShiftCap: lateShiftCap(rules),
+      periodDays: periodWorkDays(rules, dayCount(period)),
+      minDaysPerWeek: weekMinDays(rules),
     },
     history: deps.repo
       .listRoster(addDays(startDate, -HISTORY_DAYS), addDays(startDate, -1))
@@ -223,7 +225,8 @@ export function autoSchedule(deps: Deps, viewer: Viewer, periodId?: string, opti
   return getDraft(deps, viewer, t.period.id);
 }
 
-const violationKey = (v: Violation) => `${v.rule}/${v.date}/${v.staffId}/${v.shift ?? ''}`;
+// A per-period count finding is told apart by its message (it carries the counts), so a further change warns again.
+const violationKey = (v: Violation) => `${v.rule}/${v.date}/${v.staffId}/${v.shift ?? ''}${v.rule === 'periodDaysUnder' || v.rule === 'weekDaysUnder' ? `/${v.message}` : ''}`;
 
 /**
  * One manual change to a slot: replace `from` with `to`, add `to`, or remove

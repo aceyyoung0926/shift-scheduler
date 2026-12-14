@@ -198,8 +198,14 @@ describe('manual edits', () => {
 
   it('keeps the first original person through later changes', () => {
     const { deps, repo } = setup();
-    const slot = slotOf(autoSchedule(deps, manager, undefined, FAST), 'pharmacist');
-    const others = ['p1', 'p2', 'p3'].filter((id) => !repo.listRoster(slot.date, slot.date).some((e) => e.staffId === id));
+    const draft = autoSchedule(deps, manager, undefined, FAST);
+    // Everyone works their full 每期上班天數 now, so look for a day on which another pharmacist is free.
+    const freeOn = (date: string) => ['p1', 'p2', 'p3'].filter((id) => !repo.listRoster(date, date).some((e) => e.staffId === id));
+    const slot = draft.grid.dates
+      .map((d) => d.date)
+      .filter((date) => freeOn(date).length >= 1)
+      .flatMap((date) => repo.listRoster(date, date).filter((e) => e.staffId.startsWith('p')).map((e) => ({ date, shift: e.shift, staffId: e.staffId })))[0];
+    const others = freeOn(slot.date);
     editRoster(deps, manager, { date: slot.date, shift: slot.shift, from: slot.staffId, to: others[0] });
     // Hand it on again (rule breaks are allowed: they only warn).
     const second = others[1] ?? slot.staffId;
@@ -223,7 +229,12 @@ describe('manual edits', () => {
     const draft = autoSchedule(deps, manager, undefined, FAST);
     expect(draft.violations.filter((v) => v.rule === 'lateOverCap')).toEqual([]);
     // Find a day whose late shift is full (1 pharmacist + 1 assistant) and add a third person.
-    const day = draft.grid.dates.map((d) => d.date).find((d) => repo.listRoster(d, d).filter((e) => e.shift === 'late').length === 2)!;
+    const day = draft.grid.dates
+      .map((d) => d.date)
+      .find((d) => {
+        const rows = repo.listRoster(d, d);
+        return rows.filter((e) => e.shift === 'late').length === 2 && STAFF.some((s) => s.role === 'assistant' && !rows.some((e) => e.staffId === s.id));
+      })!;
     const busy = new Set(repo.listRoster(day, day).map((e) => e.staffId));
     const extra = STAFF.find((s) => s.role === 'assistant' && !busy.has(s.id))!;
     const res = editRoster(deps, manager, { date: day, shift: 'late', to: extra.id });
@@ -248,11 +259,16 @@ describe('manual edits', () => {
   });
 
   it('removing someone below the minimum shows a gap', () => {
-    const { deps } = setup();
+    const { deps, repo } = setup();
     const draft = autoSchedule(deps, manager, undefined, FAST);
-    const slot = slotOf(draft, 'pharmacist');
+    // A shift with exactly one pharmacist (the others have a spare one on it).
+    const slot = draft.grid.shifts
+      .flatMap((sh) => sh.counts.map((c, i) => ({ shift: sh.shift, date: draft.grid.dates[i].date, n: c.pharmacist })))
+      .filter((x) => x.n === 1)
+      .map((x) => ({ ...x, staffId: repo.listRoster(x.date, x.date).find((e) => e.shift === x.shift && e.staffId.startsWith('p'))!.staffId }))[0];
     const res = editRoster(deps, manager, { date: slot.date, shift: slot.shift, from: slot.staffId });
-    expect(res.warnings).toEqual([]);
+    // Nothing else breaks; the person is just one day short of their 每期上班天數.
+    expect(res.warnings.map((w) => w.rule)).toEqual(['periodDaysUnder']);
     expect(res.draft.gaps).toContainEqual({ date: slot.date, shift: slot.shift, role: 'pharmacist', missing: 1 });
   });
 

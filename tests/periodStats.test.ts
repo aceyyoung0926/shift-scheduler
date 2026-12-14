@@ -133,6 +133,55 @@ describe('computePeriodStats', () => {
   });
 });
 
+describe('regular days against 每期上班天數 (加班 on top) and the 請假 column', () => {
+  const OT = new Map([['2027-02-06', special('2027-02-06', 'overtime')], ['2027-02-07', special('2027-02-07', 'overtime')]]);
+  // 30 regular days: Mon–Fri of weeks 0–5 (skipping none), plus one 加班 day = 31 in total.
+  const regular30 = Array.from({ length: 6 }, (_, w) => weekDays(w, 5)).flat().filter((d) => !OT.has(d));
+
+  it('30 regular + 1 加班 = 31 total is on target; the 加班 day never counts toward the target', () => {
+    const roster = [...regular30, '2027-02-06'].map((d) => on('a1', d));
+    const row = stats(roster, { specials: OT, periodDays: 30 });
+    expect(row).toMatchObject({ totalDays: 31, regularDays: 30, targetDays: 30, totalMark: null, overtimeDays: 1 });
+  });
+
+  it('marks fewer regular days red (low) and more orange (high); 特休／年假 lower the target, 指定休假 does not', () => {
+    const base = regular30.map((d) => on('a1', d));
+    expect(stats(base.slice(1), { specials: OT, periodDays: 30 })).toMatchObject({ regularDays: 29, targetDays: 30, totalMark: 'low' });
+    expect(stats([...base, on('a1', '2027-02-13')], { specials: OT, periodDays: 30 })).toMatchObject({ regularDays: 31, totalMark: 'high' });
+    const leaves = [leave('a1', '2027-03-01', 'annual'), leave('a1', '2027-03-02', 'special'), leave('a1', '2027-03-03', 'designated')];
+    expect(stats(base, { specials: OT, periodDays: 30, leaves }).targetDays).toBe(28);
+    expect(stats(base, { specials: OT }).targetDays).toBeNull(); // no per-period rule given
+    expect(stats(base, { specials: OT }).totalMark).toBeNull();
+  });
+
+  it('a week is red only below the flexible band, not merely different from 5', () => {
+    const roster = [...weekDays(0, 4), ...weekDays(1, 6), ...weekDays(2, 3)].map((d) => on('a1', d));
+    const row = stats(roster, { minDaysPerWeek: 4 });
+    expect(row.weeks.slice(0, 3).map((w) => [w.days, w.mark])).toEqual([[4, null], [6, 'high'], [3, 'low']]);
+    // 特休 in week 2 lowers the floor with the target (5 − 2 = 3, band 2–6).
+    const lowered = stats(roster, { minDaysPerWeek: 4, leaves: [leave('a1', DATES[14], 'special'), leave('a1', DATES[15], 'annual')] });
+    expect(lowered.weeks[2].mark).toBeNull();
+  });
+
+  it('請假 counts whole-day leave of the three kinds, effective only (cancelled / pending / rejected left out)', () => {
+    const leaves = [
+      leave('a1', DATES[1], 'designated', 'active'),
+      leave('a1', DATES[2], 'designated', 'approved'),
+      leave('a1', DATES[8], 'special'),
+      leave('a1', DATES[9], 'annual'),
+      leave('a1', DATES[10], 'annual'),
+      leave('a1', DATES[11], 'designated', 'cancelled'),
+      leave('a1', DATES[12], 'special', 'pending'),
+      leave('a1', DATES[13], 'annual', 'rejected'),
+      leave('a2', DATES[3], 'designated'), // someone else
+    ];
+    const row = stats([], { leaves });
+    expect(row.leaveDays).toBe(5);
+    expect(row.leaveByKind).toEqual({ designated: 2, special: 1, annual: 2 });
+    expect(stats([]).leaveDays).toBe(0);
+  });
+});
+
 describe('periodGrid stats', () => {
   const person = (id: string, name: string, role: Staff['role']): Staff => ({
     id,

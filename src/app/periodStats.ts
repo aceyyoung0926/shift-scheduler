@@ -14,6 +14,16 @@ export interface WeekStat {
   mark: WeekMark;
 }
 
+/** Colour of the regular-days total against the 每期上班天數 target: low = fewer, high = more. */
+export type TotalMark = 'low' | 'high' | null;
+
+/** Whole-day leave in the period by kind (指定休假 / 特休 / 年假), effective entries only. */
+export interface LeaveCounts {
+  designated: number;
+  special: number;
+  annual: number;
+}
+
 export interface StaffStats {
   staffId: string;
   name: string;
@@ -22,6 +32,15 @@ export interface StaffStats {
   weeks: WeekStat[];
   /** Days worked in the period, overtime days included. */
   totalDays: number;
+  /** Regular (non-overtime-day) days worked: what the per-period target counts. */
+  regularDays: number;
+  /** 每期上班天數 less this person's 特休／年假 days; null when the rule is not given. */
+  targetDays: number | null;
+  /** Red when regularDays is below the target, orange when above (overtime days never count). */
+  totalMark: TotalMark;
+  /** Leave days in the period (指定休假 + 特休 + 年假), and by kind. */
+  leaveDays: number;
+  leaveByKind: LeaveCounts;
   earlyShifts: number;
   /** Saturdays and Sundays worked; holidays and overtime days do not count (plan §3.6). */
   weekendDays: number;
@@ -44,14 +63,21 @@ export interface StatsInput {
   specials: Map<IsoDate, SpecialDay>;
   targetDaysPerWeek: number;
   maxDaysPerWeek: number;
+  /** 每週上班下限: a week below target − (targetDaysPerWeek − this) is red; absent = below the target. */
+  minDaysPerWeek?: number;
+  /** 每期上班天數 for this period (scaled); absent = no per-period target. */
+  periodDays?: number;
 }
+
+const EFFECTIVE = ['active', 'approved'];
 
 /**
  * Per-period fairness table (plan §5), the same for every viewer: per person
  * the days worked each week (Mon–Sun), total days, early shifts, weekend days,
  * holiday days and overtime days. A week is marked low when the days worked on
  * regular (non-overtime) days fall short of the target, which 特休／年假 lower,
- * and high when the days reach the week limit.
+ * and high when the days reach the week limit. 每週 days are flexible (below the band is red); the hard rule is the
+ * regular-days total against 每期上班天數 less 特休／年假, shown with the leave-day count.
  */
 export function computePeriodStats(input: StatsInput): PeriodStats {
   const { dates, specials } = input;
@@ -66,26 +92,35 @@ export function computePeriodStats(input: StatsInput): PeriodStats {
   const rows = input.people.map((p): StaffStats => {
     const entries = input.roster.filter((e) => e.staffId === p.staffId && weekOf.has(e.date));
     const workDays = new Set(entries.map((e) => e.date));
+    const mine = input.leaves.filter((l) => l.staffId === p.staffId && EFFECTIVE.includes(l.status));
     const paidLeave = new Set(
-      input.leaves
-        .filter((l) => l.staffId === p.staffId && (l.type === 'special' || l.type === 'annual') && !isOvertime(l.date))
-        .map((l) => l.date),
+      mine.filter((l) => (l.type === 'special' || l.type === 'annual') && !isOvertime(l.date)).map((l) => l.date),
     );
+    const leaveByKind: LeaveCounts = { designated: 0, special: 0, annual: 0 };
+    for (const l of new Map(mine.map((x) => [x.date, x])).values()) leaveByKind[l.type]++;
 
     const weekStats = weeks.map((weekStart, w): WeekStat => {
       const inWeek = dates.filter((d) => weekOf.get(d) === w);
       const days = inWeek.filter((d) => workDays.has(d)).length;
       const regular = inWeek.filter((d) => workDays.has(d) && !isOvertime(d)).length;
       const target = Math.max(0, input.targetDaysPerWeek - inWeek.filter((d) => paidLeave.has(d)).length);
-      const mark: WeekMark = days >= input.maxDaysPerWeek ? 'high' : regular < target ? 'low' : null;
+      const slack = input.minDaysPerWeek === undefined ? 0 : Math.max(0, input.targetDaysPerWeek - input.minDaysPerWeek);
+      const mark: WeekMark = days >= input.maxDaysPerWeek ? 'high' : regular < Math.max(0, target - slack) ? 'low' : null;
       return { weekStart, days, target, mark };
     });
 
     const worked = [...workDays];
+    const regularDays = worked.filter((d) => !isOvertime(d)).length;
+    const targetDays = input.periodDays === undefined ? null : Math.max(0, input.periodDays - paidLeave.size);
     return {
       ...p,
       weeks: weekStats,
       totalDays: worked.length,
+      regularDays,
+      targetDays,
+      totalMark: targetDays === null || regularDays === targetDays ? null : regularDays < targetDays ? 'low' : 'high',
+      leaveDays: leaveByKind.designated + leaveByKind.special + leaveByKind.annual,
+      leaveByKind,
       earlyShifts: entries.filter((e) => e.shift === 'early').length,
       weekendDays: worked.filter((d) => countsAsWeekend(specials.get(d), d)).length,
       holidayDays: worked.filter((d) => specials.get(d)?.kind === 'holiday').length,
