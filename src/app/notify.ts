@@ -1,3 +1,4 @@
+import { ruleCutoffs } from './visibility';
 import { weekdayIndex } from '../domain/dates';
 import type { IsoDate, LeaveType, Period, PeriodStatus, Staff } from '../domain/types';
 import { MANAGER_EMAIL_RULE, accountEmails } from './auth';
@@ -86,7 +87,7 @@ function advanceStatuses(deps: Deps, windows: RegistrationWindow[]): string[] {
 }
 
 function openNotices(deps: Deps, w: RegistrationWindow, opts: ScheduleOptions): Outgoing[] {
-  if (w.state !== 'open') return [];
+  if (w.state !== 'open' || w.endDate < ruleCutoffs(deps).leave) return [];
   const subject = `【藥局排班】下期（${span(w)}）休假登記開放`;
   return recipients(deps, w).map((s) => ({
     keys: [`open:${w.periodId}:${s.id}`],
@@ -109,7 +110,7 @@ function openNotices(deps: Deps, w: RegistrationWindow, opts: ScheduleOptions): 
 
 function reminderNotices(deps: Deps, w: RegistrationWindow, opts: ScheduleOptions): Outgoing[] {
   const now = deps.clock.now();
-  if (w.state !== 'open' || now < w.closesAt - REMINDER_BEFORE_MS) return [];
+  if (w.state !== 'open' || now < w.closesAt - REMINDER_BEFORE_MS || w.endDate < ruleCutoffs(deps).leave) return [];
   const registered = new Set(
     getLeaveOverview(deps, w.periodId)
       .people.filter((p) => p.designated + p.special + p.annual > 0)
@@ -269,6 +270,7 @@ export function deliver(
 
 /** "The roster is out" for everyone working in the period (sent when the manager publishes). */
 export function publishNotices(deps: Deps, period: Period, appUrl: string): Outgoing[] {
+  if (period.endDate < ruleCutoffs(deps).roster) return []; // colleagues are not told about a roster they may not see
   const subject = `【藥局排班】${span(period)} 班表已公佈`;
   return recipients(deps, period).map((s) => ({
     keys: [`publish:${period.id}:${s.id}`],

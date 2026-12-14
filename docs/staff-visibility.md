@@ -1,0 +1,44 @@
+# Staff visibility cutoffs
+
+Colleagues (anyone who is not the 店長 or the 主管) must not see data dated before two cutoffs kept in the Rules tab.
+The 店長 and the 主管 see everything, as before. The rule is enforced in the Apps Script API (`src/app/visibility.ts`),
+not in the PWA.
+
+| Rules row | Default | Meaning |
+|---|---|---|
+| 員工可見班表起日 | 2027-01-11 | Roster days: week roster, period grid (and its stats, print), year stats, 預存時數 lines |
+| 員工可見請假起日 | 2027-01-11 | 休假登記, 請假單, 出勤異常, and leave / 不排 markers shown in the roster |
+
+`setupSheets` adds both rows with the default (existing rows are kept). A blank or unreadable value falls back to
+`2027-01-11`; `2027/01/11` is accepted. The two are independent. For forms and the ledger that name both a day and
+the shift worked that day (出勤異常 lookups, 預存時數) the **later** of the two applies.
+
+## What a colleague gets
+
+- **Week roster**: days before the roster cutoff come back with `hidden: true` and nobody listed (the PWA shows
+  "這天的班表不開放查看"); `me.shifts` follows.
+- **Period grid / stats / print**: a period wholly before the roster cutoff is not listed and asking for it by id is
+  `NOT_FOUND`; a period that straddles it starts at the cutoff (its `startDate` is trimmed). Stats are computed from the
+  visible days only.
+- **Leave in the roster**: when the roster cutoff is lower than the leave cutoff (e.g. 2027-01-01 and 2027-01-11) the
+  days in between show who works. A person on leave (or 不排 a shift) those days is simply **not on shift**: no 休 /
+  特 / 年 / × marker, no leave kind. Once the leave cutoff allows it the markers appear as they always did.
+- **休假登記 / 加班報名**: day lookups before the leave cutoff are `INVALID_DATE`; the calendar leaves those days out.
+- **請假單 / 出勤異常**: own lists, day lookups, submit, resubmit, withdraw and the proof photos (get / add / remove)
+  only for forms dated from the later cutoff on. A form before it, asked by id, is `NOT_FOUND`; a date before it is
+  `INVALID_DATE`. The home banner does not count returned old forms.
+- **年度統計**: only visible roster days, leave days and forms are counted; years before the cutoff are not listed.
+- **預存時數**: the balance is still the whole ledger, the listed lines start at the later cutoff.
+- **Email**: no publish / open / reminder notice for a period wholly before its cutoff, and no form notice to a
+  colleague about a form dated before the later cutoff (the 店長 and 主管 are still mailed).
+
+## Tests
+
+`tests/staffVisibility.test.ts` covers each staff-facing action, including asking for old dates, forms and photos by id.
+The in-memory test repository defaults both rows to `2000-01-01` (no cutoff) so older tests keep their meaning.
+
+## Changing the cutoffs later
+
+Lower 員工可見班表起日 to `2027-01-01` to let colleagues see those ten roster days; keep 員工可見請假起日 at
+`2027-01-11` so the earlier test leave stays hidden. Phones that already downloaded older data keep it in the
+offline cache until they refresh (see PROGRESS).

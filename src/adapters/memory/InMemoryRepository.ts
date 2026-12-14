@@ -95,7 +95,8 @@ export class InMemoryRepository implements Repository {
   }
 
   getRules(): Record<string, string> {
-    return { ...(this.data.rules ?? {}) };
+    // Tests that do not care start with no staff visibility cutoff; the real default (2027-01-11) is tested on its own.
+    return { '員工可見班表起日': '2000-01-01', '員工可見請假起日': '2000-01-01', ...(this.data.rules ?? {}) };
   }
 
   listRequirements(): RequirementRow[] {

@@ -17,6 +17,10 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (staff visibility cutoffs)
+- Branch `staff-visibility-cutoff`: Rules 員工可見班表起日 / 員工可見請假起日 (default 2027-01-11), `src/app/visibility.ts`, enforced server-side for non-admin viewers in week roster, period grid + stats, year stats, 休假登記, overtime day list, 請假單, 出勤異常, proofs, 預存時數 lines, banners and mails. Docs: docs/staff-visibility.md + plan §7. 406 tests. In-memory test repo defaults both to 2000-01-01.
+- To go live: merge, `npm run deploy:gas`, run setupSheets (adds the two Rules rows). Phones keep old data in the offline cache until they refresh; not verified on real devices.
+
 ## 2026-12-14 (手機核准 for punch-clock#40)
 - Branch `phone-approval`: manager-side 手機核准 page (`web/src/bindingApprovalPage.ts`, `src/app/bindingApproval.ts`), tabs BindingRequests (IMPORTRANGE, read only) / BindingDecisions (append only), Rules 手機核准人 + 主管打卡 id, `Viewer.approverId`, pinned banner kind `approval`. Contract in `docs/binding-approval.md`. 387 tests; demo seed has 4 requests (demo accounts: 店長 and 主管 see different buttons).
 - To go live: merge, `npm run deploy:gas`, setupSheets (creates both tabs + 2 Rules rows), fill the two Rules, put the two IMPORTRANGE formulas (A2 of each side) and click Allow access. Not run against a real Sheet or the real host: unverified end to end (IMPORTRANGE latency, host applying the rows).

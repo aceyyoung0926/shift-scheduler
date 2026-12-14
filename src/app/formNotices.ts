@@ -7,6 +7,7 @@ import { summarize as summarizeLeave, type CancelResult } from './leaveForms';
 import { deliver, isDryRun, taipeiDate, when, type Outgoing } from './notify';
 import type { Deps, Mailer, QueuedMail } from './ports';
 import { loadRules } from './rules';
+import { ruleCutoffs } from './visibility';
 
 // Emails about 請假單 and 出勤異常申請 (plan §10 points 19, 25, 28). Each form
 // action sends its own at once (the API layer calls these after the action
@@ -52,11 +53,16 @@ function managerRecipient(deps: Deps): Recipient | null {
  * request does not mail twice. With an outbox the mails are only queued here
  * (the request answers at once) and flushOutbox sends them shortly after.
  */
-function send(deps: Deps, viewer: Viewer, form: { id: string; status: string; updatedAt: string }, tag: string, notices: Notice[]): void {
+function send(deps: Deps, viewer: Viewer, form: { id: string; status: string; updatedAt: string; date: string }, tag: string, notices: Notice[]): void {
   const { id: formId, updatedAt: at } = form;
   const { mailer, appUrl } = deps;
   if (!mailer || !appUrl) return;
-  const due = notices.filter((n) => n.to.email !== viewer.email.toLowerCase());
+  // A colleague is never mailed about days before the Rules cutoffs (the 店長 and the 主管 are).
+  const accounts = accountEmails(deps.repo.getRules());
+  const hidden = form.date < ruleCutoffs(deps).forms;
+  const due = notices.filter(
+    (n) => n.to.email !== viewer.email.toLowerCase() && !(hidden && n.to.email !== accounts.manager && n.to.email !== accounts.owner),
+  );
   if (!due.length) return;
   const items: QueuedMail[] = due.map((n) => ({
     keys: [`form:${formId}:${tag}-${form.status}:${at}:${n.to.id}`],

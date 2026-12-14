@@ -150,3 +150,6 @@
 - `requestedAt` must round-trip byte for byte (the host compares text), so a date-time cell is converted back with `toISOString()` (milliseconds kept), unlike `stamp()` used for PhoneBindings which cuts to seconds.
 - Approver ids are Rules, not Staff columns: `手機核准人（Staff id，逗號分隔）` + `主管打卡 id` (the 主管 is not a Staff row). `Viewer.approverId` is set only for listed people and is what `decidedBy` carries. Rules mirror the host: first phone = any approver but not for themself, change = 主管 only. The host enforces again.
 - Pinned banner: kind `approval`, rendered outside the banner list as a sticky button (the slot wrapper is `display: contents` so it sticks against #app, not the short list). Home page only, like the other banners.
+
+## 2026-12-14 staff visibility cutoffs
+- Two independent Rules cutoffs; forms and the 預存時數 ledger use the later one. Leave / 不排 markers before the leave cutoff are dropped from the roster (person shown as not on shift), chosen over showing a bare 休 because the owner wants the test leave hidden entirely. Time bank balance stays the whole ledger, only lines are cut. Trimmed period `startDate` for colleagues; staff-requested hidden things answer NOT_FOUND / INVALID_DATE.

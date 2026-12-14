@@ -19,6 +19,8 @@ export interface DayRoster {
   /** 0 = Monday … 6 = Sunday. */
   weekday: number;
   isToday: boolean;
+  /** Before the colleagues' cutoff: nobody is listed. */
+  hidden?: true;
   early: RosterPerson[];
   late: RosterPerson[];
 }
@@ -46,6 +48,8 @@ export interface GetWeekRosterInput {
   week?: IsoDate;
   /** Staff id of the viewer, used for highlighting and the summary. */
   me?: string;
+  /** Colleagues: days before this date show nobody (Rules 員工可見班表起日); the manager passes nothing. */
+  visibleFrom?: IsoDate;
 }
 
 const ROLE_ORDER: Record<Role, number> = { pharmacist: 0, assistant: 1 };
@@ -70,7 +74,7 @@ export function getWeekRoster(deps: Deps, input: GetWeekRosterInput = {}): WeekR
   const published = new Set(periods.filter((p) => p.status === 'published').map((p) => p.id));
   const entries = deps.repo
     .listRoster(weekStart, weekEnd)
-    .filter((e) => published.has(e.periodId) && staffById.has(e.staffId));
+    .filter((e) => published.has(e.periodId) && staffById.has(e.staffId) && (!input.visibleFrom || e.date >= input.visibleFrom));
 
   const meStaff = input.me ? staffById.get(input.me) : undefined;
 
@@ -91,6 +95,7 @@ export function getWeekRoster(deps: Deps, input: GetWeekRosterInput = {}): WeekR
     date,
     weekday: weekdayIndex(date),
     isToday: date === today,
+    ...(input.visibleFrom && date < input.visibleFrom ? { hidden: true as const } : {}),
     early: peopleOn(date, 'early'),
     late: peopleOn(date, 'late'),
   }));

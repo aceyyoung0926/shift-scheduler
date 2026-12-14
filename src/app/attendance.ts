@@ -26,6 +26,7 @@ import {
   type Decision,
 } from './forms';
 import { taipeiInstant } from './leave';
+import { requireVisibleDate, visibleTo } from './visibility';
 import { canAttachProof, proofsByForm, type ProofInfo } from './proofs';
 import { attendanceTrail, signOffNames, type SignOff, type SignOffNames } from './formPrint';
 import type { AuditEntry, Deps, ShiftTime } from './ports';
@@ -275,7 +276,7 @@ function changeForm(
   if (!id) throw new AppError('INVALID_INPUT', '缺少申請單 id');
   return deps.repo.runExclusive(() => {
     const form = recentForms(deps).find((f) => f.id === id);
-    if (!form) throw new AppError('NOT_FOUND', '找不到這張申請單');
+    if (!form || !visibleTo(deps, viewer, form.date)) throw new AppError('NOT_FOUND', '找不到這張申請單');
     const rules = loadRules(deps.repo);
     const now = isoSeconds(deps.clock.now());
     const out = work(form, rules, now);
@@ -312,9 +313,11 @@ function create(
   input: AttendanceInput,
   proxy: boolean,
 ): AttendanceForm {
+  if (isIsoDate((input.date ?? '').trim())) requireVisibleDate(deps, viewer, input.date!.trim());
   return deps.repo.runExclusive(() => {
     const rules = loadRules(deps.repo);
     const { fields, startedAt } = buildFields(deps, staffId, input);
+    requireVisibleDate(deps, viewer, fields.date);
     refuseDuplicate(deps, staffId, fields);
     const nowMs = deps.clock.now();
     const now = isoSeconds(nowMs);
@@ -353,6 +356,7 @@ function requireStaff(viewer: Viewer): string {
 export function getAttendanceDay(deps: Deps, viewer: Viewer, date: string | undefined, staffId?: string): DayShift {
   const who = staffId && viewer.isAdmin ? staffId : requireStaff(viewer);
   if (!date || !isIsoDate(date)) throw new AppError('INVALID_DATE', '日期格式不對');
+  if (who === viewer.staffId) requireVisibleDate(deps, viewer, date);
   return dayShift(deps, who, date);
 }
 
@@ -365,7 +369,7 @@ export function getMyAttendance(deps: Deps, viewer: Viewer): AttendanceView[] {
   const nowMs = deps.clock.now();
   const signOff = signOffNames(deps, rules);
   return recentForms(deps)
-    .filter((f) => f.staffId === me)
+    .filter((f) => f.staffId === me && visibleTo(deps, viewer, f.date))
     .sort(newest)
     .map((f) => viewOf(viewer, rules, f, names, proofs, nowMs, signOff));
 }
@@ -380,7 +384,9 @@ export function resubmitAttendance(deps: Deps, viewer: Viewer, id: string | unde
   return changeForm(deps, viewer, id, (form, rules) => {
     if (form.staffId !== me) throw new AppError('FORBIDDEN', '只能修改自己的申請單');
     if (form.status !== 'returned') throw new AppError('INVALID_INPUT', '只有被退回的申請單可以修改重送');
+    if (isIsoDate((input.date ?? '').trim())) requireVisibleDate(deps, viewer, input.date!.trim());
     const { fields } = buildFields(deps, me, input);
+    requireVisibleDate(deps, viewer, fields.date);
     refuseDuplicate(deps, me, fields, form.id);
     const to = form.returnedBy ?? authorityFor(rules, me);
     return { form: { ...form, ...fields, status: pendingStatusFor(to), returnedBy: null }, action: '出勤異常重送' };
@@ -517,5 +523,5 @@ export function countWaiting(deps: Deps, viewer: Viewer): number {
 
 /** How many of the colleague's own forms were returned for fixing. */
 export function countReturned(deps: Deps, viewer: Viewer): number {
-  return viewer.staffId ? recentForms(deps).filter((f) => f.staffId === viewer.staffId && f.status === 'returned').length : 0;
+  return viewer.staffId ? recentForms(deps).filter((f) => f.staffId === viewer.staffId && f.status === 'returned' && visibleTo(deps, viewer, f.date)).length : 0;
 }

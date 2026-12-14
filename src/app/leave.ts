@@ -14,6 +14,7 @@ import type { Viewer } from './auth';
 import { AppError } from './errors';
 import type { AuditEntry, Deps } from './ports';
 import { loadRules, type Rules } from './rules';
+import { requireVisibleDate, visibleTo } from './visibility';
 
 const DAY_MS = 86_400_000;
 
@@ -141,7 +142,9 @@ export function getRegistration(deps: Deps, viewer: Viewer): RegistrationView {
     .filter((o) => o.periodId === window.periodId && o.status === 'active');
 
   const len = Math.round((Date.parse(window.endDate) - Date.parse(window.startDate)) / DAY_MS) + 1;
-  const days = datesFrom(window.startDate, len).map((date): DayStatus => {
+  const days = datesFrom(window.startDate, len)
+    .filter((date) => visibleTo(deps, viewer, date, 'leave'))
+    .map((date): DayStatus => {
     const that = leaves.filter((l) => l.date === date);
     const taken = that.filter((l) => roleIds.has(l.staffId)).length;
     const cap = dailyCap(rules, role, date);
@@ -193,6 +196,7 @@ export function getDayRegistrations(deps: Deps, viewer: Viewer, date: string | u
   if (!date || !isIsoDate(date) || date < window.startDate || date > window.endDate) {
     throw new AppError('INVALID_DATE', '日期不在這一期');
   }
+  requireVisibleDate(deps, viewer, date, 'leave');
   const staff = new Map(deps.repo.listStaff().map((s) => [s.id, s]));
   return deps.repo
     .listLeaves(date, date)
