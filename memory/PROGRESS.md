@@ -17,6 +17,10 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (預排休: 加班 without shift limits)
+- Branch `overtime-no-shift-limit` (PR open, not deployed): 加班 on 加班日 has no early/late restriction in 預排休: any person, 早班 grid, 晚班 grid or both the same day, ignoring 可上班別 and earlyOnly/lateOnly marks; each grid shows and removes its own (tap on 加 = remove that grid's overtime; menu item toggles; 清除加班 / 清除標記 buttons). Still refused: whole-day leave the same day (both ways), 除夕 late shift, non-overtime day, quota 0; quota only warns. Auto-schedule now places such sign-ups (state.ts). Data model + before/after in DECISIONS.md. `npm run check` green (453 tests), build ok; not looked at in a real browser.
+- To go live: merge, Pages deploy + `npm run deploy:gas` (server rule changed).
+
 ## 2026-12-14 (預排休: special days)
 - Branch `special-days-pre-leave`: already existed before: day header colour + tooltip, 加班 menu item (any grid, overtime days only), quota warning. Added: 除夕 (earlyOnly) → every 晚班-grid cell for that date is locked (greyed 🔒, tooltip 除夕只開早班, taps / double tap / long press / menu / keyboard do nothing; a whole-day leave already there stays visible); `adminSetPreLeave` refuses `lateOnly` and `overtimeLate` on an earlyOnly day (FORBIDDEN, `src/app/preLeave.ts`), whole-day leave and earlyOnly stay allowed. Header row with a vertical label (除夕 / 加班日 / 國定假日), a 特殊日期 summary line (date, note, rule, quota) above the grids, a 加班報名 n/quota footer row per grid on overtime days, and the menu item reads 加班 n/quota. Helpers `closedReason` / `specialLabel` / `overtimeTaken` in `web/src/preLeaveFace.ts`. Auto-schedule unchanged (overtime days only get the sign-ups; test already in preLeave.test.ts). 448 tests, build ok; not looked at in a real browser.
 - To go live: merge + Pages deploy + `npm run deploy:gas` (server rejection is in GAS).

@@ -1,6 +1,6 @@
-import { preLeaveWarnings, type PreLeaveCell, type PreLeaveMark, type PreLeaveView } from '../../src/app/preLeave';
+import { preLeaveWarnings, type PreLeaveCell, type PreLeaveMark, type PreLeaveOvertime, type PreLeaveView } from '../../src/app/preLeave';
 import type { ShiftCode } from '../../src/domain/types';
-import { cellFace, closedReason, markOf, markRefusal, optimistic, overtimeMark, overtimeRefusal, overtimeTaken, parseGridMode, SHIFT_NAME, specialLabel, type GridMode } from './preLeaveFace';
+import { cellFace, clearOvertimeMark, closedReason, markOf, markRefusal, optimistic, optimisticOvertime, overtimeMark, overtimeRefusal, overtimeTaken, parseGridMode, SHIFT_NAME, specialLabel, type GridMode } from './preLeaveFace';
 import { toTop, userBadge } from './ui';
 
 export { cellFace, markOf } from './preLeaveFace';
@@ -16,7 +16,7 @@ const MOVE_PX = 10;
 
 export interface PreLeaveApi {
   view(periodId?: string): Promise<PreLeaveView>;
-  set(p: { periodId: string; staffId: string; date: string; mark: PreLeaveMark | '' }): Promise<{ cell: PreLeaveCell | null }>;
+  set(p: { periodId: string; staffId: string; date: string; mark: PreLeaveMark | '' }): Promise<{ cell: PreLeaveCell | null; overtime: PreLeaveOvertime | null }>;
 }
 
 const MODE_KEY = 'preLeave.gridMode';
@@ -59,6 +59,10 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
   const cellAt = (staffId: string, date: string) => {
     if (!view) return null;
     return view.people.find((p) => p.staffId === staffId)?.cells[view.dates.findIndex((d) => d.date === date)] ?? null;
+  };
+  const overtimeAt = (staffId: string, date: string): PreLeaveOvertime | null => {
+    if (!view) return null;
+    return view.people.find((p) => p.staffId === staffId)?.overtime[view.dates.findIndex((d) => d.date === date)] ?? null;
   };
 
   // ---- drawing ----
@@ -115,8 +119,8 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
               // A closed shift (除夕 晚班): greyed and locked; a whole-day leave already there stays visible.
               const f = closed
                 ? { ...cellFace(c, grid), text: c?.kind === 'leave' ? cellFace(c, grid).text : '🔒', cls: `${c?.kind === 'leave' ? cellFace(c, grid).cls : ''} pl-closed`, title: closed }
-                : cellFace(c, grid);
-              const ot = c?.kind === 'overtime' && c.shift === grid && otOver.has(`${v.dates[i].date}/${c.shift}`);
+                : cellFace(c, grid, p.overtime[i]);
+              const ot = !!p.overtime[i]?.[grid] && otOver.has(`${v.dates[i].date}/${grid}`);
               const cls = ['pl-cell', f.cls, v.dates[i].weekday >= 5 ? 'we' : '', wk(i).trim(), ot ? 'pl-bad-cell' : ''].filter(Boolean).join(' ');
               return `<td class="${cls}" data-staff="${p.staffId}" data-date="${v.dates[i].date}" data-grid="${grid}"${closed ? ' aria-disabled="true"' : ' tabindex="0"'} title="${esc(f.title)}">${f.text}</td>`;
             })
@@ -183,14 +187,20 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     const person = view.people.find((p) => p.staffId === menu!.staffId)!;
     const day = view.dates.find((d) => d.date === menu!.date)!;
     const grid = menu.grid;
-    const now = markOf(cellAt(menu.staffId, menu.date));
+    const cell = cellAt(menu.staffId, menu.date);
+    const now = markOf(cell);
+    const myOt = overtimeAt(menu.staffId, menu.date)?.[grid] ? true : false;
     const item = (mark: PreLeaveMark, label: string, extra = '') =>
       `<button class="pl-item${now === mark ? ' on' : ''}${extra}" data-mark="${mark}">${label}</button>`;
-    // 加班 is for the shift of the grid it is chosen in, and only where overtime is allowed.
-    const why = overtimeRefusal(person, day, grid);
+    // 加班 is its own sign-up for the shift of the grid it is chosen in (both grids may hold one);
+    // choosing it again removes it. Only the day and a whole-day leave can refuse it.
+    const why = myOt ? '' : overtimeRefusal(person, day, grid, cell);
+    const taken = `${overtimeTaken(view.people, view.dates.indexOf(day), grid)}/${day.overtimeQuota}`;
     const ot = why
       ? `<button class="pl-item off" data-mark-refused="${esc(why)}">加班</button>`
-      : item(overtimeMark(grid), `加班 ${overtimeTaken(view.people, view.dates.indexOf(day), grid)}/${day.overtimeQuota}`);
+      : myOt
+        ? `<button class="pl-item on" data-mark="${clearOvertimeMark(grid)}">加班 ${taken}（再按取消）</button>`
+        : item(overtimeMark(grid), `加班 ${taken}`);
     return `<div class="pl-overlay" data-menu-close><div class="pl-menu" role="dialog" aria-label="選擇標記">
         <h3>${esc(person.name)}　${mmdd(day.date)}（${WEEKDAYS[day.weekday]}）<small>${SHIFT_NAME[grid]}格</small></h3>
         <div class="pl-items">
@@ -198,9 +208,10 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
           ${item('special', '特休', ' t-special')}${item('annual', '年假', ' t-annual')}${ot}
         </div>
         ${menu.reason ? `<p class="error">${esc(menu.reason)}</p>` : ''}
-        <p class="fine">休假、特休、年假＝整天，兩個格子都會標。早班＝這天只上早班（晚班格顯示 ×）；晚班＝這天只上晚班（早班格顯示 ×）。加班記在這個格子的班別。</p>
+        <p class="fine">休假、特休、年假＝整天，兩個格子都會標。早班＝這天只上早班（晚班格顯示 ×）；晚班＝這天只上晚班（早班格顯示 ×）。加班記在這個格子的班別，早班、晚班可以同時加班，不受可上班別限制；已請假的那天不能加班。</p>
         <div class="pl-menu-actions">
-          ${now ? '<button class="primary small danger" data-mark="">清除</button>' : ''}
+          ${myOt ? `<button class="primary small danger" data-mark="${clearOvertimeMark(grid)}">清除加班</button>` : ''}
+          ${now ? `<button class="primary small danger" data-mark="">清除${myOt ? '標記' : ''}</button>` : ''}
           <button class="primary small" data-menu-close>關閉</button>
         </div></div></div>`;
   };
@@ -232,7 +243,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
       <section class="panel pl-help">
         <p class="fine">${
           readOnly || v.published
-            ? '格子內容：休＝指定休假　特＝特休　年＝年假　早／晚＝只上早班／晚班　×＝不排這個班　加＝加班報名。'
+            ? '格子內容：休＝指定休假　特＝特休　年＝年假　早／晚＝只上早班／晚班　×＝不排這個班　加＝加班報名（早班、晚班可同時報名）。'
             : '點一下＝休（再點一下清除）。快速點兩下、長按（或滑鼠右鍵）＝開選單：休假、早班、晚班、特休、年假、加班。'
         }</p>
         <p class="pl-legend"><span class="pl-key pl-designated">休</span>指定休假 <span class="pl-key pl-special">特</span>特休 <span class="pl-key pl-annual">年</span>年假（以上整天，兩格都標） <span class="pl-key pl-only pl-early">早</span>只上早班 <span class="pl-key pl-only pl-late">晚</span>只上晚班 <span class="pl-key pl-blocked">×</span>不排這個班 <span class="pl-key pl-overtime">加</span>加班（記在該班別的格子） <span class="pl-key pl-pending">虛線</span>待核准</p>
@@ -301,14 +312,19 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     }
     notice = '';
     menu = null;
-    person.cells[i] = optimistic(mark);
+    const ot = optimisticOvertime(person.overtime[i], mark);
+    if (ot === undefined) person.cells[i] = optimistic(mark);
+    else person.overtime[i] = ot;
     render();
     pendingWrites++;
     queue = queue.then(async () => {
       try {
         const res = await api.set({ periodId: v.window.periodId, staffId, date, mark });
         const target = view?.people.find((p) => p.staffId === staffId);
-        if (view === v && target) target.cells[i] = res.cell;
+        if (view === v && target) {
+          target.cells[i] = res.cell;
+          target.overtime[i] = res.overtime;
+        }
       } catch (err) {
         fail(err);
         await reload().catch(() => undefined);
@@ -321,7 +337,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
   };
 
   const refusal = (v: PreLeaveView, staffId: string, date: string, mark: PreLeaveMark | ''): string =>
-    markRefusal(v.people.find((p) => p.staffId === staffId)!, v.dates.find((d) => d.date === date)!, mark);
+    markRefusal(v.people.find((p) => p.staffId === staffId)!, v.dates.find((d) => d.date === date)!, mark, cellAt(staffId, date), overtimeAt(staffId, date));
 
   // ---- gestures ----
 
@@ -337,8 +353,10 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     render();
   };
 
-  const tapOnce = (staffId: string, date: string) => {
-    apply(staffId, date, cellAt(staffId, date) ? '' : 'designated');
+  // A tap removes what the cell shows in ITS grid: this grid's 加班 first, then the cell's own mark, else 休.
+  const tapOnce = (staffId: string, date: string, grid: ShiftCode) => {
+    if (overtimeAt(staffId, date)?.[grid]) apply(staffId, date, clearOvertimeMark(grid));
+    else apply(staffId, date, cellAt(staffId, date) ? '' : 'designated');
   };
 
   const cellOfEvent = (e: Event) => (e.target as HTMLElement).closest<HTMLElement>('td.pl-cell:not(.pl-closed)');
@@ -381,10 +399,11 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     }
     if (lastTap) clearTimeout(lastTap.timer);
     const { staff, date } = p.td.dataset;
+    const grid = gridOf(p.td);
     // The single tap waits a moment to see whether a second one follows.
     const timer = window.setTimeout(() => {
       lastTap = null;
-      tapOnce(staff!, date!);
+      tapOnce(staff!, date!, grid);
     }, DOUBLE_TAP_MS);
     lastTap = { key, at: Date.now(), timer };
   };
@@ -407,7 +426,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     const td = (e.target as HTMLElement).closest<HTMLElement>('td.pl-cell:not(.pl-closed)');
     if (!td || readOnly) return;
     if (e.key === 'Enter' && e.shiftKey) openMenu(td.dataset.staff!, td.dataset.date!, gridOf(td));
-    else if (e.key === 'Enter' || e.key === ' ') tapOnce(td.dataset.staff!, td.dataset.date!);
+    else if (e.key === 'Enter' || e.key === ' ') tapOnce(td.dataset.staff!, td.dataset.date!, gridOf(td));
     else return;
     e.preventDefault();
   };
@@ -437,7 +456,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     } else if (t.dataset.mark !== undefined && menu) {
       const { staffId, date } = menu;
       const mark = t.dataset.mark as PreLeaveMark | '';
-      if (mark && mark === markOf(cellAt(staffId, date))) {
+      if (mark && !mark.startsWith('clear') && mark === markOf(cellAt(staffId, date))) {
         menu = null; // choosing what is already there
         render();
       } else apply(staffId, date, mark);

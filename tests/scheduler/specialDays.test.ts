@@ -128,6 +128,31 @@ describe('overtime day (加班日)', () => {
     expect(on(res.assignments, day(5)).concat(on(res.assignments, day(6))).map((a) => a.staffId)).toEqual(['p1', 'p1']);
   });
 
+  it('places a sign-up whatever 可上班別 or 不排 says, and both shifts of the same day', () => {
+    const base = input({ days: 7, specialDays: [special(6, 'overtime')] });
+    const staff = base.staff.map((s) => (s.id === 'p1' ? { ...s, allowedShifts: ['early' as const] } : s));
+    const overtime: Assignment[] = [
+      { date: day(6), shift: 'early', staffId: 'p1' },
+      { date: day(6), shift: 'late', staffId: 'p1' }, // p1 normally never works the late shift
+      { date: day(6), shift: 'late', staffId: 'a7' },
+    ];
+    const unavailability = [{ periodId: 'x', staffId: 'a7', date: day(6), shift: 'late' as const }];
+    const inp = { ...base, staff, overtime, unavailability };
+    const res = schedule(inp, QUICK);
+    expect(on(res.assignments, day(6))).toEqual(expect.arrayContaining(overtime));
+    expect(on(res.assignments, day(6))).toHaveLength(3);
+    expect(checkRoster(inp, overtime)).toEqual([]);
+  });
+
+  it('still reports a second shift the person did not sign up for', () => {
+    const inp = input({ days: 7, specialDays: [special(6, 'overtime')], overtime: [{ date: day(6), shift: 'early', staffId: 'p1' }] });
+    const v = checkRoster(inp, [
+      { date: day(6), shift: 'early', staffId: 'p1' },
+      { date: day(6), shift: 'late', staffId: 'p1' },
+    ]);
+    expect(v.map((x) => x.rule).sort()).toEqual(['notSignedUp', 'twoShiftsInADay']);
+  });
+
   it('warns about anyone put on it by hand without signing up', () => {
     const inp = input({ days: 7, specialDays: [special(6, 'overtime')], overtime: [{ date: day(6), shift: 'early', staffId: 'p1' }] });
     const v = checkRoster(inp, [

@@ -79,7 +79,13 @@ function setup(today = '2026-12-01') {
     const v = view();
     return v.people.find((p) => p.staffId === staffId)!.cells[v.dates.findIndex((d) => d.date === date)];
   };
-  return { clock, repo, deps, call, view, set, cellOf };
+  /** The overtime shifts the person has on that date, as the view shows them. */
+  const overtimeOf = (staffId: string, date: string): ShiftCode[] => {
+    const v = view();
+    const o = v.people.find((p) => p.staffId === staffId)!.overtime[v.dates.findIndex((d) => d.date === date)];
+    return (['early', 'late'] as const).filter((s) => o?.[s]);
+  };
+  return { clock, repo, deps, call, view, set, cellOf, overtimeOf };
 }
 
 function data<T>(res: ApiResponse): T {
@@ -130,7 +136,7 @@ describe('the empty period grid', () => {
   });
 
   it('lets the 主管 set and clear cells of every mark kind, audited as the 主管', () => {
-    const { set, repo, cellOf } = setup();
+    const { set, repo, cellOf, overtimeOf } = setup();
     expect(code(set('a1', WED, 'designated', 'owner'))).toBe('OK');
     expect(cellOf('a1', WED)).toMatchObject({ kind: 'leave', type: 'designated', status: 'approved' });
     const audit = repo.listAudit().find((a) => a.target === `a1 ${WED}`)!;
@@ -138,9 +144,11 @@ describe('the empty period grid', () => {
     expect(set('a1', THU, 'earlyOnly', 'owner').ok).toBe(true);
     expect(cellOf('a1', THU)).toMatchObject({ kind: 'only', shift: 'early' });
     expect(set('a2', OT, 'overtimeEarly', 'owner').ok).toBe(true);
-    expect(cellOf('a2', OT)).toMatchObject({ kind: 'overtime' });
+    expect(overtimeOf('a2', OT)).toEqual(['early']);
+    expect(set('a2', OT, 'clearOvertimeEarly', 'owner').ok).toBe(true);
+    expect(overtimeOf('a2', OT)).toEqual([]);
     // clear them again
-    for (const [id, d] of [['a1', WED], ['a1', THU], ['a2', OT]] as const) {
+    for (const [id, d] of [['a1', WED], ['a1', THU]] as const) {
       expect(set(id, d, '', 'owner').ok).toBe(true);
       expect(cellOf(id, d)).toBeNull();
     }
@@ -274,9 +282,10 @@ describe('早班 / 晚班 only (不排 the other shift)', () => {
 
 describe('加班 (overtime sign-up)', () => {
   it('signs the person up on an overtime day', () => {
-    const { set, repo, cellOf } = setup();
+    const { set, repo, cellOf, overtimeOf } = setup();
     expect(code(set('a1', OT, 'overtimeEarly'))).toBe('OK');
-    expect(cellOf('a1', OT)).toMatchObject({ kind: 'overtime', shift: 'early' });
+    expect(overtimeOf('a1', OT)).toEqual(['early']);
+    expect(cellOf('a1', OT)).toBeNull(); // overtime is not the one-mark cell
     expect(repo.listOvertime(OT, OT)[0]).toMatchObject({ staffId: 'a1', shift: 'early', status: 'active', periodId: NEXT });
     expect(repo.listAudit().find((a) => a.target === `a1 ${OT}`)!.actor).toBe('boss@example.com');
   });
@@ -289,27 +298,71 @@ describe('加班 (overtime sign-up)', () => {
     expect(code(set('a1', EVE, 'overtimeEarly'))).toBe('INVALID_DATE');
   });
 
-  it('refuses a shift the person may not work', () => {
-    const { set } = setup();
-    expect(code(set('ae', OT, 'overtimeLate'))).toBe('FORBIDDEN');
+  it('has no shift limit: any person, either shift or both on the same day, whatever 可上班別 says', () => {
+    const { set, overtimeOf, repo } = setup();
+    // ae normally only works the early shift: late overtime is still fine
+    expect(code(set('ae', OT, 'overtimeLate'))).toBe('OK');
+    expect(overtimeOf('ae', OT)).toEqual(['late']);
+    // and both shifts of the same day for one person
+    expect(code(set('a1', OT, 'overtimeEarly'))).toBe('OK');
+    expect(code(set('a1', OT, 'overtimeLate'))).toBe('OK');
+    expect(overtimeOf('a1', OT)).toEqual(['early', 'late']);
+    expect(repo.listOvertime(OT, OT).filter((o) => o.staffId === 'a1' && o.status === 'active').map((o) => o.shift).sort()).toEqual(['early', 'late']);
+    // asking again changes nothing
+    expect(code(set('a1', OT, 'overtimeLate'))).toBe('OK');
+    expect(repo.listOvertime(OT, OT).filter((o) => o.staffId === 'a1' && o.status === 'active').length).toBe(2);
   });
 
-  it('may pass the places (the page warns); clearing cancels the sign-up', () => {
-    const { set, view, repo, cellOf } = setup();
+  it('is not blocked by an only-early / only-late mark, and does not touch it', () => {
+    const { set, cellOf, overtimeOf } = setup();
+    expect(code(set('a1', OT, 'earlyOnly'))).toBe('OK');
+    expect(code(set('a1', OT, 'overtimeLate'))).toBe('OK'); // even the shift the mark excludes
+    expect(code(set('a1', OT, 'overtimeEarly'))).toBe('OK');
+    expect(cellOf('a1', OT)).toMatchObject({ kind: 'only', shift: 'early' });
+    expect(overtimeOf('a1', OT)).toEqual(['early', 'late']);
+    // changing the cell mark leaves the overtime alone
+    expect(code(set('a1', OT, 'lateOnly'))).toBe('OK');
+    expect(code(set('a1', OT, ''))).toBe('OK');
+    expect(cellOf('a1', OT)).toBeNull();
+    expect(overtimeOf('a1', OT)).toEqual(['early', 'late']);
+  });
+
+  it('removes each shift on its own and clearing the cell never cancels overtime', () => {
+    const { set, repo, overtimeOf } = setup();
+    set('a1', OT, 'overtimeEarly');
+    set('a1', OT, 'overtimeLate');
+    expect(code(set('a1', OT, 'clearOvertimeLate'))).toBe('OK');
+    expect(overtimeOf('a1', OT)).toEqual(['early']);
+    expect(code(set('a1', OT, 'clearOvertimeLate'))).toBe('OK'); // nothing there: no error
+    expect(code(set('a1', OT, ''))).toBe('OK');
+    expect(overtimeOf('a1', OT)).toEqual(['early']);
+    expect(code(set('a1', OT, 'clearOvertimeEarly'))).toBe('OK');
+    expect(overtimeOf('a1', OT)).toEqual([]);
+    expect(repo.listOvertime(OT, OT).every((o) => o.status === 'cancelled')).toBe(true);
+  });
+
+  it('only warns when the places are used up (the page shows it in red)', () => {
+    const { set, view } = setup();
     set('a1', OT, 'overtimeEarly');
     expect(code(set('a2', OT, 'overtimeEarly'))).toBe('OK');
     expect(preLeaveWarnings(view()).overtime).toEqual([{ date: OT, shift: 'early', taken: 2, quota: 1 }]);
-    set('a1', OT, '');
-    expect(cellOf('a1', OT)).toBeNull();
-    expect(repo.listOvertime(OT, OT).find((o) => o.staffId === 'a1')!.status).toBe('cancelled');
   });
 
-  it('turns an overtime sign-up into leave when changed', () => {
-    const { set, cellOf, repo } = setup();
-    set('a1', OT, 'overtimeEarly');
+  it('refuses overtime on a day the person has whole-day leave, and leave on a day with overtime', () => {
+    const { set, cellOf, overtimeOf, repo } = setup();
     set('a1', OT, 'designated');
-    expect(cellOf('a1', OT)).toMatchObject({ kind: 'leave' });
-    expect(repo.listOvertime(OT, OT)[0].status).toBe('cancelled');
+    const res = set('a1', OT, 'overtimeEarly');
+    expect(code(res)).toBe('INVALID_INPUT');
+    expect(message(res)).toContain('不能並存');
+    expect(cellOf('a1', OT)).toMatchObject({ kind: 'leave' }); // the leave stays
+    expect(overtimeOf('a1', OT)).toEqual([]);
+    set('a1', OT, '');
+    set('a1', OT, 'overtimeLate');
+    const res2 = set('a1', OT, 'special');
+    expect(code(res2)).toBe('INVALID_INPUT');
+    expect(overtimeOf('a1', OT)).toEqual(['late']); // the overtime stays
+    expect(cellOf('a1', OT)).toBeNull();
+    expect(repo.listOvertime(OT, OT).find((o) => o.staffId === 'a1')!.status).toBe('active');
   });
 });
 
@@ -360,7 +413,7 @@ describe('special days in 預排休', () => {
     const v = view();
     const i = v.dates.findIndex((d) => d.date === OT);
     expect(v.dates[i].overtimeQuota).toBe(1);
-    expect(v.people.filter((p) => p.cells[i]?.kind === 'overtime').length).toBe(2);
+    expect(v.people.filter((p) => p.overtime[i]).length).toBe(2);
     expect(preLeaveWarnings(v).overtime).toEqual([]); // 1 per shift, quota 1
   });
 });
