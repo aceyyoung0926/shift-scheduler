@@ -1,7 +1,7 @@
 import { ruleCutoffs } from './visibility';
 import { weekdayIndex } from '../domain/dates';
 import type { IsoDate, LeaveType, Period, PeriodStatus, Staff } from '../domain/types';
-import { MANAGER_EMAIL_RULE, accountEmails } from './auth';
+import { MANAGER_EMAIL_RULE, accountEmails, managerNoticeEmails } from './auth';
 import { currentWindow, managedWindow, type RegistrationWindow } from './leave';
 import { ownerDigest } from './formNotices';
 import { getLeaveOverview } from './leaveAdmin';
@@ -137,8 +137,9 @@ function reminderNotices(deps: Deps, w: RegistrationWindow, opts: ScheduleOption
     }));
 }
 
+/** The 店長 and the 主管 in one To field ('' when neither email is set). */
 function managerEmail(deps: Deps): string {
-  return accountEmails(deps.repo.getRules()).manager;
+  return managerNoticeEmails(deps.repo.getRules()).join(',');
 }
 
 function closeNotice(deps: Deps, w: RegistrationWindow, opts: ScheduleOptions): Outgoing[] {
@@ -160,7 +161,7 @@ function closeNotice(deps: Deps, w: RegistrationWindow, opts: ScheduleOptions): 
         to,
         subject: `【藥局排班】下期（${span(w)}）休假登記已截止`,
         body: [
-          '店長你好：',
+          '店長、主管你好：',
           '',
           `下一期（${span(w)}）的休假登記已在 ${when(w.closesAt)} 截止。`,
           '',
@@ -172,7 +173,7 @@ function closeNotice(deps: Deps, w: RegistrationWindow, opts: ScheduleOptions): 
           `待核准：${o.pending.length} 筆`,
           `預定公佈：${when(w.publishesAt)}`,
           '',
-          `到 App 查看與排班：${opts.appUrl}`,
+          `到 App 查看（排班與發佈由主管執行）：${opts.appUrl}`,
         ].join('\n'),
       },
     },
@@ -200,7 +201,7 @@ function pendingNotice(deps: Deps, windows: RegistrationWindow[], sent: Set<stri
       mail: {
         to,
         subject: `【藥局排班】有 ${pending.length} 筆休假待核准`,
-        body: ['店長你好：', '', `目前有 ${pending.length} 筆休假等你核准（新的 ${fresh.length} 筆）：`, ...lines, '', `到 App 核准：${opts.appUrl}`].join('\n'),
+        body: ['店長、主管你好：', '', `目前有 ${pending.length} 筆休假等你核准（新的 ${fresh.length} 筆）：`, ...lines, '', `到 App 核准：${opts.appUrl}`].join('\n'),
       },
     },
   ];
@@ -290,7 +291,7 @@ export function publishNotices(deps: Deps, period: Period, appUrl: string): Outg
 
 /** The manager's test: the opening notice of the current window, to the manager only. Not recorded. */
 export function sendTestNotice(deps: Deps, mailer: Mailer, opts: ScheduleOptions): Mail {
-  const to = managerEmail(deps);
+  const to = accountEmails(deps.repo.getRules()).manager;
   if (!to) throw new Error(`${MANAGER_EMAIL_RULE} is empty in the Rules tab`);
   const w = currentWindow(deps);
   const sample = openNotices(deps, { ...w, state: 'open' }, opts)[0]?.mail;

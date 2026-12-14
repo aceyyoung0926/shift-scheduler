@@ -413,7 +413,7 @@ export interface AttendanceAdminView {
   /** Month shown (YYYY-MM) and every form dated in it, newest first. */
   month: string;
   forms: AttendanceView[];
-  /** Colleagues the 店長 may fill in for (empty for the 主管). */
+  /** Colleagues the 店長 or 主管 may fill in for. */
   staff: { staffId: string; name: string }[];
 }
 
@@ -439,10 +439,7 @@ export function getAttendanceAdmin(deps: Deps, viewer: Viewer, month?: string): 
     pending,
     month: m,
     forms,
-    staff:
-      me === 'manager'
-        ? staff.filter((s) => !s.endDate || s.endDate >= addDays(today, -62)).map((s) => ({ staffId: s.id, name: s.name }))
-        : [],
+    staff: staff.filter((s) => !s.endDate || s.endDate >= addDays(today, -62)).map((s) => ({ staffId: s.id, name: s.name })),
   };
 }
 
@@ -481,9 +478,9 @@ export function decideAttendance(
   });
 }
 
-/** The 店長 fills in a form for a colleague: approved at once (the 店長本人's own goes to the 主管). */
+/** The 店長 or 主管 fills in a form for a colleague: approved at once (the 店長本人's own goes to the 主管). */
 export function fileAttendanceFor(deps: Deps, viewer: Viewer, staffId: string | undefined, input: AttendanceInput): AttendanceForm {
-  if (reviewerOf(viewer) !== 'manager') throw new AppError('FORBIDDEN', '只有店長可以代填');
+  if (!reviewerOf(viewer)) throw new AppError('FORBIDDEN', '只有店長或主管可以代填');
   if (!staffId || !deps.repo.listStaff().some((s) => s.id === staffId)) throw new AppError('INVALID_INPUT', '請選擇同事');
   return create(deps, viewer, staffId, input, true);
 }

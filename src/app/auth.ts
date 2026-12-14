@@ -60,6 +60,15 @@ export function accountEmails(rules: Record<string, string>): { manager: string;
   return { manager: clean(rules[OWNER_EMAIL_RULE]), owner: '' };
 }
 
+/**
+ * Where manager-addressed notices go: the 店長 and the 主管 emails from the
+ * Rules tab, lower-cased, blanks skipped, the same address only once.
+ */
+export function managerNoticeEmails(rules: Record<string, string>): string[] {
+  const { manager, owner } = accountEmails(rules);
+  return [...new Set([manager, owner].filter(Boolean))];
+}
+
 export interface LoginResult {
   token: string;
   /** Expiry, epoch milliseconds. */
@@ -141,18 +150,18 @@ export function authenticate(deps: Deps, token: string | undefined): Viewer {
 
 /** The 店長's pages, read only: the 店長 and the 主管. */
 export function requireAdmin(viewer: Viewer): void {
-  if (!viewer.isAdmin) throw new AppError('FORBIDDEN', '只有店長可以執行這個動作');
+  if (!viewer.isAdmin) throw new AppError('FORBIDDEN', '只有店長或主管可以執行這個動作');
 }
 
-/** Changes on the 店長's pages: the 店長 only, never the 主管. */
+/** Changes on the 店長's pages (manual roster edit, import, leave, 預存時數, 代填): the 店長 and the 主管. */
 export function requireManager(viewer: Viewer): void {
   requireAdmin(viewer);
-  if (viewer.isOwner) throw new AppError('FORBIDDEN', '主管只能檢視，不能修改店長的排班或休假');
 }
 
-/** Running the auto-scheduler: the 店長 and the 主管 (not colleagues). Publishing and manual edits stay 店長-only. */
+/** Auto-scheduling (also re-running it) and publishing a roster: the 主管 only; the 店長 is refused. */
 export function requireScheduler(viewer: Viewer): void {
   requireAdmin(viewer);
+  if (!viewer.isOwner) throw new AppError('FORBIDDEN', '自動排班與發佈班表只有主管可以執行');
 }
 
 /** The 主管's own pages (主管不在): the 主管 only. */

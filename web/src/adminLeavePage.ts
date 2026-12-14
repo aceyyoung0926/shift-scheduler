@@ -43,8 +43,8 @@ function taipei(ms: number | string, seconds = false): string {
 /**
  * 店長's leave page: pending requests (approve / reject), who has not
  * registered, per-person totals, a per-day calendar with cancel-on-behalf, and
- * register-on-behalf (past full days, approved at once). `readOnly` (the 主管):
- * the same page without any of the controls that change something.
+ * register-on-behalf (past full days, approved at once). `readOnly`: the same page without any of
+ * the controls that change something (no longer used: the 主管 approves too).
  */
 export function showAdminLeavePage(
   app: HTMLElement,
