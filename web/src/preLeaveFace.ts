@@ -136,6 +136,11 @@ export function specialLabel(day: { special: { kind: keyof typeof SPECIAL_LABEL;
   const sp = day.special;
   if (!sp) return '';
   if (sp.kind === 'earlyOnly') return sp.note && sp.note.length <= 4 ? sp.note : SPECIAL_LABEL.earlyOnly;
+  if (sp.kind === 'overtime') {
+    // 說明 naming the day (春節初一) reads 初一加班; anything else stays the generic 加班日.
+    const name = sp.note.trim().replace(/^春節/, '');
+    if (/初[一二三四五六七八九十]$/.test(name)) return `${name}加班`;
+  }
   return SPECIAL_LABEL[sp.kind];
 }
 
