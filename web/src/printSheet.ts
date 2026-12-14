@@ -9,7 +9,7 @@ import type { GridCell, PeriodGrid } from '../../src/app/getPeriodGrid';
 import { shiftTitle } from './shiftTitle';
 import {
   aliasOf, cellLook, exportBaseName, legendItems,
-  LEAVE_FILL, LEAVE_HATCH, MAKEUP_RING, SHIFT_INK, SPECIAL_TAG, UNAVAILABLE_FILL,
+  LEAVE_FILL, LEAVE_HATCH, MAKEUP_RING, SHIFT_INK, SPECIAL_TAG, UNAVAILABLE_FILL, UNAVAILABLE_HATCH,
   type Hatch, type LegendItem,
 } from './rosterCell';
 import type { SpecialDayKind } from '../../src/domain/types';
@@ -19,7 +19,7 @@ export interface SheetCell {
   text: string;
   span?: number;
   fill?: string;
-  /** Diagonal lines over the fill, so kinds of leave differ in grayscale. */
+  /** Lines over the fill, so kinds of leave (and 不排此班) differ in grayscale. */
   hatch?: Hatch;
   /** Inset ring colour (補班). */
   ring?: string;
@@ -164,7 +164,7 @@ export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintShe
     const look = cellLook(c, alias, { showManual: false });
     if (look.kind === 'on') return { ...base, text: look.text, color: SHIFT_INK[shift], bold: true, ring: look.ring === 'makeup' ? MAKEUP_RING : undefined };
     if (look.kind === 'leave') return { ...base, fill: LEAVE_FILL[look.leave], hatch: LEAVE_HATCH[look.leave] };
-    if (look.kind === 'unavailable') return { ...base, fill: UNAVAILABLE_FILL };
+    if (look.kind === 'unavailable') return { ...base, fill: UNAVAILABLE_FILL, hatch: UNAVAILABLE_HATCH };
     return base;
   };
 
@@ -308,6 +308,21 @@ function hatchRect(g: CanvasRenderingContext2D, x: number, y: number, w: number,
   g.strokeStyle = 'rgba(0,0,0,0.3)';
   g.lineWidth = 1;
   const step = 5;
+  if (hatch === 'horizontal' || hatch === 'vertical') {
+    g.beginPath();
+    for (let o = 0; o < (hatch === 'horizontal' ? h : w); o += step) {
+      if (hatch === 'horizontal') {
+        g.moveTo(x, y + o + 0.5);
+        g.lineTo(x + w, y + o + 0.5);
+      } else {
+        g.moveTo(x + o + 0.5, y);
+        g.lineTo(x + o + 0.5, y + h);
+      }
+    }
+    g.stroke();
+    g.restore();
+    return;
+  }
   const dirs = hatch === 'cross' ? [1, -1] : [1];
   for (const dir of dirs) {
     g.beginPath();

@@ -1,4 +1,5 @@
 import './style.css';
+import './paletteBoot'; // the leave palette's CSS (web/src/leavePalette.ts)
 import { addDays } from '../../src/domain/dates';
 import type { Banner } from '../../src/app/banners';
 import type { RosterPerson, WeekRoster } from '../../src/app/getWeekRoster';

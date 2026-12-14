@@ -4,35 +4,20 @@
 //
 //  - A working cell shows only the person's one-character short name.
 //  - A leave cell shows NO text: its background says which kind of leave it is
-//    (the same colours as 預排休), plus a hatch so the kinds still differ in
-//    grayscale print.
+//    (colours from leavePalette.ts, the one palette of every table), plus a hatch so
+//    the kinds still differ in grayscale print. Grey is only for 不排此班.
 //  - Nothing else is drawn inside a cell except a ring (補班 / 手動調整).
 
 import type { GridCell, GridRow, PeriodGrid } from '../../src/app/getPeriodGrid';
-import type { LeaveType, ShiftCode, SpecialDayKind } from '../../src/domain/types';
+import type { ShiftCode, SpecialDayKind } from '../../src/domain/types';
+import { UNAVAILABLE, LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, type Hatch, type LeaveKey } from './leavePalette';
 
-export type Hatch = 'none' | 'diagonal' | 'cross';
+export { LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, type Hatch, type LeaveKey } from './leavePalette';
 
-/** `unknown` = leave whose kind the viewer may not see. */
-export type LeaveKey = LeaveType | 'unknown';
-
-export const LEAVE_NAME: Record<LeaveKey, string> = {
-  designated: '指定休假',
-  special: '特休',
-  annual: '年假',
-  unknown: '休假（類別未公開）',
-};
-/** Same colours as the 預排休 page (--pick-*), chosen by the manager on 2026-11-29. */
-export const LEAVE_FILL: Record<LeaveKey, string> = {
-  designated: '#90caf9',
-  special: '#fff176',
-  annual: '#a5d6a7',
-  unknown: '#c3c8ce',
-};
-export const LEAVE_HATCH: Record<LeaveKey, Hatch> = { designated: 'none', special: 'diagonal', annual: 'cross', unknown: 'none' };
-export const LEAVE_ORDER: LeaveType[] = ['designated', 'special', 'annual'];
-
-export const UNAVAILABLE_FILL = '#e6e9ec';
+export { UNAVAILABLE } from './leavePalette';
+/** Fill of 不排此班 on paper / images (light theme). */
+export const UNAVAILABLE_FILL = UNAVAILABLE.fill;
+export const UNAVAILABLE_HATCH = UNAVAILABLE.hatch;
 export const MAKEUP_RING = '#7b3fa0';
 export const MANUAL_RING = '#c0392b';
 /** Text colour of the short name, per shift (readable on white and in print). */
@@ -66,7 +51,7 @@ export function cellLook(cell: GridCell, alias: string, opts: { showManual: bool
 export interface LegendItem {
   label: string;
   /** Absent = a text-only note. */
-  swatch?: { fill?: string; hatch?: Hatch; ring?: string; char?: string };
+  swatch?: { fill?: string; hatch?: Hatch; ring?: string; char?: string; /** CSS class that carries the theme-aware look (disabled cells). */ cls?: string };
 }
 
 /** The legend under every roster picture, derived from what the grid actually contains. */
@@ -77,7 +62,7 @@ export function legendItems(grid: PeriodGrid, opts: { showManual: boolean }): Le
   if (cells.some((c) => c.kind === 'leave' && !c.leaveType)) {
     items.push({ label: LEAVE_NAME.unknown, swatch: { fill: LEAVE_FILL.unknown } });
   }
-  if (cells.some((c) => c.kind === 'unavailable')) items.push({ label: '不排此班', swatch: { fill: UNAVAILABLE_FILL } });
+  if (cells.some((c) => c.kind === 'unavailable')) items.push({ label: UNAVAILABLE.name, swatch: { fill: UNAVAILABLE_FILL, hatch: UNAVAILABLE_HATCH, cls: 'unavailable' } });
   if (cells.some((c) => c.kind === 'on' && c.makeup)) {
     items.push({ label: '補班（預存時數，不計天數）', swatch: { ring: MAKEUP_RING, char: '字' } });
   }

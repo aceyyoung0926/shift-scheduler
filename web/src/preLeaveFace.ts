@@ -1,5 +1,6 @@
 import type { PreLeaveCell, PreLeaveMark, PreLeaveOvertime } from '../../src/app/preLeave';
-import type { LeaveType, ShiftCode } from '../../src/domain/types';
+import type { ShiftCode } from '../../src/domain/types';
+import { LEAVE_NAME, LEAVE_SHORT } from './leavePalette';
 
 // Pure helpers of the 預排休 page (no DOM), so Vitest can check them.
 // The page draws two grids over the same cells: 早班 on top, 晚班 below.
@@ -10,8 +11,6 @@ import type { LeaveType, ShiftCode } from '../../src/domain/types';
 //    its own grid and removed there; it ignores 可上班別 and the only-one-shift mark.
 
 export const SHIFT_NAME: Record<ShiftCode, string> = { early: '早班', late: '晚班' };
-const LEAVE_LABEL: Record<LeaveType, string> = { designated: '休', special: '特', annual: '年' };
-const LEAVE_NAME: Record<LeaveType, string> = { designated: '休假', special: '特休', annual: '年假' };
 const other = (s: ShiftCode): ShiftCode => (s === 'early' ? 'late' : 'early');
 
 /** Text, class and tooltip of a cell as seen in the grid of `grid`. */
@@ -32,7 +31,7 @@ function mainFace(c: PreLeaveCell | null, grid: ShiftCode): { text: string; cls:
   if (c.kind === 'leave') {
     const pending = c.status === 'pending';
     return {
-      text: LEAVE_LABEL[c.type],
+      text: LEAVE_SHORT[c.type],
       cls: `pl-${c.type}${pending ? ' pl-pending' : ''}`,
       title: `${LEAVE_NAME[c.type]}（整天）${pending ? '（待核准）' : ''}`,
     };

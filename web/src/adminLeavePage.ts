@@ -3,10 +3,11 @@ import type { LeaveOverview, OverviewDay, OverviewEntry } from '../../src/app/le
 import { weekdayIndex } from '../../src/domain/dates';
 import type { LeaveStatus, LeaveType } from '../../src/domain/types';
 
+import { LEAVE_NAME } from './leavePalette';
 import { toTop, userBadge } from './ui';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
-const TYPE_LABEL: Record<LeaveType, string> = { designated: '指定休假', special: '特休', annual: '年假' };
+const TYPE_LABEL: Record<LeaveType, string> = LEAVE_NAME;
 const STATUS_LABEL: Record<LeaveStatus, string> = {
   active: '有效',
   pending: '待核准',
@@ -99,7 +100,7 @@ export function showAdminLeavePage(
          </div>`}`
       : '<p class="fine">沒有待核准的申請。</p>';
 
-    const people = `<table class="tally"><tr><th></th><th>指定</th><th>特休</th><th>年假</th><th>待核</th></tr>${view.people
+    const people = `<table class="tally"><tr><th></th><th class="lv-head lv-designated">指定</th><th class="lv-head lv-special">${LEAVE_NAME.special}</th><th class="lv-head lv-annual">${LEAVE_NAME.annual}</th><th>待核</th></tr>${view.people
       .map(
         (p) => `<tr><th>${esc(p.name)}</th><td class="${p.designated > view!.designatedCap ? 'warn' : ''}">${p.designated}/${view!.designatedCap}</td>
           <td>${p.special}</td><td>${p.annual}</td><td>${p.pending || ''}</td></tr>`,
@@ -144,7 +145,7 @@ export function showAdminLeavePage(
       <section class="panel"><h2>尚未登記（${view.notRegistered.length}）</h2>
         <p>${view.notRegistered.map((p) => `<span class="tag">${esc(p.name)}</span>`).join(' ') || '<span class="fine">大家都登記了。</span>'}</p></section>
       <section class="panel"><h2>每人天數</h2>${people}</section>
-      <section class="panel"><h2>每日狀況</h2>${proxy}${calendar}</section>
+      <section class="panel pick-${proxyType}"><h2>每日狀況</h2>${proxy}${calendar}</section>
       <section class="panel">${dayDetail}</section>
       ${bar}`;
   };

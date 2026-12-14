@@ -9,8 +9,6 @@
   --me: #ffe066;
   --ink-early: #a35f00;
   --ink-late: #3b4fb0;
-  --hatch-diagonal: repeating-linear-gradient(135deg, rgb(0 0 0 / 0.26) 0 1.5px, transparent 1.5px 5px);
-  --hatch-diagonal-2: repeating-linear-gradient(45deg, rgb(0 0 0 / 0.26) 0 1.5px, transparent 1.5px 5px);
   font-family: system-ui, -apple-system, 'Noto Sans TC', 'PingFang TC', sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -182,12 +180,9 @@ body.wide #app { max-width: none; padding-bottom: 24px; }
 .grid td.on.late { color: var(--ink-late); }
 /*
  * One cell vocabulary (web/src/rosterCell.ts): work = the short name only; leave = a coloured
- * background, no text (colours = 預排休's --pick-*, hatch so the kinds differ in grayscale print).
+ * background, no text. Every leave colour / hatch / the 不排此班 look comes from the one palette
+ * (web/src/leavePalette.ts, installed as a <style> at start-up): this file holds no leave colour.
  */
-.grid td.leave.lv-designated, .sw.lv-designated { background-color: var(--pick-designated); }
-.grid td.leave.lv-special { background-color: var(--pick-special); background-image: var(--hatch-diagonal); }
-.grid td.leave.lv-annual { background-color: var(--pick-annual); background-image: var(--hatch-diagonal), var(--hatch-diagonal-2); }
-.grid td.leave.lv-unknown { background-color: #c3c8ce; }
 .grid td.on.ring-makeup { outline: 2px solid #7b3fa0; outline-offset: -3px; }
 .grid td.on.ring-manual { outline: 2px solid #c0392b; outline-offset: -3px; }
 .grid tr.pharmacist .name { font-weight: 700; }
@@ -198,8 +193,6 @@ body.wide #app { max-width: none; padding-bottom: 24px; }
 .roster-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin-top: 6px; margin-bottom: 8px; }
 .roster-legend .lg { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .roster-legend .sw { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 16px; border: 1px solid rgb(127 127 127 / 0.45); border-radius: 3px; font-style: normal; font-size: 0.7rem; font-weight: 700; color: var(--text); }
-.roster-legend .sw.hatch-diagonal { background-image: var(--hatch-diagonal); }
-.roster-legend .sw.hatch-cross { background-image: var(--hatch-diagonal), var(--hatch-diagonal-2); }
 .roster-legend .sw.ring { outline: 2px solid; outline-offset: -3px; }
 
 .panel { margin: 12px; padding: 16px; border-radius: 12px; background: var(--card); line-height: 1.6; }
@@ -208,7 +201,6 @@ body.wide #app { max-width: none; padding-bottom: 24px; }
 .panel .small:not(button) { font-size: 0.85rem; color: var(--muted); }
 .ok { color: var(--accent); font-weight: 600; }
 .nav-space { width: 44px; }
-.grid td.unavailable { background-color: rgb(127 127 127 / 0.18); }
 
 /* ---- leave registration ---- */
 footer { display: flex; flex-direction: column; align-items: center; gap: 12px; }
@@ -229,7 +221,6 @@ footer { display: flex; flex-direction: column; align-items: center; gap: 12px; 
 .cal-day .d { font-weight: 600; font-size: 0.85rem; }
 .cal-day .s { font-size: 0.7rem; color: var(--muted); }
 .cal-day.we .d { color: #c0392b; }
-.cal-day.mine .s, .cal-day.mine .d { color: #fff; }
 .cal-day.sel { outline: 2px solid var(--late); }
 .queue { padding-left: 20px; margin: 8px 0 16px; }
 .queue li { padding: 4px 0; }
@@ -302,6 +293,10 @@ body.subpage #app { padding-bottom: 24px; }
 .tally { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
 .tally th, .tally td { padding: 4px 6px; text-align: center; border-bottom: 1px solid rgb(127 127 127 / 0.15); }
 .tally tr > th:first-child { text-align: left; }
+.tally th.lv-head { border-bottom: 4px solid transparent; }
+.tally th.lv-designated { border-bottom-color: var(--leave-designated); }
+.tally th.lv-special { border-bottom-color: var(--leave-special); }
+.tally th.lv-annual { border-bottom-color: var(--leave-annual); }
 .tally td.warn { color: #e74c3c; font-weight: 700; }
 .proxy { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
 .proxy select { padding: 6px 8px; border-radius: 8px; font: inherit; }
@@ -328,44 +323,33 @@ body.subpage #app { padding-bottom: 24px; }
 .status-row .chip { padding: 6px 12px; }
 
 /*
- * Leave colours, chosen by the manager (2026-11-29) from a 40-colour card.
- * Picking (S1–S3, chip = picked days), cancel pick (S5), own leave by kind
- * and stage: registered / pending (S6–S9), approved (S10–S12). Over-quota
- * picks stay red; full days are #4b4b4b.
+ * Leave colours: ONE palette (web/src/leavePalette.ts) → --leave-<kind>. A kind has the same colour in
+ * every table; the stage of an own leave (registered / pending / approved) is the label, and pending
+ * also a dashed outline, never another colour. Over-quota picks stay red; full days are #4b4b4b.
  */
-:root {
-  --pick-designated: #90caf9; /* S1 #24 */
-  --pick-special: #fff176;    /* S2 #15 */
-  --pick-annual: #a5d6a7;     /* S3 #28 */
-  --cancel-pick: #78909c;     /* S5 #34 */
-  --mine-designated: #4a5fc1; /* S6 #3 */
-  --pending-designated: #90caf9; /* S7 #24 */
-  --pending-special: #fff176; /* S8 #15 */
-  --pending-annual: #a5d6a7;  /* S9 #28 */
-  --approved-designated: #3949ab; /* S10 #2 */
-  --approved-special: #e9a23b; /* S11 #12 */
-  --approved-annual: #7cb342; /* S12 #17 */
-}
-.chip.type-designated.on { background: var(--pick-designated); border-color: var(--pick-designated); color: #111; }
-.chip.type-special.on { background: var(--pick-special); border-color: var(--pick-special); color: #111; }
-.chip.type-annual.on { background: var(--pick-annual); border-color: var(--pick-annual); color: #111; }
-.cal-day.picked:not(.over) { background: var(--pick-designated); border-color: var(--pick-designated); }
-.pick-special .cal-day.picked:not(.over) { background: var(--pick-special); border-color: var(--pick-special); }
-.pick-annual .cal-day.picked:not(.over) { background: var(--pick-annual); border-color: var(--pick-annual); }
-.cal-day.picked:not(.over) .d, .cal-day.picked:not(.over) .s { color: #111; }
+:root { --cancel-pick: #78909c; }
+/* Each kind's chip carries its colour even when it is not the selected one. */
+.chip.type-designated { box-shadow: inset 0 -5px 0 var(--leave-designated); }
+.chip.type-special { box-shadow: inset 0 -5px 0 var(--leave-special); }
+.chip.type-annual { box-shadow: inset 0 -5px 0 var(--leave-annual); }
+.chip.type-designated.on { background: var(--leave-designated); border-color: var(--leave-designated); color: var(--leave-ink); }
+.chip.type-special.on { background: var(--leave-special); border-color: var(--leave-special); color: var(--leave-ink); }
+.chip.type-annual.on { background: var(--leave-annual); border-color: var(--leave-annual); color: var(--leave-ink); }
+.cal-day.picked:not(.over) { background: var(--leave-designated); border-color: var(--leave-designated); }
+.pick-special .cal-day.picked:not(.over) { background: var(--leave-special); border-color: var(--leave-special); }
+.pick-annual .cal-day.picked:not(.over) { background: var(--leave-annual); border-color: var(--leave-annual); }
+.cal-day.picked:not(.over) .d, .cal-day.picked:not(.over) .s { color: var(--leave-ink); }
 
 .cal-day.mine { border-color: transparent; }
-.cal-day.mine.t-designated.st-active { background: var(--mine-designated); }
-.cal-day.mine.t-designated.st-pending { background: var(--pending-designated); }
-.cal-day.mine.t-special.st-pending { background: var(--pending-special); }
-.cal-day.mine.t-annual.st-pending { background: var(--pending-annual); }
-.cal-day.mine.t-designated.st-approved { background: var(--approved-designated); }
-.cal-day.mine.t-special.st-approved { background: var(--approved-special); }
-.cal-day.mine.t-annual.st-approved { background: var(--approved-annual); }
-/* Light backgrounds take dark text. */
-.cal-day.mine.st-pending .d, .cal-day.mine.st-pending .s,
-.cal-day.mine.t-special.st-approved .d, .cal-day.mine.t-special.st-approved .s { color: #111; }
+.cal-day.mine.t-designated { background: var(--leave-designated); }
+.cal-day.mine.t-special { background: var(--leave-special); }
+.cal-day.mine.t-annual { background: var(--leave-annual); }
+.cal-day.mine.st-pending { outline: 2px dashed var(--leave-ink); outline-offset: -3px; }
+/* Every leave fill is light: one dark ink on all of them. */
+.cal-day.mine .d, .cal-day.mine .s { color: var(--leave-ink); }
 .cal-day.mine.cancelling { background: var(--cancel-pick); }
+.cal-day.mine.cancelling .d, .cal-day.mine.cancelling .s { color: #fff; }
+.cal-day.mine.st-pending.sel { outline-style: solid; outline-color: var(--late); }
 .cal-day.picked.over .d, .cal-day.picked.over .s { color: #fff; }
 
 /* reminder banners at the top of the home page */
@@ -665,7 +649,7 @@ button.banner.returned { background: #c0392b; }
 .pl-spitem.sp-holiday { border-left: 3px solid #c0392b; }
 .pl-spitem.sp-overtime { border-left: 3px solid #8e44ad; }
 .pl-spitem.sp-earlyOnly { border-left: 3px solid var(--early); }
-.pl-cell.pl-closed { background-color: rgb(127 127 127 / 0.35); color: var(--muted); cursor: not-allowed; font-size: 0.7rem; opacity: 0.75; }
+.pl-cell.pl-closed { color: var(--muted); cursor: not-allowed; font-size: 0.7rem; opacity: 0.75; }
 .pl-cell.pl-closed:hover { outline: none; }
 .pl-wday { padding: 0 0 2px; font-size: 0.65rem; font-weight: 400; color: var(--muted); }
 .pl-date.we, .pl-wday.we, .pl-cell.we { background-color: rgb(192 57 43 / 0.08); }
@@ -678,14 +662,15 @@ button.banner.returned { background: #c0392b; }
 .pl-cell { height: 2rem; font-weight: 700; font-size: 0.95rem; cursor: pointer; touch-action: manipulation; color: #111; }
 .pl-cell:hover { outline: 2px solid var(--accent); outline-offset: -2px; }
 .pl-cell:focus-visible { outline: 3px solid var(--late); outline-offset: -3px; }
-.pl-cell.pl-designated, .pl-key.pl-designated { background-color: var(--pick-designated); }
-.pl-cell.pl-special, .pl-key.pl-special { background-color: var(--pick-special); }
-.pl-cell.pl-annual, .pl-key.pl-annual { background-color: var(--pick-annual); }
+.pl-cell.pl-designated, .pl-key.pl-designated { background-color: var(--leave-designated); }
+.pl-cell.pl-special, .pl-key.pl-special { background-color: var(--leave-special); }
+.pl-cell.pl-annual, .pl-key.pl-annual { background-color: var(--leave-annual); }
 .pl-cell.pl-only.pl-early, .pl-key.pl-only.pl-early { background-color: var(--early); }
 .pl-cell.pl-only.pl-late, .pl-key.pl-only.pl-late { background-color: var(--late); color: #fff; }
 .pl-cell.pl-overtime, .pl-key.pl-overtime { background-color: #b57edc; }
-.pl-cell.pl-blocked { background-color: rgb(127 127 127 / 0.3); color: var(--muted); }
-.pl-cell.pl-pending, .pl-key.pl-pending { outline: 2px dashed #111; outline-offset: -2px; }
+.pl-cell.pl-blocked { color: var(--muted); }
+.pl-cell.pl-pending, .pl-key.pl-pending { outline: 2px dashed var(--leave-ink); outline-offset: -2px; }
+.pl-key.pl-pending { outline-color: var(--text); }
 .pl-who-th, .pl-date, .pl-splabel, .pl-wday { cursor: pointer; }
 /* Header-tap highlight: a tint over any cell colour plus an outline on the headers. */
 .pl-grid td.pl-lit { background-image: linear-gradient(rgb(255 193 7 / 0.45), rgb(255 193 7 / 0.45)); }
@@ -700,9 +685,9 @@ button.banner.returned { background: #c0392b; }
 .pl-items { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .pl-item { min-height: 3.2rem; border: 2px solid rgb(127 127 127 / 0.4); border-radius: 12px; background: var(--card); color: var(--text); font-size: 1.05rem; font-weight: 700; }
 .pl-item.on { border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent); }
-.pl-item.t-designated { background: var(--pick-designated); color: #111; }
-.pl-item.t-special { background: var(--pick-special); color: #111; }
-.pl-item.t-annual { background: var(--pick-annual); color: #111; }
+.pl-item.t-designated { background: var(--leave-designated); color: var(--leave-ink); }
+.pl-item.t-special { background: var(--leave-special); color: var(--leave-ink); }
+.pl-item.t-annual { background: var(--leave-annual); color: var(--leave-ink); }
 .pl-item.t-early { background: var(--early); color: #111; }
 .pl-item.t-late { background: var(--late); color: #fff; }
 .pl-item.off { opacity: 0.45; }

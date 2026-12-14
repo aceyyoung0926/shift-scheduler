@@ -1,5 +1,5 @@
 import { addDays, datesFrom, mondayOf, weekdayIndex } from '../domain/dates';
-import type { AttendanceForm, IsoDate, LeaveForm, LeaveKind, Period, Punch, RosterEntry, ShiftCode, SpecialDay, Staff } from '../domain/types';
+import type { AttendanceForm, IsoDate, LeaveForm, LeaveKind, LeaveRequest, LeaveType, Period, Punch, RosterEntry, ShiftCode, ShiftUnavailability, SpecialDay, Staff } from '../domain/types';
 import type { MemoryData } from '../adapters/memory/InMemoryRepository';
 
 // Obviously fictional staff for demos and the T1 tracer bullet. The repo is
@@ -194,5 +194,23 @@ export function buildDemoData(anchor: IsoDate): MemoryData {
     ask('103', 'a1', 9, 'change', 'Android · Chrome', '7340'),
     ask('99', 'a2', 1, 'first', 'Android · Chrome', '2206', true),
   ];
-  return { staff, periods: [period], roster, specialDays, punches, leaveForms, attendance, ownerAway, phoneBindings, bindingRequests, rules: { '預存時數起算日': start } };
+  // One of every kind of leave, in this period and the next, so every table shows each colour
+  // (指定休假 / 特休 / 年假). Colleagues see only 休 for someone else's leave, the manager sees the kind.
+  const leaves: LeaveRequest[] = [];
+  const leave = (periodId: string, staffId: string, date: IsoDate, type: LeaveType) =>
+    leaves.push({ id: `L-demo-${leaves.length + 1}`, periodId, staffId, date, type, status: 'approved', submittedAt: `${start}T01:00:00Z`, cancelledAt: null });
+  const kinds: LeaveType[] = ['designated', 'special', 'annual'];
+  const demoStaff = ['a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'p1', 'p2'];
+  demoStaff.forEach((id, i) => {
+    for (let n = 0; n < 3; n++) leave(next, id, addDays(next, 2 + i + n * 7), kinds[(i + n) % 3]);
+    // This period: roster days of that person are replaced by the leave cell in the grids.
+    leave(period.id, id, addDays(start, 20 + i), kinds[i % 3]);
+  });
+  // 不排此班 (not leave), so the grids show it next to every kind of leave.
+  const unavailability: ShiftUnavailability[] = [];
+  for (const [id, n, shift] of [['a3', 4, 'late'], ['a4', 5, 'early'], ['p3', 6, 'late'], ['a7', 9, 'early']] as const) {
+    unavailability.push({ periodId: next, staffId: id, date: addDays(next, n), shift });
+    unavailability.push({ periodId: period.id, staffId: id, date: addDays(start, 24 + n), shift });
+  }
+  return { staff, periods: [period], roster, leaves, unavailability, specialDays, punches, leaveForms, attendance, ownerAway, phoneBindings, bindingRequests, rules: { '預存時數起算日': start } };
 }
