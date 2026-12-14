@@ -218,6 +218,35 @@ describe('manual edits', () => {
     expect(repo.listAudit().at(-1)!.detail).toContain('警告');
   });
 
+  it('warns (red, not blocking) when a manual add pushes the late shift over the 晚班人數上限', () => {
+    const { deps, repo } = setup({ rules: { '晚班人數上限': '2' } });
+    const draft = autoSchedule(deps, manager, undefined, FAST);
+    expect(draft.violations.filter((v) => v.rule === 'lateOverCap')).toEqual([]);
+    // Find a day whose late shift is full (1 pharmacist + 1 assistant) and add a third person.
+    const day = draft.grid.dates.map((d) => d.date).find((d) => repo.listRoster(d, d).filter((e) => e.shift === 'late').length === 2)!;
+    const busy = new Set(repo.listRoster(day, day).map((e) => e.staffId));
+    const extra = STAFF.find((s) => s.role === 'assistant' && !busy.has(s.id))!;
+    const res = editRoster(deps, manager, { date: day, shift: 'late', to: extra.id });
+    expect(res.warnings.map((w) => w.rule)).toContain('lateOverCap');
+    expect(res.warnings.find((w) => w.rule === 'lateOverCap')!.message).toBe(`${day} 晚班超過 2 人（現在 3 人）`);
+    expect(res.draft.violations.map((v) => v.rule)).toContain('lateOverCap');
+    expect(repo.listRoster(day, day).some((e) => e.staffId === extra.id && e.shift === 'late')).toBe(true);
+    // Swapping someone on the already-over day does not warn again.
+    const again = editRoster(deps, manager, { date: day, shift: 'late', from: extra.id });
+    expect(again.warnings.map((w) => w.rule)).not.toContain('lateOverCap');
+  });
+
+  it('auto-schedule never exceeds the ceiling and the grid sends it for the 人數 row', () => {
+    const { deps, repo } = setup({ rules: { '晚班人數上限': '2' } });
+    const draft = autoSchedule(deps, manager, undefined, FAST);
+    for (const d of draft.grid.dates) {
+      expect(repo.listRoster(d.date, d.date).filter((e) => e.shift === 'late').length).toBeLessThanOrEqual(2);
+    }
+    const late = draft.grid.shifts.find((s) => s.shift === 'late')!;
+    expect(late.maxs!.every((m) => m.total === 2)).toBe(true);
+    expect(draft.grid.shifts.find((s) => s.shift === 'early')!.maxs!.every((m) => m.total === undefined)).toBe(true);
+  });
+
   it('removing someone below the minimum shows a gap', () => {
     const { deps } = setup();
     const draft = autoSchedule(deps, manager, undefined, FAST);

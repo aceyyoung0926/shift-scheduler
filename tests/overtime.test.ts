@@ -219,3 +219,32 @@ describe('scheduler input', () => {
     expect(inp.overtime).toEqual([{ date: NY1, shift: 'early', staffId: 'a1' }]);
   });
 });
+
+describe('晚班人數上限', () => {
+  it('refuses a late sign-up that would exceed the ceiling (early is not affected)', () => {
+    const { signup } = setup('2026-12-08T09:00:00+08:00', { '晚班人數上限': '2' });
+    expect(code(signup('a1', NY1, 'late'))).toBe('OK');
+    expect(code(signup('a2', NY1, 'late'))).toBe('OK');
+    const res = signup('a3', NY1, 'late');
+    expect(code(res)).toBe('FULL');
+    expect((res as { error: { message: string } }).error.message).toContain('晚班已達人數上限 2 人');
+    expect(code(signup('a3', NY1, 'early'))).toBe('OK');
+  });
+
+  it('counts people already on the roster that day', () => {
+    const { signup, repo } = setup('2026-12-08T09:00:00+08:00', { '晚班人數上限': '2' });
+    repo.replacePeriodRoster('2027-01-11', [
+      { periodId: '2027-01-11', date: NY1, shift: 'late', staffId: 'p1', source: 'manual', modifiedAt: null, originalStaffId: null },
+    ]);
+    expect(code(signup('a1', NY1, 'late'))).toBe('OK');
+    expect(code(signup('a2', NY1, 'late'))).toBe('FULL');
+  });
+
+  it('buildSchedulerInput carries the cap', () => {
+    const { deps } = setup('2026-12-08T09:00:00+08:00', { '晚班人數上限': '3' });
+    const p = { id: '2027-01-11', startDate: '2027-01-11', endDate: '2027-02-21', status: 'registering' as const };
+    expect(buildSchedulerInput(deps, p).rules.lateShiftCap).toBe(3);
+    const bad = setup('2026-12-08T09:00:00+08:00', { '晚班人數上限': '0' });
+    expect(buildSchedulerInput(bad.deps, p).rules.lateShiftCap).toBe(4);
+  });
+});

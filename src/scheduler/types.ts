@@ -26,6 +26,8 @@ export interface SchedulerRules {
   maxConsecutiveDays: number;
   /** Target working days per week, before subtracting 特休/年假 (soft). */
   targetDaysPerWeek: number;
+  /** Most people (藥師 + 助理, sign-ups included) on one late shift (hard in the scheduler, a violation when broken); absent = no ceiling. */
+  lateShiftCap?: number;
 }
 
 export interface SchedulerInput {
@@ -115,7 +117,9 @@ export type HardRule =
   /** The late shift of an early-only day. */
   | 'shiftClosed'
   /** An overtime-day shift the person did not sign up for. */
-  | 'notSignedUp';
+  | 'notSignedUp'
+  /** More people on one late shift than the 晚班人數上限 (a day-level finding: staffId is empty). */
+  | 'lateOverCap';
 
 export interface Violation {
   rule: HardRule;

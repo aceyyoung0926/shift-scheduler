@@ -34,6 +34,16 @@ export class Board {
     return this.on(date, shift).filter((id) => this.state.staffById.get(id)!.role === role).length;
   }
 
+  /** Everyone on the shift, any role. */
+  total(date: IsoDate, shift: ShiftCode): number {
+    return this.on(date, shift).length;
+  }
+
+  /** Is there still room under the 晚班人數上限 for one more person on this shift? (Early shifts have no total ceiling.) */
+  hasRoom(date: IsoDate, shift: ShiftCode): boolean {
+    return shift !== 'late' || this.total(date, shift) < this.state.lateCap;
+  }
+
   add(a: Assignment): void {
     const k = this.key(a.date, a.shift);
     this.bySlot.set(k, [...this.on(a.date, a.shift), a.staffId]);

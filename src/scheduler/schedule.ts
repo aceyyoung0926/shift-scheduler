@@ -36,8 +36,9 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
       ROLES.map((role) => ({ date, shift, role, min: state.need(date, shift, role).min })),
     ).filter((s) => s.min > 0);
 
+  // The late-shift ceiling is hard: a slot with no room has no candidates, so it stays a gap.
   const candidates = (slot: Slot) =>
-    staff.filter((s) => s.role === slot.role && state.canAssign(s.id, slot.date, slot.shift));
+    board.hasRoom(slot.date, slot.shift) ? staff.filter((s) => s.role === slot.role && state.canAssign(s.id, slot.date, slot.shift)) : [];
 
   // Lower is better: spread the work, avoid late-then-early, keep the
   // single-shift specialists for their shift.
@@ -98,6 +99,7 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
   }
 
   function tryRelieve(slot: Slot): boolean {
+    if (!board.hasRoom(slot.date, slot.shift)) return false;
     for (const s of staff) {
       if (s.role !== slot.role) continue;
       const blockers = state.blockers(s.id, slot.date, slot.shift);

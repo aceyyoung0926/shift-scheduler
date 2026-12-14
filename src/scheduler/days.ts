@@ -53,26 +53,39 @@ export interface RoleCounts {
 export interface RoleCaps {
   pharmacist: number | null;
   assistant: number | null;
+  /** 晚班人數上限: most people of both roles together on this shift (late shift only; absent / null = none). */
+  total?: number | null;
 }
 
 /** The ceiling of `needOn` as data that survives JSON: Infinity and the sign-up-only overtime day become null. */
-export function capsOn(requirements: Requirements, special: SpecialDay | undefined, date: IsoDate, shift: ShiftCode): RoleCaps {
+export function capsOn(
+  requirements: Requirements,
+  special: SpecialDay | undefined,
+  date: IsoDate,
+  shift: ShiftCode,
+  lateShiftCap?: number | null,
+): RoleCaps {
   const cap = (role: Role) => {
     const c = needOn(requirements, special, date, shift, role).cap;
     return special?.kind === 'overtime' || !Number.isFinite(c) ? null : c;
   };
-  return { pharmacist: cap('pharmacist'), assistant: cap('assistant') };
+  const roles = { pharmacist: cap('pharmacist'), assistant: cap('assistant') };
+  return shift === 'late' && lateShiftCap ? { ...roles, total: lateShiftCap } : roles;
 }
 
 /**
  * Whether a day's headcount is abnormal, by the same rules that make the red 缺口 (`gapsOf`) and the
  * special-day limits (`needOn`): 'short' = a role is below its minimum (with `min` unknown: a shift
  * that has people but no pharmacist); 'over' = a role is above its ceiling (a holiday takes no more
- * than its minimum, an early-only day has no late shift). Null = normal, show the total only.
+ * than its minimum, an early-only day has no late shift) or a late shift has more people in total than
+ * the 晚班人數上限. Null = normal, show the total only.
  */
 export function countFlag(count: RoleCounts, min: RoleCounts | null | undefined, max: RoleCaps | null | undefined): 'short' | 'over' | null {
   const short = min ? count.pharmacist < min.pharmacist || count.assistant < min.assistant : count.pharmacist === 0 && count.assistant > 0;
   if (short) return 'short';
-  if (max && ((max.pharmacist !== null && count.pharmacist > max.pharmacist) || (max.assistant !== null && count.assistant > max.assistant))) return 'over';
+  if (!max) return null;
+  if (max.pharmacist !== null && count.pharmacist > max.pharmacist) return 'over';
+  if (max.assistant !== null && count.assistant > max.assistant) return 'over';
+  if (max.total != null && count.pharmacist + count.assistant > max.total) return 'over';
   return null;
 }

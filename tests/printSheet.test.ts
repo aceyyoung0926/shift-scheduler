@@ -174,7 +174,7 @@ describe('buildRosterSheet', () => {
   });
 
   it('always writes the 人數 legend note', () => {
-    expect(sheet().legend.flat().map((i) => i.label)).toContain('人數：正常顯示總數，異常顯示 藥師+助理');
+    expect(sheet().legend.flat().map((i) => i.label)).toContain('人數：正常顯示總數，異常顯示 藥師+助理（含晚班超過人數上限）');
   });
 
   it('ends each shift table with the head count (a total on a normal day)', () => {

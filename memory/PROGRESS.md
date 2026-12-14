@@ -17,6 +17,8 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (晚班人數上限 4 人)
+- Branch `aceyyoung0926/evening-shift-headcount-rule` (PR open, not deployed): Rules `晚班人數上限` (default 4; setupSheets adds the row). Auto-schedule never exceeds it (unmet min → 缺口); manual edits / 預排休 sign-ups warn in red; staff self-service late overtime refused when over; 違規 list shows 「晚班超過 N 人」; 人數 row abnormal (藥師+助理 red) when late total > cap, legend note updated. See DECISIONS. To go live: Pages deploy + `npm run deploy:gas` + run setupSheets (adds the Rules row; before that the default 4 applies anyway).
 ## 2026-12-14 (預排休 休假人數：異常才拆分)
 - Branch `aceyyoung0926/preleave-count-abnormal` (PR open, web only, not deployed): the 預排休 page's two rows 藥師休假 / 助理休假 became ONE row 休假人數 (same as the print / PNG sheet): normal day = total only, abnormal = red `藥師+助理` (print/PNG: COUNT_ALERT fill + legend 「休假人數異常」). Abnormal = `leaveCountOn(view,i).over` in src/app/preLeave.ts = pharmacists off > 每日休假上限：藥師 OR assistants off > 助理 cap (平日/週末) — the very condition of the red per-day warning (`preLeaveWarnings().days` now uses the same function). Whole-day leave of any kind (休/特休/年假) counts.
 ## 2026-12-14 (列印 / 圖片版面：日期週分列、人數只顯示異常拆分)

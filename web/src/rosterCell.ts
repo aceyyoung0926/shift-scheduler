@@ -89,7 +89,7 @@ export function legendItems(grid: PeriodGrid, opts: { showManual: boolean }): Le
   if (opts.showManual && cells.some((c) => c.kind === 'on' && !c.makeup && c.manual)) {
     items.push({ label: '手動調整', swatch: { ring: MANUAL_RING, char: '字' } });
   }
-  items.push({ label: '人數：正常顯示總數，異常顯示 藥師+助理' });
+  items.push({ label: '人數：正常顯示總數，異常顯示 藥師+助理（含晚班超過人數上限）' });
   if (grid.shifts.some((s) => s.counts.some((_, i) => countLabel(s, i).flag))) {
     items.push({ label: '人數異常（低於最少、超過上限、無藥師）', swatch: { fill: COUNT_ALERT.fill, char: '1+3' } });
   }

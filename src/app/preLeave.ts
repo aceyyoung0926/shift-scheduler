@@ -16,7 +16,7 @@ import { AppError } from './errors';
 import { countsTowardCap, currentWindow, dailyCap, LeaveTx, windowsAround, type RegistrationWindow } from './leave';
 import { activeOvertime } from './overtime';
 import type { AuditEntry, Deps } from './ports';
-import { loadRules } from './rules';
+import { lateShiftCap, loadRules } from './rules';
 
 // 預排休: the 店長 fills a whole period for everyone on one grid, before or
 // while registration is open. Every cell holds ONE mark:
@@ -107,6 +107,8 @@ export interface PreLeaveView {
   caps: Record<Role, number[]>;
   /** 每期指定休假上限 (指定休假 + 特休 together; 年假 is not counted, plan §4.2). */
   designatedCap: number;
+  /** 晚班人數上限 (Rules). */
+  lateCap: number;
 }
 
 const ROLE_ORDER: Record<Role, number> = { pharmacist: 0, assistant: 1 };
@@ -189,6 +191,7 @@ export function getPreLeave(deps: Deps, periodId?: string): PreLeaveView {
       assistant: dates.map((d) => dailyCap(rules, 'assistant', d)),
     },
     designatedCap: rules.num('每期指定休假上限'),
+    lateCap: lateShiftCap(rules),
   };
 }
 
@@ -212,6 +215,8 @@ export interface PreLeaveWarnings {
   people: { staffId: string; designated: number; cap: number }[];
   /** Overtime shifts with more sign-ups than places. */
   overtime: { date: IsoDate; shift: ShiftCode; taken: number; quota: number }[];
+  /** Late shifts whose overtime sign-ups alone are more than the 晚班人數上限. */
+  lateOver: { date: IsoDate; taken: number; cap: number }[];
 }
 
 /**
@@ -219,7 +224,7 @@ export interface PreLeaveWarnings {
  * as cells change) and the tests; the server never refuses on these.
  */
 export function preLeaveWarnings(view: PreLeaveView): PreLeaveWarnings {
-  const out: PreLeaveWarnings = { days: [], people: [], overtime: [] };
+  const out: PreLeaveWarnings = { days: [], people: [], overtime: [], lateOver: [] };
   view.dates.forEach((d, i) => {
     for (const role of ['pharmacist', 'assistant'] as const) {
       const taken = leaveCountOn(view, i)[role];
@@ -231,6 +236,7 @@ export function preLeaveWarnings(view: PreLeaveView): PreLeaveWarnings {
         return !!p.overtime[i]?.[shift];
       }).length;
       if (taken > d.overtimeQuota) out.overtime.push({ date: d.date, shift, taken, quota: d.overtimeQuota });
+      if (shift === 'late' && taken > view.lateCap) out.lateOver.push({ date: d.date, taken, cap: view.lateCap });
     }
   });
   for (const p of view.people) {

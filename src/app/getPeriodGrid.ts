@@ -7,7 +7,7 @@ import type { Deps } from './ports';
 import { cutoffsFor } from './visibility';
 import { computePeriodStats, type PeriodStats } from './periodStats';
 import { loadRequirements } from './requirements';
-import { loadRules } from './rules';
+import { lateShiftCap, loadRules } from './rules';
 import { capsOn, needOn, type RoleCaps } from '../scheduler/days';
 
 export type GridCell =
@@ -127,6 +127,7 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
 
   const nameOf = new Map(staff.map((s) => [s.id, s.name]));
   const requirements = viewer.isAdmin ? loadRequirements(deps.repo) : null;
+  const lateCap = lateShiftCap(loadRules(deps.repo));
   const specials = new Map(deps.repo.listSpecialDays(period.startDate, period.endDate).map((d) => [d.date, d]));
 
   const timeRows = deps.repo.listShiftTimes();
@@ -185,7 +186,7 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
           };
         })
       : null;
-    const maxs = requirements ? dates.map((d) => capsOn(requirements, specials.get(d), d, shift)) : null;
+    const maxs = requirements ? dates.map((d) => capsOn(requirements, specials.get(d), d, shift, lateCap)) : null;
     const fallback = range('', shift);
     const used = new Set(people.map((p) => range(p.timeGroup, shift)));
     const times = used.size ? [...used].sort((a, b) => Number(b === fallback) - Number(a === fallback)) : [fallback];

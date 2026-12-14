@@ -39,3 +39,23 @@ describe('capsOn', () => {
     expect(capsOn(PLAN_REQUIREMENTS, { date: day, kind: 'overtime', note: '', overtimeQuota: 2 }, day, 'early')).toEqual({ pharmacist: null, assistant: null });
   });
 });
+
+describe('晚班人數上限 (total ceiling of the late shift)', () => {
+  const NONE = { pharmacist: null, assistant: null };
+  it('capsOn carries the total only for the late shift', () => {
+    const day = '2027-03-02';
+    expect(capsOn(PLAN_REQUIREMENTS, undefined, day, 'late', 4)).toEqual({ ...NONE, total: 4 });
+    expect(capsOn(PLAN_REQUIREMENTS, undefined, day, 'early', 4)).toEqual(NONE);
+    expect(capsOn(PLAN_REQUIREMENTS, { date: day, kind: 'overtime', note: '', overtimeQuota: 2 }, day, 'late', 4)).toEqual({ ...NONE, total: 4 });
+  });
+  it('is over when both roles together exceed it, even if each role is within its own ceiling', () => {
+    expect(countFlag({ pharmacist: 1, assistant: 4 }, MIN, { ...NONE, total: 4 })).toBe('over');
+    expect(countFlag({ pharmacist: 1, assistant: 3 }, MIN, { ...NONE, total: 4 })).toBeNull();
+  });
+  it('is still short (not over) when a role is below its minimum', () => {
+    expect(countFlag({ pharmacist: 0, assistant: 5 }, MIN, { ...NONE, total: 4 })).toBe('short');
+  });
+  it('is normal without a total', () => {
+    expect(countFlag({ pharmacist: 2, assistant: 6 }, MIN, NONE)).toBeNull();
+  });
+});
