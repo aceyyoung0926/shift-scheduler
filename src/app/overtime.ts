@@ -14,7 +14,8 @@ import type { Deps } from './ports';
 import { requireVisibleDate } from './visibility';
 
 // Overtime sign-up (plan §4.3): on overtime days (SpecialDays 類型 = 加班日)
-// nobody is scheduled automatically; colleagues sign up for one shift in the
+// nobody is scheduled automatically; colleagues sign up for the 早班, the 晚班
+// or both shifts of the day (their 可上班別 does not matter) in the
 // same window as leave registration, first come first served, up to the
 // day's places per shift (any role: overtime days have no minimum and no
 // pharmacist/assistant requirement). The scheduler places exactly the sign-ups.
@@ -72,8 +73,9 @@ function overtimeDay(deps: Deps, date: IsoDate): SpecialDay | undefined {
 
 /**
  * Signs the colleague up for one shift of an overtime day. Serialized under
- * the write lock so the quota is first come, first served. One shift per
- * day, only shifts the person may work, never on a day they took leave.
+ * the write lock so the quota is first come, first served. Either shift or
+ * both of the day (one sign-up per shift; 可上班別 is ignored), never on a day
+ * they took leave. A full shift is refused (FULL), unlike the manager's 預排休.
  */
 export function signupOvertime(deps: Deps, viewer: Viewer, date: string | undefined, shift: string | undefined): OvertimeSignup {
   const me = requireStaff(viewer);
@@ -83,18 +85,18 @@ export function signupOvertime(deps: Deps, viewer: Viewer, date: string | undefi
     if (!date || !isIsoDate(date) || date < w.startDate || date > w.endDate) {
       throw new AppError('INVALID_DATE', `${date ?? ''} 不在這一期`);
     }
+    requireVisibleDate(deps, viewer, date, 'leave');
     if (shift !== 'early' && shift !== 'late') throw new AppError('INVALID_INPUT', '班別要是 early 或 late');
     const day = overtimeDay(deps, date);
     if (!day) throw new AppError('INVALID_DATE', `${md(date)} 不是加班日`);
     const person = deps.repo.listStaff().find((s) => s.id === me);
     if (!person) throw new AppError('NOT_FOUND', '名單上沒有這個人');
-    if (!person.allowedShifts.includes(shift)) throw new AppError('FORBIDDEN', `你不能上${SHIFT_NAME[shift]}`);
     const quota = day.overtimeQuota;
     if (quota <= 0) throw new AppError('FORBIDDEN', `${md(date)} 沒有加班名額`);
 
     const active = activeOvertime(deps, w);
-    if (active.some((o) => o.staffId === me && o.date === date)) {
-      throw new AppError('ALREADY', `${md(date)} 已經報名過了`);
+    if (active.some((o) => o.staffId === me && o.date === date && o.shift === shift)) {
+      throw new AppError('ALREADY', `${md(date)} ${SHIFT_NAME[shift]}已經報名過了`);
     }
     const onLeave = deps.repo
       .listLeaves(date, date)

@@ -17,6 +17,9 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (staff self-service overtime: both shifts)
+- Branch `staff-self-service-overtime` (PR open, not deployed): colleagues may sign up for 早班, 晚班 or both on 加班日, ignoring 可上班別; each cancelled separately; calendar cell shows own shifts. Staff quota still refuses when full (unchanged). Visibility cutoff now enforced in `signupOvertime`. 456 tests, `npm run check` green; not looked at in a real browser. To go live: merge, Pages deploy + `npm run deploy:gas`.
+
 ## 2026-12-14 (預排休: 加班 without shift limits)
 - Branch `overtime-no-shift-limit` (PR open, not deployed): 加班 on 加班日 has no early/late restriction in 預排休: any person, 早班 grid, 晚班 grid or both the same day, ignoring 可上班別 and earlyOnly/lateOnly marks; each grid shows and removes its own (tap on 加 = remove that grid's overtime; menu item toggles; 清除加班 / 清除標記 buttons). Still refused: whole-day leave the same day (both ways), 除夕 late shift, non-overtime day, quota 0; quota only warns. Auto-schedule now places such sign-ups (state.ts). Data model + before/after in DECISIONS.md. `npm run check` green (453 tests), build ok; not looked at in a real browser.
 - Same PR: pressing 早班 / 晚班 / 全部 scrolls so the grid's top (week + date header) sits directly under the sticky title bar (`alignGrid` in preLeavePage.ts; help text and summaries scroll away, not collapsed). Measured in the demo at 1280x543: grid top = header bottom for all three buttons; 1536x864 / 1920 not measured (same code path, fit() unchanged).
