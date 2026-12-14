@@ -42,3 +42,37 @@ export function needOn(
 export function countsAsWeekend(special: SpecialDay | undefined, date: IsoDate): boolean {
   return weekdayIndex(date) >= 5 && special?.kind !== 'holiday' && special?.kind !== 'overtime';
 }
+
+/** Per-role headcount of one shift on one day. */
+export interface RoleCounts {
+  pharmacist: number;
+  assistant: number;
+}
+
+/** Per-role ceiling; null = no ceiling (an overtime day is worked by sign-ups only, so it is never "over"). */
+export interface RoleCaps {
+  pharmacist: number | null;
+  assistant: number | null;
+}
+
+/** The ceiling of `needOn` as data that survives JSON: Infinity and the sign-up-only overtime day become null. */
+export function capsOn(requirements: Requirements, special: SpecialDay | undefined, date: IsoDate, shift: ShiftCode): RoleCaps {
+  const cap = (role: Role) => {
+    const c = needOn(requirements, special, date, shift, role).cap;
+    return special?.kind === 'overtime' || !Number.isFinite(c) ? null : c;
+  };
+  return { pharmacist: cap('pharmacist'), assistant: cap('assistant') };
+}
+
+/**
+ * Whether a day's headcount is abnormal, by the same rules that make the red 缺口 (`gapsOf`) and the
+ * special-day limits (`needOn`): 'short' = a role is below its minimum (with `min` unknown: a shift
+ * that has people but no pharmacist); 'over' = a role is above its ceiling (a holiday takes no more
+ * than its minimum, an early-only day has no late shift). Null = normal, show the total only.
+ */
+export function countFlag(count: RoleCounts, min: RoleCounts | null | undefined, max: RoleCaps | null | undefined): 'short' | 'over' | null {
+  const short = min ? count.pharmacist < min.pharmacist || count.assistant < min.assistant : count.pharmacist === 0 && count.assistant > 0;
+  if (short) return 'short';
+  if (max && ((max.pharmacist !== null && count.pharmacist > max.pharmacist) || (max.assistant !== null && count.assistant > max.assistant))) return 'over';
+  return null;
+}

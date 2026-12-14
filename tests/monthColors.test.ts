@@ -109,7 +109,7 @@ describe('opacity per colour', () => {
     expect(css).toContain('--mo-odd:rgb(69 132 211 / 0.6)');
     expect(css).toContain('--gl-color:rgb(228 230 233 / 0.4)');
     expect(css).toContain('--leave-special:#fff176'); // 100 % stays plain hex
-    const head = buildRosterSheet(sampleGrid(), { draft: false, printedAt: 'x' } as never).tables[0].rows[1].cells[1];
+    const head = buildRosterSheet(sampleGrid(), { draft: false, printedAt: 'x' } as never).tables[0].rows[2].cells[1];
     expect(head.fill).toBe('rgb(69 132 211 / 0.6)');
     applyAppearance(null);
   });

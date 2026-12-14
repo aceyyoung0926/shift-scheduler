@@ -10,8 +10,8 @@ import { monthParity } from '../../src/domain/appearance';
 import { monthHead } from './leavePalette';
 import { shiftTitle } from './shiftTitle';
 import {
-  aliasOf, cellLook, exportBaseName, legendItems,
-  LEAVE_FILL, LEAVE_HATCH, MAKEUP_RING, SHIFT_INK, SPECIAL_TAG, UNAVAILABLE,
+  aliasOf, cellLook, countLabel, COUNT_ALERT, exportBaseName, legendItems, specialMark,
+  LEAVE_FILL, LEAVE_HATCH, MAKEUP_RING, SHIFT_INK, UNAVAILABLE,
   type Hatch, type LegendItem,
 } from './rosterCell';
 import type { SpecialDayKind } from '../../src/domain/types';
@@ -69,13 +69,17 @@ export interface PrintSheet {
 
 export const PAD = 16;
 export const TITLE_H = 34;
-export const GAP = 8;
+export const GAP = 12;
 export const LEGEND_H = 22;
-export const NAME_W = 70;
-export const DAY_W = 29;
+export const NAME_W = 60;
+export const DAY_W = 31;
 /** Row height of the exported image; print stretches it to fill the page (see rowHeightForPage). */
 export const DEFAULT_ROW_H = 22;
 export const MIN_ROW_H = 18;
+/** Height of each date-header row (日期 / 週 / 特殊日). */
+export const HEAD_ROW_H = 20;
+export const SECTION_H = 26;
+export const SECTION_GAP = 6;
 const MAX_ROW_H = 30;
 
 const FONT_FAMILY = '"PingFang TC", "Noto Sans TC", "Noto Sans CJK TC", "Microsoft JhengHei", "Heiti TC", sans-serif';
@@ -133,23 +137,64 @@ export const fonts = (rowH: number) => {
   return { bodyFont, smallFont: Math.max(10, Math.round(bodyFont * 0.85)) };
 };
 
-/** A day-number header cell (month colour, weekend strip, special-day tag): shared by every roster-shaped sheet. */
-export function dayHeaderCell(dates: { date: string; weekday: number; special: { kind: SpecialDayKind } | null }[], i: number, smallFont: number): SheetCell {
-  const d = dates[i];
-  const day = Number(d.date.slice(8, 10));
-  const label = i === 0 || day === 1 ? md(d.date) : String(day);
-  const lines = [label, WEEKDAYS[d.weekday]];
-  const month = monthHead(monthParity(d.date));
-  if (dates.some((x) => x.special)) lines.push(d.special ? SPECIAL_TAG[d.special.kind] : '');
-  return {
-    text: lines.join('\n'),
-    fill: d.special ? SPECIAL_FILL[d.special.kind] : month.fill,
-    color: d.special ? INK : month.ink,
-    underline: d.weekday >= 5 ? WEEKEND_INK : undefined,
-    bold: true,
-    size: smallFont,
-    ruleLeft: i > 0 && d.weekday === 0,
+type HeaderDate = { date: string; weekday: number; special: { kind: SpecialDayKind; note: string } | null };
+
+/**
+ * The date header of every roster-shaped sheet, one row per fact so nothing is stacked in a tiny cell:
+ * 日期 (day of month; M/D on the first day and on the 1st), 週 (weekday), and — only when the period
+ * has special days — 特殊日 (除夕 / 初一 / 假 / 早 / 加). Month colour, weekend strip (under the 週 row,
+ * the bottom edge of the header) and the week dividers are kept.
+ */
+export function dateHeaderRows(dates: HeaderDate[], smallFont: number): SheetRow[] {
+  const label = (text: string): SheetCell => ({ text, align: 'left', color: MUTED, size: smallFont, fill: HEAD_FILL });
+  const monthCell = (d: HeaderDate, i: number): Pick<SheetCell, 'fill' | 'color' | 'bold' | 'ruleLeft' | 'size'> => {
+    const m = monthHead(monthParity(d.date));
+    return { fill: m.fill, color: m.ink, bold: true, size: smallFont, ruleLeft: i > 0 && d.weekday === 0 };
   };
+  const rows: SheetRow[] = [
+    {
+      height: HEAD_ROW_H,
+      cells: [
+        label('日期'),
+        ...dates.map((d, i): SheetCell => {
+          const day = Number(d.date.slice(8, 10));
+          return { ...monthCell(d, i), text: i === 0 || day === 1 ? md(d.date) : String(day) };
+        }),
+      ],
+    },
+    {
+      height: HEAD_ROW_H,
+      cells: [
+        label('週'),
+        ...dates.map((d, i): SheetCell => ({ ...monthCell(d, i), text: WEEKDAYS[d.weekday], underline: d.weekday >= 5 ? WEEKEND_INK : undefined })),
+      ],
+    },
+  ];
+  if (dates.some((d) => d.special)) {
+    rows.push({
+      height: HEAD_ROW_H,
+      cells: [
+        label('特殊日'),
+        ...dates.map((d, i): SheetCell => ({
+          text: d.special ? specialMark(d.special) : '',
+          fill: d.special ? SPECIAL_FILL[d.special.kind] : HEAD_FILL,
+          color: INK,
+          bold: true,
+          size: smallFont,
+          ruleLeft: i > 0 && d.weekday === 0,
+        })),
+      ],
+    });
+  }
+  return rows;
+}
+
+/** Section title ("早班 07:30–16:00／…") in a band of its own, then a spacer, so it never touches the date header. */
+export function sectionTitleRows(title: string, span: number, bodyFont: number): SheetRow[] {
+  return [
+    { height: SECTION_H, plain: true, cells: [{ text: title, span, color: ACCENT, bold: true, align: 'left', size: bodyFont }] },
+    { height: SECTION_GAP, plain: true, cells: [{ text: '', span }] },
+  ];
 }
 
 /**
@@ -164,8 +209,6 @@ export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintShe
   const { bodyFont, smallFont } = fonts(rowH);
   const weekStart = (i: number) => i > 0 && dates[i].weekday === 0;
   const weekend = (i: number) => dates[i].weekday >= 5;
-  const hasSpecial = dates.some((d) => d.special);
-  const dayHeader = (i: number) => dayHeaderCell(dates, i, smallFont);
 
   const workCell = (c: GridCell, alias: string, shift: 'early' | 'late', i: number): SheetCell => {
     const base: SheetCell = { text: '', fill: weekend(i) ? WEEKEND_FILL : undefined, ruleLeft: weekStart(i) };
@@ -181,8 +224,8 @@ export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintShe
 
   const tables: SheetTable[] = grid.shifts.map((s) => {
     const rows: SheetRow[] = [
-      { height: 22, plain: true, cells: [{ text: shiftTitle(s.shift, s.times), span: n + 1, color: ACCENT, bold: true, align: 'left', size: bodyFont }] },
-      { height: hasSpecial ? 40 : 30, cells: [{ text: '', fill: HEAD_FILL }, ...dates.map((_, i) => dayHeader(i))] },
+      ...sectionTitleRows(shiftTitle(s.shift, s.times), n + 1, bodyFont),
+      ...dateHeaderRows(dates, smallFont),
     ];
     s.rows.forEach((r, k) => {
       const alias = aliasOf(r);
@@ -196,17 +239,16 @@ export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintShe
       });
     });
     rows.push({
-      height: 18,
+      height: 20,
       ruleAbove: true,
       cells: [
         { text: '人數', align: 'left', color: MUTED, size: smallFont, fill: HEAD_FILL },
-        ...s.counts.map((c, i) => ({
-          text: `${c.pharmacist}+${c.assistant}`,
-          color: MUTED,
-          size: smallFont,
-          fill: weekend(i) ? WEEKEND_FILL : HEAD_FILL,
-          ruleLeft: weekStart(i),
-        })),
+        ...s.counts.map((_, i): SheetCell => {
+          const { text, flag } = countLabel(s, i);
+          return flag
+            ? { text, color: COUNT_ALERT.color, fill: COUNT_ALERT.fill, bold: true, size: smallFont, ruleLeft: weekStart(i) }
+            : { text, color: INK, size: smallFont, fill: weekend(i) ? WEEKEND_FILL : HEAD_FILL, ruleLeft: weekStart(i) };
+        }),
       ],
     });
     return { widths, rows };

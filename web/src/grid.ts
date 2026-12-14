@@ -1,7 +1,7 @@
 import type { GridCell, GridRow, PeriodGrid } from '../../src/app/getPeriodGrid';
 import { monthParity } from '../../src/domain/appearance';
 import { shiftTitle } from './shiftTitle';
-import { aliasOf, cellLook, legendItems, LEAVE_HATCH, LEAVE_NAME, SPECIAL_TAG, SPECIAL_TITLE, type LegendItem } from './rosterCell';
+import { aliasOf, cellLook, countLabel, legendItems, specialMark, LEAVE_HATCH, LEAVE_NAME, SPECIAL_TITLE, type LegendItem } from './rosterCell';
 
 import { userBadge } from './ui';
 
@@ -59,16 +59,30 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
     [d.weekday >= 5 ? 'we' : '', d.weekday === 0 ? 'wk' : '', d.isToday ? 'today' : ''].join(' ').trim(),
   );
 
+  // One row per fact (日期 / 週 / 特殊日): the date, the weekday and the tag never share a cell.
+  const noWe = (i: number) => colClass[i].replace(/\bwe\b/, '').trim();
+  const mo = (d: PeriodGrid['dates'][number]) => `mo-${monthParity(d.date)}`;
+  const hasSpecial = grid.dates.some((d) => d.special);
   const head = `
-    <tr><th class="name"></th>${grid.dates
+    <tr class="hd hd-date"><th class="name">日期</th>${grid.dates
+      .map((d, i) => `<th class="${`${noWe(i)} ${mo(d)}`.trim()}">${i === 0 || d.date.endsWith('-01') ? mmdd(d.date) : Number(d.date.slice(8, 10))}</th>`)
+      .join('')}</tr>
+    <tr class="hd hd-wday"><th class="name">週</th>${grid.dates
+      .map((d, i) => `<th class="${`${colClass[i]} ${mo(d)}`.trim()}">${WEEKDAYS[d.weekday]}</th>`)
+      .join('')}</tr>${
+      hasSpecial
+        ? `
+    <tr class="hd hd-sp"><th class="name">特殊日</th>${grid.dates
       .map((d, i) => {
         const sp = d.special;
         const tag = sp
-          ? ` <span class="sp sp-${sp.kind}" title="${esc(SPECIAL_TITLE[sp.kind] + (sp.note ? `：${sp.note}` : ''))}">${SPECIAL_TAG[sp.kind]}</span>`
+          ? `<span class="sp sp-${sp.kind}" title="${esc(SPECIAL_TITLE[sp.kind] + (sp.note ? `：${sp.note}` : ''))}">${esc(specialMark(sp))}</span>`
           : '';
-        return `<th class="${`${colClass[i]} mo-${monthParity(d.date)}`.trim()}">${mmdd(d.date)}<br><small>${WEEKDAYS[d.weekday]}</small>${tag}</th>`;
+        return `<th class="${noWe(i)}">${tag}</th>`;
       })
-      .join('')}</tr>`;
+      .join('')}</tr>`
+        : ''
+    }`;
 
   const sections = grid.shifts
     .map((s) => {
@@ -89,9 +103,10 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
         .join('');
       const counts = `<tr class="count"><th class="name">人數</th>${s.counts
         .map((c, i) => {
+          const { text, flag } = countLabel(s, i);
           const min = s.mins?.[i];
-          const short = min && (c.pharmacist < min.pharmacist || c.assistant < min.assistant);
-          return `<td class="${colClass[i]}${short ? ' short' : ''}"${short ? ` title="最少 ${min.pharmacist}+${min.assistant}"` : ''}>${c.pharmacist}+${c.assistant}</td>`;
+          const title = flag ? ` title="${c.pharmacist}+${c.assistant}${min ? `（最少 ${min.pharmacist}+${min.assistant}）` : ''}"` : '';
+          return `<td class="${colClass[i]}${flag ? ' short' : ''}"${title}>${text}</td>`;
         })
         .join('')}</tr>`;
       return `<tbody class="${s.shift}">

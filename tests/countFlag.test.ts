@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest';
+import { capsOn, countFlag } from '../src/scheduler/days';
+import { PLAN_REQUIREMENTS } from './scheduler/fixtures';
+
+const MIN = { pharmacist: 1, assistant: 2 };
+
+describe('countFlag (abnormal 人數)', () => {
+  it('is normal at or above the minimum when there is no ceiling', () => {
+    expect(countFlag({ pharmacist: 1, assistant: 2 }, MIN, { pharmacist: null, assistant: null })).toBeNull();
+    expect(countFlag({ pharmacist: 2, assistant: 5 }, MIN, null)).toBeNull();
+  });
+
+  it('is short when a role is below its minimum (the red 缺口), including no pharmacist', () => {
+    expect(countFlag({ pharmacist: 1, assistant: 1 }, MIN, null)).toBe('short');
+    expect(countFlag({ pharmacist: 0, assistant: 4 }, MIN, null)).toBe('short');
+  });
+
+  it('is over when a role exceeds its ceiling', () => {
+    expect(countFlag({ pharmacist: 1, assistant: 3 }, MIN, { pharmacist: 1, assistant: 2 })).toBe('over');
+    expect(countFlag({ pharmacist: 1, assistant: 2 }, MIN, { pharmacist: 1, assistant: 2 })).toBeNull();
+  });
+
+  it('without minimums (non-manager / old cache) still flags people but no pharmacist', () => {
+    expect(countFlag({ pharmacist: 0, assistant: 2 }, null, undefined)).toBe('short');
+    expect(countFlag({ pharmacist: 0, assistant: 0 }, null, undefined)).toBeNull();
+    expect(countFlag({ pharmacist: 1, assistant: 0 }, null, undefined)).toBeNull();
+  });
+});
+
+describe('capsOn', () => {
+  const day = '2027-03-02'; // Tuesday
+  it('has no ceiling on an ordinary day', () => {
+    expect(capsOn(PLAN_REQUIREMENTS, undefined, day, 'early')).toEqual({ pharmacist: null, assistant: null });
+  });
+  it('holiday: no more than the minimum; early-only: no late shift; overtime: never over (sign-ups only)', () => {
+    const min = PLAN_REQUIREMENTS.weekday.early;
+    expect(capsOn(PLAN_REQUIREMENTS, { date: day, kind: 'holiday', note: '', overtimeQuota: 0 }, day, 'early')).toEqual({ pharmacist: min.pharmacist.min, assistant: min.assistant.min });
+    expect(capsOn(PLAN_REQUIREMENTS, { date: day, kind: 'earlyOnly', note: '除夕', overtimeQuota: 0 }, day, 'late')).toEqual({ pharmacist: 0, assistant: 0 });
+    expect(capsOn(PLAN_REQUIREMENTS, { date: day, kind: 'overtime', note: '', overtimeQuota: 2 }, day, 'early')).toEqual({ pharmacist: null, assistant: null });
+  });
+});

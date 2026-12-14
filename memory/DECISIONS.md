@@ -199,3 +199,8 @@
 - The preview is the real renderers (`gridTableHtml`, `preLeaveGridHtml` — hoisted out of showPreLeavePage —, `legendHtml`) fed with a fake 14-day period (web/src/appearanceSample.ts, fake names).
 
 - 2026-12-14: 列印 / 下載圖片 live in the page header (not below the grid) so they never fall below the fold; one `RosterSource` per page (gridSource / preLeaveSource) feeds the shared print/export code. #print-root holds a synchronously drawn canvas (an <img> data URL is not decoded in time for Ctrl+P's `beforeprint`). Print CSS hides the page only under `body:has(> #print-root)`.
+
+## 2026-12-14 — Roster header + 人數 rule
+- Date header = separate rows (日期 / 週 / 特殊日), never date + weekday stacked in one cell; every roster-shaped sheet uses `dateHeaderRows`.
+- 人數 "abnormal" is defined once in `countFlag` (src/scheduler/days.ts), reusing `needOn` (min = 缺口, cap = holiday / 除夕 limits). Overtime days are never "over" (sign-ups only), so `capsOn` maps them to no ceiling.
+- 預排休's 休假人數 row still shows `藥師+助理` (not a staffing count; no abnormal definition).
