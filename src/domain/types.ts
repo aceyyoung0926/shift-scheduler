@@ -20,7 +20,15 @@ export interface Staff {
   timeGroup?: string;
   /** 預存時數 enabled by the 店長: early leave is taken from the account, 補班 adds to it. */
   timeBank?: boolean;
+  /**
+   * Staff tab 「參與排班」 = 否 (a test or office account): can sign in and use leave / form pages,
+   * but is never on the roster, headcounts, statistics or daily leave caps. Unset = rostered.
+   */
+  rostered?: boolean;
 }
+
+/** Whether the person takes part in the roster (everyone does unless the Staff tab says 否). */
+export const isRostered = (s: Pick<Staff, 'rostered'>): boolean => s.rostered !== false;
 
 export type PeriodStatus = 'notOpen' | 'registering' | 'scheduling' | 'published';
 

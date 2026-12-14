@@ -1,6 +1,6 @@
 import { ruleCutoffs } from './visibility';
 import { weekdayIndex } from '../domain/dates';
-import type { IsoDate, LeaveType, Period, PeriodStatus, Staff } from '../domain/types';
+import { isRostered, type IsoDate, type LeaveType, type Period, type PeriodStatus, type Staff } from '../domain/types';
 import { MANAGER_EMAIL_RULE, accountEmails, managerNoticeEmails } from './auth';
 import { currentWindow, managedWindow, type RegistrationWindow } from './leave';
 import { ownerDigest } from './formNotices';
@@ -273,7 +273,7 @@ export function deliver(
 export function publishNotices(deps: Deps, period: Period, appUrl: string): Outgoing[] {
   if (period.endDate < ruleCutoffs(deps).roster) return []; // colleagues are not told about a roster they may not see
   const subject = `【藥局排班】${span(period)} 班表已公佈`;
-  return recipients(deps, period).map((s) => ({
+  return recipients(deps, period).filter(isRostered).map((s) => ({
     keys: [`publish:${period.id}:${s.id}`],
     mail: {
       to: s.email,

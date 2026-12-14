@@ -2,6 +2,7 @@ import { addDays, isIsoDate } from '../domain/dates';
 import {
   BLOCKING_LEAVE_STATUSES,
   isRegular,
+  isRostered,
   NO_DEDUCT_KINDS,
   type IsoDate,
   type LeaveForm,
@@ -178,6 +179,7 @@ export function candidatesFor(deps: Deps, applicant: Staff, date: IsoDate, shift
     .filter(
       (s) =>
         s.id !== applicant.id &&
+        isRostered(s) &&
         s.role === applicant.role &&
         shifts.every((sh) => s.allowedShifts.includes(sh)) &&
         employedOn(s, date) &&

@@ -1,6 +1,7 @@
 import { datesFrom, isIsoDate, weekdayIndex } from '../domain/dates';
 import {
   BLOCKING_LEAVE_STATUSES,
+  isRostered,
   type IsoDate,
   type LeaveStatus,
   type LeaveType,
@@ -135,7 +136,7 @@ export function getPreLeave(deps: Deps, periodId?: string): PreLeaveView {
   const staff = deps.repo.listStaff();
   const sheetOrder = new Map(staff.map((s, i) => [s.id, i]));
   const people = staff
-    .filter((s) => employedIn(s, window))
+    .filter((s) => isRostered(s) && employedIn(s, window))
     .sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || sheetOrder.get(a.id)! - sheetOrder.get(b.id)!);
   const dates = datesFrom(window.startDate, lengthOf(window));
   const index = new Map(dates.map((d, i) => [d, i]));
@@ -279,6 +280,7 @@ export function setPreLeave(deps: Deps, viewer: Viewer, input: SetPreLeaveInput)
     }
     const person = deps.repo.listStaff().find((s) => s.id === input.staffId);
     if (!person) throw new AppError('NOT_FOUND', '名單上沒有這個人');
+    if (!isRostered(person)) throw new AppError('FORBIDDEN', `${person.name} 不參與排班（Staff 分頁「參與排班」= 否），不在預排休表上`);
 
     const leaves = deps.repo
       .listLeaves(date, date)

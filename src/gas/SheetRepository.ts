@@ -113,6 +113,7 @@ export class SheetRepository implements Repository {
         endDate: this.date(r['離職日']),
         timeGroup: this.text(r['時段組']),
         timeBank: this.text(r['預存時數']) === '是',
+        rostered: this.text(r['參與排班']) !== '否',
       }));
   }
 
