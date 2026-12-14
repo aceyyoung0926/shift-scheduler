@@ -1,3 +1,4 @@
+import { statsTableHtml } from '../web/src/stats';
 import { describe, expect, it } from 'vitest';
 import { FakeIdentityVerifier, FixedClock, InMemoryRepository, MemoryTokenService } from '../src/adapters/memory/InMemoryRepository';
 import type { Viewer } from '../src/app/auth';
@@ -216,15 +217,31 @@ describe('buildStatsSheet', () => {
     expect(st.tables).toHaveLength(1);
     expect(st.title).toContain('本期統計');
     const ming = texts(st.tables[0], '王小明');
-    // 6 weeks, total, 正規／目標, 請假, early, weekend, holiday, overtime.
-    expect(ming).toHaveLength(13);
+    // 6 weeks, total, 正規／目標, 請假, 特休, 年假, early, weekend, holiday, overtime.
+    expect(ming).toHaveLength(15);
     expect(ming[0]).toBe('1');
     expect(ming[6]).toBe('1');
     expect(ming[7]).toMatch(/^1／\d+$/);
     expect(ming[8]).toMatch(/^\d+$/);
-    expect(ming[9]).toBe('1');
+    expect([ming[8], ming[9], ming[10]]).toEqual(['1', '0', '0']); // 請假 = 指定休假 only
+    expect(texts(st.tables[0], '李大華').slice(8, 11)).toEqual(['1', '1', '0']); // 特休
+    expect(texts(st.tables[0], '陳美美').slice(8, 11)).toEqual(['1', '0', '1']); // 年假
+    expect(ming[11]).toBe('1');
     expect(st.baseName).toBe('統計-全部-2027-01-11_2027-02-21');
     expect(sheet().baseName).toBe('班表-全部-2027-01-11_2027-02-21');
+  });
+
+  it('shows the same 請假／特休／年假 numbers as the on-screen table', () => {
+    const grid = gridOf();
+    const html = statsTableHtml(grid);
+    expect(html).toContain('<th>請假</th><th>特休</th><th>年假</th>');
+    const png = buildStatsSheet(grid, { draft: false, printedAt: '' })!.tables[0];
+    for (const r of grid.stats!.rows) {
+      expect(texts(png, r.name).slice(8, 11)).toEqual([r.leaveDays, r.leaveByKind.special, r.leaveByKind.annual].map(String));
+      expect(r.leaveDays).toBe(r.leaveByKind.designated + r.leaveByKind.special + r.leaveByKind.annual);
+    }
+    const row = html.slice(html.indexOf('李大華'), html.indexOf('</tr>', html.indexOf('李大華')));
+    expect(row).toMatch(/title="[^"]*">1<\/td><td class="num">1<\/td><td class="num">0<\/td>/);
   });
 
   it('is skipped for a grid cached before the stats existed', () => {
