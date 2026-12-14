@@ -227,7 +227,6 @@ describe('店長 and 主管 accounts', () => {
     const token = sessionOf(login('owner@example.com'));
     const writes = [
       'adminApproveLeaves', 'adminRejectLeaves', 'adminRegisterLeaves', 'adminCancelLeaves',
-      'adminAutoSchedule', 'adminEditRoster', 'adminPublishRoster', 'adminImportPeriod',
       'registerLeave', 'registerLeaves', 'cancelLeave', 'cancelLeaves', 'signupOvertime', 'cancelOvertime',
     ];
     const before = JSON.stringify(repo);

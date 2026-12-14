@@ -150,6 +150,11 @@ export function requireManager(viewer: Viewer): void {
   if (viewer.isOwner) throw new AppError('FORBIDDEN', '主管只能檢視，不能修改店長的排班或休假');
 }
 
+/** Running the auto-scheduler: the 店長 and the 主管 (not colleagues). Publishing and manual edits stay 店長-only. */
+export function requireScheduler(viewer: Viewer): void {
+  requireAdmin(viewer);
+}
+
 /** The 主管's own pages (主管不在): the 主管 only. */
 export function requireOwner(viewer: Viewer): void {
   if (!viewer.isOwner) throw new AppError('FORBIDDEN', '只有主管可以執行這個動作');
