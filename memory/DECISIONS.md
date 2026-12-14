@@ -267,3 +267,9 @@
 - The "正在以 X 身分操作" banner and its 「返回我的身分」 button stay as the visible safety exit.
 ## 2026-12-14 — 預排休 over 6 = red cell in 本期統計
 - Owner: 預排休 column strictly > 6 → red background, white text. One rule in `web/src/leavePalette.ts` (`preLeaveOver`, `PRE_LEAVE_OVER_DAYS` = the 每期指定休假上限 DEFAULT, 6 — not read from the live Rules row, so a changed Rules cap does not move the colour threshold). Fill = the 異常人數文字 colour (`alertColor`, solid, ignoring its alpha), ink = `pickInk(fill)` (white for the default red). Screen uses CSS `td.over` with `--over-fill/--over-ink` (follows the dark theme); PNG uses the light colour. Only the 預排休 column is affected.
+
+## 2026-12-14 — 年假 counting window (whole periods)
+- Owner: 「年假的統計要把 11/30–1/10 的也登記進去」. Rule (general, no hard-coded dates): the 年假 counting window of a season = from the START of the period that contains the season's first day (`countStart` in src/app/annualLeave.ts; no such period → the season start) through the season's last day. For 2027 that is 11/30/2026 – 3/20/2027 although the season proper is 12/26 – 3/20.
+- Used for everything counted: 已預排年假 (period ∩ window), 剩餘年假 auto value (2 − distinct days outside the shown period inside the window), 待補天數, and the 補排年假 popup defaults (same rows). Sources are all the blocking LeaveRequests 年假 rows (pre-scheduled, pending, approved, auto/補排), de-duplicated per person per day (Set of dates).
+- 補排年假 still PLACES only on days inside the season ∩ the period (`inSeason` in `fillAnnual`); a person with 12/5 年假 therefore has 剩餘 1 and gets at most 1 more day, placed in the season.
+- The 年假 section answer carries `season.countStartDate`; the page legend prints 「年假統計範圍 11/30–3/20」. Existing tests whose assumption was 「before season start does not count」 were moved to 「before the period containing the season start」.

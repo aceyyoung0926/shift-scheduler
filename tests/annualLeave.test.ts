@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FakeIdentityVerifier, FixedClock, InMemoryRepository, MemoryTokenService } from '../src/adapters/memory/InMemoryRepository';
 import { handleRequest, type ApiResponse } from '../src/app/api';
-import { seasonFor, type AnnualFillResult, type AnnualSection } from '../src/app/annualLeave';
+import { getAnnualSection, seasonFor, type AnnualFillResult, type AnnualSection } from '../src/app/annualLeave';
 import { MANAGER_EMAIL_RULE, OWNER_EMAIL_RULE, type LoginResult } from '../src/app/auth';
 import { autoSchedule } from '../src/app/rosterAdmin';
 import { getRegistration } from '../src/app/leave';
@@ -129,7 +129,7 @@ describe('剩餘年假天數: automatic value and the 主管\'s override', () =>
         manualAnnual('a1', '2027-03-01', 'LATER', 'pending'), // another period, in the season: counts
         manualAnnual('a2', '2026-12-28', '2026-11-30'), // earlier period, in the season: counts
         manualAnnual('a2', '2027-03-10', 'LATER'),
-        manualAnnual('a3', '2026-12-01', '2026-11-30'), // before the season: does not count
+        manualAnnual('a3', '2026-11-29', '2026-10-19'), // before the period that contains the season start: does not count
         manualAnnual('a4', '2027-03-01', 'LATER', 'cancelled'), // cancelled: does not count
         manualAnnual('p1', '2027-01-20'), // inside this period: that is 已預排, not a deduction
       ],
@@ -146,8 +146,8 @@ describe('剩餘年假天數: automatic value and the 主管\'s override', () =>
   it('counts only 年假 inside both the period and the season for 已預排', () => {
     const { row } = setup({ leaves: [manualAnnual('a1', '2027-01-12'), manualAnnual('a1', '2027-01-13')] });
     expect(row('a1')).toMatchObject({ remaining: 2, scheduled: 2, toFill: 0 });
-    const narrow = setup({ rules: { '年假季：初一前幾週': '2' }, leaves: [manualAnnual('a1', '2027-01-12'), manualAnnual('a1', '2027-01-26')] }); // season starts 1/23: 1/12 is outside it
-    expect(narrow.row('a1')).toMatchObject({ scheduled: 1, remaining: 2, toFill: 1 });
+    const narrow = setup({ rules: { '年假季：初一前幾週': '2' }, leaves: [manualAnnual('a1', '2027-01-12'), manualAnnual('a1', '2027-01-26'), manualAnnual('a1', '2027-01-10', '2026-11-30')] }); // season starts 1/23, but the window starts with its period (1/11): 1/12 counts, the earlier period's 1/10 does not
+    expect(narrow.row('a1')).toMatchObject({ scheduled: 2, remaining: 2, toFill: 0 });
   });
 
   it('the 主管 overwrites it per person; it is stored as an adjustment, so it follows later changes; blank goes back to automatic; audited', () => {
@@ -428,5 +428,42 @@ describe('Sheet schema backward compatibility', () => {
     repo.replaceSeasonAnnualQuota(S, []);
     expect(repo.listAnnualQuota('年假季:2028-01-26')).toHaveLength(1);
     expect(sheets.get(SHEETS.annualQuota.name)!.data.some((r) => r[0] === NEXT)).toBe(true); // nothing destroyed
+  });
+});
+
+describe('年假 counting window = whole periods from the period containing the season start', () => {
+  const OLD = '2026-11-30';
+  it('counts a 年假 on 12/5 (inside the 11/30 period, before the season) for the season starting 12/26', () => {
+    const { row, section } = setup({ leaves: [manualAnnual('a1', '2026-12-05', OLD)] });
+    expect(section().season).toMatchObject({ startDate: '2026-12-26', countStartDate: '2026-11-30' });
+    expect(row('a1')).toMatchObject({ remaining: 1, toFill: 1 });
+    expect(row('a2')).toMatchObject({ remaining: 2, toFill: 2 });
+  });
+
+  it('does not double count a day held by several sources (duplicate rows, same day)', () => {
+    const dup = { ...manualAnnual('a1', '2026-12-05', OLD), id: 'dup', status: 'pending' as const };
+    const { row } = setup({ leaves: [manualAnnual('a1', '2026-12-05', OLD), dup, { ...manualAnnual('a1', '2026-12-05', OLD), id: 'auto', auto: true }] });
+    expect(row('a1').remaining).toBe(1);
+  });
+
+  it('seen from the 11/30 period itself the 12/5 day is 已預排, not a deduction', () => {
+    const { deps } = setup({ leaves: [manualAnnual('a1', '2026-12-05', OLD)] });
+    const sec = getAnnualSection(deps, { email: 'o', staffId: null, name: 'o', isAdmin: true, isOwner: true }, { id: OLD, startDate: OLD, endDate: '2027-01-10', status: 'published' });
+    const r = sec.rows.find((x) => x.staffId === 'a1')!;
+    expect(r).toMatchObject({ remaining: 2, scheduled: 1, toFill: 1 });
+  });
+
+  it('does not count periods that lie wholly before the window', () => {
+    const { row } = setup({ leaves: [manualAnnual('a1', '2026-11-29', '2026-10-19'), manualAnnual('a1', '2026-11-20', '2026-10-19')] });
+    expect(row('a1')).toMatchObject({ remaining: 2 });
+  });
+
+  it('補排 still places only inside the season ∩ period', () => {
+    const { fill, annualOn, row } = setup({ leaves: [manualAnnual('a1', '2026-12-05', OLD)] });
+    expect(row('a1').toFill).toBe(1);
+    const res = data<AnnualFillResult>(fill({ a1: 1 }));
+    expect(res.placed).toHaveLength(1);
+    for (const x of res.placed) expect(x.date >= '2026-12-26' && x.date >= NEXT && x.date <= END).toBe(true);
+    expect(annualOn().every((l) => l.date >= NEXT)).toBe(true);
   });
 });

@@ -355,3 +355,5 @@
 ## 2026-12-14 (hidden 模擬使用者 entry)
 - Branch `aceyyoung0926/mussel` (PR open, web only, not deployed): footer 模擬使用者 button removed; 10 quick taps on the header name open the picker (主管 only), 10 taps while acting return. Banner exit kept. Tests: tests/tapCounter.test.ts.
 - 2026-12-14: 本期統計 預排休 > 6 days → red cell (screen `td.over` + PNG fill), branch `aceyyoung0926/pre-leave-over-red`. No server change, no Rules row.
+
+- 2026-12-14: 年假 counting window = whole periods from the period containing the season start (11/30 period now counted for the 12/26 season); caption in the 年假 section. Server + web; GAS deploy needed for the numbers, Pages for the caption. Branch `aceyyoung0926/guitarfish`.
