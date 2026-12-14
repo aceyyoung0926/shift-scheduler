@@ -222,12 +222,32 @@ describe('店長 and 主管 accounts', () => {
     }
   });
 
-  it('refuses every change from the 主管 and writes nothing', () => {
+  it('refuses the 店長 auto-schedule and publish, and writes nothing', () => {
+    const { login, call, sessionOf, repo } = setup(both);
+    const token = sessionOf(login('store@example.com'));
+    const before = JSON.stringify(repo);
+    for (const action of ['adminAutoSchedule', 'adminPublishRoster']) {
+      expect([action, errorCode(call({ action, token }))]).toEqual([action, 'FORBIDDEN']);
+    }
+    expect(JSON.stringify(repo)).toBe(before);
+  });
+
+  it('lets the 主管 past the gate of every 店長 change (the service answers, not the rights check)', () => {
+    const { login, call, sessionOf } = setup(both);
+    const token = sessionOf(login('owner@example.com'));
+    for (const action of [
+      'adminApproveLeaves', 'adminRejectLeaves', 'adminRegisterLeaves', 'adminCancelLeaves',
+      'adminEditRoster', 'adminPublishRoster', 'adminAutoSchedule', 'adminImportPeriod',
+    ]) {
+      const res = call({ action, token, leaveIds: 'x', staffId: 'ann', dates: '2027-01-14', date: '2027-01-14', shift: 'early', payload: '{}', dryRun: 'false' });
+      expect([action, errorCode(res)]).not.toEqual([action, 'FORBIDDEN']);
+    }
+  });
+
+  it('refuses colleague-only writes from the 主管 and writes nothing', () => {
     const { login, call, sessionOf, repo } = setup(both);
     const token = sessionOf(login('owner@example.com'));
     const writes = [
-      'adminApproveLeaves', 'adminRejectLeaves', 'adminRegisterLeaves', 'adminCancelLeaves',
-      'adminEditRoster', 'adminPublishRoster', 'adminImportPeriod',
       'registerLeave', 'registerLeaves', 'cancelLeave', 'cancelLeaves', 'signupOvertime', 'cancelOvertime',
     ];
     const before = JSON.stringify(repo);

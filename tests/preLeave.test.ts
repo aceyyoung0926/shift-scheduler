@@ -154,10 +154,11 @@ describe('the empty period grid', () => {
     }
   });
 
-  it('keeps the 主管 view-only everywhere else (店長-only actions still refuse)', () => {
+  it('lets the 主管 register leave too; publishing is the 主管\'s alone, so the 店長 is refused', () => {
     const { call } = setup();
-    expect(code(call('owner', 'adminRegisterLeaves', { staffId: 'a1', dates: WED, type: 'designated', periodId: NEXT }))).toBe('FORBIDDEN');
-    expect(code(call('owner', 'adminPublishRoster', { periodId: NEXT }))).toBe('FORBIDDEN');
+    expect(code(call('owner', 'adminRegisterLeaves', { staffId: 'a1', dates: WED, type: 'designated', periodId: NEXT }))).toBe('OK');
+    expect(code(call('boss', 'adminPublishRoster', { periodId: NEXT }))).toBe('FORBIDDEN');
+    expect(code(call('boss', 'adminAutoSchedule', { periodId: NEXT }))).toBe('FORBIDDEN');
   });
 
   it('a colleague cannot set a cell even for themselves; the 店長 is unchanged', () => {

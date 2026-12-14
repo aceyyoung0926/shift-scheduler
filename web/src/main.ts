@@ -268,7 +268,7 @@ function preLeaveShortcutHtml(): string {
 
 function footerHtml(): string {
   const v = session!.viewer;
-  const admin = v.isAdmin && !v.isOwner ? ' · <button class="link" data-import>匯入班表</button>' : '';
+  const admin = v.isAdmin ? ' · <button class="link" data-import>匯入班表</button>' : '';
   const btn = (attr: string, label: string) => `<button class="primary small" ${attr}>${label}</button>`;
   // Own requests (colleagues, and the 店長 as the 店長本人 Staff row).
   const own = v.staffId
@@ -565,7 +565,7 @@ app.addEventListener('click', (e) => {
     openSubPage((done) => showLeavePage(app, leaveApi(s), done).refresh);
   } else if (t.hasAttribute('data-admin-leave') && session) {
     const s = session;
-    openSubPage((done) => showAdminLeavePage(app, adminLeaveApi(s), done, s.viewer.isOwner, () => openPreLeave(s)).refresh);
+    openSubPage((done) => showAdminLeavePage(app, adminLeaveApi(s), done, false, () => openPreLeave(s)).refresh);
   } else if (t.hasAttribute('data-pre-leave') && session) {
     openPreLeave(session);
   } else if (t.hasAttribute('data-admin-roster') && session) {
@@ -585,7 +585,7 @@ app.addEventListener('click', (e) => {
     openSubPage((done) => showAdminLeaveFormPage(app, adminLeaveFormApi(s), proofApi(s), done, s.viewer.isOwner).refresh);
   } else if (t.hasAttribute('data-time-bank') && session) {
     const s = session;
-    const mode = s.viewer.isAdmin ? (s.viewer.isOwner ? 'owner' : 'manager') : 'mine';
+    const mode = s.viewer.isAdmin ? 'manager' : 'mine';
     openSubPage((done) => showTimeBankPage(app, timeBankApi(s), mode, done).refresh);
   } else if (t.hasAttribute('data-owner-away') && session) {
     const s = session;

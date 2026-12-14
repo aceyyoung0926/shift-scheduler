@@ -502,21 +502,21 @@ export function showAdminAttendancePage(
           : `<p class="notice">修改 ${esc(v.forms.find((f) => f.id === e.formId)?.name ?? '')} 已核准的申請（留 AuditLog）。</p>`;
       editor = `<section class="panel"><h2>${e.mode === 'proxy' ? '代填' : '修改'} <button class="link" data-edit-cancel>取消</button></h2>
         ${e.staffId ? editorHtml(e.draft, e.day, busy, e.mode === 'proxy' ? '代填送出' : '儲存修改', staffSelect, e.mode === 'proxy' ? MAX_PROOFS : null) : staffSelect}
-        ${e.mode === 'proxy' ? '<p class="fine">店長代填直接算已核准，單上註明「由店長代填」；店長本人的單會送主管。</p>' : ''}</section>`;
+        ${e.mode === 'proxy' ? '<p class="fine">店長或主管代填直接算已核准，單上註明「由店長代填」；店長本人的單會送主管。</p>' : ''}</section>`;
     }
 
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>出勤異常審核</h1><small>遲到・早退・補時數</small></div>
         ${userBadge()}</header>
-      ${isOwner ? '<section class="panel"><p class="fine">主管：只審核店長本人的申請，其他同事的申請由店長審核，這裡只能查看。</p></section>' : ''}
+      ${isOwner ? '<section class="panel"><p class="fine">主管：審核店長本人的申請；其他同事的申請由店長審核，主管可以代填。</p></section>' : ''}
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       ${editor}
       <section class="panel"><h2>待審核（${v.pending.length}）</h2>${pending}</section>
       <section class="panel"><div class="att-month"><button class="chip" data-month="-1">◀ 上月</button>
         <h2>${y} 年 ${Number(m)} 月</h2><button class="chip" data-month="1">下月 ▶</button></div>
         ${list}
-        <div class="actions">${!isOwner && !editing ? '<button class="primary small" data-proxy>代填申請</button>' : ''}${isOwner ? batchButton(approvedInMonth(v).length) : ''}</div></section>`;
+        <div class="actions">${!editing ? '<button class="primary small" data-proxy>代填申請</button>' : ''}${isOwner ? batchButton(approvedInMonth(v).length) : ''}</div></section>`;
   };
 
   const reload = async () => {

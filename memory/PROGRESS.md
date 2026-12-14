@@ -17,6 +17,9 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (role matrix: 主管 schedules + publishes, 店長 does not)
+- Branch `role-permissions-update` (PR open, not deployed): auto-schedule / re-run / publish = 主管 only; manual edit, import, leave, 預排休, 預存時數, 出勤異常代填 = 店長 and 主管. Roster page: 店長 sees no 自動排班 / 發佈 buttons (a hint line instead), 主管 sees both and can edit cells; 主管 leave page / 預存時數 no longer read-only. Matrix in plan doc §權限矩陣. `npm run check` green. To go live: Pages deploy + `npm run deploy:gas` (no new scope / tab).
+
 ## 2026-12-14 (主管 may auto-schedule)
 - Branch `owner-auto-schedule` (PR open, not deployed): `adminAutoSchedule` moved to `schedulerActions` (`requireScheduler` = 店長 or 主管). 主管 still refused: publish, manual roster edit, leave approve/register. Roster page shows 自動排班 to the 主管, hides 發佈. `npm run check` green (461 tests). To go live: Pages deploy + `npm run deploy:gas`.
 

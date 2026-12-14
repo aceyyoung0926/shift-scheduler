@@ -40,12 +40,12 @@ const rulesNote = (startDate: string) =>
 
 /**
  * 預存時數. A colleague sees their own account; the 店長 and the 主管 see every
- * enabled account, and the 店長 can add or take away minutes with a reason.
+ * enabled account, and the 店長 and the 主管 can add or take away minutes with a reason.
  */
 export function showTimeBankPage(
   app: HTMLElement,
   api: TimeBankApi,
-  mode: 'mine' | 'manager' | 'owner',
+  mode: 'mine' | 'manager',
   done: () => void,
 ): { refresh: () => Promise<void> } {
   let view: TimeBankAdminView | null = null;
@@ -100,7 +100,6 @@ export function showTimeBankPage(
           ? `<div class="grid-wrap"><table class="grid tb-accounts"><tr><th class="name">同事</th><th>餘額</th></tr>${rows}</table></div>
              <p class="fine">紅色＝低於 ${v.threshold} 分鐘。點名字看明細。</p>`
           : '<p class="fine">還沒有人啟用預存時數。請在 Staff 分頁「預存時數」欄填「是」。</p>'}
-        ${mode === 'owner' ? '<p class="fine">主管檢視模式：只能查看。</p>' : ''}
         ${rulesNote(v.startDate)}
       </section>
       ${adjust}`;
