@@ -349,3 +349,5 @@
 - Branch `aceyyoung0926/weekend-shift-caps` (PR open, not deployed): hard caps 4 early / 3 late on Saturday and Sunday (Rules rows 週末早班人數上限 / 週末晚班人數上限). Scheduler, checker (`weekendOverCap`), manual-edit warning, staff overtime refusal, 預排休 warning and the red 人數 display all go through `totalCapOn`. 690 tests (new: tests/scheduler/weekendCap.test.ts, tests/weekendCapRules.test.ts, additions in overtime / rosterAdmin / countFlag).
 - Needs: run setupSheets (creates the two Rules rows) before/with `npm run deploy:gas`; merge for Pages.
 - 2026-12-14: 本期統計 now has separate 特休 and 年假 columns next to 請假 (on-screen table `web/src/stats.ts` and the 統計 PNG `buildStatsSheet`); no setupSheets needed, no server change. Branch `aceyyoung0926/own-pr-until-merge-2`.
+
+- 2026-12-14: stats 請假 column renamed 預排休 (指定休假 only; 特休／年假 separate). PR pending merge; see DECISIONS.

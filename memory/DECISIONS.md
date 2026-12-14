@@ -255,3 +255,7 @@
 - 休假管理: the floating pick-bar keeps only its summary text; 全選待核准 / 核准 N / 退回 N / 代取消 / 清除代登記 / 代登記 are title-bar buttons (shown only when they apply). 休假登記 (staff) likewise: 清除 / 登記 / 取消休假 up, summary bar stays.
 - Home screen: the 預排休 panel is gone; the button sits first in the title bar (wide grid: left of 列印; week view: its own group). The footer 預排休 / 匯入班表 stay (navigation to a page, not an action of this page).
 - Pitfall: in importPage the header is redrawn (`outerHTML`) whenever `pending` changes so 確認匯入 appears only after a preview.
+## 2026-12-14 — stats 請假 column → 預排休
+- The 本期統計 column 請假 (sum of all kinds) is now 預排休 = `leaveByKind.designated` (指定休假 only), so the columns read 預排休 | 特休 | 年假 with no overlap. `StaffStats.leaveDays` was removed; screen (`web/src/stats.ts`), 統計 PNG (`printSheet.ts`) and tests all read `leaveByKind`.
+- 正規／目標 and the target rule are untouched (指定休假 still deducted per Rules 每期上班天數：扣指定休假 = 是 default; the cell stays as the owner set it).
+- Other kinds (事假, 病假 …) never appeared in this table: they live in 請假單 (年度統計), and the old 請假 total was only 指定休假＋特休＋年假. So nothing vanishes; the legend says 事假、病假等請假單不在此表. No 其他 column added. There is no CSV mirror of this table.

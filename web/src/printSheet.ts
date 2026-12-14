@@ -304,7 +304,7 @@ export function buildStatsSheet(grid: PeriodGrid, opts: Pick<SheetOptions, 'draf
   const rowH = 28;
   const bodyFont = 16;
   const smallFont = 13;
-  const cols = ['總天數', '正規\n／目標', '請假', '特休', '年假', '早班', '週末', '國定\n假日', '加班'];
+  const cols = ['總天數', '正規\n／目標', '預排休', '特休', '年假', '早班', '週末', '國定\n假日', '加班'];
   const widths = [90, ...weeks.map(() => 64), ...cols.map(() => 62)];
   const head: SheetCell[] = [
     { text: '', fill: HEAD_FILL },
@@ -324,7 +324,7 @@ export function buildStatsSheet(grid: PeriodGrid, opts: Pick<SheetOptions, 'draf
         }),
         { text: String(r.totalDays), bold: true, color: INK },
         targetSheetCell(r),
-        { text: String(r.leaveDays ?? '–'), color: INK },
+        { text: String(r.leaveByKind?.designated ?? '–'), color: INK },
         { text: String(r.leaveByKind?.special ?? '–'), color: INK },
         { text: String(r.leaveByKind?.annual ?? '–'), color: INK },
         ...[r.earlyShifts, r.weekendDays, r.holidayDays, r.overtimeDays].map((v) => ({ text: String(v), color: INK })),
@@ -337,7 +337,7 @@ export function buildStatsSheet(grid: PeriodGrid, opts: Pick<SheetOptions, 'draf
       { label: '低於每週彈性下限（每週 4–6 天可彈性調整、以每期總天數為準）', swatch: { fill: LOW.fill } },
       { label: '達每週上限', swatch: { fill: HIGH.fill } },
       { label: '正規／目標：本期正規班天數對每期上班天數扣本期休假與初一初二的 2 天（紅＝少、橘＝多）' },
-      { label: '請假＝指定休假＋特休＋年假（特休、年假另列）' },
+      { label: '預排休＝指定休假天數（特休、年假另列，三欄不重複；事假、病假等請假單不在此表）' },
       { label: '每週天數含加班日' },
       { label: '週末不含國定假日與加班日' },
     ],
