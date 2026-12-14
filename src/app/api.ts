@@ -59,7 +59,7 @@ import { adjustTimeBank, getMyTimeBank, getTimeBankAdmin } from './timeBank';
 import { addProof, getProof, removeProof } from './proofs';
 import { getAppearance, saveAppearance } from './appearance';
 import { deleteOwnerAway, getOwnerAway, saveOwnerAway } from './ownerAway';
-import { decideBindingApproval, getBindingApprovals } from './bindingApproval';
+import { decideBindingApproval, getBindingApprovals, getBoundDevices, revokeBoundDevice } from './bindingApproval';
 import { decidePhoneBinding, getPhoneBindings, issueBindingCode } from './phoneBinding';
 import { BLOCKED_WHILE_ACTING, actingActor, actingDeps, listTargets, resolveTarget } from './impersonation';
 
@@ -208,6 +208,9 @@ const reviewActions: Record<string, Handler> = {
   // id + requestedAt name the request (as the host wrote them); decision: approve | reject.
   decideBindingApproval: (deps, viewer, req) =>
     decideBindingApproval(deps, viewer, { id: req.id, requestedAt: req.requestedAt, decision: req.decision }),
+  // 已綁定手機 list, and 移除綁定 (appends a DeviceRevocations row the host applies).
+  boundDevices: (deps, viewer) => getBoundDevices(deps, viewer),
+  revokeBoundDevice: (deps, viewer, req) => revokeBoundDevice(deps, viewer, { deviceId: req.deviceId, staffId: req.staffId, reason: req.reason }),
 };
 
 /** Auto-schedule (also re-running it over a draft) and publishing: the 主管 only (refused to the 店長 and colleagues). */

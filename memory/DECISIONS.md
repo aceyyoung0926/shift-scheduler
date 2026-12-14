@@ -303,3 +303,7 @@
 
 ## Home banners open pages through data-nav (2026-12-14)
 After the footer row became the 前往 menu, the old `data-leave` / `data-binding-approval` click handlers were deleted but banners still emitted those attributes, so no banner opened anything. Banners now emit `data-nav="<NavKey>"` (mapping in `web/src/bannerHtml.ts`, tested against `navItems`). New banner targets must exist as a NavKey.
+
+## 2026-12-14 — 移除綁定 (revoke bound phones)
+- Contract with punch-clock: `BoundDevices` A..H, `DeviceRevocations` A..G (columns in docs/binding-approval.md). A phone shows 「移除中」 while any revocation with `requestedAt >= boundAt` for its deviceId exists and it is still in BoundDevices; a later re-bind (newer boundAt) counts as a fresh phone. Revocation id = `rev-<deviceId>-<epoch ms>`.
+- Permission mirrors a change of phone: any approver, but the phone of the 主管 (Rules 主管打卡 id) only the 主管. Both actions are blocked while impersonating. `BoundDevices` is in UNSHARED_TABS (IMPORTRANGE changes without an edit event).

@@ -49,6 +49,8 @@ describe('手機核准 tabs in SheetRepository', () => {
     ss = new FakeSpreadsheet();
     ss.sheets.set(SHEETS.bindingRequests.name, new FakeSheet([[...SHEETS.bindingRequests.headers]]));
     ss.sheets.set(SHEETS.bindingDecisions.name, new FakeSheet([[...SHEETS.bindingDecisions.headers]]));
+    ss.sheets.set(SHEETS.boundDevices.name, new FakeSheet([[...SHEETS.boundDevices.headers]]));
+    ss.sheets.set(SHEETS.deviceRevocations.name, new FakeSheet([[...SHEETS.deviceRevocations.headers]]));
     repo = new SheetRepository(ss as unknown as GoogleAppsScript.Spreadsheet.Spreadsheet, 'Asia/Taipei');
   });
 
@@ -81,5 +83,32 @@ describe('手機核准 tabs in SheetRepository', () => {
 
   it('never shares BindingRequests through the cache: the host changes it without an edit event', () => {
     expect(UNSHARED_TABS).toContain('BindingRequests');
+  });
+
+  it('reads BoundDevices (A..H) and skips blank rows; unlimited is 1/0', () => {
+    ss.sheets.get('BoundDevices')!.data.push(
+      ['d1', 's05', '王小明', new Date(AT), 'T01', 'iPhone iOS 18', 1, '4821'],
+      ['', '', '', '', '', '', '', ''],
+      ['d2', 's06', '陳', AT, 's05', 'Android 10 Chrome', 0, '0042'],
+    );
+    expect(repo.listBoundDevices()).toEqual([
+      { deviceId: 'd1', staffId: 's05', staffName: '王小明', boundAt: AT, approvedBy: 'T01', deviceSummary: 'iPhone iOS 18', unlimited: true, checkCode: '4821' },
+      { deviceId: 'd2', staffId: 's06', staffName: '陳', boundAt: AT, approvedBy: 's05', deviceSummary: 'Android 10 Chrome', unlimited: false, checkCode: '0042' },
+    ]);
+  });
+
+  it('appends revocations (A..G) below the existing rows', () => {
+    repo.appendDeviceRevocations([{ id: 'rev-1', deviceId: 'd1', staffId: 's05', requestedBy: 'T01', requestedAt: AT, reason: '', status: '' }]);
+    repo.appendDeviceRevocations([{ id: 'rev-2', deviceId: 'd2', staffId: 's06', requestedBy: 's05', requestedAt: AT, reason: '遺失', status: '' }]);
+    expect(ss.sheets.get('DeviceRevocations')!.data).toEqual([
+      ['id', 'deviceId', 'staffId', 'requestedBy', 'requestedAt', 'reason', 'status'],
+      ['rev-1', 'd1', 's05', 'T01', AT, '', ''],
+      ['rev-2', 'd2', 's06', 's05', AT, '遺失', ''],
+    ]);
+    expect(repo.listDeviceRevocations().map((r) => r.id)).toEqual(['rev-1', 'rev-2']);
+  });
+
+  it('never shares BoundDevices through the cache', () => {
+    expect(UNSHARED_TABS).toContain('BoundDevices');
   });
 });

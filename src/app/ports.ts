@@ -9,6 +9,8 @@ import type {
   PhoneBinding,
   BindingRequest,
   BindingDecision,
+  BoundDevice,
+  DeviceRevocation,
   LeaveRequest,
   OvertimeSignup,
   Period,
@@ -68,6 +70,10 @@ export interface Repository {
   listBindingRequests(): BindingRequest[];
   /** Every row of the BindingDecisions tab (this app's own, append only). */
   listBindingDecisions(): BindingDecision[];
+  /** The host's BoundDevices tab (read only here; an IMPORTRANGE, never cached). */
+  listBoundDevices(): BoundDevice[];
+  /** Every row of the DeviceRevocations tab (this app's own, append only). */
+  listDeviceRevocations(): DeviceRevocation[];
 
   /** Inserts or replaces the period with the same id. */
   savePeriod(period: Period): void;
@@ -108,6 +114,8 @@ export interface Repository {
   updatePhoneBindings(items: PhoneBinding[]): void;
   /** Appends decisions to the BindingDecisions tab; nothing is ever changed or removed. */
   appendBindingDecisions(items: BindingDecision[]): void;
+  /** Appends revocations to the DeviceRevocations tab; nothing is ever changed or removed. */
+  appendDeviceRevocations(items: DeviceRevocation[]): void;
   appendAudits(entries: AuditEntry[]): void;
   /** Keys of every notification already sent (Notifications tab). */
   listNoticeKeys(): string[];

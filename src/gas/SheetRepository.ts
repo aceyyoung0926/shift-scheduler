@@ -13,6 +13,8 @@ import type {
   PhoneBinding,
   BindingRequest,
   BindingDecision,
+  BoundDevice,
+  DeviceRevocation,
   LeaveRequest,
   OvertimeSignup,
   Period,
@@ -548,6 +550,54 @@ export class SheetRepository implements Repository {
     this.appendRows(
       SHEETS.bindingDecisions,
       items.map((d) => ({ id: d.id, requestedAt: d.requestedAt, decision: d.decision, decidedBy: d.decidedBy, decidedAt: d.decidedAt })),
+    );
+  }
+
+  listBoundDevices(): BoundDevice[] {
+    return this.rows(SHEETS.boundDevices.name).flatMap((r) => {
+      const deviceId = this.text(r['deviceId']);
+      const staffId = this.text(r['staffId']);
+      if (!deviceId || !staffId) return [];
+      const unlimited = this.text(r['unlimited']).toLowerCase();
+      return [
+        {
+          deviceId,
+          staffId,
+          staffName: this.text(r['staffName']),
+          boundAt: this.isoStamp(r['boundAt']),
+          approvedBy: this.text(r['approvedBy']),
+          deviceSummary: this.text(r['deviceSummary']),
+          unlimited: unlimited === '1' || unlimited === 'true',
+          checkCode: this.text(r['checkCode']),
+        },
+      ];
+    });
+  }
+
+  listDeviceRevocations(): DeviceRevocation[] {
+    return this.rows(SHEETS.deviceRevocations.name).flatMap((r) => {
+      const id = this.text(r['id']);
+      const deviceId = this.text(r['deviceId']);
+      if (!id || !deviceId) return [];
+      return [
+        {
+          id,
+          deviceId,
+          staffId: this.text(r['staffId']),
+          requestedBy: this.text(r['requestedBy']),
+          requestedAt: this.isoStamp(r['requestedAt']),
+          reason: this.text(r['reason']),
+          status: this.text(r['status']),
+        },
+      ];
+    });
+  }
+
+  /** Append only: a revocation row is never changed or removed by this app. */
+  appendDeviceRevocations(items: DeviceRevocation[]): void {
+    this.appendRows(
+      SHEETS.deviceRevocations,
+      items.map((d) => ({ id: d.id, deviceId: d.deviceId, staffId: d.staffId, requestedBy: d.requestedBy, requestedAt: d.requestedAt, reason: d.reason, status: d.status })),
     );
   }
 

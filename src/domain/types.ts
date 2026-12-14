@@ -469,6 +469,35 @@ export interface BindingDecision {
   decidedAt: string;
 }
 
+/** One row of the host-written BoundDevices tab: an approved, non-retired phone. */
+export interface BoundDevice {
+  deviceId: string;
+  staffId: string;
+  staffName: string;
+  /** ISO 8601 UTC as the host wrote it. */
+  boundAt: string;
+  /** Approver id (Staff id or Rules 主管打卡 id). */
+  approvedBy: string;
+  /** Short label such as "iPhone iOS 18". */
+  deviceSummary: string;
+  unlimited: boolean;
+  /** Kept as the host's column H; never shown or sent to the browser. */
+  checkCode: string;
+}
+
+/** One row of the DeviceRevocations tab: written by this app only, append only. */
+export interface DeviceRevocation {
+  id: string;
+  deviceId: string;
+  staffId: string;
+  /** Approver id of the signed-in person (never typed). */
+  requestedBy: string;
+  requestedAt: string;
+  reason: string;
+  /** "" when written here; the host does not write back. */
+  status: string;
+}
+
 export type PhoneBindingStatus = 'pending' | 'approved' | 'rejected';
 
 /** A phone the punch-clock host asks to bind (PhoneBindings tab; the host appends, the app decides). */

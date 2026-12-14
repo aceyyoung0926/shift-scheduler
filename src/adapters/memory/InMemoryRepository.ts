@@ -26,6 +26,8 @@ import type {
   PhoneBinding,
   BindingRequest,
   BindingDecision,
+  BoundDevice,
+  DeviceRevocation,
   BindingCode,
   LeaveRequest,
   OvertimeSignup,
@@ -59,6 +61,8 @@ export interface MemoryData {
   phoneBindings?: PhoneBinding[];
   bindingRequests?: BindingRequest[];
   bindingDecisions?: BindingDecision[];
+  boundDevices?: BoundDevice[];
+  deviceRevocations?: DeviceRevocation[];
   punches?: Punch[];
   timeBank?: TimeBankAdjustment[];
   proofs?: ProofPhoto[];
@@ -189,6 +193,18 @@ export class InMemoryRepository implements Repository {
 
   appendBindingDecisions(items: BindingDecision[]): void {
     this.data.bindingDecisions = [...(this.data.bindingDecisions ?? []), ...items.map((d) => ({ ...d }))];
+  }
+
+  listBoundDevices(): BoundDevice[] {
+    return (this.data.boundDevices ?? []).map((d) => ({ ...d }));
+  }
+
+  listDeviceRevocations(): DeviceRevocation[] {
+    return (this.data.deviceRevocations ?? []).map((d) => ({ ...d }));
+  }
+
+  appendDeviceRevocations(items: DeviceRevocation[]): void {
+    this.data.deviceRevocations = [...(this.data.deviceRevocations ?? []), ...items.map((d) => ({ ...d }))];
   }
 
   listTimeBankAdjustments(): TimeBankAdjustment[] {
