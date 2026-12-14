@@ -19,8 +19,9 @@
 //    canvases all ask this one function.
 
 import type { LeaveType } from '../../src/domain/types';
+import { RULE_DEFAULTS } from '../../src/app/rules';
 import {
-  INK_DARK, MONTH_KEYS, deriveDark, inkOver, mixColors, rgbOf, withAlpha,
+  INK_DARK, MONTH_KEYS, deriveDark, inkOver, mixColors, pickInk, rgbOf, withAlpha,
   type Appearance, type AppearancePatch, type Hatch, type KindKey, type KindSetting, type MonthKey, type MonthSetting,
 } from '../../src/domain/appearance';
 
@@ -155,6 +156,16 @@ export function alertLook(theme: 'light' | 'dark' = 'light', a: Appearance = cur
   return { color: withAlpha(base, a.alert.alpha), fill: `rgb(${r} ${g} ${b} / ${t})` };
 }
 
+/** 本期統計 預排休 days above this get the solid alert cell (= the 每期指定休假上限 default, 6; no Rules row of its own). */
+export const PRE_LEAVE_OVER_DAYS = RULE_DEFAULTS['每期指定休假上限'];
+export const preLeaveOver = (days: number | undefined): boolean => days != null && days > PRE_LEAVE_OVER_DAYS;
+
+/** Solid red cell of an over-limit 預排休 (the 異常人數文字 colour as background, readable ink on it). */
+export function preLeaveOverLook(theme: 'light' | 'dark' = 'light', a: Appearance = current): { fill: string; ink: string } {
+  const fill = alertColor(a, theme);
+  return { fill, ink: pickInk(fill) };
+}
+
 /** Background / ink of an abnormal head count in print and exported images (light theme); updated in place by applyAppearance. */
 export const COUNT_ALERT = alertLook('light', LEAVE_DEFAULTS);
 
@@ -228,6 +239,9 @@ function themeCss(a: Appearance, theme: 'light' | 'dark', scope: string, rootSel
   const al = alertLook(theme, a);
   vars.push(`--alert:${al.color};--alert-fill:${al.fill};`);
   rules.push(`${scope}.grid tr.count td.short,${scope}.pl-cnt.pl-alert,${scope}.ap-sw.sw-alert{color:var(--alert);font-weight:700}`);
+  const ov = preLeaveOverLook(theme, a);
+  vars.push(`--over-fill:${ov.fill};--over-ink:${ov.ink};`);
+  rules.push(`${scope}.grid.stats td.over{background-color:var(--over-fill);color:var(--over-ink);font-weight:700}`);
   rules.push(`${scope}.roster-legend .sw.sw-alert,${scope}.ap-sw.sw-alert{background-color:var(--alert-fill)}`);
 
   const g = a.grid;

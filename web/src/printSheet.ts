@@ -7,7 +7,7 @@
 
 import type { GridCell, PeriodGrid } from '../../src/app/getPeriodGrid';
 import { monthParity } from '../../src/domain/appearance';
-import { monthHead } from './leavePalette';
+import { monthHead, preLeaveOver, preLeaveOverLook } from './leavePalette';
 import { shiftTitle } from './shiftTitle';
 import {
   aliasOf, cellLook, countLabel, COUNT_ALERT, exportBaseName, legendItems, specialMark,
@@ -297,6 +297,13 @@ function targetSheetCell(r: NonNullable<PeriodGrid['stats']>['rows'][number]): S
   return { text: `${r.regularDays}／${r.targetDays}`, fill: mark?.fill, color: mark?.color ?? INK, bold: !!mark };
 }
 
+/** 預排休 cell: solid alert colour with readable ink when above the cap (same rule as the screen table). */
+function preLeaveSheetCell(n: number | undefined): SheetCell {
+  if (!preLeaveOver(n)) return { text: String(n ?? '–'), color: INK };
+  const look = preLeaveOverLook('light');
+  return { text: String(n), fill: look.fill, color: look.ink, bold: true };
+}
+
 /** The 本期統計 picture on its own (image 2). Null for a grid cached before the stats existed. */
 export function buildStatsSheet(grid: PeriodGrid, opts: Pick<SheetOptions, 'draft' | 'printedAt'>): PrintSheet | null {
   if (!grid.stats) return null;
@@ -324,7 +331,7 @@ export function buildStatsSheet(grid: PeriodGrid, opts: Pick<SheetOptions, 'draf
         }),
         { text: String(r.totalDays), bold: true, color: INK },
         targetSheetCell(r),
-        { text: String(r.leaveByKind?.designated ?? '–'), color: INK },
+        preLeaveSheetCell(r.leaveByKind?.designated),
         { text: String(r.leaveByKind?.special ?? '–'), color: INK },
         { text: String(r.leaveByKind?.annual ?? '–'), color: INK },
         ...[r.earlyShifts, r.weekendDays, r.holidayDays, r.overtimeDays].map((v) => ({ text: String(v), color: INK })),
