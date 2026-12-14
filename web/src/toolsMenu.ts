@@ -22,12 +22,14 @@ const asItem = (button: string): string => button.replace(/^<button\b/, '<button
  * moved into the menu. A header with no actions, or one that already has a menu, comes back unchanged
  * (no menu button on a page without actions).
  */
-export function collapseHeaderTools(headerHtml: string, open = false): string {
+export function collapseHeaderTools(headerHtml: string, open = false, nav = ''): string {
   if (headerHtml.includes('tools-menu')) return headerHtml;
   const groups: { label: string; items: string[] }[] = [];
   let rest = headerHtml.replace(GROUP_RE, (whole, inner: string) => {
     const items = inner.match(BUTTON_RE) ?? [];
-    if (items.length) groups.push({ label: labelOf(whole), items });
+    // 預排休 is a 前往 entry of the menu's first section: not listed twice.
+    const kept = nav.includes('data-nav="pre-leave"') ? items.filter((b) => !/\bdata-open-pre-leave\b/.test(b)) : items;
+    if (kept.length) groups.push({ label: labelOf(whole), items: kept });
     return '';
   });
   const morph = MORPH_RE.exec(rest)?.[0];
@@ -35,7 +37,7 @@ export function collapseHeaderTools(headerHtml: string, open = false): string {
     rest = rest.replace(morph, '');
     groups.push({ label: '身分', items: [morph] });
   }
-  if (!groups.length) return headerHtml;
+  if (!groups.length && !nav) return headerHtml;
 
   const body = groups
     .map((g) => {
@@ -50,13 +52,23 @@ export function collapseHeaderTools(headerHtml: string, open = false): string {
       return `<div class="menu-group" role="group" aria-label="${g.label}">${parts.join('')}</div>`;
     })
     .join('<hr class="menu-sep" role="separator">');
-  const menu = `<div class="tools-menu${open ? ' open' : ''}"><button type="button" class="menu-btn" data-menu-toggle aria-haspopup="true" aria-expanded="${open}" aria-controls="tools-menu-panel" aria-label="選單"><span class="menu-icon" aria-hidden="true">☰</span><span class="menu-label">選單</span></button><div class="menu-panel" id="tools-menu-panel" role="menu" aria-label="選單"${open ? '' : ' hidden'}>${body}</div></div>`;
+  const panelBody = nav && body ? `${nav}<hr class="menu-sep" role="separator">${body}` : nav || body;
+  const menu = `<div class="tools-menu${open ? ' open' : ''}"><button type="button" class="menu-btn" data-menu-toggle aria-haspopup="true" aria-expanded="${open}" aria-controls="tools-menu-panel" aria-label="選單"><span class="menu-icon" aria-hidden="true">☰</span><span class="menu-label">選單</span></button><div class="menu-panel" id="tools-menu-panel" role="menu" aria-label="選單"${open ? '' : ' hidden'}>${panelBody}</div></div>`;
   return rest.replace(/^(<header\b[^>]*>)/, `$1${menu}`);
 }
 
 // ---- DOM glue ----
 
 let isOpen = false;
+let navProvider: () => string = () => '';
+
+/** Registered once by main.ts: the 「前往」 section for the signed-in person and the page on screen ('' = signed out). */
+export function setNavProvider(fn: () => string): void {
+  navProvider = fn;
+}
+
+/** A page with no title bar of its own (loading, error, empty home) gets this one so the menu is still reachable. */
+export const MIN_BAR_HTML = '<header class="min-bar"><div class="title"><h1>藥局排班</h1></div></header>';
 
 function paint(): void {
   for (const m of document.querySelectorAll<HTMLElement>('.tools-menu')) {
@@ -79,9 +91,15 @@ export const closeToolsMenu = (): void => setOpen(false);
 
 function enhance(root: HTMLElement): void {
   let changed = false;
+  const nav = navProvider();
+  if (nav && !root.querySelector('header')) {
+    root.insertAdjacentHTML('afterbegin', MIN_BAR_HTML);
+    changed = true;
+  }
   for (const h of root.querySelectorAll<HTMLElement>('header')) {
-    if (h.querySelector(':scope > .tools-menu') || !h.querySelector('.roster-tools, [data-morph]')) continue;
-    h.outerHTML = collapseHeaderTools(h.outerHTML, isOpen);
+    if (h.querySelector(':scope > .tools-menu')) continue;
+    if (!nav && !h.querySelector('.roster-tools, [data-morph]')) continue;
+    h.outerHTML = collapseHeaderTools(h.outerHTML, isOpen, nav);
     changed = true;
   }
   if (!changed) return;

@@ -361,3 +361,6 @@
 - 2026-12-14: 年假 counting window = whole periods from the period containing the season start (11/30 period now counted for the 12/26 season); caption in the 年假 section. Server + web; GAS deploy needed for the numbers, Pages for the caption. Branch `aceyyoung0926/guitarfish`.
 
 - 2026-12-14: 標題欄選單 — all title-bar actions + 變身 / 還原 collapse into one ☰ 選單 button at the top-left (web/src/toolsMenu.ts, tests/toolsMenu.test.ts). Web only, no server / Sheet change; Pages deploy after merge. Verified in headless Chrome (closed by default, opens with focus, Esc / outside close, 390px layout).
+
+- 2026-12-14: 選單「前往」區 — the whole bottom button row (footer) is gone for every role; its entries (+ 首頁) are now the top section of the ☰ menu on every page, the page's actions below a separator (web/src/navMenu.ts, toolsMenu.ts, main.ts `openPage` / `closeSubPage`; tests/navMenu.test.ts, 740 tests). Web only, no server / Sheet change; Pages deploy after merge. Verified in headless Chrome.
+
