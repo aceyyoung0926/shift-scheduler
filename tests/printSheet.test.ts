@@ -1,4 +1,6 @@
+import { pickInk } from '../src/domain/appearance';
 import { statsTableHtml } from '../web/src/stats';
+import { PRE_LEAVE_OVER_DAYS, currentAppearance, preLeaveOver, preLeaveOverLook } from '../web/src/leavePalette';
 import { describe, expect, it } from 'vitest';
 import { FakeIdentityVerifier, FixedClock, InMemoryRepository, MemoryTokenService } from '../src/adapters/memory/InMemoryRepository';
 import type { Viewer } from '../src/app/auth';
@@ -208,6 +210,43 @@ describe('buildRosterSheet', () => {
       expect(Math.abs(f.w / f.h - s.width / s.height)).toBeLessThan(0.01);
     }
     expect(fitOnPage(s, 'A3').w).toBeGreaterThan(fitOnPage(s, 'A4').w);
+  });
+});
+
+describe('預排休 over the cap (red cell)', () => {
+  const withDesignated = (a: number, b: number) => {
+    const grid = gridOf();
+    grid.stats!.rows[0].leaveByKind.designated = a;
+    grid.stats!.rows[1].leaveByKind.designated = b;
+    return grid;
+  };
+  const DESIGNATED_COL = 8;
+
+  it('6 is not red, 7 is red; PNG and screen agree; other columns untouched', () => {
+    const grid = withDesignated(6, 7);
+    const names = grid.stats!.rows.map((r) => r.name);
+    const png = buildStatsSheet(grid, { draft: false, printedAt: '' })!.tables[0];
+    const html = statsTableHtml(grid);
+    const look = preLeaveOverLook('light');
+    expect(PRE_LEAVE_OVER_DAYS).toBe(6);
+    for (const [i, name] of names.slice(0, 2).entries()) {
+      const cell = rowNamed(png, name).cells[1 + DESIGNATED_COL];
+      const row = html.slice(html.indexOf(`>${name}<`), html.indexOf('</tr>', html.indexOf(`>${name}<`)));
+      const redOnScreen = row.includes('class="num over"');
+      expect(redOnScreen).toBe(i === 1);
+      expect(cell.fill === look.fill).toBe(i === 1);
+      if (i === 1) expect(cell).toMatchObject({ text: '7', fill: look.fill, color: '#ffffff' });
+      else expect(cell.fill).toBeUndefined();
+      // exactly the 預排休 cell: no other cell of the row carries the alert fill
+      expect(rowNamed(png, name).cells.filter((c) => c.fill === look.fill)).toHaveLength(i === 1 ? 1 : 0);
+    }
+  });
+
+  it('follows the 主管 異常人數文字 colour', () => {
+    const a = currentAppearance();
+    a.alert.color = '#ffeb3b';
+    expect(preLeaveOverLook('light', a)).toEqual({ fill: '#ffeb3b', ink: pickInk('#ffeb3b') });
+    expect(preLeaveOver(undefined)).toBe(false);
   });
 });
 

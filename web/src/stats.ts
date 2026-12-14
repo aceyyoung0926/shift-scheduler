@@ -1,5 +1,6 @@
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
 import type { WeekStat } from '../../src/app/periodStats';
+import { preLeaveOver } from './leavePalette';
 
 const mmdd = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 
@@ -22,8 +23,8 @@ function targetCell(r: PeriodGrid['stats']['rows'][number]): string {
 }
 
 /** 預排休 / 特休 / 年假 days of the period, one column each (the three never overlap). */
-function kindCell(n: number | undefined): string {
-  return `<td class="num">${n ?? '–'}</td>`;
+function kindCell(n: number | undefined, over = false): string {
+  return over && preLeaveOver(n) ? `<td class="num over" title="預排休超過 6 天">${n}</td>` : `<td class="num">${n ?? '–'}</td>`;
 }
 
 /** The per-period fairness table: one row per person, the same for everyone. */
@@ -37,7 +38,7 @@ export function statsTableHtml(grid: PeriodGrid): string {
   const body = rows
     .map(
       (r) => `<tr class="${r.role}${r.isMe ? ' me' : ''}"><th class="name">${esc(r.name)}</th>${r.weeks.map(weekCell).join('')}
-        <td class="num sum">${r.totalDays}</td>${targetCell(r)}${kindCell(r.leaveByKind?.designated)}${kindCell(r.leaveByKind?.special)}${kindCell(r.leaveByKind?.annual)}<td class="num">${r.earlyShifts}</td><td class="num">${r.weekendDays}</td>
+        <td class="num sum">${r.totalDays}</td>${targetCell(r)}${kindCell(r.leaveByKind?.designated, true)}${kindCell(r.leaveByKind?.special)}${kindCell(r.leaveByKind?.annual)}<td class="num">${r.earlyShifts}</td><td class="num">${r.weekendDays}</td>
         <td class="num">${r.holidayDays}</td><td class="num">${r.overtimeDays}</td></tr>`,
     )
     .join('');
