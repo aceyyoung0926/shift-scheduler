@@ -42,7 +42,7 @@ import {
 } from './api';
 import { consumeRedirect, startGoogleLogin } from './googleLogin';
 import { gridHtml } from './grid';
-import { gridSource, rosterToolClick, rosterToolsHtml, setPageCtrlPrint } from './rosterTools';
+import { gridSource, preLeaveToolHtml, preLeaveToolsHtml, rosterToolClick, rosterToolsHtml, setPageCtrlPrint } from './rosterTools';
 import { fitRosterGrid, onViewportChange } from './fitGrid';
 import { statsTableHtml } from './stats';
 import { showStatsPage, type StatsLoader } from './statsPage';
@@ -243,13 +243,13 @@ function renderRoster(week: WeekRoster, keepScroll = false): void {
         <h1>${mmdd(week.weekStart)} – ${mmdd(week.weekEnd)}</h1>
         ${isThisWeek ? '<small>本週</small>' : '<button class="link" data-today>回到本週</button>'}
       </div>
+      ${preLeaveToolsHtml(!!session?.viewer.isAdmin)}
       ${userBadge()}
       <button class="nav" data-step="7" aria-label="下一週">▶</button>
     </header>
     ${isDemo ? '<p class="demo">示範資料（假名）</p>' : ''}
     ${syncHtml()}
     ${bannersHtml()}
-    ${preLeaveShortcutHtml()}
     ${week.notice ? `<p class="week-notice">${esc(week.notice)}</p>` : ''}
     ${summary}
     <main>${days}</main>
@@ -271,12 +271,6 @@ function renderRoster(week: WeekRoster, keepScroll = false): void {
 /** The 預排休 grid (店長 and 主管 both edit it); also reachable from the 排班 and 休假管理 pages. */
 function openPreLeave(s: Session): void {
   openSubPage((done) => showPreLeavePage(app, preLeaveApi(s), done).refresh);
-}
-
-/** A clearly labelled 預排休 entry on the 店長 / 主管 home screen (the footer button stays too). */
-function preLeaveShortcutHtml(): string {
-  if (!session?.viewer.isAdmin) return '';
-  return '<section class="panel"><button class="primary" data-pre-leave>預排休</button> <span class="fine">整期先排好大家的休假、早／晚班、加班</span></section>';
 }
 
 function footerHtml(): string {
@@ -403,7 +397,7 @@ function renderGrid(grid: PeriodGrid, keepScroll: boolean): void {
   // 店長 / 主管: 列印 and 下載圖片 sit in the title bar; Ctrl+P prints this roster.
   const tools = session?.viewer.isAdmin;
   setPageCtrlPrint(tools ? () => (shownGrid && isWide() && !importing ? gridSource(shownGrid) : null) : null);
-  app.innerHTML = syncHtml() + bannersHtml() + preLeaveShortcutHtml() + gridHtml(grid, tools ? rosterToolsHtml() : '') + statsTableHtml(grid) + footerHtml();
+  app.innerHTML = syncHtml() + bannersHtml() + gridHtml(grid, tools ? rosterToolsHtml(true, preLeaveToolHtml(true)) : '') + statsTableHtml(grid) + footerHtml();
   const wrap = app.querySelector<HTMLElement>('.grid-wrap');
   fitMainGrid();
   if (keepScroll) {
@@ -653,7 +647,7 @@ app.addEventListener('click', (e) => {
     void tool;
     return;
   }
-  const opensPage = ['data-leave', 'data-admin-leave', 'data-pre-leave', 'data-admin-roster', 'data-import', 'data-attendance', 'data-admin-attendance', 'data-time-bank', 'data-leave-forms', 'data-admin-leave-forms', 'data-owner-away', 'data-phone-binding', 'data-binding-approval'].some(
+  const opensPage = ['data-leave', 'data-admin-leave', 'data-pre-leave', 'data-open-pre-leave', 'data-admin-roster', 'data-import', 'data-attendance', 'data-admin-attendance', 'data-time-bank', 'data-leave-forms', 'data-admin-leave-forms', 'data-owner-away', 'data-phone-binding', 'data-binding-approval'].some(
     (a) => t.hasAttribute(a),
   );
   if (opensPage && (offline || isOffline())) {
@@ -673,7 +667,7 @@ app.addEventListener('click', (e) => {
   } else if (t.hasAttribute('data-admin-leave') && session) {
     const s = session;
     openSubPage((done) => showAdminLeavePage(app, adminLeaveApi(s), done, false, () => openPreLeave(s)).refresh);
-  } else if (t.hasAttribute('data-pre-leave') && session) {
+  } else if ((t.hasAttribute('data-pre-leave') || t.hasAttribute('data-open-pre-leave')) && session) {
     openPreLeave(session);
   } else if (t.hasAttribute('data-admin-roster') && session) {
     const s = session;

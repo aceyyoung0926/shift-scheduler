@@ -4,7 +4,7 @@ import { weekdayIndex } from '../../src/domain/dates';
 import type { LeaveStatus, LeaveType } from '../../src/domain/types';
 
 import { LEAVE_NAME } from './leavePalette';
-import { preLeaveToolsHtml } from './rosterTools';
+import { pageToolsHtml, type ToolButton } from './rosterTools';
 import { toTop, userBadge } from './ui';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
@@ -48,6 +48,24 @@ function taipei(ms: number | string, seconds = false): string {
  * register-on-behalf (past full days, approved at once). `readOnly`: the same page without any of
  * the controls that change something (no longer used: the 主管 approves too).
  */
+/** What the 休假管理 title bar holds, left to right: 預排休, the pending-approval batch, 代取消, 代登記. */
+export function adminLeaveTools(s: { readOnly: boolean; hasPreLeave: boolean; pending: number; picked: number; cancelPicked: number; proxyDays: number; busy: boolean }): ToolButton[] {
+  const out: ToolButton[] = [];
+  if (s.hasPreLeave) out.push({ attr: 'data-open-pre-leave', label: '預排休', title: '開啟預排休' });
+  if (s.readOnly) return out;
+  if (s.pending) {
+    out.push({ attr: 'data-pick-all', label: '全選待核准' });
+    out.push({ attr: 'data-approve', label: `核准${s.picked ? ` ${s.picked}` : ''}`, disabled: !s.picked || s.busy });
+    out.push({ attr: 'data-reject', label: `退回${s.picked ? ` ${s.picked}` : ''}`, danger: true, disabled: !s.picked || s.busy });
+  }
+  if (s.cancelPicked) out.push({ attr: 'data-cancel-for', label: `代取消 ${s.cancelPicked} 筆`, danger: true, disabled: s.busy });
+  if (s.proxyDays) {
+    out.push({ attr: 'data-proxy-clear', label: '清除代登記' });
+    out.push({ attr: 'data-proxy-submit', label: `代登記 ${s.proxyDays} 天`, disabled: s.busy });
+  }
+  return out;
+}
+
 export function showAdminLeavePage(
   app: HTMLElement,
   api: AdminLeaveApi,
@@ -94,11 +112,7 @@ export function showAdminLeavePage(
 
     const pending = view.pending.length
       ? `${view.pending.map((e) => entryLine(e, 'pending')).join('')}
-         ${readOnly ? '' : `<div class="actions">
-           <button class="link" data-pick-all>全選</button>
-           <button class="primary small" data-approve ${pendingPicked.size && !busy ? '' : 'disabled'}>核准 ${pendingPicked.size || ''}</button>
-           <button class="primary small danger" data-reject ${pendingPicked.size && !busy ? '' : 'disabled'}>退回 ${pendingPicked.size || ''}</button>
-         </div>`}`
+`
       : '<p class="fine">沒有待核准的申請。</p>';
 
     const people = `<table class="tally"><tr><th></th><th class="lv-head lv-designated">指定</th><th class="lv-head lv-special">${LEAVE_NAME.special}</th><th class="lv-head lv-annual">${LEAVE_NAME.annual}</th><th>待核</th></tr>${view.people
@@ -116,7 +130,7 @@ export function showAdminLeavePage(
     if (day) {
       dayDetail = `<h3>${mmdd(day.date)}（${WEEKDAYS[day.weekday]}）　藥師 ${day.pharmacist.taken}/${day.pharmacist.cap}・助理 ${day.assistant.taken}/${day.assistant.cap}</h3>
         ${day.entries.length ? day.entries.map((e) => entryLine(e, 'cancel')).join('') : '<p class="fine">沒有人休假。</p>'}
-        ${cancelPicked.size && !readOnly ? `<button class="primary small danger" data-cancel-for ${busy ? 'disabled' : ''}>代取消 ${cancelPicked.size} 筆</button>` : ''}`;
+`;
     }
 
     const staffOptions = view.people
@@ -128,18 +142,16 @@ export function showAdminLeavePage(
           .map((t) => `<button class="chip${t === proxyType ? ' on' : ''}" data-proxy-type="${t}">${TYPE_LABEL[t]}</button>`)
           .join('')}
       </div>
-      <p class="fine">${proxyStaff ? '在下方月曆點選日期，再按底部「代登記」。店長代登記可突破額滿，直接算已核准。' : '選了同事之後，點月曆上的日期就是幫他代登記。'}</p>`;
+      <p class="fine">${proxyStaff ? '在下方月曆點選日期，再按上方標題列的「代登記」。店長代登記可突破額滿，直接算已核准。' : '選了同事之後，點月曆上的日期就是幫他代登記。'}</p>`;
 
     const bar = !readOnly && proxyStaff && proxyDates.size
-      ? `<div class="pick-bar"><div><strong>替 ${esc(view.people.find((p) => p.staffId === proxyStaff)?.name ?? '')} 代登記 ${proxyDates.size} 天</strong><br><span class="fine">${TYPE_LABEL[proxyType]}</span></div>
-          <button class="link" data-proxy-clear>清除</button>
-          <button class="primary small" data-proxy-submit ${busy ? 'disabled' : ''}>代登記</button></div>`
+      ? `<div class="pick-bar"><div><strong>替 ${esc(view.people.find((p) => p.staffId === proxyStaff)?.name ?? '')} 代登記 ${proxyDates.size} 天</strong><br><span class="fine">${TYPE_LABEL[proxyType]}</span></div></div>`
       : '';
 
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>休假管理</h1><small>${mmdd(w.startDate)} – ${mmdd(w.endDate)}</small></div>
-        ${preLeaveToolsHtml(!!onOpenPreLeave)}
+        ${pageToolsHtml('休假管理', adminLeaveTools({ readOnly, hasPreLeave: !!onOpenPreLeave, pending: view.pending.length, picked: pendingPicked.size, cancelPicked: cancelPicked.size, proxyDays: proxyStaff ? proxyDates.size : 0, busy }))}
         ${userBadge()}</header>
       <section class="panel"><p class="notice">${state}</p>${readOnly ? '<p class="fine">主管檢視模式：只能查看，不能修改。</p>' : ''}</section>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}

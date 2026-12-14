@@ -1,7 +1,8 @@
 import type { CancelResult, LeaveDay, LeaveFormAdminView, LeaveFormView } from '../../src/app/leaveForms';
 import { NO_DEDUCT_KINDS, type LeaveForm, type LeaveKind, type LeavePay } from '../../src/domain/types';
 
-import { batchButton, bindFormPrint, byDateThenName, leavePrint, printButton } from './formPrint';
+import { pageToolsHtml } from './rosterTools';
+import { batchTool, bindFormPrint, byDateThenName, leavePrint, printButton } from './formPrint';
 import { MAX_PROOFS, bindProofs, pickerHtml, proofsHtml, uploadAll, type PendingPhoto, type ProofApi } from './proofPhotos';
 import { toTop, userBadge } from './ui';
 
@@ -138,7 +139,7 @@ function dayRow(date: string, day: LeaveDay | null | string | undefined, d: Draf
     ${day.candidates.length ? '' : '<p class="fine">當天沒有合格的代理人。</p>'}</div>`;
 }
 
-function editorHtml(d: Draft, days: Days, busy: boolean, submitLabel: string, extra = '', room = MAX_PROOFS): string {
+function editorHtml(d: Draft, days: Days, extra = '', room = MAX_PROOFS): string {
   const kinds = KINDS.map(([k, label]) => `<button class="chip${d.kind === k ? ' on' : ''}" data-kind="${k}">${label}</button>`).join('');
   const modes = `<button class="chip${!d.partial ? ' on' : ''}" data-partial="no">整班</button>
     <button class="chip${d.partial ? ' on' : ''}" data-partial="yes" ${d.kind === 'special' ? 'disabled' : ''}>部分時數</button>`;
@@ -163,7 +164,6 @@ function editorHtml(d: Draft, days: Days, busy: boolean, submitLabel: string, ex
     <h3>事由</h3>
     <textarea data-f="reason" rows="2" maxlength="500" placeholder="${d.kind === 'other' ? '請說明原因（必填）' : '事由（可不填）'}">${esc(d.reason)}</textarea>
     ${pickerHtml(d.photos, room)}
-    <div class="actions"><button class="primary small" data-submit ${busy ? 'disabled' : ''}>${submitLabel}</button></div>
   </div>`;
 }
 
@@ -304,16 +304,17 @@ export function showLeaveFormPage(
       : '<p class="fine">還沒有請假單。</p>';
     const locked = fixing?.managerApprovedAt ? '店長已核准、班表已改，日期與代理人不會變，只能改假別、事由、證明文件。' : '';
     const head = fixing
-      ? `<p class="notice">修改被退回的請假單（原因：${esc(fixing.note)}），送出後回到${fixing.authority === 'owner' ? '主管' : '店長'}。${locked} <button class="link" data-fix-cancel>不改了</button></p>`
+      ? `<p class="notice">修改被退回的請假單（原因：${esc(fixing.note)}），送出後回到${fixing.authority === 'owner' ? '主管' : '店長'}。${locked}</p>`
       : '';
     const room = MAX_PROOFS - (fixing?.proofs.filter((p) => !p.expired).length ?? 0);
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>請假單</h1><small>班表發佈後的請假</small></div>
+        ${pageToolsHtml('請假單', [fixing && { attr: 'data-fix-cancel', label: '不改了' }, { attr: 'data-submit', label: fixing ? '重送' : '送出', disabled: busy }])}
         ${userBadge()}</header>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       <section class="panel"><h2>${fixing ? '修改後重送' : '新的請假單'}</h2>
-        ${editorHtml(draft, days, busy, fixing ? '重送' : '送出', head, room)}
+        ${editorHtml(draft, days, head, room)}
         <p class="fine">只能請自己有排班的時段。${reviewer}核准後班表會自動改：有代理人就換人，沒有就出現缺口。${reviewer}核准前可以撤回。休假登記（指定休假）不用填請假單。</p></section>
       <section class="panel"><h2>我的請假單</h2>${list}</section>`;
   };
@@ -553,14 +554,20 @@ export function showAdminLeaveFormPage(
       const staffSelect = `<label class="att-field">同事 <select data-proxy-staff><option value="">選同事…</option>${v.staff
         .map((s) => `<option value="${s.staffId}" ${s.staffId === p.staffId ? 'selected' : ''}>${esc(s.name)}</option>`)
         .join('')}</select></label>`;
-      editor = `<section class="panel"><h2>代填請假單 <button class="link" data-proxy-cancel>取消</button></h2>
-        ${p.staffId ? editorHtml(p.draft, days, busy, '代填送出', staffSelect) : staffSelect}
+      editor = `<section class="panel"><h2>代填請假單</h2>
+        ${p.staffId ? editorHtml(p.draft, days, staffSelect) : staffSelect}
         <p class="fine">代填直接算店長已核准（班表立即改），單上註明「由店長代填」，再送主管；店長本人的單會先送主管。</p></section>`;
     }
 
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>請假單審核</h1><small>核准即改班表</small></div>
+        ${pageToolsHtml('代填與批次列印', [
+          !proxy && { attr: 'data-proxy', label: '代填請假單' },
+          proxy && { attr: 'data-proxy-cancel', label: '取消' },
+          !!proxy?.staffId && { attr: 'data-submit', label: '代填送出', disabled: busy },
+          isOwner && batchTool(approvedInMonth(v).length),
+        ])}
         ${userBadge()}</header>
       ${isOwner ? '<section class="panel"><p class="fine">主管：店長能做的這裡都能做，另外做最後核准（工資給付、全勤）。主管只有核准與退回，退回的單由同事修改後直接回到主管。已核准的單會進「LeavePayroll」分頁給薪資 App。</p></section>' : ''}
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
@@ -568,8 +575,7 @@ export function showAdminLeaveFormPage(
       <section class="panel"><h2>待審核（${v.pending.length}）</h2>${pending}</section>
       <section class="panel"><div class="att-month"><button class="chip" data-month="-1">◀ 上月</button>
         <h2>${y} 年 ${Number(m)} 月</h2><button class="chip" data-month="1">下月 ▶</button></div>
-        ${list}
-        <div class="actions">${!proxy ? '<button class="primary small" data-proxy>代填請假單</button>' : ''}${isOwner ? batchButton(approvedInMonth(v).length) : ''}</div></section>`;
+        ${list}</section>`;
   };
 
   const reload = async () => {

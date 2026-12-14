@@ -2,6 +2,7 @@ import type { BatchResult, DayEntry, DayStatus, RegistrationView } from '../../s
 import type { OvertimeEntry } from '../../src/app/overtime';
 import type { LeaveStatus, LeaveType, ShiftCode, SpecialDayKind } from '../../src/domain/types';
 
+import { pageToolsHtml, type ToolButton } from './rosterTools';
 import { LEAVE_NAME } from './leavePalette';
 import { toTop, userBadge } from './ui';
 
@@ -98,6 +99,17 @@ function cellHtml(d: DayStatus, viewing: boolean, picked: boolean, over: boolean
  * Tap free days to pick several, then register them in one go; tapping a day
  * also shows who registered it first. Own days can be cancelled from there.
  */
+/** 休假登記 title bar: 清除 / 登記 / 取消 appear once days are picked. */
+export function leaveTools(s: { picked: number; toCancel: number; busy: boolean }): ToolButton[] {
+  if (!s.picked && !s.toCancel) return [];
+  const label = (text: string) => (s.busy ? '處理中…' : text);
+  return [
+    { attr: 'data-clear', label: '清除' },
+    ...(s.picked ? [{ attr: 'data-submit', label: label('登記'), disabled: s.busy }] : []),
+    ...(s.toCancel ? [{ attr: 'data-cancel-many', label: label('取消休假'), danger: true, disabled: s.busy }] : []),
+  ];
+}
+
 export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => void): { refresh: () => Promise<void> } {
   let view: RegistrationView | null = null;
   let viewing: string | null = null;
@@ -155,16 +167,12 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
     const bar = lines.length
       ? `<div class="pick-bar">
            <div>${lines.join('<br>')}</div>
-           <button class="link" data-clear>清除</button>
-           <div class="pick-actions">
-             ${picked.size ? `<button class="primary small" data-submit ${busy ? 'disabled' : ''}>${busy ? '處理中…' : '登記'}</button>` : ''}
-             ${toCancel.size ? `<button class="primary small danger" data-cancel-many ${busy ? 'disabled' : ''}>${busy ? '處理中…' : '取消'}</button>` : ''}
-           </div>
          </div>`
       : '';
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>休假登記</h1><small>${mmdd(w.startDate)} – ${mmdd(w.endDate)}</small></div>
+        ${pageToolsHtml('休假登記', leaveTools({ picked: picked.size, toCancel: toCancel.size, busy }))}
         ${userBadge()}</header>
       <section class="panel status-row"><div>${status}</div>${typeChips}</section>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}

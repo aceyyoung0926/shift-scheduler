@@ -277,8 +277,6 @@ body.subpage #app { padding-bottom: 24px; }
 /* Full days: solid dark grey (chosen by the manager), clearly not selectable. */
 .cal-day.full { background: #4b4b4b; border-color: #4b4b4b; }
 .cal-day.full .d, .cal-day.full .s { color: #fff; }
-/* Own day chosen to cancel. */
-.pick-actions { display: flex; flex-direction: column; gap: 6px; }
 
 /* leave type chips */
 .chips { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
@@ -768,5 +766,3 @@ body.acting::before { content: ''; position: fixed; inset: 0; border: 4px solid 
 .ap-preview h3 { margin: 10px 0 4px; font-size: 0.85rem; color: var(--muted); }
 .ap-preview .pl-scroll { margin: 0; }
 .ap-preview .grid-wrap { margin: 0; }
-.ap-bar { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-radius: 12px; background: var(--card); box-shadow: 0 -2px 10px rgb(0 0 0 / 0.2); }
-.ap-bar .primary:first-child { flex: 1; min-width: 8em; }
