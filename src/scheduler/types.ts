@@ -28,6 +28,10 @@ export interface SchedulerRules {
   targetDaysPerWeek: number;
   /** Most people (藥師 + 助理, sign-ups included) on one late shift (hard in the scheduler, a violation when broken); absent = no ceiling. */
   lateShiftCap?: number;
+  /** 週末早班人數上限: most people (sign-ups included) on a Saturday / Sunday early shift (hard); absent = none. */
+  weekendEarlyCap?: number;
+  /** 週末晚班人數上限: replaces `lateShiftCap` on a Saturday / Sunday late shift (hard); absent = `lateShiftCap` applies. */
+  weekendLateCap?: number;
   /**
    * 每期上班天數 for this period (already scaled to its length): each person works exactly this many regular
    * (non-overtime-day) days less all their leave days (and 2 for 初一／初二). Hard: never more (the scheduler), and the checker reports
@@ -139,6 +143,8 @@ export type HardRule =
   | 'notSignedUp'
   /** More people on one late shift than the 晚班人數上限 (a day-level finding: staffId is empty). */
   | 'lateOverCap'
+  /** More people on a Saturday / Sunday shift than the 週末早／晚班人數上限 (day-level, staffId is empty). */
+  | 'weekendOverCap'
   /** More regular days than the person's 每期上班天數 target (reported on the day that goes over). */
   | 'periodDaysOver'
   /** Fewer regular days than the target (a person-level finding: dated the last day of the period). */

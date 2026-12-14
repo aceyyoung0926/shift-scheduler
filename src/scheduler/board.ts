@@ -39,9 +39,9 @@ export class Board {
     return this.on(date, shift).length;
   }
 
-  /** Is there still room under the 晚班人數上限 for one more person on this shift? (Early shifts have no total ceiling.) */
+  /** Is there still room under the 晚班人數上限 / 週末早／晚班人數上限 for one more person on this shift? */
   hasRoom(date: IsoDate, shift: ShiftCode): boolean {
-    return shift !== 'late' || this.total(date, shift) < this.state.lateCap;
+    return this.total(date, shift) < this.state.totalCap(date, shift);
   }
 
   add(a: Assignment): void {

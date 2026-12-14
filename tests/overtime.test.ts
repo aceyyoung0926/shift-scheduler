@@ -222,7 +222,7 @@ describe('scheduler input', () => {
 
 describe('晚班人數上限', () => {
   it('refuses a late sign-up that would exceed the ceiling (early is not affected)', () => {
-    const { signup } = setup('2026-12-08T09:00:00+08:00', { '晚班人數上限': '2' });
+    const { signup } = setup('2026-12-08T09:00:00+08:00', { '晚班人數上限': '2', '週末晚班人數上限': '2' });
     expect(code(signup('a1', NY1, 'late'))).toBe('OK');
     expect(code(signup('a2', NY1, 'late'))).toBe('OK');
     const res = signup('a3', NY1, 'late');
@@ -232,7 +232,7 @@ describe('晚班人數上限', () => {
   });
 
   it('counts people already on the roster that day', () => {
-    const { signup, repo } = setup('2026-12-08T09:00:00+08:00', { '晚班人數上限': '2' });
+    const { signup, repo } = setup('2026-12-08T09:00:00+08:00', { '晚班人數上限': '2', '週末晚班人數上限': '2' });
     repo.replacePeriodRoster('2027-01-11', [
       { periodId: '2027-01-11', date: NY1, shift: 'late', staffId: 'p1', source: 'manual', modifiedAt: null, originalStaffId: null },
     ]);
@@ -258,5 +258,44 @@ describe('每期上班天數 does not limit 加班', () => {
     // … and the sign-up is accepted regardless.
     expect(code(signup('a1', NY1, 'early'))).toBe('OK');
     expect(code(signup('a1', NY2, 'early'))).toBe('OK');
+  });
+});
+
+describe('週末早／晚班人數上限', () => {
+  // NY1 / NY2 are a Saturday and a Sunday overtime day.
+  it('refuses an early sign-up over the weekend early cap, on Saturday and Sunday', () => {
+    const { signup } = setup('2026-12-08T09:00:00+08:00', { '週末早班人數上限': '2' });
+    expect(code(signup('a1', NY1, 'early'))).toBe('OK');
+    expect(code(signup('a2', NY1, 'early'))).toBe('OK');
+    const res = signup('a3', NY1, 'early');
+    expect(code(res)).toBe('FULL');
+    expect((res as { error: { message: string } }).error.message).toContain('週六早班已達人數上限 2 人');
+    expect(code(signup('a3', NY1, 'late'))).toBe('OK');
+    expect(code(signup('a1', NY2, 'early'))).toBe('OK');
+  });
+
+  it('refuses a late sign-up over the weekend late cap, which replaces the weekday 晚班人數上限', () => {
+    const { signup } = setup('2026-12-08T09:00:00+08:00', { '晚班人數上限': '4', '週末晚班人數上限': '2' });
+    for (const id of ['p1', 'a1']) expect(code(signup(id, NY1, 'late'))).toBe('OK');
+    const res = signup('a3', NY1, 'late');
+    expect(code(res)).toBe('FULL');
+    expect((res as { error: { message: string } }).error.message).toContain('週六晚班已達人數上限 2 人');
+  });
+
+  it('counts people already on the roster that weekend day', () => {
+    const { signup, repo } = setup('2026-12-08T09:00:00+08:00', { '週末早班人數上限': '2' });
+    repo.replacePeriodRoster('2027-01-11', [
+      { periodId: '2027-01-11', date: NY1, shift: 'early', staffId: 'p1', source: 'manual', modifiedAt: null, originalStaffId: null },
+    ]);
+    expect(code(signup('a1', NY1, 'early'))).toBe('OK');
+    expect(code(signup('a2', NY1, 'early'))).toBe('FULL');
+  });
+
+  it('buildSchedulerInput carries the weekend caps (bad value → default)', () => {
+    const p = { id: '2027-01-11', startDate: '2027-01-11', endDate: '2027-02-21', status: 'registering' as const };
+    const { deps } = setup('2026-12-08T09:00:00+08:00', { '週末早班人數上限': '5', '週末晚班人數上限': '2' });
+    expect(buildSchedulerInput(deps, p).rules).toMatchObject({ weekendEarlyCap: 5, weekendLateCap: 2 });
+    const bad = setup('2026-12-08T09:00:00+08:00', { '週末早班人數上限': '0', '週末晚班人數上限': 'x' });
+    expect(buildSchedulerInput(bad.deps, p).rules).toMatchObject({ weekendEarlyCap: 4, weekendLateCap: 3 });
   });
 });

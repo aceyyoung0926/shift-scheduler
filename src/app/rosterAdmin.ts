@@ -13,7 +13,7 @@ import { deliver, isDryRun, publishNotices } from './notify';
 import { activeOvertime } from './overtime';
 import type { AuditEntry, Deps } from './ports';
 import { loadRequirements } from './requirements';
-import { lateShiftCap, loadRules, periodDeductsDesignated, periodWorkDays, weekMinDays } from './rules';
+import { lateShiftCap, loadRules, periodDeductsDesignated, periodWorkDays, weekendShiftCaps, weekMinDays } from './rules';
 
 // The manager's roster flow: auto-schedule → preview → manual edits → publish.
 // A period's draft is simply its Roster rows while the period is not
@@ -128,6 +128,8 @@ export function buildSchedulerInput(deps: Deps, period: Period, seed = 1): Sched
       maxConsecutiveDays: rules.num('連續上班上限'),
       targetDaysPerWeek: rules.num('每週上班目標'),
       lateShiftCap: lateShiftCap(rules),
+      weekendEarlyCap: weekendShiftCaps(rules).early,
+      weekendLateCap: weekendShiftCaps(rules).late,
       periodDays: periodWorkDays(rules, dayCount(period)),
       periodDeductDesignated: periodDeductsDesignated(rules),
       minDaysPerWeek: weekMinDays(rules),

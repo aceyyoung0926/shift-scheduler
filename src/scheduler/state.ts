@@ -1,7 +1,7 @@
 import { addDays, datesFrom, mondayOf } from '../domain/dates';
 import type { IsoDate, LeaveStatus, LeaveType, Role, ShiftCode, SpecialDay, Staff } from '../domain/types';
 import { isChuer, isChuyi } from '../domain/annualSeason';
-import { needOn, type SlotNeed } from './days';
+import { needOn, totalCapOn, type SlotNeed } from './days';
 import type { Assignment, HardRule, SchedulerInput } from './types';
 
 export { dayTypeOf } from './days';
@@ -78,6 +78,12 @@ export class RosterState {
   /** 晚班人數上限 (Infinity when the input sets none). */
   get lateCap(): number {
     return this.input.rules.lateShiftCap ?? Infinity;
+  }
+
+  /** Most people on one shift of one day: the weekend caps on Saturday / Sunday, the 晚班人數上限 on a weekday late shift (Infinity = none). */
+  totalCap(date: IsoDate, shift: ShiftCode): number {
+    const r = this.input.rules;
+    return totalCapOn({ late: r.lateShiftCap, weekendEarly: r.weekendEarlyCap, weekendLate: r.weekendLateCap }, date, shift) ?? Infinity;
   }
 
   /** Did the person sign up for either shift of this overtime day? */

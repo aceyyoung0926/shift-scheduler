@@ -247,15 +247,40 @@ describe('manual edits', () => {
     expect(again.warnings.map((w) => w.rule)).not.toContain('lateOverCap');
   });
 
+  it('warns (red, not blocking) when a manual add pushes a weekend early shift over the 週末早班人數上限; weekdays are unaffected', () => {
+    const { deps, repo } = setup({ rules: { '週末早班人數上限': '2' } });
+    const draft = autoSchedule(deps, manager, undefined, FAST);
+    const weekend = (d: string) => [0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay());
+    expect(draft.violations.filter((v) => v.rule === 'weekendOverCap')).toEqual([]);
+    for (const d of draft.grid.dates) {
+      if (weekend(d.date)) expect(repo.listRoster(d.date, d.date).filter((e) => e.shift === 'early').length).toBeLessThanOrEqual(2);
+    }
+    // A weekend day whose early shift is full (2 people) and a free person to add.
+    const free = (d: string) => STAFF.find((s) => s.role === 'assistant' && !repo.listRoster(d, d).some((e) => e.staffId === s.id));
+    const day = draft.grid.dates.map((d) => d.date).find((d) => weekend(d) && repo.listRoster(d, d).filter((e) => e.shift === 'early').length === 2 && free(d))!;
+    const extra = free(day)!;
+    const res = editRoster(deps, manager, { date: day, shift: 'early', to: extra.id });
+    const w = res.warnings.find((x) => x.rule === 'weekendOverCap')!;
+    expect(w.message).toMatch(/早班超過 2 人（現在 3 人）$/);
+    expect(res.draft.violations.map((v) => v.rule)).toContain('weekendOverCap');
+    expect(repo.listRoster(day, day).some((e) => e.staffId === extra.id && e.shift === 'early')).toBe(true);
+    // A weekday early shift can carry the same extra person without any cap warning.
+    const wk = draft.grid.dates.map((d) => d.date).find((d) => !weekend(d) && free(d))!;
+    const wres = editRoster(deps, manager, { date: wk, shift: 'early', to: free(wk)!.id });
+    expect(wres.warnings.map((x) => x.rule)).not.toContain('weekendOverCap');
+  });
+
   it('auto-schedule never exceeds the ceiling and the grid sends it for the 人數 row', () => {
-    const { deps, repo } = setup({ rules: { '晚班人數上限': '2' } });
+    const { deps, repo } = setup({ rules: { '晚班人數上限': '2', '週末晚班人數上限': '2' } });
     const draft = autoSchedule(deps, manager, undefined, FAST);
     for (const d of draft.grid.dates) {
       expect(repo.listRoster(d.date, d.date).filter((e) => e.shift === 'late').length).toBeLessThanOrEqual(2);
     }
     const late = draft.grid.shifts.find((s) => s.shift === 'late')!;
     expect(late.maxs!.every((m) => m.total === 2)).toBe(true);
-    expect(draft.grid.shifts.find((s) => s.shift === 'early')!.maxs!.every((m) => m.total === undefined)).toBe(true);
+    // Early shift: only Saturday / Sunday carry a total (the 週末早班人數上限, default 4).
+    const early = draft.grid.shifts.find((s) => s.shift === 'early')!;
+    draft.grid.dates.forEach((d, i) => expect(early.maxs![i].total).toBe(d.weekday >= 5 ? 4 : undefined));
   });
 
   it('removing someone below the minimum shows a gap', () => {

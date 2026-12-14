@@ -344,4 +344,7 @@
 - Scheduler: hard ceiling (`periodDaysOver` blocker in RosterState), top-up pass (`topUpPeriodDays`), new top score term `totalDeviation` and `weekOutOfBand` (after missingTotal); relocate / top-up moves in improve. Checker: `periodDaysOver` (day that goes over), `periodDaysUnder` (person-level, last day), `weekDaysUnder`. Stats: 正規／目標 + 請假 columns (screen, print, PNG). Demo 3 seeds (12 people, 6 leave each, 年假 for two, 2 加班 on 初一): every person exactly on target, max/min deviation 0, gaps 1/5/1 (the random leave days clash on pharmacists).
 - Deploy: GAS (`npm run deploy:gas`) + merge for Pages; Rules rows `每期上班天數` / `每週上班下限` are created by setupSheets (code uses the defaults until then).
 
+## 2026-12-14 — 週末早／晚班人數上限
+- Branch `aceyyoung0926/weekend-shift-caps` (PR open, not deployed): hard caps 4 early / 3 late on Saturday and Sunday (Rules rows 週末早班人數上限 / 週末晚班人數上限). Scheduler, checker (`weekendOverCap`), manual-edit warning, staff overtime refusal, 預排休 warning and the red 人數 display all go through `totalCapOn`. 690 tests (new: tests/scheduler/weekendCap.test.ts, tests/weekendCapRules.test.ts, additions in overtime / rosterAdmin / countFlag).
+- Needs: run setupSheets (creates the two Rules rows) before/with `npm run deploy:gas`; merge for Pages.
 - 2026-12-14: 本期統計 now has separate 特休 and 年假 columns next to 請假 (on-screen table `web/src/stats.ts` and the 統計 PNG `buildStatsSheet`); no setupSheets needed, no server change. Branch `aceyyoung0926/own-pr-until-merge-2`.

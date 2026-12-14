@@ -53,8 +53,28 @@ export interface RoleCounts {
 export interface RoleCaps {
   pharmacist: number | null;
   assistant: number | null;
-  /** 晚班人數上限: most people of both roles together on this shift (late shift only; absent / null = none). */
+  /** 晚班人數上限 / 週末早／晚班人數上限: most people of both roles together on this shift (absent / null = none). */
   total?: number | null;
+}
+
+/** The total-people ceilings (Rules), as plain numbers. Weekend ones apply on calendar Saturday / Sunday only. */
+export interface TotalCaps {
+  late?: number | null;
+  weekendEarly?: number | null;
+  weekendLate?: number | null;
+}
+
+/**
+ * Most people (both roles, sign-ups included) on one shift of one day, or null for none. Calendar Saturday / Sunday
+ * use the weekend caps (the weekend late cap replaces the 晚班人數上限); every other day, special or not, only the
+ * late cap applies to the late shift.
+ */
+export function totalCapOn(caps: TotalCaps, date: IsoDate, shift: ShiftCode): number | null {
+  if (weekdayIndex(date) >= 5) {
+    const weekend = (shift === 'early' ? caps.weekendEarly : caps.weekendLate ?? caps.late) ?? null;
+    return weekend || null;
+  }
+  return (shift === 'late' ? caps.late : null) || null;
 }
 
 /** The ceiling of `needOn` as data that survives JSON: Infinity and the sign-up-only overtime day become null. */
@@ -63,14 +83,16 @@ export function capsOn(
   special: SpecialDay | undefined,
   date: IsoDate,
   shift: ShiftCode,
-  lateShiftCap?: number | null,
+  totalCaps?: number | TotalCaps | null,
 ): RoleCaps {
   const cap = (role: Role) => {
     const c = needOn(requirements, special, date, shift, role).cap;
     return special?.kind === 'overtime' || !Number.isFinite(c) ? null : c;
   };
   const roles = { pharmacist: cap('pharmacist'), assistant: cap('assistant') };
-  return shift === 'late' && lateShiftCap ? { ...roles, total: lateShiftCap } : roles;
+  const caps: TotalCaps = typeof totalCaps === 'number' ? { late: totalCaps } : totalCaps ?? {};
+  const total = totalCapOn(caps, date, shift);
+  return total ? { ...roles, total } : roles;
 }
 
 /**
