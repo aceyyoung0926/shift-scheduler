@@ -6,8 +6,8 @@ import type { PreLeaveCell, PreLeaveOvertime, PreLeaveView } from '../../src/app
 import type { ShiftCode } from '../../src/domain/types';
 import { LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, LEAVE_SHORT, UNAVAILABLE, leaveInk } from './leavePalette';
 import {
-  ACCENT, DAY_W, DEFAULT_ROW_H, HEAD_FILL, INK, MUTED, NAME_W, GAP, LEGEND_H, PAD, TITLE_H, WEEKEND_FILL,
-  dayHeaderCell, fonts, sum, wrapLegend, ymd,
+  DAY_W, DEFAULT_ROW_H, HEAD_FILL, INK, MUTED, NAME_W, GAP, LEGEND_H, PAD, TITLE_H, WEEKEND_FILL,
+  dateHeaderRows, sectionTitleRows, fonts, sum, wrapLegend, ymd,
   type PrintSheet, type SheetCell, type SheetOptions, type SheetRow, type SheetTable,
 } from './printSheet';
 import type { GridMode } from './preLeaveFace';
@@ -33,14 +33,13 @@ export function buildPreLeaveSheet(view: PreLeaveView, mode: GridMode, opts: Pic
   const rowH = opts.rowHeight ?? DEFAULT_ROW_H;
   const { bodyFont, smallFont } = fonts(rowH);
   const shifts: ShiftCode[] = mode === 'all' ? ['early', 'late'] : [mode];
-  const hasSpecial = dates.some((d) => d.special);
   const widths = [NAME_W, ...dates.map(() => DAY_W)];
   const gridWidth = sum(widths);
 
   const tables: SheetTable[] = shifts.map((shift) => {
     const rows: SheetRow[] = [
-      { height: 22, plain: true, cells: [{ text: shiftTitle(shift, undefined), span: dates.length + 1, color: ACCENT, bold: true, align: 'left', size: bodyFont }] },
-      { height: hasSpecial ? 40 : 30, cells: [{ text: '', fill: HEAD_FILL }, ...dates.map((_, i) => dayHeaderCell(dates, i, smallFont))] },
+      ...sectionTitleRows(shiftTitle(shift, undefined), dates.length + 1, bodyFont),
+      ...dateHeaderRows(dates, smallFont),
     ];
     view.people.forEach((p, k) => {
       rows.push({

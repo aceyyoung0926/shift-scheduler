@@ -10,6 +10,7 @@
 
 import type { GridCell, GridRow, PeriodGrid } from '../../src/app/getPeriodGrid';
 import type { ShiftCode, SpecialDayKind } from '../../src/domain/types';
+import { countFlag } from '../../src/scheduler/days';
 import { UNAVAILABLE, LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, type Hatch, type LeaveKey } from './leavePalette';
 
 export { LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, type Hatch, type LeaveKey } from './leavePalette';
@@ -21,7 +22,27 @@ export const MANUAL_RING = '#c0392b';
 /** Text colour of the short name, per shift (readable on white and in print). */
 export const SHIFT_INK: Record<ShiftCode, string> = { early: '#a35f00', late: '#3b4fb0' };
 
+/** Background / ink of an abnormal head count (print and image; the screen uses the .short class). */
+export const COUNT_ALERT = { fill: '#fde2df', color: '#c0392b' };
+
+/**
+ * The 人數 cell of one day: a normal day shows only the total ("4"); an abnormal day (see `countFlag`:
+ * below the minimum, no pharmacist, over the ceiling) shows the split "藥師+助理" ("1+3") and is flagged.
+ */
+export function countLabel(shift: PeriodGrid['shifts'][number], i: number): { text: string; flag: 'short' | 'over' | null } {
+  const c = shift.counts[i];
+  const flag = countFlag(c, shift.mins?.[i], shift.maxs?.[i]);
+  return { text: flag ? `${c.pharmacist}+${c.assistant}` : String(c.pharmacist + c.assistant), flag };
+}
+
 export const SPECIAL_TAG: Record<SpecialDayKind, string> = { holiday: '假', earlyOnly: '早', overtime: '加' };
+/** Label of a special day that fits one date column: 除夕 / 初一 … from its note, else the one-character tag (假 / 早 / 加). */
+export function specialMark(sp: { kind: SpecialDayKind; note: string }): string {
+  const name = sp.note.trim().replace(/^春節/, '');
+  if (/^(除夕|初[一二三四五六七八九十])$/.test(name)) return name;
+  return SPECIAL_TAG[sp.kind];
+}
+
 export const SPECIAL_TITLE: Record<SpecialDayKind, string> = { holiday: '國定假日', earlyOnly: '只開早班', overtime: '加班日' };
 
 /** The one-character form of a name: the Staff sheet's 單字代稱, else the first character of the name. */
@@ -68,8 +89,10 @@ export function legendItems(grid: PeriodGrid, opts: { showManual: boolean }): Le
   if (opts.showManual && cells.some((c) => c.kind === 'on' && !c.makeup && c.manual)) {
     items.push({ label: '手動調整', swatch: { ring: MANUAL_RING, char: '字' } });
   }
-  items.push({ label: '人數＝藥師+助理' });
-  if (opts.showManual && grid.shifts.some((s) => s.mins)) items.push({ label: '紅字人數＝低於最少' });
+  items.push({ label: '人數：正常顯示總數，異常顯示 藥師+助理' });
+  if (grid.shifts.some((s) => s.counts.some((_, i) => countLabel(s, i).flag))) {
+    items.push({ label: '人數異常（低於最少、超過上限、無藥師）', swatch: { fill: COUNT_ALERT.fill, char: '1+3' } });
+  }
   const kinds = new Set(grid.dates.flatMap((d) => (d.special ? [d.special.kind] : [])));
   for (const k of ['holiday', 'earlyOnly', 'overtime'] as const) {
     if (kinds.has(k)) items.push({ label: `${SPECIAL_TAG[k]}＝${SPECIAL_TITLE[k]}` });

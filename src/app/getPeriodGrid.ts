@@ -8,7 +8,7 @@ import { cutoffsFor } from './visibility';
 import { computePeriodStats, type PeriodStats } from './periodStats';
 import { loadRequirements } from './requirements';
 import { loadRules } from './rules';
-import { needOn } from '../scheduler/days';
+import { capsOn, needOn, type RoleCaps } from '../scheduler/days';
 
 export type GridCell =
   /**
@@ -38,6 +38,8 @@ export interface ShiftGrid {
   counts: { pharmacist: number; assistant: number }[];
   /** Minimum headcount per date (manager only), to mark gaps. */
   mins: { pharmacist: number; assistant: number }[] | null;
+  /** Ceiling per date (manager only; null entries = no ceiling). Absent in grids cached before it existed. */
+  maxs?: RoleCaps[] | null;
   /** "HH:MM–HH:MM" of every time group on this table, default group first. */
   times: string[];
 }
@@ -183,10 +185,11 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
           };
         })
       : null;
+    const maxs = requirements ? dates.map((d) => capsOn(requirements, specials.get(d), d, shift)) : null;
     const fallback = range('', shift);
     const used = new Set(people.map((p) => range(p.timeGroup, shift)));
     const times = used.size ? [...used].sort((a, b) => Number(b === fallback) - Number(a === fallback)) : [fallback];
-    return { shift, rows, counts, mins, times };
+    return { shift, rows, counts, mins, maxs, times };
   });
 
   const listed = new Set(shifts.flatMap((s) => s.rows.map((r) => r.staffId)));

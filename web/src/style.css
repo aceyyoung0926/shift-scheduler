@@ -175,7 +175,9 @@ body.wide #app { max-width: none; padding-bottom: 24px; }
   text-align: left;
   background: var(--card);
 }
-.grid .section .name { padding-top: 12px; font-size: 0.9rem; color: var(--accent); }
+.grid .section .name { padding-top: 12px; padding-bottom: 6px; font-size: 0.9rem; color: var(--accent); }
+.grid tr.hd .name { font-size: 0.72rem; font-weight: 400; color: var(--muted); }
+.grid tr.hd-sp th { height: 20px; }
 .grid .we { background: rgb(192 57 43 / 0.07); }
 /* Weekend marker on a date header whose fill is the month colour: a red strip along the bottom, so the ink stays exact. */
 .grid th.we, .pl-wday.we { background-image: linear-gradient(#c0392b, #c0392b); background-size: 100% 3px; background-position: bottom; background-repeat: no-repeat; }
@@ -430,7 +432,7 @@ button.banner.confirming { background: var(--late); }
 .panel h3 { font-size: 0.95rem; margin: 12px 0 4px; }
 
 /* special-day tags in the grid header */
-.grid th .sp { display: inline-block; font-size: 0.65rem; padding: 0 3px; border-radius: 4px; color: #fff; background: #c0392b; }
+.grid th .sp { display: inline-block; font-size: 0.65rem; line-height: 1.3; padding: 0 3px; border-radius: 4px; color: #fff; background: #c0392b; }
 .grid th .sp-overtime { background: #8e44ad; }
 .grid th .sp-earlyOnly { background: var(--early); }
 

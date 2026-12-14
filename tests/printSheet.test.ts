@@ -5,7 +5,7 @@ import { getPeriodGrid } from '../src/app/getPeriodGrid';
 import type { Deps } from '../src/app/ports';
 import type { LeaveRequest, LeaveType, Staff } from '../src/domain/types';
 import { buildRosterSheet, buildStatsSheet, fitOnPage, rowHeightForPage, wrapLegend, type PrintSheet, type SheetTable } from '../web/src/printSheet';
-import { LEAVE_FILL, LEAVE_HATCH, UNAVAILABLE } from '../web/src/rosterCell';
+import { COUNT_ALERT, LEAVE_FILL, LEAVE_HATCH, UNAVAILABLE } from '../web/src/rosterCell';
 
 const person = (id: string, name: string, shortName: string, role: Staff['role'], allowed: Staff['allowedShifts'] = ['early', 'late']): Staff => ({
   id, name, shortName, role, allowedShifts: allowed, email: `${id}@example.com`, startDate: null, endDate: null,
@@ -110,17 +110,77 @@ describe('buildRosterSheet', () => {
     expect(labels).not.toContain('手動調整'); // the posted paper has no manager marks
   });
 
-  it('labels the header with month on the first day and on the 1st, the weekday, and special-day tags', () => {
-    const header = sheet().tables[0].rows[1].cells.slice(1).map((c) => c.text.split('\n'));
-    expect(header[0]).toEqual(['1/11', '一', '']);
-    expect(header[1][0]).toBe('12');
-    expect(header[21]).toEqual(['2/1', '一', '']);
-    expect(header[26]).toEqual(['6', '六', '加']);
+  // rows: 0 section title, 1 spacer, 2 日期, 3 週, 4 特殊日 (only with special days), then people.
+  const col = (t: SheetTable, r: number) => t.rows[r].cells.slice(1).map((c) => c.text);
+
+  it('gives the date, the weekday and the special-day mark a row each (never stacked in one cell)', () => {
+    const early = sheet().tables[0];
+    expect(early.rows[0].plain).toBe(true); // title band
+    expect(early.rows[1].plain).toBe(true); // spacer between title and header
+    expect(early.rows[0].cells[0].text).toContain('早班');
+    expect(early.rows[2].cells[0].text).toBe('日期');
+    expect(early.rows[3].cells[0].text).toBe('週');
+    expect(early.rows[4].cells[0].text).toBe('特殊日');
+    const dates = col(early, 2);
+    const wdays = col(early, 3);
+    const marks = col(early, 4);
+    expect(dates[0]).toBe('1/11');
+    expect(dates[1]).toBe('12');
+    expect(dates[21]).toBe('2/1');
+    expect(wdays.slice(0, 7)).toEqual(['一', '二', '三', '四', '五', '六', '日']);
+    expect(dates.every((t) => !t.includes('\n'))).toBe(true);
+    expect(marks[26]).toBe('初一'); // 2027-02-06, note 初一
+    expect(marks[0]).toBe('');
+    // weekend strip on the 週 row, month colour on both rows
+    expect(early.rows[3].cells[6].underline).toBeTruthy();
+    expect(early.rows[3].cells[1].underline).toBeUndefined();
+    expect(early.rows[2].cells[1].fill).toBe(early.rows[3].cells[1].fill);
   });
 
-  it('ends each shift table with the head count', () => {
+  it('has no 特殊日 row when the period has no special days', () => {
+    const grid = gridOf();
+    grid.dates.forEach((d) => { d.special = null; });
+    const early = buildRosterSheet(grid, { draft: false, printedAt: '' }).tables[0];
+    expect(early.rows.map((r) => r.cells[0].text)).not.toContain('特殊日');
+    expect(early.rows[4].cells[0].text).toBe('王小明');
+  });
+
+  it('shows only the total on a normal day and the 藥師+助理 split, highlighted, on an abnormal one', () => {
+    const grid = gridOf();
+    const e = grid.shifts[0];
+    e.mins = e.counts.map(() => ({ pharmacist: 1, assistant: 1 }));
+    e.maxs = e.counts.map(() => ({ pharmacist: null, assistant: null }));
+    e.counts[0] = { pharmacist: 1, assistant: 3 }; // normal: 4
+    e.counts[1] = { pharmacist: 0, assistant: 4 }; // no pharmacist: 0+4
+    e.counts[2] = { pharmacist: 2, assistant: 0 }; // short of assistants
+    const row = rowNamed(buildRosterSheet(grid, { draft: false, printedAt: '' }).tables[0], '人數');
+    expect(row.cells[1]).toMatchObject({ text: '4' });
+    expect(row.cells[1].fill).not.toBe(COUNT_ALERT.fill);
+    expect(row.cells[2]).toMatchObject({ text: '0+4', fill: COUNT_ALERT.fill, color: COUNT_ALERT.color, bold: true });
+    expect(row.cells[3]).toMatchObject({ text: '2+0', fill: COUNT_ALERT.fill });
+  });
+
+  it('flags a day over its ceiling (除夕 late shift, holiday above its minimum) but not an overtime day', () => {
+    const grid = gridOf();
+    const late = grid.shifts[1];
+    late.mins = late.counts.map(() => ({ pharmacist: 0, assistant: 0 }));
+    late.maxs = late.counts.map(() => ({ pharmacist: null, assistant: null }));
+    late.maxs[0] = { pharmacist: 0, assistant: 0 }; // earlyOnly: no late shift
+    late.counts[0] = { pharmacist: 0, assistant: 1 };
+    late.counts[1] = { pharmacist: 1, assistant: 1 }; // no ceiling: normal
+    const row = rowNamed(buildRosterSheet(grid, { draft: false, printedAt: '' }).tables[1], '人數');
+    expect(row.cells[1]).toMatchObject({ text: '0+1', fill: COUNT_ALERT.fill });
+    expect(row.cells[2]).toMatchObject({ text: '2' });
+  });
+
+  it('always writes the 人數 legend note', () => {
+    expect(sheet().legend.flat().map((i) => i.label)).toContain('人數：正常顯示總數，異常顯示 藥師+助理');
+  });
+
+  it('ends each shift table with the head count (a total on a normal day)', () => {
     const [early] = sheet().tables;
-    expect(texts(early, '人數')[0]).toBe('1+1');
+    expect(texts(early, '人數')).toHaveLength(42);
+    expect(texts(early, '人數').every((t) => /^\d+(\+\d+)?$/.test(t))).toBe(true);
   });
 
   it('stretches the rows to fill the page for print, within limits', () => {
