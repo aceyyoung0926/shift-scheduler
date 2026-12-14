@@ -122,6 +122,14 @@ export function annualFillDialogHtml(rows: { staffId: string; name: string; toFi
     </div></div>`;
 }
 
+/** The 預排休 button: the first button of a 主管 / 店長 page's title bar (it opens the 預排休 page). '' when the page cannot open it. */
+export const preLeaveToolHtml = (available: boolean): string =>
+  available ? '<button type="button" class="tool tool-act" data-open-pre-leave title="開啟預排休">預排休</button>' : '';
+
+/** A title-bar group holding only the 預排休 button (pages without 列印 / 下載圖片, e.g. 休假管理). '' when unavailable. */
+export const preLeaveToolsHtml = (available: boolean): string =>
+  available ? `<div class="roster-tools" role="group" aria-label="預排休">${preLeaveToolHtml(true)}</div>` : '';
+
 /** The buttons, to put inside a page's sticky <header>. `lead` = extra buttons placed left of 列印. */
 export const rosterToolsHtml = (enabled = true, lead = ''): string => {
   const off = enabled ? '' : ' disabled title="這一期還沒有班表"';

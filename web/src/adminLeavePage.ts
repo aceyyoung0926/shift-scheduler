@@ -4,6 +4,7 @@ import { weekdayIndex } from '../../src/domain/dates';
 import type { LeaveStatus, LeaveType } from '../../src/domain/types';
 
 import { LEAVE_NAME } from './leavePalette';
+import { preLeaveToolsHtml } from './rosterTools';
 import { toTop, userBadge } from './ui';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
@@ -138,8 +139,9 @@ export function showAdminLeavePage(
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>休假管理</h1><small>${mmdd(w.startDate)} – ${mmdd(w.endDate)}</small></div>
+        ${preLeaveToolsHtml(!!onOpenPreLeave)}
         ${userBadge()}</header>
-      <section class="panel"><p class="notice">${state}</p>${onOpenPreLeave ? '<button class="primary small" data-open-pre-leave>預排休</button>' : ''}${readOnly ? '<p class="fine">主管檢視模式：只能查看，不能修改。</p>' : ''}</section>
+      <section class="panel"><p class="notice">${state}</p>${readOnly ? '<p class="fine">主管檢視模式：只能查看，不能修改。</p>' : ''}</section>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       <section class="panel"><h2>待核准（${view.pending.length}）</h2>${pending}</section>
       <section class="panel"><h2>尚未登記（${view.notRegistered.length}）</h2>

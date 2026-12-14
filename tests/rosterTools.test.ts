@@ -5,7 +5,7 @@ import { LEAVE_FILL, LEAVE_HATCH, UNAVAILABLE } from '../web/src/leavePalette';
 import { COUNT_ALERT } from '../web/src/rosterCell';
 import { buildPreLeaveSheet, preLeaveRows } from '../web/src/preLeaveSheet';
 import { rowHeightFor } from '../web/src/printSheet';
-import { annualFillDialogHtml, clampFillDays, defaultFillDays, gridForMode, gridSource, preLeaveSource, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, taipeiStamp, type ScheduleActions } from '../web/src/rosterTools';
+import { annualFillDialogHtml, clampFillDays, defaultFillDays, gridForMode, gridSource, preLeaveSource, preLeaveToolHtml, preLeaveToolsHtml, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, taipeiStamp, type ScheduleActions } from '../web/src/rosterTools';
 
 const dates = ['2027-01-11', '2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15', '2027-01-16', '2027-01-17'].map((date, i) => ({
   date,
@@ -65,6 +65,23 @@ describe('title-bar tools', () => {
     expect(html).toContain('data-print="A3"');
     expect(html).toContain('data-png');
     expect(html).toContain('下載圖片');
+  });
+});
+
+describe('預排休 title-bar button', () => {
+  it('is a data-open-pre-leave button, absent when the page cannot open 預排休', () => {
+    expect(preLeaveToolHtml(true)).toContain('data-open-pre-leave');
+    expect(preLeaveToolHtml(false)).toBe('');
+    expect(preLeaveToolsHtml(true)).toContain('class="roster-tools"');
+    expect(preLeaveToolsHtml(false)).toBe('');
+  });
+
+  it('leads the 排班 toolbar, left of 自動排班 and 列印', () => {
+    const a = { canSchedule: true, published: false, hasRoster: true, busy: false, confirming: null, gaps: 0, violations: 0 } as const;
+    const html = rosterToolsHtml(true, preLeaveToolHtml(true) + scheduleActionsHtml(a));
+    expect(html.indexOf('data-open-pre-leave')).toBeGreaterThan(-1);
+    expect(html.indexOf('data-open-pre-leave')).toBeLessThan(html.indexOf('data-auto'));
+    expect(html.indexOf('data-auto')).toBeLessThan(html.indexOf('data-print="A4"'));
   });
 });
 

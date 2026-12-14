@@ -17,6 +17,10 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (預排休 按鈕移到標題列)
+- Branch `aceyyoung0926/pre-leave-title-bar` (PR open, web only, not deployed). Owner: 「主管頁面把預排休也整合進標題」. The 預排休 page itself already had 列印 A4/A3 / 下載圖片 in the title bar and has no other page-level buttons (only ◀ ▶ period nav and the 早/晚/全部 switch, both already in header/panel), so nothing to move there. What was still in the body: the 「預排休」 entry button on the 排班 page (now first button of the title-bar toolbar, left of 自動排班; `preLeaveToolHtml`) and on the 休假管理 page (now a one-button toolbar in its title bar; `preLeaveToolsHtml`). Both in rosterTools.ts, tested in rosterTools.test.ts.
+- NOT changed, for the owner to decide: the home screen 「預排休」 panel (main.ts `preLeaveShortcutHtml`, plus footer button); in-body actions on 出勤 (代填申請, 批次核准), 年度統計 (CSV downloads), 休假管理 (核准/退回/代登記), 主管不在 (新增/儲存). These are form actions or per-row actions, not page-level roster tools, so I left them.
+
 ## 2026-12-14 (年假重做：年假季、年假區、補排年假)
 - Branch `aceyyoung0926/annual-leave-season` (PR open, not deployed). Replaces #96: 自動排班 no longer places 年假; 年假季 = 初一 ± N weeks (Rules `年假季：初一前／後幾週`, 6/6); 年度統計 → 請假 tab has a 「年假」 section (剩餘 / 已預排 / 本季保留 / 待補, 主管 edits); 排班 title bar has 「補排年假」 (主管, draft only) with a popup; 每期上班天數 target = 30 − every leave day − 2 for 初一/初二 (Rules `每期上班天數：扣指定休假`, default 否 = #98 reading, 是 deducts 指定休假 too). See DECISIONS. To go live: run setupSheets FIRST (AnnualQuota gets the 本季保留 column, Rules get 3 rows: 年假季：初一前幾週 / 初一後幾週 / 每期上班天數：扣指定休假), then `npm run deploy:gas` + Pages deploy. The old Rules row 預設剩餘年假天數 and old #96 AnnualQuota rows are ignored (not deleted). Not looked at in a real browser.
 ## 2026-12-14 (主管：自動排班 / 發佈 移到標題列)
