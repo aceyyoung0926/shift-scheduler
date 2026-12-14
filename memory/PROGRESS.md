@@ -18,6 +18,8 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-15 (移除舊「打卡手機」發核准碼頁)
+- Branch `aceyyoung0926/remove-binding-code-page` (PR open, not deployed): removed the 打卡手機 page, its menu entry, actions phoneBindings / issueBindingCode / decidePhoneBinding, the BindingCodes + PhoneBindings tab definitions and repo methods, Rules 綁定碼有效（分鐘）, RandomSource / sha256 (only used for codes), demo seed phones, their tests. Kept untouched: 手機核准 page, banner (`bindingApproval`), BindingRequests / BindingDecisions / BoundDevices / DeviceRevocations. Checked punch-clock docs + code: nothing there uses BindingCodes or PhoneBindings (its binding_codes table is dropped in v8). To go live: `npm run deploy:gas` + Pages deploy; setupSheets no longer creates the two tabs. Owner may delete the BindingCodes / PhoneBindings tabs and the Rules row 綁定碼有效（分鐘） by hand (data was not touched).
 ## 2026-12-15 (排班格拖曳換班)
 - Branch `aceyyoung0926/own-pr-until-ready-3` (PR open, web only, not deployed): drag a worked cell to the same person's free day on the 排班 grid (see DECISIONS 「drag-and-drop shift move」). Not tried in a real browser / phone yet. To go live: Pages deploy only.
 ## 2026-12-14 (變身 / 還原 按鈕，取代連按 10 次)
@@ -111,7 +113,7 @@
 ## 2026-12-14 (手機核准 for punch-clock#40)
 - Branch `phone-approval`: manager-side 手機核准 page (`web/src/bindingApprovalPage.ts`, `src/app/bindingApproval.ts`), tabs BindingRequests (IMPORTRANGE, read only) / BindingDecisions (append only), Rules 手機核准人 + 主管打卡 id, `Viewer.approverId`, pinned banner kind `approval`. Contract in `docs/binding-approval.md`. 387 tests; demo seed has 4 requests (demo accounts: 店長 and 主管 see different buttons).
 - To go live: merge, `npm run deploy:gas`, setupSheets (creates both tabs + 2 Rules rows), fill the two Rules, put the two IMPORTRANGE formulas (A2 of each side) and click Allow access. Not run against a real Sheet or the real host: unverified end to end (IMPORTRANGE latency, host applying the rows).
-- The older codes flow (#42, PhoneBindings) is retired by punch-clock#35; removing it here is a separate cleanup.
+- The older codes flow (#42, PhoneBindings) was retired by punch-clock#35 and removed here on 2026-12-15 (see below).
 
 ## 2026-12-12 (#42: 打卡手機 binding codes and approvals)
 - Branch `phone-binding`: `src/app/phoneBinding.ts` (issueBindingCode, getPhoneBindings, decidePhoneBinding), new tabs BindingCodes / PhoneBindings (contract in `docs/phone-binding.md`), Rules 綁定碼有效（分鐘） = 60. PWA: 管理功能 button 打卡手機 (店長 and 主管) → `web/src/phoneBindingPage.ts`; demo seed has 3 requests. 368 tests with #62; demo checked as 店長 (issue, approve).

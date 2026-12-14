@@ -8,7 +8,6 @@ import type {
   NoticeRecord,
   PhotoStore,
   QueuedMail,
-  RandomSource,
   Repository,
   RequirementRow,
   SessionClaims,
@@ -23,12 +22,10 @@ import type {
   LeavePayrollRow,
   OwnerAway,
   AnnualQuota,
-  PhoneBinding,
   BindingRequest,
   BindingDecision,
   BoundDevice,
   DeviceRevocation,
-  BindingCode,
   LeaveRequest,
   OvertimeSignup,
   Period,
@@ -57,8 +54,6 @@ export interface MemoryData {
   leavePayroll?: LeavePayrollRow[];
   ownerAway?: OwnerAway[];
   annualQuota?: AnnualQuota[];
-  bindingCodes?: BindingCode[];
-  phoneBindings?: PhoneBinding[];
   bindingRequests?: BindingRequest[];
   bindingDecisions?: BindingDecision[];
   boundDevices?: BoundDevice[];
@@ -160,27 +155,6 @@ export class InMemoryRepository implements Repository {
 
   replaceOwnerAway(items: OwnerAway[]): void {
     this.data.ownerAway = items.map((a) => ({ ...a }));
-  }
-
-  listBindingCodes(): BindingCode[] {
-    return (this.data.bindingCodes ?? []).map((c) => ({ ...c }));
-  }
-
-  replaceBindingCodes(codes: BindingCode[]): void {
-    this.data.bindingCodes = codes.map((c) => ({ ...c }));
-  }
-
-  listPhoneBindings(): PhoneBinding[] {
-    return (this.data.phoneBindings ?? []).map((p) => ({ ...p }));
-  }
-
-  updatePhoneBindings(items: PhoneBinding[]): void {
-    const key = (p: PhoneBinding) => `${p.deviceId}\u0000${p.requestedAt}`;
-    const byKey = new Map(items.map((p) => [key(p), p]));
-    this.data.phoneBindings = (this.data.phoneBindings ?? []).map((p) => {
-      const d = byKey.get(key(p));
-      return d ? { ...p, status: d.status, decidedBy: d.decidedBy, decidedAt: d.decidedAt } : { ...p };
-    });
   }
 
   listBindingRequests(): BindingRequest[] {
@@ -307,13 +281,6 @@ export class InMemoryRepository implements Repository {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Controllable clock. `now` starts at noon Taipei time on `today`. */
-/** Random bytes from the platform's crypto (browser demo, Node). */
-export class CryptoRandom implements RandomSource {
-  bytes(n: number): number[] {
-    return Array.from(globalThis.crypto.getRandomValues(new Uint8Array(n)));
-  }
-}
-
 export class FixedClock implements Clock {
   private ms: number;
 

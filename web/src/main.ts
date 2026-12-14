@@ -29,7 +29,6 @@ import {
   adminRosterApi,
   timeBankApi,
   ownerAwayApi,
-  phoneBindingApi,
   bindingApprovalApi,
   isDemo,
   isOffline,
@@ -61,7 +60,6 @@ import { showActAsPage } from './actAsPage';
 import { showAppearancePage } from './appearancePage';
 import { syncAppearance } from './appearanceStore';
 import { showBindingApprovalPage } from './bindingApprovalPage';
-import { showPhoneBindingPage } from './phoneBindingPage';
 import { showAdminLeaveFormPage, showLeaveFormPage } from './leaveFormPage';
 import { installPullToRefresh } from './pullRefresh';
 import { installToolsMenu, setNavProvider } from './toolsMenu';
@@ -582,7 +580,7 @@ const OFFLINE_PAGE_NOTE = '離線中：休假登記、加班報名、請假單�
 /** Pages that need the network to open (the same set the old bottom row refused while offline). */
 const ONLINE_ONLY: ReadonlySet<NavKey> = new Set<NavKey>([
   'leave', 'admin-leave', 'pre-leave', 'admin-roster', 'import', 'attendance', 'admin-attendance', 'time-bank',
-  'leave-forms', 'admin-leave-forms', 'owner-away', 'phone-binding', 'binding-approval',
+  'leave-forms', 'admin-leave-forms', 'owner-away', 'binding-approval',
 ]);
 
 setNavProvider(() => (session ? navSectionHtml(navItems(session.viewer, isWide()), importing ? pageKey : 'home') : ''));
@@ -615,7 +613,6 @@ function openPage(key: NavKey, s: Session): void {
       return openSubPage((done) => showTimeBankPage(app, timeBankApi(s), s.viewer.isAdmin ? 'manager' : 'mine', done).refresh, key);
     case 'owner-away': return openSubPage((done) => showOwnerAwayPage(app, ownerAwayApi(s), done).refresh, key);
     case 'appearance': return openSubPage((done) => showAppearancePage(app, appearanceApi(s), done).refresh, key);
-    case 'phone-binding': return openSubPage((done) => showPhoneBindingPage(app, phoneBindingApi(s), done).refresh, key);
     case 'binding-approval': return openSubPage((done) => showBindingApprovalPage(app, bindingApprovalApi(s), done).refresh, key);
     case 'stats': return openSubPage((done) => showStatsPage(app, statsLoader(s), done).refresh, key);
     case 'year-stats':

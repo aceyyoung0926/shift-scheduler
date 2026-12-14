@@ -1,5 +1,4 @@
 import {
-  CryptoRandom,
   FakeIdentityVerifier,
   FixedClock,
   InMemoryRepository,
@@ -28,7 +27,6 @@ import type { AppearanceView } from '../../src/app/appearance';
 import type { AppearancePatch } from '../../src/domain/appearance';
 import type { OwnerAwayInput, OwnerAwayView } from '../../src/app/ownerAway';
 import type { BindingApprovalView, BoundDevicesView } from '../../src/app/bindingApproval';
-import type { BindingCodeIssued, PhoneBindingView } from '../../src/app/phoneBinding';
 import type { AttendanceFields } from './attendancePage';
 import type { CancelResult, LeaveDay, LeaveFormAdminView, LeaveFormView } from '../../src/app/leaveForms';
 import type { LeaveForm } from '../../src/domain/types';
@@ -180,7 +178,6 @@ async function call<T>(req: ApiRequest): Promise<T> {
       mailer: new RecordingMailer(),
       appUrl: location.href,
       photos: new MemoryPhotoStore(),
-      random: new CryptoRandom(),
     };
     res = handleRequest(demoDeps, req);
   } else {
@@ -329,13 +326,6 @@ export const ownerAwayApi = (session: Session) => ({
   list: () => call<OwnerAwayView>({ action: 'ownerAway', token: session.token }),
   save: (p: OwnerAwayInput) => call<OwnerAwayView>({ action: 'saveOwnerAway', token: session.token, ...p }),
   remove: (id: string) => call<OwnerAwayView>({ action: 'deleteOwnerAway', token: session.token, id }),
-});
-
-export const phoneBindingApi = (session: Session) => ({
-  list: () => call<PhoneBindingView>({ action: 'phoneBindings', token: session.token }),
-  issue: (staffId: string) => call<BindingCodeIssued>({ action: 'issueBindingCode', token: session.token, staffId }),
-  decide: (deviceId: string, requestedAt: string, decision: 'approve' | 'reject') =>
-    call<PhoneBindingView>({ action: 'decidePhoneBinding', token: session.token, deviceId, requestedAt, decision }),
 });
 
 export const bindingApprovalApi = (session: Session) => ({
