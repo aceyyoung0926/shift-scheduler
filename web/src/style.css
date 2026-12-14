@@ -136,8 +136,6 @@ button { font: inherit; cursor: pointer; }
   font-size: 1rem;
   font-weight: 600;
 }
-footer { margin: 24px 12px; text-align: center; font-size: 0.85rem; color: var(--muted); }
-footer .link { color: inherit; }
 
 /* ---- six-week grid (wide screens) ---- */
 body.wide #app { max-width: none; padding-bottom: 24px; }
@@ -209,7 +207,6 @@ body.wide #app { max-width: none; padding-bottom: 24px; }
 .nav-space { width: 44px; }
 
 /* ---- leave registration ---- */
-footer { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .primary.small { min-width: 160px; padding: 10px 16px; }
 .primary.danger { background: #c0392b; }
 .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
@@ -410,7 +407,7 @@ body.subpage.roster #app { max-width: none; }
  */
 .nav, .primary, .link, .chip, button.banner { color: #fff; }
 .link { padding: 4px 12px; border-radius: 999px; background: #6b7580; text-decoration: none; font-size: 0.85rem; }
-header .link, footer .link { color: #fff; opacity: 1; }
+header .link { color: #fff; opacity: 1; }
 header .link { background: rgb(255 255 255 / 0.22); }
 .chip { background: #6b7580; border-color: #6b7580; }
 .chip.on { color: #fff; }
@@ -440,7 +437,7 @@ button.banner.confirming { background: var(--late); }
 .sync { margin: 6px 12px 0; font-size: 0.78rem; color: var(--muted); text-align: center; }
 .sync.off { color: #b4461e; font-weight: 600; }
 .offline-note { margin: 6px 12px 0; padding: 8px 12px; border-radius: 10px; background: #b4461e; color: #fff; font-size: 0.9rem; text-align: center; }
-body.offline footer .primary { opacity: 0.45; }
+body.offline .menu-item.nav-item:not([data-nav='home']):not([data-nav='logout']):not([data-nav='stats']):not([data-nav='year-stats']) { opacity: 0.45; }
 body.offline.subpage #app::before {
   content: '離線中：登記、報名與修改都送不出去，連上網路後再試。';
   display: block; margin: 8px 12px 0; padding: 8px 12px; border-radius: 10px;
@@ -481,6 +478,12 @@ header:has(.menu-panel:not([hidden])) { z-index: 60; }
 .menu-item.morph.on { color: #c0392b; }
 .menu-item:disabled { opacity: 0.45; cursor: default; }
 @media (max-width: 480px) { .menu-label { display: none; } .menu-btn { padding: 0; } }
+.menu-head { margin: 4px 14px 2px; font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+.menu-subhead { margin: 8px 14px 2px; font-size: 0.75rem; font-weight: 700; color: var(--muted); }
+.menu-item[aria-current="page"] { background: rgb(31 122 92 / 0.16); box-shadow: inset 3px 0 0 #1f7a5c; }
+.menu-item.nav-logout { color: #c0392b; }
+header.min-bar { justify-content: flex-start; }
+header.min-bar .title { text-align: left; }
 @media print { .tools-menu { display: none !important; } }
 
 /* ---- print (T13): only the roster picture is printed ---- */
@@ -617,11 +620,6 @@ button.banner.returned { background: #c0392b; }
 .panel.result > p.ok + p { margin: 0; padding: 10px 16px; background: var(--card); }
 
 /* Footer buttons: own requests and the management pages in two separate groups and colours. */
-.btn-group { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100%; padding: 12px; border-radius: 12px; }
-.btn-group-title { width: 100%; margin: 0; font-weight: 700; color: var(--text); }
-.btn-group.own { background: rgb(31 122 92 / 0.08); }
-.btn-group.manage { background: rgb(123 63 176 / 0.1); }
-.btn-group.manage .primary { background: #7b3fb0; }
 
 /*
  * User (2026-12-11): on phones every text is 2 px larger. Screen sizes are in
@@ -629,11 +627,6 @@ button.banner.returned { background: #c0392b; }
  */
 @media screen and (max-width: 600px) {
   html { font-size: 18px; }
-  /* Footer buttons two per row instead of one long column. */
-  footer { margin: 20px 8px; }
-  .btn-group { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px; }
-  .btn-group-title { grid-column: 1 / -1; }
-  .btn-group .primary.small { min-width: 0; width: 100%; padding: 12px 8px; }
   /* 13 month chips: two lines rather than a sideways scroll. */
   .chips.year-months { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; overflow-x: visible; }
   .chips.year-months .chip { padding: 4px 0; text-align: center; }

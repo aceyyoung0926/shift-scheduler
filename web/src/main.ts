@@ -63,7 +63,8 @@ import { showBindingApprovalPage } from './bindingApprovalPage';
 import { showPhoneBindingPage } from './phoneBindingPage';
 import { showAdminLeaveFormPage, showLeaveFormPage } from './leaveFormPage';
 import { installPullToRefresh } from './pullRefresh';
-import { installToolsMenu } from './toolsMenu';
+import { installToolsMenu, setNavProvider } from './toolsMenu';
+import { navItems, navSectionHtml, type NavKey } from './navMenu';
 import { morphLabel, setMorphProvider, setUserName, toTop, userBadge } from './ui';
 import { setTitleNames } from './titleNames';
 import { freshenWeek, gridKey, gridKeysFor, lastUpdatedText, weekKey } from './offline';
@@ -89,6 +90,8 @@ let current: WeekRoster | null = null;
 let requested: string | undefined; // undefined = "this week" (server decides)
 let gridPeriod: string | undefined; // undefined = current period
 let importing = false; // a sub-page is open: don't re-render views under it
+/** Which page the 前往 menu marks as current ('home' = the roster view). */
+let pageKey: NavKey | null = 'home';
 /** Reminder banners for the top of the home page (fetched alongside each view). */
 let banners: Banner[] = [];
 /** Refresh hook of the open sub-page, if it has one. */
@@ -253,8 +256,7 @@ function renderRoster(week: WeekRoster, keepScroll = false): void {
     ${bannersHtml()}
     ${week.notice ? `<p class="week-notice">${esc(week.notice)}</p>` : ''}
     ${summary}
-    <main>${days}</main>
-    ${footerHtml()}`;
+    <main>${days}</main>`;
 
   if (keepScroll) {
     // Background refresh of what is already on screen: leave the scroll alone.
@@ -271,39 +273,7 @@ function renderRoster(week: WeekRoster, keepScroll = false): void {
 
 /** The 預排休 grid (店長 and 主管 both edit it); also reachable from the 排班 and 休假管理 pages. */
 function openPreLeave(s: Session): void {
-  openSubPage((done) => showPreLeavePage(app, preLeaveApi(s), done).refresh);
-}
-
-function footerHtml(): string {
-  const v = session!.viewer;
-  const admin = v.isAdmin ? ' · <button class="link" data-import>匯入班表</button>' : '';
-  const btn = (attr: string, label: string) => `<button class="primary small" ${attr}>${label}</button>`;
-  // Own requests (colleagues, and the 店長 as the 店長本人 Staff row).
-  const own = v.staffId
-    ? [btn('data-leave', '休假登記'), btn('data-leave-forms', '請假單'), btn('data-attendance', '出勤異常申請')]
-    : [];
-  if (v.staffId && v.timeBank && !v.isAdmin) own.push(btn('data-time-bank', '預存時數'));
-  // The 店長's / 主管's management pages, kept apart in their own colour.
-  const manage = v.isAdmin
-    ? [
-        btn('data-admin-roster', '排班'),
-        btn('data-admin-leave', '休假管理'),
-        btn('data-pre-leave', '預排休'),
-        btn('data-admin-leave-forms', '請假單審核'),
-        btn('data-admin-attendance', '出勤異常審核'),
-        btn('data-time-bank', '預存時數'),
-        btn('data-phone-binding', '打卡手機'),
-        ...(v.approverId ? [btn('data-binding-approval', '手機核准')] : []),
-        ...(v.isOwner ? [btn('data-owner-away', '主管不在'), btn('data-appearance', '顏色與格線設定')] : []),
-      ]
-    : [];
-  // Wide screens show the stats under the grid; portrait phones open them on their own page.
-  const stats = [...(isWide() ? [] : [btn('data-stats', '統計')]), btn('data-year-stats', '年度統計')];
-  (manage.length ? manage : own).push(...stats);
-  const group = (kind: string, title: string, buttons: string[]) =>
-    buttons.length ? `<div class="btn-group ${kind}">${title ? `<p class="btn-group-title">${title}</p>` : ''}${buttons.join('')}</div>` : '';
-  const both = own.length > 0 && manage.length > 0;
-  return `<footer>${group('own', both ? '我的申請' : '', own)}${group('manage', both ? '管理功能' : '', manage)}<div>${esc(v.name)}${admin} · <button class="link" data-logout>登出</button></div></footer>`;
+  openSubPage((done) => showPreLeavePage(app, preLeaveApi(s), done).refresh, 'pre-leave');
 }
 
 /**
@@ -311,13 +281,15 @@ function footerHtml(): string {
  * roster view leaves the window scrolled down (today pinned to the top), so
  * without this the new page would open on blank space.
  */
-function openSubPage(show: (done: () => void) => (() => Promise<void>) | null): void {
+function openSubPage(show: (done: () => void) => (() => Promise<void>) | null, key: NavKey | null = null): void {
   importing = true;
+  pageKey = key;
   document.body.classList.add('subpage');
   setPageCtrlPrint(null); // the page below sets its own Ctrl+P sheet if it shows a roster
   toTop();
   subPageRefresh = show(() => {
     importing = false;
+    pageKey = 'home';
     subPageRefresh = null;
     document.body.classList.remove('subpage');
     toTop();
@@ -398,7 +370,7 @@ function renderGrid(grid: PeriodGrid, keepScroll: boolean): void {
   // 店長 / 主管: 列印 and 下載圖片 sit in the title bar; Ctrl+P prints this roster.
   const tools = session?.viewer.isAdmin;
   setPageCtrlPrint(tools ? () => (shownGrid && isWide() && !importing ? gridSource(shownGrid) : null) : null);
-  app.innerHTML = syncHtml() + bannersHtml() + gridHtml(grid, tools ? rosterToolsHtml(true, preLeaveToolHtml(true)) : '') + statsTableHtml(grid) + footerHtml();
+  app.innerHTML = syncHtml() + bannersHtml() + gridHtml(grid, tools ? rosterToolsHtml(true, preLeaveToolHtml(true)) : '') + statsTableHtml(grid);
   const wrap = app.querySelector<HTMLElement>('.grid-wrap');
   fitMainGrid();
   if (keepScroll) {
@@ -446,8 +418,8 @@ async function loadGrid(periodId: string | undefined): Promise<void> {
       return;
     }
     if (err instanceof ApiError && err.code === 'NOT_FOUND') {
-      // No published period yet: keep the footer so the manager can import one.
-      app.innerHTML = `${bannersHtml()}<div class="center"><p>目前還沒有公佈的班表。</p></div>${footerHtml()}`;
+      // No published period yet: the title-bar menu (no bottom row any more) still offers 匯入班表.
+      app.innerHTML = `${bannersHtml()}<div class="center"><p>目前還沒有公佈的班表。</p></div>`;
       return;
     }
     if (isNetworkError(err)) {
@@ -588,6 +560,7 @@ function updateActingBar(): void {
 async function beginActing(s: Session, target: { id: string; name: string }): Promise<void> {
   session = await startActing(s, target);
   importing = false;
+  pageKey = 'home';
   subPageRefresh = null;
   document.body.classList.remove('subpage');
   banners = [];
@@ -602,6 +575,7 @@ async function endActing(): Promise<void> {
   if (!session) return;
   session = await stopActing(session);
   importing = false;
+  pageKey = 'home';
   subPageRefresh = null;
   document.body.classList.remove('subpage');
   banners = [];
@@ -631,6 +605,95 @@ document.addEventListener('click', (e) => {
 
 // ---- events ----
 
+// ---- 前往 menu (replaces the bottom button row) ----
+
+const OFFLINE_PAGE_NOTE = '離線中：休假登記、加班報名、請假單、出勤異常申請與排班都需要網路，連上後再試。';
+/** Pages that need the network to open (the same set the old bottom row refused while offline). */
+const ONLINE_ONLY: ReadonlySet<NavKey> = new Set<NavKey>([
+  'leave', 'admin-leave', 'pre-leave', 'admin-roster', 'import', 'attendance', 'admin-attendance', 'time-bank',
+  'leave-forms', 'admin-leave-forms', 'owner-away', 'phone-binding', 'binding-approval',
+]);
+
+setNavProvider(() => (session ? navSectionHtml(navItems(session.viewer, isWide()), importing ? pageKey : 'home') : ''));
+
+function logout(): void {
+  clearSession();
+  session = null;
+  updateActingBar();
+  // A sub-page keeps its own listeners on #app: start clean instead of leaving them behind.
+  if (importing) location.reload();
+  else showLogin();
+}
+
+/** Opens the page a 前往 entry points to (the page already open is closed first). */
+function openPage(key: NavKey, s: Session): void {
+  switch (key) {
+    case 'leave': return openSubPage((done) => showLeavePage(app, leaveApi(s), done).refresh, key);
+    case 'admin-leave':
+      return openSubPage((done) => showAdminLeavePage(app, adminLeaveApi(s), done, false, () => openPreLeave(s)).refresh, key);
+    case 'pre-leave': return openPreLeave(s);
+    case 'admin-roster':
+      return openSubPage((done) => showAdminRosterPage(app, adminRosterApi(s), done, s.viewer.isOwner, () => openPreLeave(s)).refresh, key);
+    case 'attendance': return openSubPage((done) => showAttendancePage(app, attendanceApi(s), proofApi(s), done, s.viewer.isAdmin).refresh, key);
+    case 'admin-attendance':
+      return openSubPage((done) => showAdminAttendancePage(app, adminAttendanceApi(s), proofApi(s), done, s.viewer.isOwner).refresh, key);
+    case 'leave-forms': return openSubPage((done) => showLeaveFormPage(app, leaveFormApi(s), proofApi(s), done, s.viewer.isAdmin).refresh, key);
+    case 'admin-leave-forms':
+      return openSubPage((done) => showAdminLeaveFormPage(app, adminLeaveFormApi(s), proofApi(s), done, s.viewer.isOwner).refresh, key);
+    case 'time-bank':
+      return openSubPage((done) => showTimeBankPage(app, timeBankApi(s), s.viewer.isAdmin ? 'manager' : 'mine', done).refresh, key);
+    case 'owner-away': return openSubPage((done) => showOwnerAwayPage(app, ownerAwayApi(s), done).refresh, key);
+    case 'appearance': return openSubPage((done) => showAppearancePage(app, appearanceApi(s), done).refresh, key);
+    case 'phone-binding': return openSubPage((done) => showPhoneBindingPage(app, phoneBindingApi(s), done).refresh, key);
+    case 'binding-approval': return openSubPage((done) => showBindingApprovalPage(app, bindingApprovalApi(s), done).refresh, key);
+    case 'stats': return openSubPage((done) => showStatsPage(app, statsLoader(s), done).refresh, key);
+    case 'year-stats':
+      return openSubPage(
+        (done) => showYearStatsPage(app, yearStatsLoader(s), s.viewer.isAdmin, done, s.viewer.isOwner ? annualApi(s).set : undefined).refresh,
+        key,
+      );
+    case 'import':
+      return openSubPage((done) => {
+        showImportPage(app, (payload, dryRun) => importPeriod(s, payload, dryRun), done);
+        return null;
+      }, key);
+    default:
+  }
+}
+
+/**
+ * Closes the open sub-page through its own 返回 handler (so it removes its listeners and honours any
+ * unsaved-changes check). False when the page stayed open.
+ */
+function closeSubPage(): boolean {
+  if (!importing) return true;
+  const back = document.createElement('button');
+  back.setAttribute('data-back', '');
+  back.hidden = true;
+  app.append(back);
+  back.click();
+  back.remove();
+  return !importing;
+}
+
+document.addEventListener('click', (e) => {
+  const item = (e.target as HTMLElement).closest<HTMLElement>('[data-nav]');
+  const key = item?.dataset.nav as NavKey | undefined;
+  if (!item || !key || !session) return;
+  if (item.getAttribute('aria-current') === 'page') return; // already here
+  if (key === 'logout') return logout();
+  if (ONLINE_ONLY.has(key) && (offline || isOffline())) {
+    setOffline(true);
+    offlineNote = OFFLINE_PAGE_NOTE;
+    if (importing) return; // the page on screen shows its own offline bar
+    patchSync();
+    return;
+  }
+  const s = session;
+  if (!closeSubPage()) return;
+  if (key !== 'home') openPage(key, s);
+});
+
 function step(days: number): void {
   if (current) void loadWeek(addDays(current.weekStart, days));
 }
@@ -643,12 +706,9 @@ app.addEventListener('click', (e) => {
     void tool;
     return;
   }
-  const opensPage = ['data-leave', 'data-admin-leave', 'data-pre-leave', 'data-open-pre-leave', 'data-admin-roster', 'data-import', 'data-attendance', 'data-admin-attendance', 'data-time-bank', 'data-leave-forms', 'data-admin-leave-forms', 'data-owner-away', 'data-phone-binding', 'data-binding-approval'].some(
-    (a) => t.hasAttribute(a),
-  );
-  if (opensPage && (offline || isOffline())) {
+  if (t.hasAttribute('data-open-pre-leave') && (offline || isOffline())) {
     setOffline(true);
-    offlineNote = '離線中：休假登記、加班報名、請假單、出勤異常申請與排班都需要網路，連上後再試。';
+    offlineNote = OFFLINE_PAGE_NOTE;
     patchSync();
     return;
   }
@@ -657,63 +717,8 @@ app.addEventListener('click', (e) => {
   else if (t.dataset.period) void loadGrid(t.dataset.period);
   else if (t.hasAttribute('data-retry')) void (isWide() ? loadGrid(gridPeriod) : loadWeek(requested));
   else if (t.hasAttribute('data-login')) startGoogleLogin();
-  else if (t.hasAttribute('data-leave') && session) {
-    const s = session;
-    openSubPage((done) => showLeavePage(app, leaveApi(s), done).refresh);
-  } else if (t.hasAttribute('data-admin-leave') && session) {
-    const s = session;
-    openSubPage((done) => showAdminLeavePage(app, adminLeaveApi(s), done, false, () => openPreLeave(s)).refresh);
-  } else if ((t.hasAttribute('data-pre-leave') || t.hasAttribute('data-open-pre-leave')) && session) {
-    openPreLeave(session);
-  } else if (t.hasAttribute('data-admin-roster') && session) {
-    const s = session;
-    openSubPage((done) => showAdminRosterPage(app, adminRosterApi(s), done, s.viewer.isOwner, () => openPreLeave(s)).refresh);
-  } else if (t.hasAttribute('data-attendance') && session) {
-    const s = session;
-    openSubPage((done) => showAttendancePage(app, attendanceApi(s), proofApi(s), done, s.viewer.isAdmin).refresh);
-  } else if (t.hasAttribute('data-admin-attendance') && session) {
-    const s = session;
-    openSubPage((done) => showAdminAttendancePage(app, adminAttendanceApi(s), proofApi(s), done, s.viewer.isOwner).refresh);
-  } else if (t.hasAttribute('data-leave-forms') && session) {
-    const s = session;
-    openSubPage((done) => showLeaveFormPage(app, leaveFormApi(s), proofApi(s), done, s.viewer.isAdmin).refresh);
-  } else if (t.hasAttribute('data-admin-leave-forms') && session) {
-    const s = session;
-    openSubPage((done) => showAdminLeaveFormPage(app, adminLeaveFormApi(s), proofApi(s), done, s.viewer.isOwner).refresh);
-  } else if (t.hasAttribute('data-time-bank') && session) {
-    const s = session;
-    const mode = s.viewer.isAdmin ? 'manager' : 'mine';
-    openSubPage((done) => showTimeBankPage(app, timeBankApi(s), mode, done).refresh);
-  } else if (t.hasAttribute('data-owner-away') && session) {
-    const s = session;
-    openSubPage((done) => showOwnerAwayPage(app, ownerAwayApi(s), done).refresh);
-  } else if (t.hasAttribute('data-appearance') && session) {
-    const s = session;
-    openSubPage((done) => showAppearancePage(app, appearanceApi(s), done).refresh);
-  } else if (t.hasAttribute('data-phone-binding') && session) {
-    const s = session;
-    openSubPage((done) => showPhoneBindingPage(app, phoneBindingApi(s), done).refresh);
-  } else if (t.hasAttribute('data-binding-approval') && session) {
-    const s = session;
-    openSubPage((done) => showBindingApprovalPage(app, bindingApprovalApi(s), done).refresh);
-  } else if (t.hasAttribute('data-stats') && session) {
-    const s = session;
-    openSubPage((done) => showStatsPage(app, statsLoader(s), done).refresh);
-  } else if (t.hasAttribute('data-year-stats') && session) {
-    const s = session;
-    openSubPage((done) => showYearStatsPage(app, yearStatsLoader(s), s.viewer.isAdmin, done, s.viewer.isOwner ? annualApi(s).set : undefined).refresh);
-  } else if (t.hasAttribute('data-import') && session) {
-    const s = session;
-    openSubPage((done) => {
-      showImportPage(app, (payload, dryRun) => importPeriod(s, payload, dryRun), done);
-      return null;
-    });
-  } else if (t.hasAttribute('data-logout')) {
-    clearSession();
-    session = null;
-    updateActingBar();
-    showLogin();
-  }
+  else if (t.hasAttribute('data-open-pre-leave') && session) openPreLeave(session);
+  else if (t.hasAttribute('data-logout')) logout();
 });
 
 // Horizontal swipe switches week on the home week view only; vertical
