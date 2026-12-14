@@ -11,6 +11,7 @@ export const RULE_DEFAULTS = {
   '登記開放時間': '12:00',
   '每期指定休假上限': 6,
   '晚班人數上限': 4,
+  '預設剩餘年假天數': 2,
   '每日休假上限：藥師': 1,
   '每日休假上限：助理平日': 2,
   '每日休假上限：助理週末': 3,
@@ -62,6 +63,7 @@ export const RULE_NOTES: Record<RuleName, string> = {
   '登記開放時間': '開放、截止、公佈的時刻（台北時間）',
   '每期指定休假上限': '超過的天數變成「待核准」',
   '晚班人數上限': '每天晚班（藥師＋助理合計，含加班報名）最多幾人；自動排班不會超過，手動超過會紅字警告，同事自己報名加班超過會被擋。正整數',
+  '預設剩餘年假天數': '預排休頁每人「剩餘年假」的預設值（每人每期可用幾天年假）；主管可逐人調低。自動排班把「剩餘 − 這期已手動排的年假」補在人最多的日子。非負整數',
   '每日休假上限：藥師': '同一天最多幾位藥師休假（含特休、年假）',
   '每日休假上限：助理平日': '平日同一天最多幾位助理休假',
   '每日休假上限：助理週末': '週六日同一天最多幾位助理休假',
@@ -125,4 +127,10 @@ export function loadRules(repo: Repository): Rules {
 export function lateShiftCap(rules: Rules): number {
   const v = rules.num('晚班人數上限');
   return Number.isInteger(v) && v >= 1 ? v : RULE_DEFAULTS['晚班人數上限'];
+}
+
+/** 預設剩餘年假天數: a non-negative whole number, otherwise the default. */
+export function defaultAnnualRemaining(rules: Rules): number {
+  const v = rules.num('預設剩餘年假天數');
+  return Number.isInteger(v) && v >= 0 ? v : RULE_DEFAULTS['預設剩餘年假天數'];
 }

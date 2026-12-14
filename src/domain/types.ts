@@ -77,6 +77,21 @@ export interface LeaveRequest {
   /** Server receipt time, ISO 8601 with seconds. */
   submittedAt: string;
   cancelledAt: string | null;
+  /** True = placed by the auto-scheduler from the person's 年假配額 (Sheet column 來源 = 自動分配年假); a re-run replaces these only. */
+  auto?: boolean;
+}
+
+/** LeaveRequests 來源 cell of an auto-assigned 年假; blank = entered by a person. */
+export const AUTO_ANNUAL_SOURCE = '自動分配年假';
+
+/**
+ * 剩餘年假天數 of one person for one period (AnnualQuota tab): the 年假 days the person still has. A missing row
+ * means the Rules default (預設剩餘年假天數, 2); an explicit 0 turns auto placement off for that person.
+ */
+export interface AnnualQuota {
+  periodId: string;
+  staffId: string;
+  days: number;
 }
 
 /**

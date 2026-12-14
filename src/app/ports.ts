@@ -1,4 +1,5 @@
 import type {
+  AnnualQuota,
   AttendanceForm,
   BindingCode,
   IsoDate,
@@ -31,6 +32,8 @@ export interface Repository {
   listRoster(from: IsoDate, to: IsoDate): RosterEntry[];
   /** Leave requests (any status) with from <= date <= to (inclusive). */
   listLeaves(from: IsoDate, to: IsoDate): LeaveRequest[];
+  /** 年假配額 rows of one period (AnnualQuota tab). */
+  listAnnualQuota(periodId: string): AnnualQuota[];
   /** "Not this shift" constraints with from <= date <= to (inclusive). */
   listUnavailability(from: IsoDate, to: IsoDate): ShiftUnavailability[];
   /** Rules tab as name -> value (raw text). */
@@ -72,6 +75,8 @@ export interface Repository {
   replacePeriodRoster(periodId: string, entries: RosterEntry[]): void;
   /** Replaces every leave request of the period with `leaves`. */
   replacePeriodLeaves(periodId: string, leaves: LeaveRequest[]): void;
+  /** Replaces every 年假配額 row of the period with `items`. */
+  replacePeriodAnnualQuota(periodId: string, items: AnnualQuota[]): void;
   /** Replaces every "not this shift" constraint of the period. */
   replacePeriodUnavailability(periodId: string, items: ShiftUnavailability[]): void;
   addLeaves(leaves: LeaveRequest[]): void;

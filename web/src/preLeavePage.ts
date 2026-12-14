@@ -1,7 +1,8 @@
-import { leaveCountOn, preLeaveWarnings, type PreLeaveCell, type PreLeaveMark, type PreLeaveOvertime, type PreLeaveView } from '../../src/app/preLeave';
+import { leaveCountOn, preLeaveWarnings, type PreLeavePerson, type PreLeaveCell, type PreLeaveMark, type PreLeaveOvertime, type PreLeaveView } from '../../src/app/preLeave';
+import type { AnnualAccount } from '../../src/app/annualLeave';
 import { monthParity } from '../../src/domain/appearance';
 import type { ShiftCode } from '../../src/domain/types';
-import { cellFace, clearOvertimeMark, closedReason, markOf, markRefusal, optimistic, optimisticOvertime, overtimeMark, overtimeRefusal, overtimeTaken, parseGridMode, SHIFT_NAME, specialLabel, colLit, rowLit, toggleHighlight, highlightAfterCellUse, type GridMode, type Highlight } from './preLeaveFace';
+import { annualLine, annualTotals, cellFace, clearOvertimeMark, closedReason, markOf, markRefusal, optimistic, optimisticOvertime, overtimeMark, overtimeRefusal, overtimeTaken, parseGridMode, SHIFT_NAME, specialLabel, colLit, rowLit, toggleHighlight, highlightAfterCellUse, type GridMode, type Highlight } from './preLeaveFace';
 import { LEAVE_NAME, LEAVE_SHORT } from './leavePalette';
 import { preLeaveSource, rosterToolClick, rosterToolsHtml, setPageCtrlPrint } from './rosterTools';
 import { toTop, userBadge } from './ui';
@@ -20,6 +21,8 @@ const MOVE_PX = 10;
 export interface PreLeaveApi {
   view(periodId?: string): Promise<PreLeaveView>;
   set(p: { periodId: string; staffId: string; date: string; mark: PreLeaveMark | '' }): Promise<{ cell: PreLeaveCell | null; overtime: PreLeaveOvertime | null }>;
+  /** 主管 only: one person's 剩餘年假天數. */
+  setAnnual?(p: { periodId: string; staffId: string; days: number }): Promise<AnnualAccount>;
 }
 
 const MODE_KEY = 'preLeave.gridMode';
@@ -42,12 +45,23 @@ const saveMode = (m: GridMode) => {
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const mmdd = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 
+/** 「年假 −2＋ 已排1・待排1」: the owner's stepper for 剩餘年假天數 (the 店長 sees the text only). */
+function annualHtml(v: PreLeaveView, p: PreLeavePerson): string {
+  const a = annualLine(p.annual);
+  const step = (d: -1 | 1, label: string, off: boolean) =>
+    `<button class="pl-al-b" data-al="${d}" data-al-staff="${p.staffId}" aria-label="${d < 0 ? '減少' : '增加'}${esc(p.name)}的剩餘年假"${off ? ' disabled' : ''}>${label}</button>`;
+  const editable = v.canSetAnnual && !v.published;
+  return `<span class="pl-al${p.annual.over ? ' pl-bad' : ''}" title="${esc(a.title)}"><span class="pl-al-lab">年假</span>${
+    editable ? step(-1, '−', p.annual.remaining <= 0) : ''
+  }<b class="pl-al-n">${p.annual.remaining}</b>${editable ? step(1, '＋', p.annual.remaining >= v.dates.length) : ''}<span class="pl-al-st">${a.text.slice(a.text.indexOf('・') + 1)}</span></span>`;
+}
+
 /**
  * One grid (早班 or 晚班): the same people and dates in both. The table has
  * a fixed layout and no width of its own, so the six weeks share the width
  * of the window (see .pl-grid in style.css).
  */
-export function preLeaveGridHtml(v: PreLeaveView, grid: ShiftCode, hl: Highlight = null): string {
+export function preLeaveGridHtml(v: PreLeaveView, grid: ShiftCode, hl: Highlight = null, withAnnual = true): string {
   const warn = preLeaveWarnings(v);
   const otOver = new Set(warn.overtime.map((w) => `${w.date}/${w.shift}`));
   const personOver = new Set(warn.people.map((w) => w.staffId));
@@ -90,7 +104,7 @@ export function preLeaveGridHtml(v: PreLeaveView, grid: ShiftCode, hl: Highlight
       const sep = pi > 0 && p.role !== v.people[pi - 1].role ? ' pl-role-gap' : '';
       const rowOn = rowLit(hl, p.staffId);
       return `<tr class="pl-row ${p.role}${sep}${rowOn ? ' pl-lit-row' : ''}"><th class="pl-name pl-who-th${rowOn ? ' pl-lit' : ''}" data-hl-staff="${p.staffId}"><span class="pl-who">${esc(p.name)}</span>
-        <span class="pl-sum${bad ? ' pl-bad' : ''}" title="指定休假＋特休 ${designated}／上限 ${v.designatedCap}${other ? `；年假 ${other} 天（不計入上限）` : ''}">${designated}/${v.designatedCap}${other ? `<small>＋${other}</small>` : ''}</span></th>
+        <span class="pl-sum${bad ? ' pl-bad' : ''}" title="指定休假＋特休 ${designated}／上限 ${v.designatedCap}${other ? `；年假 ${other} 天（不計入上限）` : ''}">${designated}/${v.designatedCap}${other ? `<small>＋${other}</small>` : ''}</span>${withAnnual ? annualHtml(v, p) : ''}</th>
         ${p.cells
           .map((c, i) => {
             const closed = closedReason(v.dates[i], grid);
@@ -159,7 +173,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
 
   // ---- drawing ----
 
-  const gridHtml = (v: PreLeaveView, grid: ShiftCode): string => preLeaveGridHtml(v, grid, hl);
+  const gridHtml = (v: PreLeaveView, grid: ShiftCode): string => preLeaveGridHtml(v, grid, hl, grid === (mode === 'late' ? 'late' : 'early'));
 
   /** Why some days are coloured: every special day of the period with its rule. */
   const specialSummary = (v: PreLeaveView): string => {
@@ -174,12 +188,19 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     return `<p class="pl-spsum"><b>特殊日期</b> ${items.join('')}</p>`;
   };
 
+  /** Total 年假 of everyone on the grid: 剩餘 / 已排 / 待系統排, with the default each person starts from. */
+  const annualSummary = (v: PreLeaveView): string => {
+    const t = annualTotals(v.people);
+    return `<span class="pl-alsum" title="每人預設剩餘 ${v.annualDefault} 天；主管可逐人調整。自動排班只補「剩餘 − 已手動排」的天數">年假合計：剩餘 ${t.remaining}・已排 ${t.placed}・待系統排 ${t.waiting}</span>`;
+  };
+
   const warningsHtml = (v: PreLeaveView): string => {
     const w = preLeaveWarnings(v);
     const name = (id: string) => v.people.find((p) => p.staffId === id)?.name ?? id;
     const lines = [
       ...w.days.map((x) => `${mmdd(x.date)}（${WEEKDAYS[v.dates.find((d) => d.date === x.date)!.weekday]}）${x.role === 'pharmacist' ? '藥師' : '助理'}休 ${x.taken} 人，每日上限 ${x.cap}`),
       ...w.people.map((x) => `${esc(name(x.staffId))} 指定休假＋特休 ${x.designated} 天，每期上限 ${x.cap}`),
+      ...v.people.filter((p) => p.annual.over).map((p) => `${esc(p.name)} 年假已手動排 ${p.annual.manual} 天，超過剩餘 ${p.annual.remaining} 天（不會移除，請確認）`),
       ...w.lateOver.map((x) => `${mmdd(x.date)} 晚班加班報名 ${x.taken} 人，超過晚班人數上限 ${x.cap}`),
       ...w.overtime.map((x) => `${mmdd(x.date)} ${SHIFT_NAME[x.shift]}加班報名 ${x.taken} 人，名額 ${x.quota}`),
     ];
@@ -196,8 +217,9 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     const cell = cellAt(menu.staffId, menu.date);
     const now = markOf(cell);
     const myOt = overtimeAt(menu.staffId, menu.date)?.[grid] ? true : false;
+    const isAuto = cell?.kind === 'leave' && !!cell.auto;
     const item = (mark: PreLeaveMark, label: string, extra = '') =>
-      `<button class="pl-item${now === mark ? ' on' : ''}${extra}" data-mark="${mark}">${label}</button>`;
+      `<button class="pl-item${now === mark ? ' on' : ''}${extra}" data-mark="${mark}">${mark === 'annual' && isAuto ? `${label}（系統排的，按這裡改成手動）` : label}</button>`;
     // 加班 is its own sign-up for the shift of the grid it is chosen in (both grids may hold one);
     // choosing it again removes it. Only the day and a whole-day leave can refuse it.
     const why = myOt ? '' : overtimeRefusal(person, day, grid, cell);
@@ -243,6 +265,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
       <section class="panel pl-bar">
         <button class="nav pl-nav" ${prev ? `data-goto="${prev.periodId}"` : 'disabled'} aria-label="上一期">◀</button>
         <span class="pl-period">${mmdd(w.startDate)} – ${mmdd(w.endDate)}</span>
+        ${annualSummary(v)}
         <button class="nav pl-nav" ${next ? `data-goto="${next.periodId}"` : 'disabled'} aria-label="下一期">▶</button>
       </section>
       ${v.published ? '<section class="panel"><p class="notice">這一期已發佈，預排休只能檢視。</p></section>' : ''}
@@ -258,7 +281,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
         <p class="fine">姓名旁「3/6」＝指定休假＋特休天數／每期上限（＋N＝年假，不計入上限）；格子下方＝當天休假總人數；超過每日上限（藥師、助理各有上限）時改紅字顯示「藥師+助理」。日期底色：紅＝國定假日、紫＝加班日、橘＝只開早班。</p>
       </section>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
-      <div class="pl-scroll${mode === 'all' ? '' : ' pl-single'}">
+      <div class="pl-scroll${mode === 'all' ? '' : ' pl-single'} pl-has-al">
         ${mode !== 'late' ? gridHtml(v, 'early') : ''}
         ${mode !== 'early' ? gridHtml(v, 'late') : ''}
       </div>
@@ -353,6 +376,32 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
       } finally {
         pendingWrites--;
         // Redraw with the server's ids once the last queued change is in.
+        if (view === v || !pendingWrites) render();
+      }
+    });
+  };
+
+  /** 剩餘年假 ±1: shown at once, saved in order with the cell changes; a refusal puts the page back as the server has it. */
+  const stepAnnual = (staffId: string, delta: number) => {
+    const v = view;
+    const person = v?.people.find((p) => p.staffId === staffId);
+    if (!v || !person || !api.setAnnual || !v.canSetAnnual || v.published) return;
+    const days = Math.min(v.dates.length, Math.max(0, person.annual.remaining + delta));
+    if (days === person.annual.remaining) return;
+    person.annual = { ...person.annual, remaining: days, isDefault: false, toPlace: Math.max(0, days - person.annual.manual), over: person.annual.manual > days };
+    notice = '';
+    render();
+    pendingWrites++;
+    queue = queue.then(async () => {
+      try {
+        const acc = await api.setAnnual!({ periodId: v.window.periodId, staffId, days });
+        const target = view?.people.find((p) => p.staffId === staffId);
+        if (view === v && target) target.annual = acc;
+      } catch (err) {
+        fail(err);
+        await reload().catch(() => undefined);
+      } finally {
+        pendingWrites--;
         if (view === v || !pendingWrites) render();
       }
     });
@@ -486,7 +535,9 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     }
     const t = (e.target as HTMLElement).closest<HTMLElement>('button, .pl-overlay');
     if (!t) return;
-    if (t.hasAttribute('data-back')) {
+    if (t.dataset.al) {
+      stepAnnual(t.dataset.alStaff!, Number(t.dataset.al));
+    } else if (t.hasAttribute('data-back')) {
       detach();
       onDone();
     } else if (t.dataset.mode) {
@@ -509,7 +560,8 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     } else if (t.dataset.mark !== undefined && menu) {
       const { staffId, date } = menu;
       const mark = t.dataset.mark as PreLeaveMark | '';
-      if (mark && !mark.startsWith('clear') && mark === markOf(cellAt(staffId, date))) {
+      const here = cellAt(staffId, date);
+      if (mark && !mark.startsWith('clear') && mark === markOf(here) && !(here?.kind === 'leave' && here.auto)) {
         menu = null; // choosing what is already there
         render();
       } else apply(staffId, date, mark);

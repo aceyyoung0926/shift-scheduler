@@ -12,12 +12,13 @@ import {
   type SpecialDayKind,
   type Staff,
 } from '../domain/types';
+import { annualAccounts, setAnnualRemaining, type AnnualAccount } from './annualLeave';
 import type { Viewer } from './auth';
 import { AppError } from './errors';
 import { countsTowardCap, currentWindow, dailyCap, LeaveTx, windowsAround, type RegistrationWindow } from './leave';
 import { activeOvertime } from './overtime';
 import type { AuditEntry, Deps } from './ports';
-import { lateShiftCap, loadRules } from './rules';
+import { defaultAnnualRemaining, lateShiftCap, loadRules } from './rules';
 
 // 預排休: the 店長 fills a whole period for everyone on one grid, before or
 // while registration is open. Every cell holds ONE mark:
@@ -71,7 +72,7 @@ const ACTIVE: readonly LeaveStatus[] = BLOCKING_LEAVE_STATUSES;
 const DAY_MS = 86_400_000;
 
 export type PreLeaveCell =
-  | { kind: 'leave'; id: string; type: LeaveType; status: LeaveStatus }
+  | { kind: 'leave'; id: string; type: LeaveType; status: LeaveStatus; /** Placed by the auto-scheduler (來源 = 自動分配年假). */ auto?: true }
   /** Only this shift that day (the other one is 不排). */
   | { kind: 'only'; shift: ShiftCode }
   /** Both shifts are 不排 (e.g. from an import): not leave; shown as ×, cleared by a tap. */
@@ -93,6 +94,8 @@ export interface PreLeavePerson {
   cells: (PreLeaveCell | null)[];
   /** Overtime sign-ups per date, independent of `cells`; null = none that day. */
   overtime: (PreLeaveOvertime | null)[];
+  /** 剩餘年假天數 and what has been entered / placed against it. */
+  annual: AnnualAccount;
 }
 
 export interface PreLeaveView {
@@ -110,6 +113,10 @@ export interface PreLeaveView {
   designatedCap: number;
   /** 晚班人數上限 (Rules). */
   lateCap: number;
+  /** Rules 預設剩餘年假天數 (what a person without a row has). */
+  annualDefault: number;
+  /** Whether the viewer may change 剩餘年假天數 (the 主管 only). */
+  canSetAnnual: boolean;
 }
 
 const ROLE_ORDER: Record<Role, number> = { pharmacist: 0, assistant: 1 };
@@ -132,7 +139,7 @@ const employedIn = (s: Staff, w: Pick<RegistrationWindow, 'startDate' | 'endDate
   (!s.startDate || s.startDate <= w.endDate) && (!s.endDate || s.endDate >= w.startDate);
 
 /** The 店長's whole-period grid: everyone in roster order, one cell per day, with what is already registered. */
-export function getPreLeave(deps: Deps, periodId?: string): PreLeaveView {
+export function getPreLeave(deps: Deps, periodId?: string, canSetAnnual = false): PreLeaveView {
   const rules = loadRules(deps.repo);
   const window = resolveWindow(deps, periodId);
   const staff = deps.repo.listStaff();
@@ -152,6 +159,7 @@ export function getPreLeave(deps: Deps, periodId?: string): PreLeaveView {
     .listUnavailability(window.startDate, window.endDate)
     .filter((u) => u.periodId === window.periodId);
 
+  const accounts = annualAccounts(deps, window.periodId, window.startDate, window.endDate, people);
   const rows = people.map((s): PreLeavePerson => {
     const cells: (PreLeaveCell | null)[] = dates.map(() => null);
     const overtime: (PreLeaveOvertime | null)[] = dates.map(() => null);
@@ -168,9 +176,9 @@ export function getPreLeave(deps: Deps, periodId?: string): PreLeaveView {
     }
     for (const l of leaves.filter((x) => x.staffId === s.id)) {
       const i = index.get(l.date);
-      if (i !== undefined) cells[i] = { kind: 'leave', id: l.id, type: l.type, status: l.status };
+      if (i !== undefined) cells[i] = { kind: 'leave', id: l.id, type: l.type, status: l.status, ...(l.auto ? { auto: true as const } : {}) };
     }
-    return { staffId: s.id, name: s.name, shortName: s.shortName, role: s.role, allowedShifts: s.allowedShifts, cells, overtime };
+    return { staffId: s.id, name: s.name, shortName: s.shortName, role: s.role, allowedShifts: s.allowedShifts, cells, overtime, annual: accounts.get(s.id)! };
   });
 
   return {
@@ -193,6 +201,8 @@ export function getPreLeave(deps: Deps, periodId?: string): PreLeaveView {
     },
     designatedCap: rules.num('每期指定休假上限'),
     lateCap: lateShiftCap(rules),
+    annualDefault: defaultAnnualRemaining(rules),
+    canSetAnnual,
   };
 }
 
@@ -245,6 +255,14 @@ export function preLeaveWarnings(view: PreLeaveView): PreLeaveWarnings {
     if (designated > view.designatedCap) out.people.push({ staffId: p.staffId, designated, cap: view.designatedCap });
   }
   return out;
+}
+
+/** 主管: sets one person's 剩餘年假天數 for the period (blank = the default). Returns the person's account as it is now. */
+export function setPreLeaveAnnual(deps: Deps, viewer: Viewer, input: { periodId?: string; staffId?: string; days?: string }): AnnualAccount {
+  const w = resolveWindow(deps, input.periodId);
+  setAnnualRemaining(deps, viewer, { id: w.periodId, startDate: w.startDate, endDate: w.endDate }, input as { periodId: string; staffId?: string; days?: string });
+  const person = deps.repo.listStaff().find((s) => s.id === input.staffId)!;
+  return annualAccounts(deps, w.periodId, w.startDate, w.endDate, [person]).get(person.id)!;
 }
 
 export interface SetPreLeaveInput {
@@ -353,7 +371,7 @@ export function setPreLeave(deps: Deps, viewer: Viewer, input: SetPreLeaveInput)
 
     // ---- the one-mark cell: leave / only one shift / clear ----
     const wanted = wantedCell(mark);
-    if (wanted && current && same(current, wanted)) return { cell: current, overtime: overtimeNow() }; // idempotent
+    if (wanted && current && same(current, wanted) && !(current.kind === 'leave' && current.auto)) return { cell: current, overtime: overtimeNow() }; // idempotent
 
     // Judge the new mark before anything is removed, so a refusal leaves the old one in place.
     if (mark === 'earlyOnly' || mark === 'lateOnly') {
@@ -411,10 +429,10 @@ export function setPreLeave(deps: Deps, viewer: Viewer, input: SetPreLeaveInput)
 }
 
 function cellOf(
-  leave: { id: string; type: LeaveType; status: LeaveStatus } | undefined,
+  leave: { id: string; type: LeaveType; status: LeaveStatus; auto?: boolean } | undefined,
   unavailable: ShiftUnavailability[],
 ): PreLeaveCell | null {
-  if (leave) return { kind: 'leave', id: leave.id, type: leave.type, status: leave.status };
+  if (leave) return { kind: 'leave', id: leave.id, type: leave.type, status: leave.status, ...(leave.auto ? { auto: true as const } : {}) };
   if (unavailable.length > 1) return { kind: 'blocked' };
   if (unavailable.length === 1) return { kind: 'only', shift: unavailable[0].shift === 'early' ? 'late' : 'early' };
   return null;

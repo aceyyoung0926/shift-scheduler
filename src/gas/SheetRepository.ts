@@ -1,5 +1,6 @@
 import type { AuditEntry, NoticeRecord, Repository, RequirementRow, ShiftTime } from '../app/ports';
 import { DEFAULT_OVERTIME_QUOTA } from '../app/overtime';
+import { AUTO_ANNUAL_SOURCE } from '../domain/types';
 import type {
   AttendanceForm,
   IsoDate,
@@ -7,6 +8,7 @@ import type {
   LeaveFormDay,
   LeavePayrollRow,
   OwnerAway,
+  AnnualQuota,
   BindingCode,
   PhoneBinding,
   BindingRequest,
@@ -165,9 +167,27 @@ export class SheetRepository implements Repository {
           status,
           submittedAt: this.text(r['送出時間']),
           cancelledAt: this.text(r['取消時間']) || null,
+          ...(this.text(r['來源']) === AUTO_ANNUAL_SOURCE ? { auto: true } : {}),
         },
       ];
     });
+  }
+
+  listAnnualQuota(periodId: string): AnnualQuota[] {
+    return this.rows(SHEETS.annualQuota.name).flatMap((r) => {
+      const staffId = this.text(r['人員']);
+      const days = Number(this.text(r['天數']));
+      if (this.text(r['期別']) !== periodId || !staffId || !Number.isInteger(days) || days < 0) return [];
+      return [{ periodId, staffId, days }];
+    });
+  }
+
+  replacePeriodAnnualQuota(periodId: string, items: AnnualQuota[]): void {
+    this.replaceWhere(
+      SHEETS.annualQuota,
+      (r) => this.text(r['期別']) === periodId,
+      items.map((q) => ({ 期別: q.periodId, 人員: q.staffId, 天數: q.days })),
+    );
   }
 
   listUnavailability(from: IsoDate, to: IsoDate): ShiftUnavailability[] {
@@ -742,6 +762,7 @@ export class SheetRepository implements Repository {
       狀態: LEAVE_STATUS.label(l.status),
       送出時間: l.submittedAt,
       取消時間: l.cancelledAt ?? '',
+      來源: l.auto ? AUTO_ANNUAL_SOURCE : '',
     };
   }
 

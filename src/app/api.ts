@@ -14,7 +14,7 @@ import {
   registerLeave,
   registerLeaves,
 } from './leave';
-import { getPreLeave, setPreLeave } from './preLeave';
+import { getPreLeave, setPreLeave, setPreLeaveAnnual } from './preLeave';
 import { cancelOvertime, getDayOvertime, signupOvertime } from './overtime';
 import { cancelFor, decideLeaves, getLeaveOverview, registerFor } from './leaveAdmin';
 import { autoSchedule, editRoster, getDraft, publishRoster } from './rosterAdmin';
@@ -154,7 +154,7 @@ const adminViewActions: Record<string, Handler> = {
   adminListStaff: (deps) => deps.repo.listStaff(),
   adminLeaveOverview: (deps, _viewer, req) => getLeaveOverview(deps, req.periodId || undefined),
   // 預排休 grid of one period (default: the one being registered for). The 店長 and the 主管 both fill it.
-  adminPreLeave: (deps, _viewer, req) => getPreLeave(deps, req.periodId || undefined),
+  adminPreLeave: (deps, viewer, req) => getPreLeave(deps, req.periodId || undefined, viewer.isOwner),
   // 預排休 one cell: the 店長 AND the 主管 may set it (the audit actor is whoever is signed in).
   // mark: designated | special | annual | earlyOnly | lateOnly | overtimeEarly | overtimeLate; blank = clear.
   adminSetPreLeave: (deps, viewer, req) =>
@@ -212,6 +212,8 @@ const reviewActions: Record<string, Handler> = {
 /** Auto-schedule (also re-running it over a draft) and publishing: the 主管 only (refused to the 店長 and colleagues). */
 const schedulerActions: Record<string, Handler> = {
   adminAutoSchedule: (deps, viewer, req) => autoSchedule(deps, viewer, req.periodId || undefined),
+  // 剩餘年假天數 of one person for the period (days: whole number >= 0, blank = back to the default).
+  adminSetAnnualRemaining: (deps, viewer, req) => setPreLeaveAnnual(deps, viewer, { periodId: req.periodId || undefined, staffId: req.staffId, days: req.days }),
   adminPublishRoster: (deps, viewer, req) => publishRoster(deps, viewer, req.periodId || undefined),
 };
 
