@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PreLeaveCell, PreLeaveOvertime } from '../src/app/preLeave';
-import { cellFace, closedReason, overtimeTaken, specialLabel, markOf, markRefusal, optimistic, optimisticOvertime, clearOvertimeMark, overtimeMark, overtimeRefusal, parseGridMode, toggleHighlight, rowLit, colLit } from '../web/src/preLeaveFace';
+import { cellFace, closedReason, overtimeTaken, specialLabel, markOf, markRefusal, optimistic, optimisticOvertime, clearOvertimeMark, overtimeMark, overtimeRefusal, parseGridMode, toggleHighlight, rowLit, colLit, highlightAfterCellUse } from '../web/src/preLeaveFace';
 
 const leave: PreLeaveCell = { kind: 'leave', id: 'l1', type: 'designated', status: 'approved' };
 const onlyLate: PreLeaveCell = { kind: 'only', shift: 'late' };
@@ -127,6 +127,15 @@ describe('header highlight', () => {
     expect(toggleHighlight(a, d)).toEqual(d);
     expect(toggleHighlight(d, d)).toBeNull();
     expect(toggleHighlight(d, { kind: 'col', date: '2027-02-07' })).toEqual({ kind: 'col', date: '2027-02-07' });
+  });
+  it('a cell used outside the lit row / column clears it; inside keeps it', () => {
+    const row = { kind: 'row', staffId: 's1' } as const;
+    const col = { kind: 'col', date: 'd1' } as const;
+    expect(highlightAfterCellUse(row, 's1', 'd9')).toBe(row);
+    expect(highlightAfterCellUse(row, 's2', 'd1')).toBeNull();
+    expect(highlightAfterCellUse(col, 's9', 'd1')).toBe(col);
+    expect(highlightAfterCellUse(col, 's1', 'd2')).toBeNull();
+    expect(highlightAfterCellUse(null, 's1', 'd1')).toBeNull();
   });
   it('lights only the picked line', () => {
     expect(rowLit({ kind: 'row', staffId: 's1' }, 's1')).toBe(true);

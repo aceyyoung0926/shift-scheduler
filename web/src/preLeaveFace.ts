@@ -167,3 +167,8 @@ export function toggleHighlight(cur: Highlight, next: NonNullable<Highlight>): H
 /** Is this person's row / this date's column the highlighted one? */
 export const rowLit = (h: Highlight, staffId: string): boolean => h?.kind === 'row' && h.staffId === staffId;
 export const colLit = (h: Highlight, date: string): boolean => h?.kind === 'col' && h.date === date;
+
+/** Interacting with a cell keeps the highlight only when the cell lies in the highlighted row / column. */
+export function highlightAfterCellUse(h: Highlight, staffId: string, date: string): Highlight {
+  return rowLit(h, staffId) || colLit(h, date) ? h : null;
+}
