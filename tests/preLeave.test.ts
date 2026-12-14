@@ -156,7 +156,6 @@ describe('the empty period grid', () => {
 
   it('keeps the 主管 view-only everywhere else (店長-only actions still refuse)', () => {
     const { call } = setup();
-    expect(code(call('owner', 'adminAutoSchedule', { periodId: NEXT }))).toBe('FORBIDDEN');
     expect(code(call('owner', 'adminRegisterLeaves', { staffId: 'a1', dates: WED, type: 'designated', periodId: NEXT }))).toBe('FORBIDDEN');
     expect(code(call('owner', 'adminPublishRoster', { periodId: NEXT }))).toBe('FORBIDDEN');
   });

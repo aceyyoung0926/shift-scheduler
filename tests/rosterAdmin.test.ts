@@ -331,10 +331,9 @@ describe('access', () => {
     expect(kinds(manager.email)).toContain('pending');
     expect(kinds(owner)).not.toContain('pending');
 
-    const before = JSON.stringify(repo);
     const slot = slotOf(draft, 'assistant');
+    const before = JSON.stringify(repo);
     const tries: [string, Record<string, string>][] = [
-      ['adminAutoSchedule', {}],
       ['adminEditRoster', { periodId: NEXT, date: slot.date, shift: slot.shift, from: slot.staffId }],
       ['adminPublishRoster', { periodId: NEXT }],
       ['adminApproveLeaves', { leaveIds: `${NEXT}-a1-2027-01-13` }],
@@ -346,6 +345,23 @@ describe('access', () => {
       expect([action, call(owner, action, params)]).toMatchObject([action, { ok: false, error: { code: 'FORBIDDEN' } }]);
     }
     expect(JSON.stringify(repo)).toBe(before);
+  });
+});
+
+describe('auto-schedule roles', () => {
+  it('lets the 主管 run it (and re-run it), but not a colleague', () => {
+    const owner = 'owner@example.com';
+    const { call } = setup({ rules: { [OWNER_EMAIL_RULE]: owner } });
+    const first = data(call<DraftView>(owner, 'adminAutoSchedule', { periodId: NEXT }));
+    expect(first.exists).toBe(true);
+    expect(call(owner, 'adminAutoSchedule', { periodId: NEXT })).toMatchObject({ ok: true });
+    // Publishing stays 店長-only.
+    expect(call(owner, 'adminPublishRoster', { periodId: NEXT })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+  });
+
+  it('refuses a colleague', () => {
+    const { call } = setup({});
+    expect(call('a1@example.com', 'adminAutoSchedule', {})).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
   });
 });
 

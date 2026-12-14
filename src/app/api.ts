@@ -1,5 +1,5 @@
 import { cutoffsFor } from './visibility';
-import { authenticate, login, requireAdmin, requireManager, requireOwner, type Viewer } from './auth';
+import { authenticate, login, requireAdmin, requireManager, requireOwner, requireScheduler, type Viewer } from './auth';
 import { getBanners } from './banners';
 import { AppError, type ErrorCode } from './errors';
 import { getPeriodGrid } from './getPeriodGrid';
@@ -205,6 +205,11 @@ const reviewActions: Record<string, Handler> = {
     decideBindingApproval(deps, viewer, { id: req.id, requestedAt: req.requestedAt, decision: req.decision }),
 };
 
+/** Auto-schedule (also re-running it over a draft): open to the 店長 and the 主管. */
+const schedulerActions: Record<string, Handler> = {
+  adminAutoSchedule: (deps, viewer, req) => autoSchedule(deps, viewer, req.periodId || undefined),
+};
+
 /** Changes only the 店長 may make (refused to the 主管). */
 const adminActions: Record<string, Handler> = {
   adminApproveLeaves: (deps, viewer, req) => decideLeaves(deps, viewer, list(req.leaveIds), true, req.periodId || undefined),
@@ -213,7 +218,6 @@ const adminActions: Record<string, Handler> = {
     registerFor(deps, viewer, req.staffId, list(req.dates), parseLeaveType(req.type), req.periodId || undefined),
   adminCancelLeaves: (deps, viewer, req) => cancelFor(deps, viewer, list(req.leaveIds), req.periodId || undefined),
   // Roster flow. periodId defaults to the period being registered for / scheduled.
-  adminAutoSchedule: (deps, viewer, req) => autoSchedule(deps, viewer, req.periodId || undefined),
   // from / to: staff ids; replace (both), add (to only) or remove (from only). makeup: "yes" = add as 補班.
   adminEditRoster: (deps, viewer, req) =>
     editRoster(deps, viewer, { periodId: req.periodId, date: req.date, shift: req.shift, from: req.from, to: req.to, makeup: req.makeup }),
@@ -257,7 +261,8 @@ export function handleRequest(deps: Deps, req: ApiRequest): ApiResponse {
     const adminHandler = action ? adminActions[action] : undefined;
     const reviewHandler = action ? reviewActions[action] : undefined;
     const ownerHandler = action ? ownerActions[action] : undefined;
-    if (!staffHandler && !viewHandler && !adminHandler && !reviewHandler && !ownerHandler) {
+    const schedulerHandler = action ? schedulerActions[action] : undefined;
+    if (!schedulerHandler && !staffHandler && !viewHandler && !adminHandler && !reviewHandler && !ownerHandler) {
       throw new AppError('UNKNOWN_ACTION', `Unknown action: ${action ?? '(none)'}`);
     }
 
@@ -269,6 +274,10 @@ export function handleRequest(deps: Deps, req: ApiRequest): ApiResponse {
     if (reviewHandler) {
       requireAdmin(viewer);
       return { ok: true, data: reviewHandler(deps, viewer, req) };
+    }
+    if (schedulerHandler) {
+      requireScheduler(viewer);
+      return { ok: true, data: schedulerHandler(deps, viewer, req) };
     }
     if (ownerHandler) {
       requireOwner(viewer);

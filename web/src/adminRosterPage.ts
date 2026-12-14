@@ -161,11 +161,12 @@ export function showAdminRosterPage(
       confirming === 'publish'
         ? `確定發佈？${view.gaps.length || view.violations.length ? `（仍有 ${view.gaps.length} 個缺口、${view.violations.length} 個違規）` : '會寄信給全體'}`
         : '發佈';
-    const actions = published || readOnly
+    // The 主管 (readOnly) may run the auto-scheduler but not publish.
+    const actions = published
       ? ''
       : `<div class="actions">
           <button class="primary small${confirming === 'auto' ? ' danger' : ''}" data-auto ${busy ? 'disabled' : ''}>${autoLabel}</button>
-          ${hasRoster ? `<button class="primary small${confirming === 'publish' ? ' danger' : ''}" data-publish ${busy ? 'disabled' : ''}>${publishLabel}</button>` : ''}
+          ${hasRoster && !readOnly ? `<button class="primary small${confirming === 'publish' ? ' danger' : ''}" data-publish ${busy ? 'disabled' : ''}>${publishLabel}</button>` : ''}
         </div>`;
 
     const gaps = view.gaps.length
@@ -186,7 +187,7 @@ export function showAdminRosterPage(
         ${reg ? `<p class="over-note">${reg}</p>` : ''}
         ${view.pendingLeaves ? `<p class="over-note">還有 ${view.pendingLeaves} 筆休假待核准：排班不會把它當成休假，請先到休假管理處理。</p>` : ''}
         ${onOpenPreLeave ? '<p><button class="primary small" data-open-pre-leave>預排休</button></p>' : ''}
-        ${readOnly ? '<p class="fine">主管檢視模式：只能查看、列印，不能排班或修改。</p>' : ''}
+        ${readOnly ? '<p class="fine">主管檢視模式：可以自動排班、查看、列印，不能手動修改或發佈。</p>' : ''}
         ${busy ? `<p class="ok">${esc(busy)}</p>` : ''}
         ${actions}</section>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
@@ -204,7 +205,7 @@ export function showAdminRosterPage(
         ${gridTableHtml(view.grid, { editable: !readOnly, selected })}
         <p class="legend">${readOnly ? '' : '點格子可排上、移除或換人。'}● 上班　<span class="manual-key">●</span> 手動調整　補 補班（不計）　休 特 年 休假　× 不排此班　紅字人數＝低於最少</p>
         ${statsTableHtml(view.grid)}`
-        : `<section class="panel"><p class="fine">這一期還沒有班表。${readOnly ? '' : '按「自動排班」產生草稿。'}</p></section>`}
+        : `<section class="panel"><p class="fine">這一期還沒有班表。按「自動排班」產生草稿。</p></section>`}
       ${editBar() || (toast ? `<div class="pick-bar edit-bar"><div>${toast}</div><button class="link" data-toast-close>關閉</button></div>` : '')}`;
     const wrap = app.querySelector('.grid-wrap');
     if (top) toTop();
