@@ -91,6 +91,10 @@ export const SHEETS = {
   // IMPORTRANGE (A2, data rows only, like Punches), read only; BindingDecisions: this app appends,
   // the host reads it back through its own IMPORTRANGE. English headers: that is the host's contract.
   bindingRequests: { name: 'BindingRequests', headers: ['id', 'staffId', 'staffName', 'requestedAt', 'kind', 'device', 'checkCode', 'status', 'decidedBy', 'decidedAt'] },
+  // 已綁定手機 / 移除綁定: BoundDevices is the host's tab pulled in with IMPORTRANGE (A2:H, read only);
+  // DeviceRevocations is appended here and read by the host with IMPORTRANGE (A2:G). Contract in docs/binding-approval.md.
+  boundDevices: { name: 'BoundDevices', headers: ['deviceId', 'staffId', 'staffName', 'boundAt', 'approvedBy', 'deviceSummary', 'unlimited', 'checkCode'] },
+  deviceRevocations: { name: 'DeviceRevocations', headers: ['id', 'deviceId', 'staffId', 'requestedBy', 'requestedAt', 'reason', 'status'] },
   bindingDecisions: { name: 'BindingDecisions', headers: ['id', 'requestedAt', 'decision', 'decidedBy', 'decidedAt'] },
 } as const;
 

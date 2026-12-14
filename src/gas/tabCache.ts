@@ -28,9 +28,9 @@ const MAX_CHUNKS = 30;
 /**
  * Tabs never shared: they change without any edit event. Punches is an IMPORTRANGE;
  * PhoneBindings is appended by the punch-clock host through the Sheets API;
- * BindingRequests is an IMPORTRANGE of the host's tab.
+ * BindingRequests and BoundDevices are IMPORTRANGEs of the host's tabs.
  */
-export const UNSHARED_TABS: readonly string[] = ['Punches', 'PhoneBindings', 'BindingRequests'];
+export const UNSHARED_TABS: readonly string[] = ['Punches', 'PhoneBindings', 'BindingRequests', 'BoundDevices'];
 
 const genKey = (tab: string) => `gen:${tab}`;
 

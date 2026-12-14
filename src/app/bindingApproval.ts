@@ -1,5 +1,5 @@
 import type { BindingDecision, BindingRequest, BindingRequestKind, BindingRequestStatus } from '../domain/types';
-import type { Viewer } from './auth';
+import { OWNER_APPROVER_RULE, type Viewer } from './auth';
 import { AppError } from './errors';
 import type { Deps } from './ports';
 
@@ -132,4 +132,104 @@ export function decideBindingApproval(
     ]);
   });
   return getBindingApprovals(deps, viewer);
+}
+
+// ---- 已綁定手機 / 移除綁定 (docs/binding-approval.md) ----
+// The host writes the approved, non-retired phones to BoundDevices; a removal is a row
+// appended to DeviceRevocations that the host verifies and applies (it checks the
+// approver lists again). Here: any listed approver may remove a phone, except that a
+// phone of the 主管 (Rules 主管打卡 id) only the 主管 may remove, like a change of phone.
+
+export interface BoundDeviceRow {
+  deviceId: string;
+  staffId: string;
+  name: string;
+  deviceSummary: string;
+  boundAt: string;
+  /** Who approved it (a name when the id is a Staff row, 主管 for the 主管打卡 id, else the id). */
+  approvedBy: string;
+  unlimited: boolean;
+  /** A removal is already written; the host has not applied it yet (the row is still in BoundDevices). */
+  removing: boolean;
+  /** The viewer may remove it now. */
+  canRemove: boolean;
+}
+
+export interface BoundDevicesView {
+  devices: BoundDeviceRow[];
+}
+
+/** Why the viewer may not remove a phone of `staffId` (null = may). */
+function revokeRefusal(deps: Deps, viewer: Viewer, staffId: string): string | null {
+  const ownerId = (deps.repo.getRules()[OWNER_APPROVER_RULE] ?? '').trim();
+  if (ownerId && staffId === ownerId && !viewer.isOwner) return '主管的手機只有主管可以移除';
+  return null;
+}
+
+/** Revocations whose phone is still listed: the removal was asked for but the host has not applied it. */
+function pendingRevocations(deps: Deps, devices: { deviceId: string; boundAt: string }[]): Set<string> {
+  const revs = deps.repo.listDeviceRevocations();
+  const out = new Set<string>();
+  for (const d of devices) {
+    // A phone bound again after the request (boundAt later) is not the one that was asked to go.
+    if (revs.some((r) => r.deviceId === d.deviceId && r.requestedAt >= d.boundAt)) out.add(d.deviceId);
+  }
+  return out;
+}
+
+export function getBoundDevices(deps: Deps, viewer: Viewer): BoundDevicesView {
+  requireApprover(viewer);
+  const nameOf = new Map(deps.repo.listStaff().map((s) => [s.id, s.name]));
+  const ownerId = (deps.repo.getRules()[OWNER_APPROVER_RULE] ?? '').trim();
+  const bound = deps.repo.listBoundDevices();
+  const removing = pendingRevocations(deps, bound);
+  const approver = (id: string) => (id && id === ownerId ? '主管' : (nameOf.get(id) ?? id));
+  return {
+    devices: bound
+      .map((d) => ({
+        deviceId: d.deviceId,
+        staffId: d.staffId,
+        name: d.staffName || nameOf.get(d.staffId) || d.staffId,
+        deviceSummary: d.deviceSummary,
+        boundAt: d.boundAt,
+        approvedBy: approver(d.approvedBy),
+        unlimited: d.unlimited,
+        removing: removing.has(d.deviceId),
+        canRemove: !removing.has(d.deviceId) && revokeRefusal(deps, viewer, d.staffId) === null,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'zh-TW') || a.boundAt.localeCompare(b.boundAt)),
+  };
+}
+
+/** Appends one revocation for a phone that is in BoundDevices (deviceId must belong to staffId). */
+export function revokeBoundDevice(
+  deps: Deps,
+  viewer: Viewer,
+  input: { deviceId?: string; staffId?: string; reason?: string },
+): BoundDevicesView {
+  const approverId = requireApprover(viewer);
+  const deviceId = (input.deviceId ?? '').trim();
+  const staffId = (input.staffId ?? '').trim();
+  const reason = (input.reason ?? '').trim().slice(0, 200);
+  if (!deviceId || !staffId) throw new AppError('INVALID_INPUT', '請選要移除的手機');
+  deps.repo.runExclusive(() => {
+    const device = deps.repo.listBoundDevices().find((d) => d.deviceId === deviceId && d.staffId === staffId);
+    if (!device) throw new AppError('NOT_FOUND', '找不到這支手機，可能已被移除，請重新整理');
+    const why = revokeRefusal(deps, viewer, device.staffId);
+    if (why) throw new AppError('FORBIDDEN', why);
+    if (pendingRevocations(deps, [device]).has(deviceId)) throw new AppError('INVALID_INPUT', '這支手機已送出移除，等打卡主機處理');
+    const nowMs = deps.clock.now();
+    const at = isoMs(nowMs);
+    deps.repo.appendDeviceRevocations([{ id: `rev-${deviceId}-${nowMs}`, deviceId, staffId, requestedBy: approverId, requestedAt: at, reason, status: '' }]);
+    deps.repo.appendAudits([
+      {
+        at,
+        actor: viewer.email,
+        action: '手機移除綁定',
+        target: staffId,
+        detail: `${device.staffName}（${device.deviceSummary}，綁定 ${device.boundAt}，裝置 ${deviceId}${reason ? `，原因：${reason}` : ''}）`,
+      },
+    ]);
+  });
+  return getBoundDevices(deps, viewer);
 }

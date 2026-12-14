@@ -1,9 +1,24 @@
-import { DECIDED_SHOWN, type ApprovalRow, type BindingApprovalView } from '../../src/app/bindingApproval';
+import { DECIDED_SHOWN, type ApprovalRow, type BindingApprovalView, type BoundDeviceRow, type BoundDevicesView } from '../../src/app/bindingApproval';
 import { toTop, userBadge } from './ui';
 
 export interface BindingApprovalApi {
   list(): Promise<BindingApprovalView>;
   decide(id: string, requestedAt: string, decision: 'approve' | 'reject'): Promise<BindingApprovalView>;
+  devices(): Promise<BoundDevicesView>;
+  revoke(deviceId: string, staffId: string, reason: string): Promise<BoundDevicesView>;
+}
+
+/** "YYYY/M/D" in Taipei time for a bound date. */
+function taipeiDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: 'numeric', day: 'numeric' }).format(d);
+}
+
+/** Bound phones whose name matches the search text (blank = all). */
+export function filterDevices(devices: BoundDeviceRow[], q: string): BoundDeviceRow[] {
+  const t = q.trim().toLowerCase();
+  return t ? devices.filter((d) => d.name.toLowerCase().includes(t)) : devices;
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -38,6 +53,12 @@ export function showBindingApprovalPage(app: HTMLElement, api: BindingApprovalAp
   let confirming: { id: string; decision: 'approve' | 'reject' } | null = null;
   let notice = '';
   let busy = false;
+  let tab: 'pending' | 'bound' = 'pending';
+  let devices: BoundDevicesView | null = null;
+  let query = '';
+  /** Phone waiting for the second tap (deviceId). */
+  let removing: string | null = null;
+  let reason = '';
 
   const header = `<header><button class="nav" data-back aria-label="返回">✕</button>
       <div class="title"><h1>手機核准</h1><small>核准同事的打卡手機</small></div>
@@ -83,18 +104,95 @@ export function showBindingApprovalPage(app: HTMLElement, api: BindingApprovalAp
       ${items.length >= DECIDED_SHOWN ? `<p class="fine">只列最近 ${DECIDED_SHOWN} 筆。</p>` : ''}</section>`;
   }
 
+  function deviceActions(d: BoundDeviceRow): string {
+    if (d.removing) return '<span class="fine">移除中，約幾分鐘後生效</span>';
+    if (!d.canRemove) return '<span class="fine">只有主管可以移除</span>';
+    if (removing === d.deviceId) {
+      return `<label class="fine">原因（選填）<input type="text" data-reason maxlength="200" value="${esc(reason)}" autocomplete="off"></label>
+        <button class="primary danger" data-remove-confirm ${busy ? 'disabled' : ''}>確定移除</button>
+        <button class="link" data-remove-cancel>取消</button>`;
+    }
+    return `<button class="primary danger" data-remove="${esc(d.deviceId)}" ${busy ? 'disabled' : ''}>移除綁定</button>`;
+  }
+
+  /** The list only (re-rendered while typing in the search box, which keeps its focus). */
+  function deviceListHtml(): string {
+    const all = devices?.devices ?? [];
+    const shown = filterDevices(all, query);
+    if (!all.length) return '<p class="fine">目前沒有已綁定的手機。</p>';
+    if (!shown.length) return '<p class="fine">沒有符合的同事。</p>';
+    const groups = new Map<string, BoundDeviceRow[]>();
+    for (const d of shown) groups.set(d.staffId, [...(groups.get(d.staffId) ?? []), d]);
+    return [...groups.values()]
+      .map(
+        (list) =>
+          `<div class="bound-group"><h3>${esc(list[0].name)}</h3>${list
+            .map(
+              (d) =>
+                `<div class="bound-device"><div>${esc(d.deviceSummary || '手機')}${d.unlimited ? ' <span class="fine">（不限次數）</span>' : ''}<br>
+                  <span class="fine">綁定 ${taipeiDate(d.boundAt)}・核准人 ${esc(d.approvedBy)}</span></div>
+                  <div class="bound-actions">${deviceActions(d)}</div></div>`,
+            )
+            .join('')}</div>`,
+      )
+      .join('');
+  }
+
+  function boundHtml(): string {
+    return `<section class="panel"><h2>已綁定手機</h2>
+      <label class="fine">搜尋同事<input type="search" data-search value="${esc(query)}" placeholder="輸入姓名" autocomplete="off"></label>
+      <div id="bound-list">${deviceListHtml()}</div>
+      <p class="fine">移除後，打卡主機約幾分鐘內套用；該手機再掃碼時會顯示「此手機尚未綁定」，需重新申請並核准。</p></section>`;
+  }
+
+  function tabsHtml(): string {
+    const t = (id: 'pending' | 'bound', label: string) =>
+      `<button class="${tab === id ? 'primary' : 'link'}" data-tab="${id}" aria-pressed="${tab === id}" style="min-height:44px">${label}</button>`;
+    return `<div class="tabs" style="display:flex;gap:8px;margin:8px 0">${t('pending', '待核准')}${t('bound', '已綁定手機')}</div>`;
+  }
+
   function render(): void {
     if (!view) return;
     app.innerHTML = `${header}
+      ${tabsHtml()}
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
-      ${pendingHtml(view.pending)}
-      ${decidedHtml(view.decided)}`;
+      ${tab === 'pending' ? `${pendingHtml(view.pending)}${decidedHtml(view.decided)}` : devices ? boundHtml() : '<div class="center"><p>讀取中…</p></div>'}`;
+  }
+
+  async function loadDevices(): Promise<void> {
+    try {
+      devices = await api.devices();
+    } catch (err) {
+      notice = `<p class="error">${esc((err as Error).message)}</p>`;
+    }
+    render();
+  }
+
+  async function revoke(): Promise<void> {
+    const d = devices?.devices.find((x) => x.deviceId === removing);
+    if (busy || !d) return;
+    busy = true;
+    notice = '';
+    render();
+    try {
+      devices = await api.revoke(d.deviceId, d.staffId, reason.trim());
+      notice = `<p class="ok">已送出移除${esc(d.name)}的手機，約幾分鐘後生效。</p>`;
+    } catch (err) {
+      notice = `<p class="error">${esc((err as Error).message)}</p>`;
+    }
+    removing = null;
+    reason = '';
+    busy = false;
+    render();
+    toTop();
   }
 
   async function reload(top: boolean): Promise<void> {
     try {
       view = await api.list();
       confirming = null;
+      removing = null;
+      if (tab === 'bound') devices = await api.devices();
       render();
       if (top) toTop();
     } catch (err) {
@@ -133,6 +231,28 @@ export function showBindingApprovalPage(app: HTMLElement, api: BindingApprovalAp
         return;
       }
       if (!view) return;
+      if (t.dataset.tab !== undefined) {
+        tab = t.dataset.tab === 'bound' ? 'bound' : 'pending';
+        notice = '';
+        render();
+        if (tab === 'bound') void loadDevices();
+        return;
+      }
+      if (t.dataset.remove !== undefined) {
+        removing = t.dataset.remove;
+        reason = '';
+        render();
+        return;
+      }
+      if (t.hasAttribute('data-remove-cancel')) {
+        removing = null;
+        render();
+        return;
+      }
+      if (t.hasAttribute('data-remove-confirm')) {
+        void revoke();
+        return;
+      }
       if (t.dataset.approve !== undefined) confirming = { id: t.dataset.approve, decision: 'approve' };
       else if (t.dataset.reject !== undefined) confirming = { id: t.dataset.reject, decision: 'reject' };
       else if (t.hasAttribute('data-cancel')) confirming = null;
@@ -141,6 +261,19 @@ export function showBindingApprovalPage(app: HTMLElement, api: BindingApprovalAp
         return;
       } else return;
       render();
+    },
+    { signal: ac.signal },
+  );
+
+  app.addEventListener(
+    'input',
+    (e) => {
+      const t = e.target as HTMLInputElement;
+      if (t.hasAttribute('data-search')) {
+        query = t.value;
+        const list = app.querySelector('#bound-list');
+        if (list) list.innerHTML = deviceListHtml();
+      } else if (t.hasAttribute('data-reason')) reason = t.value;
     },
     { signal: ac.signal },
   );

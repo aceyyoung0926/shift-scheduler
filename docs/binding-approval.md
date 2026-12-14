@@ -55,12 +55,37 @@ Every decision is written to AuditLog (`手機核准` / `手機退回`).
 * A banner 「有 N 筆打卡手機待核准」 is pinned (sticky) at the top of the home page while N > 0, where
   N counts the requests that approver can decide now. Tapping the whole banner opens the 手機核准 page (a real button: keyboard and screen-reader accessible, ≥44px tall).
 
+## 已綁定手機 / 移除綁定 (list and revoke bound phones)
+
+A second tab 「已綁定手機」 on the 手機核准 page (approvers only) lists the phones currently bound,
+grouped by colleague (device summary, bound date, who approved it; the 核對碼 is never sent to the
+browser), with a name search and a 「移除綁定」 button (confirm tap, optional reason). Two more tabs, same
+mechanism as requests / decisions:
+
+| Direction | Where it is written | How the other side sees it |
+|---|---|---|
+| bound phones: host → this app | host rewrites `BoundDevices` in the punch-clock spreadsheet on every sync | this app's own `BoundDevices` tab, `A2` = `=IMPORTRANGE("<punch-clock sheet url>", "BoundDevices!A2:H")` |
+| removals: this app → host | this app appends to its own `DeviceRevocations` tab | the host's `DeviceRevocations` tab, `A2` = `=IMPORTRANGE("<scheduler sheet url>", "DeviceRevocations!A2:G")` |
+
+* `BoundDevices` (read only here; one row per approved, non-retired phone): `deviceId, staffId, staffName, boundAt (ISO), approvedBy (staff id), deviceSummary, unlimited (1/0), checkCode`.
+* `DeviceRevocations` (append only, written as text): `id (rev-<deviceId>-<epoch ms>), deviceId, staffId, requestedBy (approver id), requestedAt (ISO), reason, status ("" here)`.
+* Who may remove: any listed approver; a phone of the 主管 (Rules `主管打卡 id`) only the 主管, like a change
+  of phone. The server refuses everybody else (FORBIDDEN) and a `deviceId` that is not in `BoundDevices` for that
+  `staffId`. Every removal is written to AuditLog (`手機移除綁定`). Not available while the 主管 is acting as
+  someone else (模擬使用者).
+* The host re-checks the approver, that the device belongs to the staff and is approved, retires it, tells the
+  approvers on Telegram, and remembers the applied `id`s (idempotent). Until the phone leaves `BoundDevices`
+  the row shows 「移除中，約幾分鐘後生效」 and cannot be removed twice; afterwards it simply disappears. The
+  retired phone sees the "not bound" page on its next scan and can request binding again.
+
 ## To go live (owner)
 
 1. Merge, then `npm run deploy:gas` (no new OAuth scope, no re-authorisation) and Pages deploys on merge.
-2. Run `setupSheets`: creates the `BindingRequests` (headers only) and `BindingDecisions` tabs and adds
-   the two Rules rows. Fill the two rules.
+2. Run `setupSheets`: creates the `BindingRequests` (headers only), `BindingDecisions`, `BoundDevices`
+   (headers only) and `DeviceRevocations` tabs and adds the two Rules rows. Fill the two rules.
 3. In this spreadsheet put the `IMPORTRANGE` formula in `BindingRequests!A2`; in the punch-clock
    spreadsheet put the other one in `BindingDecisions!A2` (the host creates that tab with a header
    if it is missing; keep row 1). Click Allow access on both.
+   For 移除綁定 add two more formulas the same way: `BoundDevices!A2` here, and `DeviceRevocations!A2` in the
+   punch-clock spreadsheet (needs the host side of this feature deployed too). Click Allow access on both.
 4. Try it with one test request before relying on it.

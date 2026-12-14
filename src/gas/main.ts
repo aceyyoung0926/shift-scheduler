@@ -263,6 +263,8 @@ export function setupSheets(): string {
   // IMPORTRANGE values (ISO text, ids) must keep their own types: no text format.
   ensure(SHEETS.bindingRequests, false);
   ensure(SHEETS.bindingDecisions);
+  ensure(SHEETS.boundDevices, false);
+  ensure(SHEETS.deviceRevocations);
 
   const ruleNames = rulesSheet.getLastRow() > 1
     ? rulesSheet.getRange(2, 1, rulesSheet.getLastRow() - 1, 1).getValues().map((r) => String(r[0]).trim())

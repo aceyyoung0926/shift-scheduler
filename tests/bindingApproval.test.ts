@@ -5,7 +5,8 @@ import { MANAGER_EMAIL_RULE, OWNER_EMAIL_RULE, type LoginResult } from '../src/a
 import type { BindingApprovalView } from '../src/app/bindingApproval';
 import type { Banner } from '../src/app/banners';
 import type { Deps } from '../src/app/ports';
-import type { BindingDecision, BindingRequest, Staff } from '../src/domain/types';
+import type { BoundDevicesView } from '../src/app/bindingApproval';
+import type { BindingDecision, BindingRequest, BoundDevice, DeviceRevocation, Staff } from '../src/domain/types';
 
 const TODAY = '2027-01-12';
 const AT = '2027-01-12T01:00:00.000Z';
@@ -35,7 +36,7 @@ const req = (id: string, staffId: string, extra: Partial<BindingRequest> = {}): 
   ...extra,
 });
 
-function setup(rules: Record<string, string> = {}, requests: BindingRequest[] = [], decisions: BindingDecision[] = []) {
+function setup(rules: Record<string, string> = {}, requests: BindingRequest[] = [], decisions: BindingDecision[] = [], extra: { boundDevices?: BoundDevice[]; deviceRevocations?: DeviceRevocation[] } = {}) {
   const clock = new FixedClock(TODAY);
   clock.at(`${TODAY}T09:00:00+08:00`);
   const repo = new InMemoryRepository({
@@ -53,6 +54,7 @@ function setup(rules: Record<string, string> = {}, requests: BindingRequest[] = 
     },
     bindingRequests: requests,
     bindingDecisions: decisions,
+    ...extra,
   });
   const deps: Deps = { repo, clock, identity: new FakeIdentityVerifier(), tokens: new MemoryTokenService() };
   const tokens = new Map<string, string>();
@@ -212,5 +214,84 @@ describe('banner', () => {
     expect(banners(none.call, 'boss').some((b) => b.kind === 'approval')).toBe(false);
     const unlisted = setup({ '手機核准人（Staff id，逗號分隔）': 'T01' }, [req('7', 'a1')]);
     expect(banners(unlisted.call, 'boss').some((b) => b.kind === 'approval')).toBe(false);
+  });
+});
+
+describe('已綁定手機 / 移除綁定', () => {
+  const dev = (deviceId: string, staffId: string, extra: Partial<BoundDevice> = {}): BoundDevice => ({
+    deviceId,
+    staffId,
+    staffName: staffId.toUpperCase(),
+    boundAt: '2027-01-01T00:00:00.000Z',
+    approvedBy: 'a3',
+    deviceSummary: 'Android 10 Chrome',
+    unlimited: false,
+    checkCode: '4821',
+    ...extra,
+  });
+  const withDevices = (devices: BoundDevice[], revocations: DeviceRevocation[] = [], rules: Record<string, string> = {}) => {
+    return setup(rules, [], [], { boundDevices: devices, deviceRevocations: revocations });
+  };
+  const revoke = (call: ReturnType<typeof setup>['call'], who: string, deviceId: string, staffId: string, reason = '') =>
+    call(who, 'revokeBoundDevice', { deviceId, staffId, reason });
+
+  it('lists devices grouped-ready, sorted by name, without the 核對碼', () => {
+    const { call } = withDevices([dev('d2', 'a2'), dev('d1', 'a1', { approvedBy: 'T01' })]);
+    const view = data<BoundDevicesView>(call('boss', 'boundDevices'));
+    expect(view.devices.map((d) => [d.deviceId, d.name, d.approvedBy, d.canRemove, d.removing])).toEqual([
+      ['d1', 'A1', '主管', true, false],
+      ['d2', 'A2', 'A3', true, false],
+    ]);
+    expect(JSON.stringify(view)).not.toContain('4821');
+  });
+
+  it('is for approvers only', () => {
+    const { call } = withDevices([dev('d1', 'a1')]);
+    expect(error(call('a1', 'boundDevices'))).toBeTruthy();
+    expect(error(revoke(call, 'a1', 'd1', 'a1'))).toBeTruthy();
+    const none = withDevices([dev('d1', 'a1')], [], { '手機核准人（Staff id，逗號分隔）': '' });
+    expect(error(none.call('boss', 'boundDevices'))).toBeTruthy();
+  });
+
+  it('appends a revocation (id, requestedBy = approver id, empty status) and audits it', () => {
+    const { call, repo } = withDevices([dev('d1', 'a1')]);
+    const view = data<BoundDevicesView>(revoke(call, 'boss', 'd1', 'a1', ' 換新手機 '));
+    expect(repo.listDeviceRevocations()).toEqual([
+      { id: expect.stringMatching(/^rev-d1-/), deviceId: 'd1', staffId: 'a1', requestedBy: 'a3', requestedAt: '2027-01-12T01:00:00.000Z', reason: '換新手機', status: '' },
+    ]);
+    expect(view.devices[0]).toMatchObject({ removing: true, canRemove: false });
+    expect(repo.listAudit().map((a) => a.action)).toContain('手機移除綁定');
+  });
+
+  it('refuses a device that is not in BoundDevices, belongs to someone else, or was already revoked', () => {
+    const { call, repo } = withDevices([dev('d1', 'a1')]);
+    expect(error(revoke(call, 'boss', 'nope', 'a1'))).toMatch('找不到');
+    expect(error(revoke(call, 'boss', 'd1', 'a2'))).toMatch('找不到');
+    expect(error(revoke(call, 'boss', '', ''))).toMatch('選');
+    data(revoke(call, 'boss', 'd1', 'a1'));
+    expect(error(revoke(call, 'owner', 'd1', 'a1'))).toMatch('已送出');
+    expect(repo.listDeviceRevocations()).toHaveLength(1);
+  });
+
+  it('a phone of the 主管 can only be removed by the 主管', () => {
+    const { call, repo } = withDevices([dev('d9', 'T01')]);
+    expect(data<BoundDevicesView>(call('boss', 'boundDevices')).devices[0].canRemove).toBe(false);
+    expect(error(revoke(call, 'boss', 'd9', 'T01'))).toMatch('主管');
+    expect(repo.listDeviceRevocations()).toEqual([]);
+    data(revoke(call, 'owner', 'd9', 'T01'));
+    expect(repo.listDeviceRevocations()[0].requestedBy).toBe('T01');
+  });
+
+  it('a pending revocation shows as removing; a phone bound again after it is a fresh one', () => {
+    const rev: DeviceRevocation = { id: 'r1', deviceId: 'd1', staffId: 'a1', requestedBy: 'a3', requestedAt: '2027-01-05T00:00:00.000Z', reason: '', status: '' };
+    const same = withDevices([dev('d1', 'a1')], [rev]);
+    expect(data<BoundDevicesView>(same.call('boss', 'boundDevices')).devices[0]).toMatchObject({ removing: true, canRemove: false });
+    const rebound = withDevices([dev('d1', 'a1', { boundAt: '2027-01-08T00:00:00.000Z' })], [rev]);
+    expect(data<BoundDevicesView>(rebound.call('boss', 'boundDevices')).devices[0]).toMatchObject({ removing: false, canRemove: true });
+  });
+
+  it('is refused while the 主管 acts as someone else', () => {
+    const { call } = withDevices([dev('d1', 'a1')]);
+    expect(error(call('owner', 'boundDevices', { actAs: 'a3' }))).toBeTruthy();
   });
 });

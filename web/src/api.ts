@@ -27,7 +27,7 @@ import type { TimeBankAdminView, TimeBankView } from '../../src/app/timeBank';
 import type { AppearanceView } from '../../src/app/appearance';
 import type { AppearancePatch } from '../../src/domain/appearance';
 import type { OwnerAwayInput, OwnerAwayView } from '../../src/app/ownerAway';
-import type { BindingApprovalView } from '../../src/app/bindingApproval';
+import type { BindingApprovalView, BoundDevicesView } from '../../src/app/bindingApproval';
 import type { BindingCodeIssued, PhoneBindingView } from '../../src/app/phoneBinding';
 import type { AttendanceFields } from './attendancePage';
 import type { CancelResult, LeaveDay, LeaveFormAdminView, LeaveFormView } from '../../src/app/leaveForms';
@@ -342,6 +342,9 @@ export const bindingApprovalApi = (session: Session) => ({
   list: () => call<BindingApprovalView>({ action: 'bindingApprovals', token: session.token }),
   decide: (id: string, requestedAt: string, decision: 'approve' | 'reject') =>
     call<BindingApprovalView>({ action: 'decideBindingApproval', token: session.token, id, requestedAt, decision }),
+  devices: () => call<BoundDevicesView>({ action: 'boundDevices', token: session.token }),
+  revoke: (deviceId: string, staffId: string, reason: string) =>
+    call<BoundDevicesView>({ action: 'revokeBoundDevice', token: session.token, deviceId, staffId, reason }),
 });
 
 export const adminAttendanceApi = (session: Session) => ({

@@ -42,6 +42,8 @@ export const BLOCKED_WHILE_ACTING = new Set([
   'decidePhoneBinding',
   'bindingApprovals',
   'decideBindingApproval',
+  'boundDevices',
+  'revokeBoundDevice',
 ]);
 
 export interface ActAsTarget {
