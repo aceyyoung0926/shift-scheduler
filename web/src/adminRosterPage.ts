@@ -7,7 +7,7 @@ import type { Flag, Violation } from '../../src/scheduler/types';
 import { gridTableHtml, legendHtml } from './grid';
 import { legendItems } from './rosterCell';
 import { fitRosterGrid, onViewportChange } from './fitGrid';
-import { annualFillDialogHtml, clampFillDays, gridSource, rosterToolClick, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, setPageCtrlPrint } from './rosterTools';
+import { annualFillDialogHtml, clampFillDays, gridSource, rosterToolClick, preLeaveToolHtml, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, setPageCtrlPrint } from './rosterTools';
 import { statsTableHtml } from './stats';
 import { toTop, userBadge } from './ui';
 
@@ -173,13 +173,12 @@ export function showAdminRosterPage(
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <button class="nav" ${prev ? `data-goto="${prev.id}"` : 'disabled'} aria-label="上一期">◀</button>
         <div class="title"><h1>排班 ${mmdd(p.startDate)} – ${mmdd(p.endDate)}</h1><small>${STATUS_NAME[p.status]}</small></div>
-        ${rosterToolsHtml(hasRoster, scheduleActionsHtml(actionState))}
+        ${rosterToolsHtml(hasRoster, preLeaveToolHtml(!!onOpenPreLeave) + scheduleActionsHtml(actionState))}
         ${userBadge()}
         <button class="nav" ${next ? `data-goto="${next.id}"` : 'disabled'} aria-label="下一期">▶</button></header>
       <section class="panel"><p class="notice">${status}</p>
         ${reg ? `<p class="over-note">${reg}</p>` : ''}
         ${view.pendingLeaves ? `<p class="over-note">還有 ${view.pendingLeaves} 筆休假待核准：排班不會把它當成休假，請先到休假管理處理。</p>` : ''}
-        ${onOpenPreLeave ? '<p><button class="primary small" data-open-pre-leave>預排休</button></p>' : ''}
         ${!canSchedule && !published ? '<p class="fine">自動排班與發佈只有主管可以做；店長可以查看、手動調整、列印。</p>' : ''}
         ${busy ? `<p class="ok">${esc(busy)}</p>` : ''}
         ${confirmNote ? `<p class="over-note">${esc(confirmNote)}</p>` : ''}</section>
