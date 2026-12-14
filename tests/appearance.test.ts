@@ -113,7 +113,7 @@ describe('saving 顏色與格線設定 (server)', () => {
     const { repo, call } = setup();
     data(call('owner', 'saveAppearance', { settings: JSON.stringify(patch) }));
     const before = repo.getRules()[APPEARANCE_RULE];
-    for (const bad of [{ kinds: { special: { fill: 'yellow' } } }, { kinds: { special: { hatch: 'dots' } } }, { grid: { thickness: 'huge' } }]) {
+    for (const bad of [{ kinds: { special: { fill: 'yellow' } } }, { kinds: { special: { hatch: 'dots' } } }, { grid: { thickness: 'huge' } }, { kinds: { special: { alpha: 101 } } }, { months: { odd: { alpha: 1.5 } } }]) {
       expect(code(call('owner', 'saveAppearance', { settings: JSON.stringify(bad) }))).toBe('INVALID_INPUT');
     }
     expect(code(call('owner', 'saveAppearance', { settings: 'not json' }))).toBe('INVALID_INPUT');

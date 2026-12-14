@@ -1,6 +1,6 @@
 import type { AppearanceView } from '../../src/app/appearance';
 import {
-  contrastRatio, deriveDark, inkTooWeak, pickInk, HATCHES, MONTH_KEYS,
+  contrastRatio, compositeOver, deriveDark, inkOver, DARK_SURFACE, LIGHT_SURFACE, HATCHES, MONTH_KEYS,
   type Appearance, type AppearancePatch, type Hatch, type KindKey, type MonthKey,
 } from '../../src/domain/appearance';
 import { sampleGrid, samplePreLeave } from './appearanceSample';
@@ -67,18 +67,24 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
   const swatch = (k: KindKey) => `<i class="ap-sw ${k === 'unavailable' ? 'sw unavailable' : `sw lv-${k}`}"></i>`;
 
   /** The ink / contrast sentence of one fill; the warning only when neither ink reaches 4.5:1. */
-  const inkNote = (fill: string, label: string): string => {
-    const ink = pickInk(fill);
-    const r = ratio(fill, ink);
-    const weak = inkTooWeak(fill);
+  const inkNote = (fillHex: string, alpha: number, theme: 'light' | 'dark', label: string): string => {
+    // judged on the colour as seen: the fill laid over the real background (white, or the dark card)
+    const seen = compositeOver(fillHex, alpha, theme === 'light' ? LIGHT_SURFACE : DARK_SURFACE);
+    const ink = inkOver(fillHex, alpha, theme);
+    const r = ratio(seen, ink);
+    const weak = contrastRatio(seen, ink) < 4.5;
     return `<span class="${weak ? 'ap-warn' : 'fine'}">${label}文字會用${ink === '#ffffff' ? '白字' : '黑字'}（對比 ${r}:1）${weak ? '　⚠ 黑字白字都不夠清楚（至少要 4.5:1），建議把顏色調深或調淺' : ''}</span>`;
   };
 
   const inkLines = (k: KindKey): string => {
+    const a = work.kinds[k].alpha;
     const light = work.kinds[k].fill;
     const dark = kindFill(work, k, 'dark');
-    return `${inkNote(light, '淺色：')}${dark !== light ? `<br>${inkNote(dark, '深色：')}` : ''}`;
+    return `${inkNote(light, a, 'light', '淺色：')}${dark !== light || a < 100 ? `<br>${inkNote(dark, a, 'dark', '深色：')}` : ''}`;
   };
+
+  const slider = (id: string, value: number) =>
+    `<div class="ap-row"><label>透明度 <input type="range" min="0" max="100" step="1" value="${value}" data-alpha="${id}"></label><code data-alpha-out="${id}">${value}%</code><span class="fine">100% = 不透明；越低越透出底色</span></div>`;
 
   const presets = (list: string[], k: string, f: string) =>
     `<span class="ap-presets">${list.map((c) => `<button type="button" class="ap-pre" data-pre="${c}" data-k="${k}" data-f="${f}" style="background:${c}" aria-label="${c}"></button>`).join('')}</span>`;
@@ -95,14 +101,14 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
         <span class="fine">黑白列印時靠紋路分辨</span></div>
       <div class="ap-row"><label><input type="checkbox" data-k="${k}" data-f="darkAuto"${auto ? ' checked' : ''}> 深色模式自動</label>
         <label>深色 <input type="color" value="${darkValue}" data-k="${k}" data-f="darkFill"${auto ? ' disabled' : ''}></label><code data-hex="${k}.dark">${darkValue}</code></div>
+      ${slider(`kind:${k}`, s.alpha)}
       <p data-ink="${k}">${inkLines(k)}</p>
     </section>`;
   };
 
   const monthInk = (m: MonthKey): string => {
-    const light = work.months[m].fill;
-    const dark = monthFill(work, m, 'dark');
-    return `${inkNote(light, '淺色：')}<br>${inkNote(dark, '深色：')}`;
+    const a = work.months[m].alpha;
+    return `${inkNote(work.months[m].fill, a, 'light', '淺色：')}<br>${inkNote(monthFill(work, m, 'dark'), a, 'dark', '深色：')}`;
   };
 
   const monthCard = (m: MonthKey): string => {
@@ -115,6 +121,7 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
       <div class="ap-row"><label>顏色 <input type="color" value="${s.fill}" data-month="${m}" data-f="fill"></label><code data-hex="month.${m}.fill">${s.fill}</code>${presets(MONTH_PRESETS, `month:${m}`, 'fill')}</div>
       <div class="ap-row"><label><input type="checkbox" data-month="${m}" data-f="darkAuto"${auto ? ' checked' : ''}> 深色模式自動</label>
         <label>深色 <input type="color" value="${darkValue}" data-month="${m}" data-f="darkFill"${auto ? ' disabled' : ''}></label><code data-hex="month.${m}.dark">${darkValue}</code></div>
+      ${slider(`month:${m}`, s.alpha)}
       <p data-month-ink="${m}">${monthInk(m)}</p>
     </section>`;
   };
@@ -131,6 +138,7 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
       <div class="ap-row"><label>顏色 <input type="color" value="${g.color}" data-grid-color="color"></label><code data-hex="grid.color">${g.color}</code>${presets(LINE_PRESETS, 'grid', 'color')}</div>
       <div class="ap-row"><label><input type="checkbox" data-grid-auto${auto ? ' checked' : ''}> 深色模式自動</label>
         <label>深色 <input type="color" value="${darkValue}" data-grid-color="darkColor"${auto ? ' disabled' : ''}></label><code data-hex="grid.dark">${darkValue}</code></div>
+      ${slider('grid', g.alpha)}
       <div class="ap-row"><span>粗細</span>${chips('thickness', THICKNESS_LABEL, g.thickness)}</div>
       <div class="ap-row"><span>方向</span>${chips('direction', DIRECTION_LABEL, g.direction)}</div>
       <div class="ap-row"><span>每週起點的線</span>${chips('weekLine', WEEK_LABEL, g.weekLine)}</div>
@@ -264,6 +272,15 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
     'input',
     (e) => {
       const t = e.target as HTMLInputElement;
+      if (t.type === 'range' && t.dataset.alpha) {
+        const [kind, key] = t.dataset.alpha.split(':');
+        const v = Math.round(Number(t.value));
+        if (kind === 'kind') work.kinds[key as KindKey].alpha = v;
+        else if (kind === 'month') work.months[key as MonthKey].alpha = v;
+        else work.grid.alpha = v;
+        app.querySelectorAll<HTMLElement>('[data-alpha-out]').forEach((o) => { if (o.dataset.alphaOut === t.dataset.alpha) o.textContent = `${v}%`; });
+        return liveUpdate();
+      }
       if (t.type !== 'color') return;
       if (t.dataset.month) setMonth(t.dataset.month as MonthKey, t.dataset.f!, t.value);
       else if (t.dataset.k) setKind(t.dataset.k as KindKey, t.dataset.f!, t.value);

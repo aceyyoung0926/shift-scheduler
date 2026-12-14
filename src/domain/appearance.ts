@@ -26,11 +26,15 @@ export interface KindSetting {
   /** #rrggbb for the dark theme; null = derived automatically. */
   darkFill: string | null;
   hatch: Hatch;
+  /** Opacity of the fill, integer 0–100 (100 = solid; old saved rows have none = 100). */
+  alpha: number;
 }
 
 export interface GridSetting {
   color: string;
   darkColor: string | null;
+  /** Opacity of the line colour, integer 0–100. */
+  alpha: number;
   thickness: (typeof THICKNESSES)[number];
   /** rows = horizontal lines only; both = horizontal and vertical. */
   direction: (typeof DIRECTIONS)[number];
@@ -45,6 +49,8 @@ export interface MonthSetting {
   fill: string;
   /** #rrggbb for the dark theme; null = derived automatically. */
   darkFill: string | null;
+  /** Opacity of the fill, integer 0–100. */
+  alpha: number;
 }
 
 export interface Appearance {
@@ -62,6 +68,7 @@ export interface AppearancePatch {
 }
 
 export const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+export const isAlpha = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100;
 const oneOf = <T extends string>(list: readonly T[], v: unknown): v is T => typeof v === 'string' && (list as readonly string[]).includes(v);
 
 /**
@@ -93,6 +100,7 @@ export function sanitizeAppearance(raw: unknown): { patch: AppearancePatch; erro
         if (k.darkFill === null || k.darkFill === '') out.darkFill = null;
         else isHexColor(k.darkFill) ? (out.darkFill = k.darkFill.toLowerCase()) : errors.push(`${key} 深色顏色要是 #rrggbb`);
       }
+      if (k.alpha !== undefined) isAlpha(k.alpha) ? (out.alpha = k.alpha) : errors.push(`${key} 透明度要是 0–100 的整數`);
       if (k.hatch !== undefined) oneOf(HATCHES, k.hatch) ? (out.hatch = k.hatch) : errors.push(`${key} 紋路不在允許的清單`);
       patch.kinds[key] = out;
     }
@@ -116,6 +124,7 @@ export function sanitizeAppearance(raw: unknown): { patch: AppearancePatch; erro
         if (m.darkFill === null || m.darkFill === '') out.darkFill = null;
         else isHexColor(m.darkFill) ? (out.darkFill = m.darkFill.toLowerCase()) : errors.push(`${name}深色顏色要是 #rrggbb`);
       }
+      if (m.alpha !== undefined) isAlpha(m.alpha) ? (out.alpha = m.alpha) : errors.push(`${name}透明度要是 0–100 的整數`);
       patch.months[key] = out;
     }
   }
@@ -129,6 +138,7 @@ export function sanitizeAppearance(raw: unknown): { patch: AppearancePatch; erro
       if (grid.darkColor === null || grid.darkColor === '') out.darkColor = null;
       else isHexColor(grid.darkColor) ? (out.darkColor = grid.darkColor.toLowerCase()) : errors.push('格線深色顏色要是 #rrggbb');
     }
+    if (grid.alpha !== undefined) isAlpha(grid.alpha) ? (out.alpha = grid.alpha) : errors.push('格線透明度要是 0–100 的整數');
     if (grid.thickness !== undefined) oneOf(THICKNESSES, grid.thickness) ? (out.thickness = grid.thickness) : errors.push('格線粗細不在允許的清單');
     if (grid.direction !== undefined) oneOf(DIRECTIONS, grid.direction) ? (out.direction = grid.direction) : errors.push('格線方向不在允許的清單');
     if (grid.weekLine !== undefined) oneOf(WEEK_LINES, grid.weekLine) ? (out.weekLine = grid.weekLine) : errors.push('週界線不在允許的清單');
@@ -210,6 +220,27 @@ export function deriveDark(hex: string, role: 'fill' | 'line'): string {
   const [lo, hi] = role === 'line' ? [0.2, 0.42] : [0.1, 0.32];
   return fromHsl(h, Math.min(s, 0.5), lo + (1 - l) * (hi - lo));
 }
+
+/** The page behind a table: white in light theme, print and exported images; the card surface in dark theme. */
+export const LIGHT_SURFACE = '#ffffff';
+export const DARK_SURFACE = '#1e2328';
+
+/** `hex` at `alpha` % laid over `bg`: the colour the eye actually sees. */
+export function compositeOver(hex: string, alpha: number, bg: string): string {
+  const t = Math.min(100, Math.max(0, alpha)) / 100;
+  return mixColors(bg, hex, t);
+}
+
+/** CSS / canvas colour: the plain hex at 100 %, otherwise rgb(r g b / a). */
+export function withAlpha(hex: string, alpha: number): string {
+  if (alpha >= 100) return hex;
+  const [r, g, b] = rgbOf(hex);
+  return `rgb(${r} ${g} ${b} / ${Math.max(0, alpha) / 100})`;
+}
+
+/** Ink for a fill of this opacity over the surface of a theme. */
+export const inkOver = (hex: string, alpha: number, theme: 'light' | 'dark'): string =>
+  pickInk(compositeOver(hex, alpha, theme === 'light' ? LIGHT_SURFACE : DARK_SURFACE));
 
 /** `mix(a, b, t)`: t = 0 is a, t = 1 is b. */
 export function mixColors(a: string, b: string, t: number): string {

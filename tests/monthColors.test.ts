@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { contrastRatio, monthParity, pickInk, sanitizeAppearance } from '../src/domain/appearance';
+import { compositeOver, contrastRatio, DARK_SURFACE, inkOver, LIGHT_SURFACE, monthParity, pickInk, sanitizeAppearance } from '../src/domain/appearance';
 import { gridTableHtml } from '../web/src/grid';
 import { sampleGrid, samplePreLeave } from '../web/src/appearanceSample';
-import { LEAVE_DEFAULTS, appearanceDiff, applyAppearance, leavePaletteCss, mergeAppearance, monthFill, monthHead } from '../web/src/leavePalette';
+import { LEAVE_DEFAULTS, appearanceDiff, applyAppearance, leaveInk, leavePaletteCss, mergeAppearance, monthFill, monthHead } from '../web/src/leavePalette';
 import { preLeaveGridHtml } from '../web/src/preLeavePage';
 import { buildRosterSheet } from '../web/src/printSheet';
 
@@ -79,5 +79,60 @@ describe('單月 / 雙月 date header colours', () => {
       expect(c.color).toBe(odd ? '#ffffff' : '#111111');
       expect(!!c.underline).toBe(dates[i].weekday >= 5);
     });
+  });
+});
+
+describe('opacity per colour', () => {
+  it('validates integer 0–100 and old rows keep 100 %', () => {
+    const ok = sanitizeAppearance({ kinds: { annual: { alpha: 40 } }, months: { odd: { alpha: 0 } }, grid: { alpha: 100 } });
+    expect(ok.errors).toEqual([]);
+    expect(ok.patch.kinds?.annual?.alpha).toBe(40);
+    expect(ok.patch.months?.odd?.alpha).toBe(0);
+    for (const bad of [-1, 101, 50.5, '50', null, NaN]) {
+      expect(sanitizeAppearance({ kinds: { annual: { alpha: bad } } }).errors.length).toBe(1);
+      expect(sanitizeAppearance({ months: { even: { alpha: bad } } }).errors.length).toBe(1);
+      expect(sanitizeAppearance({ grid: { alpha: bad } }).errors.length).toBe(1);
+    }
+    const a = mergeAppearance({ kinds: { annual: { fill: '#112233' } } });
+    expect(a.kinds.annual.alpha).toBe(100);
+    expect(a.months.odd.alpha).toBe(100);
+    expect(a.grid.alpha).toBe(100);
+    expect(appearanceDiff(mergeAppearance({ months: { odd: { alpha: 30 } } }))).toEqual({ months: { odd: { alpha: 30 } } });
+    expect(appearanceDiff(mergeAppearance(null))).toEqual({});
+  });
+
+  it('renders with alpha in the css, canvas strings and the print header', () => {
+    applyAppearance({ kinds: { annual: { alpha: 50 }, unavailable: { alpha: 20 } }, months: { odd: { alpha: 60 } }, grid: { alpha: 40 } });
+    const css = leavePaletteCss();
+    expect(css).toContain('--leave-annual:rgb(165 214 167 / 0.5)');
+    expect(css).toContain('--unavailable:rgb(244 245 247 / 0.2)');
+    expect(css).toContain('--mo-odd:rgb(69 132 211 / 0.6)');
+    expect(css).toContain('--gl-color:rgb(228 230 233 / 0.4)');
+    expect(css).toContain('--leave-special:#fff176'); // 100 % stays plain hex
+    const head = buildRosterSheet(sampleGrid(), { draft: false, printedAt: 'x' } as never).tables[0].rows[1].cells[1];
+    expect(head.fill).toBe('rgb(69 132 211 / 0.6)');
+    applyAppearance(null);
+  });
+
+  it('ink is judged on the colour composited over the real background', () => {
+    // dark blue on white at 20 %: looks pale, so black text; the raw colour alone would say white
+    expect(pickInk('#1a237e')).toBe('#ffffff');
+    expect(inkOver('#1a237e', 20, 'light')).toBe('#111111');
+    // the same translucent colour over the dark surface looks dark → white text
+    expect(inkOver('#1a237e', 20, 'dark')).toBe('#ffffff');
+    // light fill at low alpha over dark surface is dark → white
+    expect(inkOver('#f5c040', 10, 'dark')).toBe('#ffffff');
+    expect(inkOver('#f5c040', 100, 'light')).toBe('#111111');
+    for (const a of [0, 25, 50, 75, 100]) for (const t of ['light', 'dark'] as const) {
+      const seen = compositeOver('#4584d3', a, t === 'light' ? LIGHT_SURFACE : DARK_SURFACE);
+      expect(contrastRatio(seen, inkOver('#4584d3', a, t))).toBeGreaterThan(3);
+    }
+    expect(compositeOver('#000000', 50, '#ffffff')).toBe('#808080');
+    expect(compositeOver('#123456', 100, '#ffffff')).toBe('#123456');
+    expect(compositeOver('#123456', 0, '#ffffff')).toBe('#ffffff');
+    applyAppearance({ kinds: { annual: { fill: '#1a237e', alpha: 20 } } });
+    expect(leaveInk('annual')).toBe('#111111');
+    expect(leaveInk('annual', 'dark')).toBe('#ffffff');
+    expect(monthHead('odd').ink).toBe('#111111');
   });
 });
