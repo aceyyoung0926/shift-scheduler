@@ -1,0 +1,297 @@
+import type { AppearanceView } from '../../src/app/appearance';
+import {
+  contrastRatio, deriveDark, inkTooWeak, pickInk, HATCHES,
+  type Appearance, type AppearancePatch, type Hatch, type KindKey,
+} from '../../src/domain/appearance';
+import { sampleGrid, samplePreLeave } from './appearanceSample';
+import { rememberAppearance } from './appearanceStore';
+import { gridTableHtml, legendHtml } from './grid';
+import {
+  KIND_ORDER, LEAVE_DEFAULTS, LEAVE_NAME, UNAVAILABLE, appearanceDiff, applyAppearance, currentAppearance, kindFill, mergeAppearance,
+} from './leavePalette';
+import { preLeaveGridHtml } from './preLeavePage';
+import { legendItems } from './rosterCell';
+import { userBadge } from './ui';
+
+export interface AppearanceApi {
+  get(): Promise<AppearanceView>;
+  /** Only what differs from the defaults; null = restore the defaults. */
+  save(settings: AppearancePatch | null): Promise<AppearanceView>;
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const clone = (a: Appearance): Appearance => JSON.parse(JSON.stringify(a)) as Appearance;
+
+const KIND_LABEL: Record<KindKey, { title: string; note: string }> = {
+  designated: { title: LEAVE_NAME.designated, note: '預排休的「休」，平常最多，建議淡一點' },
+  special: { title: LEAVE_NAME.special, note: '' },
+  annual: { title: LEAVE_NAME.annual, note: '' },
+  unknown: { title: '看不到假別', note: '同事看班表時，別人的休假只顯示「休」，不知道是哪一種' },
+  unavailable: { title: UNAVAILABLE.name, note: '不是請假：這個班不排（淡色加線）' },
+};
+const HATCH_LABEL: Record<Hatch, string> = { none: '無紋路', diagonal: '斜線', cross: '交叉線', horizontal: '橫線', vertical: '直線' };
+const KIND_PRESETS = ['#fff59d', '#c5e1a5', '#f8bbd0', '#90caf9', '#ffcc80', '#ce93d8', '#80deea', '#eceff1', '#cfd8dc', '#b0bec5', '#e3e6e9', '#ef9a9a'];
+const LINE_PRESETS = ['#f0f1f3', '#d0d4d8', '#b8bec4', '#9aa1a8', '#6b7580', '#2b3138'];
+const THICKNESS_LABEL = { none: '無', hairline: '極細', normal: '標準', thick: '粗' } as const;
+const DIRECTION_LABEL = { rows: '只有橫線', both: '橫線＋直線' } as const;
+const WEEK_LABEL = { none: '不畫', normal: '標準', strong: '加粗' } as const;
+const SPACING_LABEL = { none: '無', small: '小', medium: '中' } as const;
+
+const ratio = (a: string, b: string) => contrastRatio(a, b).toFixed(1);
+
+/**
+ * 顏色與格線設定 (主管 only): every leave colour, hatch, the grid lines, a live preview drawn by the real
+ * renderers (so what is shown is what the tables look like), restore defaults, save. While editing, the
+ * page applies the unsaved values to the whole document (the palette module), and puts the saved ones
+ * back when it is left without saving.
+ */
+export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: () => void): { refresh: () => Promise<void> } {
+  let saved: Appearance = currentAppearance();
+  let work: Appearance = clone(saved);
+  let theme: 'light' | 'dark' = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  let notice = '';
+  let error = '';
+  let busy = false;
+  let confirmReset = false;
+
+  const dirty = () => JSON.stringify(work) !== JSON.stringify(saved);
+  const live = () => applyAppearance(work);
+
+  // ---- parts ----
+
+  const swatch = (k: KindKey) => `<i class="ap-sw ${k === 'unavailable' ? 'sw unavailable' : `sw lv-${k}`}"></i>`;
+
+  /** The ink / contrast sentence of one fill; the warning only when neither ink reaches 4.5:1. */
+  const inkNote = (fill: string, label: string): string => {
+    const ink = pickInk(fill);
+    const r = ratio(fill, ink);
+    const weak = inkTooWeak(fill);
+    return `<span class="${weak ? 'ap-warn' : 'fine'}">${label}文字會用${ink === '#ffffff' ? '白字' : '黑字'}（對比 ${r}:1）${weak ? '　⚠ 黑字白字都不夠清楚（至少要 4.5:1），建議把顏色調深或調淺' : ''}</span>`;
+  };
+
+  const inkLines = (k: KindKey): string => {
+    const light = work.kinds[k].fill;
+    const dark = kindFill(work, k, 'dark');
+    return `${inkNote(light, '淺色：')}${dark !== light ? `<br>${inkNote(dark, '深色：')}` : ''}`;
+  };
+
+  const presets = (list: string[], k: string, f: string) =>
+    `<span class="ap-presets">${list.map((c) => `<button type="button" class="ap-pre" data-pre="${c}" data-k="${k}" data-f="${f}" style="background:${c}" aria-label="${c}"></button>`).join('')}</span>`;
+
+  const kindCard = (k: KindKey): string => {
+    const s = work.kinds[k];
+    const auto = s.darkFill === null;
+    const darkValue = kindFill(work, k, 'dark');
+    return `<section class="panel ap-card" data-card="${k}">
+      <h2>${swatch(k)} ${esc(KIND_LABEL[k].title)} <button type="button" class="link small" data-reset-kind="${k}">還原這項</button></h2>
+      ${KIND_LABEL[k].note ? `<p class="fine">${esc(KIND_LABEL[k].note)}</p>` : ''}
+      <div class="ap-row"><label>顏色 <input type="color" value="${s.fill}" data-k="${k}" data-f="fill"></label><code data-hex="${k}.fill">${s.fill}</code>${presets(KIND_PRESETS, k, 'fill')}</div>
+      <div class="ap-row"><label>紋路 <select data-k="${k}" data-f="hatch">${HATCHES.map((h) => `<option value="${h}"${s.hatch === h ? ' selected' : ''}>${HATCH_LABEL[h]}</option>`).join('')}</select></label>
+        <span class="fine">黑白列印時靠紋路分辨</span></div>
+      <div class="ap-row"><label><input type="checkbox" data-k="${k}" data-f="darkAuto"${auto ? ' checked' : ''}> 深色模式自動</label>
+        <label>深色 <input type="color" value="${darkValue}" data-k="${k}" data-f="darkFill"${auto ? ' disabled' : ''}></label><code data-hex="${k}.dark">${darkValue}</code></div>
+      <p data-ink="${k}">${inkLines(k)}</p>
+    </section>`;
+  };
+
+  const chips = <T extends string>(field: string, labels: Record<T, string>, value: T) =>
+    `<span class="ap-chips">${(Object.keys(labels) as T[]).map((v) => `<button type="button" class="chip${v === value ? ' on' : ''}" data-grid-field="${field}" data-value="${v}">${labels[v]}</button>`).join('')}</span>`;
+
+  const gridCard = (): string => {
+    const g = work.grid;
+    const auto = g.darkColor === null;
+    const darkValue = g.darkColor ?? deriveDark(g.color, 'line');
+    return `<section class="panel ap-card">
+      <h2>格線 <button type="button" class="link small" data-reset-grid>還原這項</button></h2>
+      <div class="ap-row"><label>顏色 <input type="color" value="${g.color}" data-grid-color="color"></label><code data-hex="grid.color">${g.color}</code>${presets(LINE_PRESETS, 'grid', 'color')}</div>
+      <div class="ap-row"><label><input type="checkbox" data-grid-auto${auto ? ' checked' : ''}> 深色模式自動</label>
+        <label>深色 <input type="color" value="${darkValue}" data-grid-color="darkColor"${auto ? ' disabled' : ''}></label><code data-hex="grid.dark">${darkValue}</code></div>
+      <div class="ap-row"><span>粗細</span>${chips('thickness', THICKNESS_LABEL, g.thickness)}</div>
+      <div class="ap-row"><span>方向</span>${chips('direction', DIRECTION_LABEL, g.direction)}</div>
+      <div class="ap-row"><span>每週起點的線</span>${chips('weekLine', WEEK_LABEL, g.weekLine)}</div>
+      <div class="ap-row"><span>格子間距</span>${chips('spacing', SPACING_LABEL, g.spacing)}</div>
+    </section>`;
+  };
+
+  const previewHtml = (): string => {
+    const grid = sampleGrid();
+    const view = samplePreLeave();
+    return `<section class="panel ap-preview-panel">
+      <h2>預覽</h2>
+      <p class="fine">用和真正頁面同一套畫面與樣式畫出來（假名字、假資料）。顏色改了立刻看得到；按「儲存」之前只有你這台看到。</p>
+      <div class="ap-theme" role="group" aria-label="預覽的色調">
+        <button type="button" class="chip${theme === 'light' ? ' on' : ''}" data-theme="light">淺色模式</button>
+        <button type="button" class="chip${theme === 'dark' ? ' on' : ''}" data-theme="dark">深色模式</button>
+      </div>
+      <div class="ap-preview force-${theme}">
+        <h3>圖例</h3>
+        ${legendHtml(legendItems(grid, { showManual: false }))}
+        <h3>預排休（早班、晚班）</h3>
+        <div class="pl-scroll ap-pl">${preLeaveGridHtml(view, 'early')}${preLeaveGridHtml(view, 'late')}</div>
+        <h3>班表（主管、店長與同事看到的六週班表）</h3>
+        ${gridTableHtml(grid)}
+      </div>
+    </section>`;
+  };
+
+  const header = `<header><button class="nav" data-back aria-label="返回">✕</button>
+      <div class="title"><h1>顏色與格線設定</h1><small>預排休、班表、日曆、列印、匯出圖片都用這一套</small></div>
+      ${userBadge()}</header>`;
+
+  function draw(): void {
+    const scroll = window.scrollY;
+    app.innerHTML = `${header}<main>
+      ${error ? `<p class="error ap-msg">${esc(error)}</p>` : ''}${notice ? `<p class="ok ap-msg">${esc(notice)}</p>` : ''}
+      <section class="panel"><p class="fine">改完按「儲存」，所有人（手機、電腦、列印、匯出圖片）就會用新的顏色；其他人下次開啟或回到 App 時更新，最慢不超過幾分鐘。文字顏色自動選黑或白，不用自己挑。</p></section>
+      ${previewHtml()}
+      ${KIND_ORDER.map(kindCard).join('')}
+      ${gridCard()}
+      <div class="ap-bar">
+        <button class="primary" data-save ${busy || !dirty() ? 'disabled' : ''}>${busy ? '儲存中…' : dirty() ? '儲存' : '沒有更動'}</button>
+        <button class="primary small${confirmReset ? ' danger' : ''}" data-reset-all ${busy ? 'disabled' : ''}>${confirmReset ? '再按一次：全部還原預設' : '還原預設'}</button>
+        <button class="primary small" data-undo ${busy || !dirty() ? 'disabled' : ''}>取消更動</button>
+      </div>
+    </main>`;
+    window.scrollTo(0, scroll);
+  }
+
+  /** Colour pickers fire continuously: update the document and the little readouts, never the whole page. */
+  function liveUpdate(): void {
+    live();
+    app.querySelectorAll<HTMLElement>('[data-ink]').forEach((el) => (el.innerHTML = inkLines(el.dataset.ink as KindKey)));
+    for (const k of KIND_ORDER) {
+      const hex = app.querySelector<HTMLElement>(`[data-hex="${k}.fill"]`);
+      if (hex) hex.textContent = work.kinds[k].fill;
+      const dk = app.querySelector<HTMLElement>(`[data-hex="${k}.dark"]`);
+      if (dk) dk.textContent = kindFill(work, k, 'dark');
+    }
+    const gh = app.querySelector<HTMLElement>('[data-hex="grid.color"]');
+    if (gh) gh.textContent = work.grid.color;
+    const save = app.querySelector<HTMLButtonElement>('[data-save]');
+    if (save) {
+      save.disabled = busy || !dirty();
+      save.textContent = dirty() ? '儲存' : '沒有更動';
+    }
+    app.querySelectorAll<HTMLButtonElement>('[data-undo]').forEach((b) => (b.disabled = busy || !dirty()));
+  }
+
+  async function refresh(): Promise<void> {
+    try {
+      const { settings } = await api.get();
+      saved = applyAppearance(settings);
+      work = clone(saved);
+      live();
+      error = '';
+    } catch (err) {
+      error = (err as Error).message;
+    }
+    draw();
+  }
+
+  const leave = () => {
+    applyAppearance(appearanceDiff(saved)); // unsaved edits do not stay on this device
+    ac.abort();
+    done();
+  };
+
+  async function save(): Promise<void> {
+    const patch = appearanceDiff(work);
+    busy = true;
+    error = '';
+    notice = '';
+    draw();
+    try {
+      const res = await api.save(Object.keys(patch).length ? patch : null);
+      saved = applyAppearance(res.settings);
+      rememberAppearance(res.settings);
+      work = clone(saved);
+      notice = '已儲存。你這台馬上生效；其他人下次開啟或回到 App 時就會更新。';
+    } catch (err) {
+      error = (err as Error).message;
+    }
+    busy = false;
+    live();
+    draw();
+  }
+
+  const setKind = (k: KindKey, f: string, value: string | null) => {
+    const s = work.kinds[k];
+    if (f === 'fill') s.fill = value as string;
+    else if (f === 'hatch') s.hatch = value as Hatch;
+    else if (f === 'darkFill') s.darkFill = value;
+  };
+
+  const ac = new AbortController();
+  app.addEventListener(
+    'input',
+    (e) => {
+      const t = e.target as HTMLInputElement;
+      if (t.type !== 'color') return;
+      if (t.dataset.k) setKind(t.dataset.k as KindKey, t.dataset.f!, t.value);
+      else if (t.dataset.gridColor) (work.grid as unknown as Record<string, unknown>)[t.dataset.gridColor] = t.value;
+      else return;
+      liveUpdate();
+    },
+    { signal: ac.signal },
+  );
+  app.addEventListener(
+    'change',
+    (e) => {
+      const t = e.target as HTMLInputElement | HTMLSelectElement;
+      if (t instanceof HTMLSelectElement && t.dataset.k) {
+        setKind(t.dataset.k as KindKey, 'hatch', t.value);
+        live();
+        draw();
+      } else if (t instanceof HTMLInputElement && t.type === 'checkbox' && t.dataset.f === 'darkAuto') {
+        const k = t.dataset.k as KindKey;
+        setKind(k, 'darkFill', t.checked ? null : kindFill(work, k, 'dark'));
+        live();
+        draw();
+      } else if (t instanceof HTMLInputElement && t.type === 'checkbox' && t.hasAttribute('data-grid-auto')) {
+        work.grid.darkColor = t.checked ? null : (work.grid.darkColor ?? deriveDark(work.grid.color, 'line'));
+        live();
+        draw();
+      } else if (t instanceof HTMLInputElement && t.type === 'color') {
+        draw(); // the picker has closed: bring the rest of the page (chips, notes) up to date
+      }
+    },
+    { signal: ac.signal },
+  );
+  app.addEventListener(
+    'click',
+    (e) => {
+      const t = (e.target as HTMLElement).closest<HTMLElement>(
+        '[data-back],[data-save],[data-undo],[data-reset-all],[data-reset-kind],[data-reset-grid],[data-pre],[data-theme],[data-grid-field]',
+      );
+      if (!t) return;
+      if (!t.hasAttribute('data-reset-all')) confirmReset = false;
+      if (t.hasAttribute('data-back')) return leave();
+      if (t.hasAttribute('data-save')) return void save();
+      notice = '';
+      if (t.hasAttribute('data-undo')) work = clone(saved);
+      else if (t.hasAttribute('data-theme')) theme = t.dataset.theme as 'light' | 'dark';
+      else if (t.hasAttribute('data-reset-all')) {
+        if (!confirmReset) {
+          confirmReset = true;
+          return draw();
+        }
+        confirmReset = false;
+        work = mergeAppearance(null);
+        notice = '已換成內建預設值，按「儲存」才會生效。';
+      } else if (t.dataset.resetKind) {
+        const k = t.dataset.resetKind as KindKey;
+        work.kinds[k] = { ...LEAVE_DEFAULTS.kinds[k] };
+      } else if (t.hasAttribute('data-reset-grid')) work.grid = { ...LEAVE_DEFAULTS.grid };
+      else if (t.dataset.pre) {
+        if (t.dataset.k === 'grid') work.grid.color = t.dataset.pre;
+        else setKind(t.dataset.k as KindKey, 'fill', t.dataset.pre);
+      } else if (t.dataset.gridField) (work.grid as unknown as Record<string, string>)[t.dataset.gridField] = t.dataset.value!;
+      live();
+      draw();
+    },
+    { signal: ac.signal },
+  );
+
+  draw();
+  return { refresh };
+}

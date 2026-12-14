@@ -805,6 +805,24 @@ export class SheetRepository implements Repository {
     return rules;
   }
 
+  setRule(name: string, value: string, note = ''): void {
+    const sheet = this.ensureSheet(SHEETS.rules);
+    const header = this.header(sheet);
+    const nameCol = header.indexOf('名稱') + 1;
+    const valueCol = header.indexOf('數值') + 1;
+    const noteCol = header.indexOf('說明') + 1;
+    const last = sheet.getLastRow();
+    const names = last > 1 ? sheet.getRange(2, nameCol, last - 1, 1).getValues() : [];
+    const i = names.findIndex((r) => this.text(r[0]) === name);
+    const row = i >= 0 ? i + 2 : last + 1;
+    sheet.getRange(row, valueCol, 1, 1).setNumberFormat('@').setValues([[value]]);
+    if (i < 0) {
+      sheet.getRange(row, nameCol, 1, 1).setValues([[name]]);
+      if (noteCol) sheet.getRange(row, noteCol, 1, 1).setValues([[note]]);
+    }
+    this.wrote(SHEETS.rules.name); // every request reads the new value from now on (generation bump)
+  }
+
   /** The tab's data rows keyed by header. Callers must not mutate them: they are shared. */
   private rows(sheetName: string): Row[] {
     const stat = (this.stats[sheetName] ??= { reads: 0, ms: 0, shared: 0, sharedMs: 0, hits: 0 });

@@ -23,6 +23,8 @@ import type { YearStats } from '../../src/app/yearStats';
 import type { AttendanceAdminView, AttendanceView, DayShift } from '../../src/app/attendance';
 import type { AttendanceForm } from '../../src/domain/types';
 import type { TimeBankAdminView, TimeBankView } from '../../src/app/timeBank';
+import type { AppearanceView } from '../../src/app/appearance';
+import type { AppearancePatch } from '../../src/domain/appearance';
 import type { OwnerAwayInput, OwnerAwayView } from '../../src/app/ownerAway';
 import type { BindingApprovalView } from '../../src/app/bindingApproval';
 import type { BindingCodeIssued, PhoneBindingView } from '../../src/app/phoneBinding';
@@ -305,6 +307,13 @@ export const timeBankApi = (session: Session) => ({
   all: () => call<TimeBankAdminView>({ action: 'adminTimeBank', token: session.token }),
   adjust: (p: { staffId: string; minutes: string; reason: string; date: string }) =>
     call<TimeBankAdminView>({ action: 'adminAdjustTimeBank', token: session.token, ...p }),
+});
+
+export const appearanceApi = (session: Session) => ({
+  get: () => call<AppearanceView>({ action: 'appearance', token: session.token }),
+  /** `settings` = only what differs from the defaults; null = restore the defaults. */
+  save: (settings: AppearancePatch | null) =>
+    call<AppearanceView>({ action: 'saveAppearance', token: session.token, settings: settings ? JSON.stringify(settings) : '' }),
 });
 
 export const ownerAwayApi = (session: Session) => ({

@@ -35,6 +35,8 @@ export interface Repository {
   listUnavailability(from: IsoDate, to: IsoDate): ShiftUnavailability[];
   /** Rules tab as name -> value (raw text). */
   getRules(): Record<string, string>;
+  /** Writes one Rules row (changes its 數值, or appends the row with `note` when it is missing). */
+  setRule(name: string, value: string, note?: string): void;
   /** Requirements tab rows (headcount per day type × shift × role). */
   listRequirements(): RequirementRow[];
   /** SpecialDays tab rows with from <= date <= to (inclusive). */

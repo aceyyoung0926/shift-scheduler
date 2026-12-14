@@ -5,18 +5,26 @@
 // start-up), canvas drawing imports the constants. style.css holds NO leave colour (tests/leavePalette
 // checks that), so a colour can only be changed here.
 //
-//  - Every kind is a solid colour of its own. 指定休假 is the mid-grey one (the manager's decision,
-//    2026-12-14); every other kind is a saturated hue. 不排此班 / disabled is NOT leave: it is a very
-//    light cell with vertical lines (and a dark twin in the dark theme), so it can never be mistaken
-//    for the 指定休假 grey.
+//  - Every kind is a solid colour of its own. 指定休假 is a soft light grey (softened on 2026-12-14 after
+//    the mid-grey proved too loud); every other kind is a saturated hue. 不排此班 / disabled is NOT leave:
+//    it is a very light cell with vertical lines (and a dark twin in the dark theme), so it can never be
+//    mistaken for the 指定休假 grey.
+//  - The 主管 may change every colour, hatch and the grid lines on the 顏色與格線設定 page. What is saved
+//    (Rules tab) is only an overlay: `applyAppearance(saved)` merges it over the defaults below, rewrites
+//    the objects exported here IN PLACE (so every importer sees the new values) and re-installs the CSS.
 //  - A hatch may be drawn on top of cells that carry no text (roster grids, print), so the kinds still
 //    differ on a grayscale print. The base is always the colour.
-//  - `ink` is the text colour on the fill; all fills are light pastels so one dark ink reads on all of
-//    them, in the light theme and in the dark one (the cell brings its own background).
+//  - The text colour (ink) on a fill is never chosen by hand: `leaveInk()` = black, unless black would
+//    stay under WCAG 4.5:1, then white (src/domain/appearance.ts pickInk). Tables, legends, previews and
+//    canvases all ask this one function.
 
 import type { LeaveType } from '../../src/domain/types';
+import {
+  INK_DARK, deriveDark, mixColors, pickInk,
+  type Appearance, type AppearancePatch, type Hatch, type KindKey, type KindSetting,
+} from '../../src/domain/appearance';
 
-export type Hatch = 'none' | 'diagonal' | 'cross' | 'horizontal' | 'vertical';
+export type { Hatch } from '../../src/domain/appearance';
 
 /** `unknown` = leave whose kind the viewer may not see (colleagues see only "休"). */
 export type LeaveKey = LeaveType | 'unknown';
@@ -30,54 +38,159 @@ export interface LeaveStyle {
   hatch: Hatch;
 }
 
-export const LEAVE_PALETTE: Record<LeaveKey, LeaveStyle> = {
-  designated: { name: '指定休假', short: '休', fill: '#b3b8bd', hatch: 'none' }, // mid-grey (manager, 2026-12-14; was blue)
-  special: { name: '特休', short: '特', fill: '#fff176', hatch: 'diagonal' }, // yellow
-  annual: { name: '年假', short: '年', fill: '#a5d6a7', hatch: 'cross' }, // green
-  unknown: { name: '休假（類別未公開）', short: '休', fill: '#f48fb1', hatch: 'horizontal' }, // pink: a kind the viewer may not see
+/** The built-in look. The saved settings (Rules tab) are laid over it. */
+export const LEAVE_DEFAULTS: Appearance = {
+  kinds: {
+    designated: { fill: '#d6dade', darkFill: null, hatch: 'none' }, // soft light grey (was mid-grey #b3b8bd, too loud)
+    special: { fill: '#fff176', darkFill: null, hatch: 'diagonal' }, // yellow
+    annual: { fill: '#a5d6a7', darkFill: null, hatch: 'cross' }, // green
+    unknown: { fill: '#f48fb1', darkFill: null, hatch: 'horizontal' }, // pink: a kind the viewer may not see
+    unavailable: { fill: '#f4f5f7', darkFill: '#252a2f', hatch: 'vertical' }, // 不排此班: very light + vertical lines
+  },
+  grid: { color: '#e4e6e9', darkColor: '#343a40', thickness: 'normal', direction: 'both', weekLine: 'normal', spacing: 'none' },
 };
 
-/** Text colour on every leave fill. */
-export const LEAVE_INK = '#111111';
+const NAMES: Record<LeaveKey, { name: string; short: string }> = {
+  designated: { name: '指定休假', short: '休' },
+  special: { name: '特休', short: '特' },
+  annual: { name: '年假', short: '年' },
+  unknown: { name: '休假（類別未公開）', short: '休' },
+};
 
 /** The kinds a person can pick, in legend order. */
 export const LEAVE_ORDER: LeaveType[] = ['designated', 'special', 'annual'];
 export const LEAVE_KEYS: LeaveKey[] = [...LEAVE_ORDER, 'unknown'];
+/** Every colour the settings page edits, in its order. */
+export const KIND_ORDER: KindKey[] = ['designated', 'special', 'annual', 'unknown', 'unavailable'];
 
-/** 不排此班 and other disabled cells: not leave. Very light + vertical lines; `darkFill` in the dark theme. */
-export const UNAVAILABLE = { name: '不排此班', fill: '#f4f5f7', darkFill: '#252a2f', hatch: 'vertical' as Hatch };
+const clone = (a: Appearance): Appearance => JSON.parse(JSON.stringify(a)) as Appearance;
+let current: Appearance = clone(LEAVE_DEFAULTS);
 
-export const LEAVE_NAME = Object.fromEntries(LEAVE_KEYS.map((k) => [k, LEAVE_PALETTE[k].name])) as Record<LeaveKey, string>;
-export const LEAVE_SHORT = Object.fromEntries(LEAVE_KEYS.map((k) => [k, LEAVE_PALETTE[k].short])) as Record<LeaveKey, string>;
-export const LEAVE_FILL = Object.fromEntries(LEAVE_KEYS.map((k) => [k, LEAVE_PALETTE[k].fill])) as Record<LeaveKey, string>;
-export const LEAVE_HATCH = Object.fromEntries(LEAVE_KEYS.map((k) => [k, LEAVE_PALETTE[k].hatch])) as Record<LeaveKey, Hatch>;
+// The exported objects below are mutated in place by applyAppearance (never replaced).
+export const LEAVE_PALETTE = Object.fromEntries(
+  LEAVE_KEYS.map((k) => [k, { ...NAMES[k], fill: LEAVE_DEFAULTS.kinds[k].fill, hatch: LEAVE_DEFAULTS.kinds[k].hatch }]),
+) as Record<LeaveKey, LeaveStyle>;
+export const LEAVE_NAME = Object.fromEntries(LEAVE_KEYS.map((k) => [k, NAMES[k].name])) as Record<LeaveKey, string>;
+export const LEAVE_SHORT = Object.fromEntries(LEAVE_KEYS.map((k) => [k, NAMES[k].short])) as Record<LeaveKey, string>;
+export const LEAVE_FILL = Object.fromEntries(LEAVE_KEYS.map((k) => [k, LEAVE_DEFAULTS.kinds[k].fill])) as Record<LeaveKey, string>;
+export const LEAVE_HATCH = Object.fromEntries(LEAVE_KEYS.map((k) => [k, LEAVE_DEFAULTS.kinds[k].hatch])) as Record<LeaveKey, Hatch>;
 
-const LINE = 'rgb(0 0 0 / 0.26) 0 1.5px, transparent 1.5px 5px';
-const HATCH_CSS: Record<Exclude<Hatch, 'none'>, string> = {
-  diagonal: `repeating-linear-gradient(135deg, ${LINE})`,
-  cross: `repeating-linear-gradient(135deg, ${LINE}), repeating-linear-gradient(45deg, ${LINE})`,
-  horizontal: `repeating-linear-gradient(0deg, ${LINE})`,
-  vertical: `repeating-linear-gradient(90deg, ${LINE})`,
+/** 不排此班 and other disabled cells: not leave. Very light + lines; `darkFill` (resolved) in the dark theme. */
+export const UNAVAILABLE = {
+  name: '不排此班',
+  fill: LEAVE_DEFAULTS.kinds.unavailable.fill,
+  darkFill: LEAVE_DEFAULTS.kinds.unavailable.darkFill as string,
+  hatch: LEAVE_DEFAULTS.kinds.unavailable.hatch,
 };
-const LINE_DARK = 'rgb(255 255 255 / 0.22) 0 1.5px, transparent 1.5px 5px';
 
-/** The CSS that carries the palette: `--leave-<kind>` variables, `.hatch-*` overlays, roster-cell fills. */
-export function leavePaletteCss(): string {
-  const vars = LEAVE_KEYS.map((k) => `--leave-${k}:${LEAVE_FILL[k]};`).join('');
-  const hatches = (Object.keys(HATCH_CSS) as (keyof typeof HATCH_CSS)[]).map((h) => `.hatch-${h}{background-image:${HATCH_CSS[h]}}`).join('\n');
-  const fills = LEAVE_KEYS.map((k) => `.grid td.leave.lv-${k},.sw.lv-${k}{background-color:var(--leave-${k})}`).join('\n');
-  // Disabled cells (grid 不排此班, 預排休 ×, a closed shift): the same look everywhere.
-  const off = '.grid td.unavailable,.sw.unavailable,.pl-cell.pl-blocked,.pl-cell.pl-closed';
-  const unavailable = `:root{--unavailable:${UNAVAILABLE.fill}}\n${off}{background-color:var(--unavailable);background-image:${HATCH_CSS.vertical}}`;
-  const dark = `@media (prefers-color-scheme: dark){:root{--unavailable:${UNAVAILABLE.darkFill}}\n${off}{background-image:repeating-linear-gradient(90deg, ${LINE_DARK})}}`;
-  return `:root{${vars}--leave-ink:${LEAVE_INK}}\n${fills}\n${hatches}\n${unavailable}\n${dark}\n`;
+/** What is in effect now (defaults + saved). */
+export const currentAppearance = (): Appearance => clone(current);
+
+/** Defaults with `patch` laid over them (unknown / missing fields keep the default). */
+export function mergeAppearance(patch: AppearancePatch | null | undefined): Appearance {
+  const out = clone(LEAVE_DEFAULTS);
+  for (const k of KIND_ORDER) Object.assign(out.kinds[k], patch?.kinds?.[k] ?? {});
+  Object.assign(out.grid, patch?.grid ?? {});
+  return out;
 }
 
-/** Puts the palette into the page (once). Call before the first render. */
+/** Only the fields of `a` that differ from the built-in defaults (what gets saved); {} when nothing differs. */
+export function appearanceDiff(a: Appearance): AppearancePatch {
+  const out: AppearancePatch = {};
+  for (const k of KIND_ORDER) {
+    const d: Partial<KindSetting> = {};
+    for (const f of ['fill', 'darkFill', 'hatch'] as const) if (a.kinds[k][f] !== LEAVE_DEFAULTS.kinds[k][f]) (d as Record<string, unknown>)[f] = a.kinds[k][f];
+    if (Object.keys(d).length) (out.kinds ??= {})[k] = d;
+  }
+  const g: Partial<Appearance['grid']> = {};
+  for (const f of Object.keys(LEAVE_DEFAULTS.grid) as (keyof Appearance['grid'])[]) if (a.grid[f] !== LEAVE_DEFAULTS.grid[f]) (g as Record<string, unknown>)[f] = a.grid[f];
+  if (Object.keys(g).length) out.grid = g;
+  return out;
+}
+
+/** The colour a kind has in a theme; auto dark = the same fill for leave (the ink adapts), a derived dark surface for 不排此班. */
+export function kindFill(a: Appearance, k: KindKey, theme: 'light' | 'dark'): string {
+  const s = a.kinds[k];
+  if (theme === 'light') return s.fill;
+  return s.darkFill ?? (k === 'unavailable' ? deriveDark(s.fill, 'fill') : s.fill);
+}
+
+/** Text colour on a leave kind's fill (light theme unless asked): black, or white when black is too weak. */
+export const leaveInk = (k: KindKey, theme: 'light' | 'dark' = 'light', a: Appearance = current): string => pickInk(kindFill(a, k, theme));
+
+/** Makes `a` (defaults + saved) the palette: updates the exported objects in place and the page's CSS. */
+export function applyAppearance(patch: AppearancePatch | Appearance | null | undefined, doc?: Document): Appearance {
+  current = mergeAppearance(patch as AppearancePatch);
+  for (const k of LEAVE_KEYS) {
+    LEAVE_PALETTE[k].fill = LEAVE_FILL[k] = current.kinds[k].fill;
+    LEAVE_PALETTE[k].hatch = LEAVE_HATCH[k] = current.kinds[k].hatch;
+  }
+  UNAVAILABLE.fill = current.kinds.unavailable.fill;
+  UNAVAILABLE.darkFill = kindFill(current, 'unavailable', 'dark');
+  UNAVAILABLE.hatch = current.kinds.unavailable.hatch;
+  const d = doc ?? (typeof document === 'undefined' ? undefined : document);
+  if (d) installLeavePalette(d);
+  return current;
+}
+
+const LINE_ON_LIGHT = 'rgb(0 0 0 / 0.26) 0 1.5px, transparent 1.5px 5px';
+const LINE_ON_DARK = 'rgb(255 255 255 / 0.3) 0 1.5px, transparent 1.5px 5px';
+function hatchImage(h: Hatch, ink: string): string {
+  const line = ink === INK_DARK ? LINE_ON_LIGHT : LINE_ON_DARK;
+  switch (h) {
+    case 'diagonal': return `repeating-linear-gradient(135deg, ${line})`;
+    case 'cross': return `repeating-linear-gradient(135deg, ${line}), repeating-linear-gradient(45deg, ${line})`;
+    case 'horizontal': return `repeating-linear-gradient(0deg, ${line})`;
+    case 'vertical': return `repeating-linear-gradient(90deg, ${line})`;
+    default: return 'none';
+  }
+}
+
+const THICKNESS_PX = { none: 0, hairline: 0.5, normal: 1, thick: 2 } as const;
+const WEEK_PX = { none: 0, normal: 2, strong: 3 } as const;
+const GAP_PX = { none: 0, small: 1, medium: 2 } as const;
+
+/** Variables + rules of one theme. `scope` prefixes every selector ('' = the page itself). */
+function themeCss(a: Appearance, theme: 'light' | 'dark', scope: string, rootSel: string): string {
+  const vars: string[] = [];
+  const rules: string[] = [];
+  for (const k of LEAVE_KEYS) {
+    const fill = kindFill(a, k, theme);
+    const ink = pickInk(fill);
+    vars.push(`--leave-${k}:${fill};--leave-ink-${k}:${ink};`);
+    rules.push(`${scope}.grid td.leave.lv-${k},${scope}.sw.lv-${k}{background-color:var(--leave-${k});background-image:${hatchImage(a.kinds[k].hatch, ink)}}`);
+    rules.push(`${scope}.pl-cell.pl-${k},${scope}.pl-key.pl-${k}{color:var(--leave-ink-${k})}`);
+  }
+  const u = kindFill(a, 'unavailable', theme);
+  vars.push(`--unavailable:${u};--unavailable-ink:${pickInk(u)};`);
+  const off = ['.grid td.unavailable', '.sw.unavailable', '.pl-cell.pl-blocked', '.pl-cell.pl-closed'].map((x) => `${scope}${x}`).join(',');
+  rules.push(`${off}{background-color:var(--unavailable);background-image:${hatchImage(a.kinds.unavailable.hatch, pickInk(u))}}`);
+
+  const g = a.grid;
+  const color = theme === 'light' ? g.color : (g.darkColor ?? deriveDark(g.color, 'line'));
+  const w = THICKNESS_PX[g.thickness];
+  const wkW = WEEK_PX[g.weekLine];
+  const wkColor = mixColors(color, theme === 'light' ? '#000000' : '#ffffff', g.weekLine === 'strong' ? 0.5 : 0.25);
+  vars.push(`--gl-color:${color};--gl-w:${w}px;--gl-vw:${g.direction === 'both' ? w : 0}px;--gl-wk-color:${wkColor};--gl-wk-w:${wkW}px;--gl-gap:${GAP_PX[g.spacing]}px;`);
+  return `${rootSel}{${vars.join('')}}\n${rules.join('\n')}\n`;
+}
+
+/** The CSS that carries the palette: variables, cell fills + hatches, disabled look, grid lines — light, dark, and forced previews. */
+export function leavePaletteCss(a: Appearance = current): string {
+  const light = themeCss(a, 'light', '', ':root');
+  const dark = themeCss(a, 'dark', '', ':root');
+  const forceDark = themeCss(a, 'dark', '.force-dark ', '.force-dark');
+  const forceLight = themeCss(a, 'light', '.force-light ', '.force-light');
+  return `${light}@media (prefers-color-scheme: dark){${dark}}\n${forceDark}${forceLight}`;
+}
+
+/** Puts the palette into the page (replaces the previous one). Call before the first render. */
 export function installLeavePalette(doc: Document = document): void {
-  if (doc.getElementById('leave-palette')) return;
-  const style = doc.createElement('style');
-  style.id = 'leave-palette';
+  let style = doc.getElementById('leave-palette');
+  if (!style) {
+    style = doc.createElement('style');
+    style.id = 'leave-palette';
+    doc.head.append(style); // after style.css, so these win a tie
+  }
   style.textContent = leavePaletteCss();
-  doc.head.append(style); // after style.css, so these win a tie
 }

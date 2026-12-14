@@ -41,6 +41,99 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const mmdd = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 
 /**
+ * One grid (早班 or 晚班): the same people and dates in both. The table has
+ * a fixed layout and no width of its own, so the six weeks share the width
+ * of the window (see .pl-grid in style.css).
+ */
+export function preLeaveGridHtml(v: PreLeaveView, grid: ShiftCode, hl: Highlight = null): string {
+  const warn = preLeaveWarnings(v);
+  const dayOver = new Set(warn.days.map((w) => `${w.date}/${w.role}`));
+  const otOver = new Set(warn.overtime.map((w) => `${w.date}/${w.shift}`));
+  const personOver = new Set(warn.people.map((w) => w.staffId));
+  // A new week starts at every Monday column (the paper form's thick line).
+  const wk = (i: number) => (v.dates[i].weekday === 0 ? ' pl-wk' : '');
+  // Header tap targets + the highlight of the picked column / row.
+  const dh = (i: number) => ` data-hl-date="${v.dates[i].date}"`;
+  const col = (i: number) => (colLit(hl, v.dates[i].date) ? ' pl-lit' : '');
+
+  // Week header: the first week may be short only if the period does not start on a Monday.
+  const weeks: string[] = [];
+  let n = 0;
+  for (let i = 0; i < v.dates.length; ) {
+    const span = Math.min(v.dates[i].weekday === 0 ? 7 : 7 - v.dates[i].weekday, v.dates.length - i);
+    const range = span >= 5 ? `　${mmdd(v.dates[i].date)}–${mmdd(v.dates[i + span - 1].date)}` : '';
+    weeks.push(`<th class="pl-week pl-wk" colspan="${span}">第 ${++n} 週${range}</th>`);
+    i += span;
+  }
+
+  const head = `<tr><th class="pl-name pl-shiftname pl-${grid}">${SHIFT_NAME[grid]}</th>${weeks.join('')}</tr>
+    <tr><th class="pl-name"></th>${v.dates
+      .map((d, i) => {
+        const sp = d.special;
+        const title = sp ? ` title="${esc(`${mmdd(d.date)} ${SPECIAL_TITLE[sp.kind]}${sp.note ? `：${sp.note}` : ''}`)}"` : '';
+        return `<th class="pl-date${d.weekday >= 5 ? ' we' : ''}${sp ? ` sp-${sp.kind}` : ''}${wk(i)}${col(i)}"${dh(i)}${title}>${Number(d.date.slice(8, 10))}</th>`;
+      })
+      .join('')}</tr>
+    ${v.dates.some((d) => d.special) ? `<tr><th class="pl-name"></th>${v.dates
+      .map((d, i) => `<th class="pl-splabel${d.special ? ` sp-${d.special.kind}` : ''}${wk(i)}${col(i)}"${dh(i)}${d.special ? ` title="${esc(`${mmdd(d.date)} ${SPECIAL_TITLE[d.special.kind]}${d.special.note ? `：${d.special.note}` : ''}`)}"` : ''}>${esc(specialLabel(d))}</th>`)
+      .join('')}</tr>` : ''}
+    <tr><th class="pl-name"></th>${v.dates
+      .map((d, i) => `<th class="pl-wday${d.weekday >= 5 ? ' we' : ''}${wk(i)}${col(i)}"${dh(i)}>${WEEKDAYS[d.weekday]}</th>`)
+      .join('')}</tr>`;
+
+  const rows = v.people
+    .map((p, pi) => {
+      const designated = p.cells.filter((c) => c?.kind === 'leave' && (c.type === 'designated' || c.type === 'special')).length;
+      const other = p.cells.filter((c) => c?.kind === 'leave' && c.type === 'annual').length;
+      const bad = personOver.has(p.staffId);
+      const sep = pi > 0 && p.role !== v.people[pi - 1].role ? ' pl-role-gap' : '';
+      const rowOn = rowLit(hl, p.staffId);
+      return `<tr class="pl-row ${p.role}${sep}${rowOn ? ' pl-lit-row' : ''}"><th class="pl-name pl-who-th${rowOn ? ' pl-lit' : ''}" data-hl-staff="${p.staffId}"><span class="pl-who">${esc(p.name)}</span>
+        <span class="pl-sum${bad ? ' pl-bad' : ''}" title="指定休假＋特休 ${designated}／上限 ${v.designatedCap}${other ? `；年假 ${other} 天（不計入上限）` : ''}">${designated}/${v.designatedCap}${other ? `<small>＋${other}</small>` : ''}</span></th>
+        ${p.cells
+          .map((c, i) => {
+            const closed = closedReason(v.dates[i], grid);
+            // A closed shift (除夕 晚班): greyed and locked; a whole-day leave already there stays visible.
+            const f = closed
+              ? { ...cellFace(c, grid), text: c?.kind === 'leave' ? cellFace(c, grid).text : '🔒', cls: `${c?.kind === 'leave' ? cellFace(c, grid).cls : ''} pl-closed`, title: closed }
+              : cellFace(c, grid, p.overtime[i]);
+            const ot = !!p.overtime[i]?.[grid] && otOver.has(`${v.dates[i].date}/${grid}`);
+            const cls = ['pl-cell', f.cls, v.dates[i].weekday >= 5 ? 'we' : '', wk(i).trim(), colLit(hl, v.dates[i].date) ? 'pl-lit' : '', ot ? 'pl-bad-cell' : ''].filter(Boolean).join(' ');
+            return `<td class="${cls}" data-staff="${p.staffId}" data-date="${v.dates[i].date}" data-grid="${grid}"${closed ? ' aria-disabled="true"' : ' tabindex="0"'} title="${esc(f.title)}">${f.text}</td>`;
+          })
+          .join('')}</tr>`;
+    })
+    .join('');
+
+  // People off per day under the grid; red when over the daily cap.
+  const counts = (['pharmacist', 'assistant'] as const)
+    .map((role) => {
+      const cells = v.dates
+        .map((d, i) => {
+          const off = v.people.filter((p) => p.role === role && p.cells[i]?.kind === 'leave').length;
+          const bad = dayOver.has(`${d.date}/${role}`);
+          return `<td class="pl-cnt${bad ? ' pl-bad' : ''}${wk(i)}" title="${role === 'pharmacist' ? '藥師' : '助理'}休假 ${off}／上限 ${v.caps[role][i]}">${off}</td>`;
+        })
+        .join('');
+      return `<tr class="pl-count"><th class="pl-name">${role === 'pharmacist' ? '藥師休假' : '助理休假'}</th>${cells}</tr>`;
+    })
+    .join('');
+
+  const hasOt = v.dates.some((d) => d.overtimeQuota > 0 && d.special?.kind === 'overtime');
+  const otRow = hasOt
+    ? `<tr class="pl-count"><th class="pl-name">加班報名</th>${v.dates
+        .map((d, i) => {
+          if (d.special?.kind !== 'overtime') return `<td class="pl-cnt${wk(i)}"></td>`;
+          const taken = overtimeTaken(v.people, i, grid);
+          return `<td class="pl-cnt${taken > d.overtimeQuota ? ' pl-bad' : ''}${wk(i)}" title="${SHIFT_NAME[grid]}加班 ${taken}／名額 ${d.overtimeQuota}">${taken}/${d.overtimeQuota}</td>`;
+        })
+        .join('')}</tr>`
+    : '';
+  const cols = `<colgroup><col class="pl-col-name">${v.dates.map(() => '<col>').join('')}</colgroup>`;
+  return `<table class="pl-grid pl-grid-${grid}" style="--pl-days:${v.dates.length}">${cols}<thead>${head}</thead><tbody>${rows}</tbody><tfoot>${counts}${otRow}</tfoot></table>`;
+}
+
+/**
  * 預排休 (店長 and 主管): the whole period on two stacked grids (早班 above, 晚班 below, like
  * the paper form); leave shows in both and is one and the same leave, 加班 only in its shift's grid. One tap on an empty cell = 休,
  * one tap on a filled cell clears it; a double tap, a long press, a right
@@ -70,98 +163,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
 
   // ---- drawing ----
 
-  /**
-   * One grid (早班 or 晚班): the same people and dates in both. The table has
-   * a fixed layout and no width of its own, so the six weeks share the width
-   * of the window (see .pl-grid in style.css).
-   */
-  const gridHtml = (v: PreLeaveView, grid: ShiftCode): string => {
-    const warn = preLeaveWarnings(v);
-    const dayOver = new Set(warn.days.map((w) => `${w.date}/${w.role}`));
-    const otOver = new Set(warn.overtime.map((w) => `${w.date}/${w.shift}`));
-    const personOver = new Set(warn.people.map((w) => w.staffId));
-    // A new week starts at every Monday column (the paper form's thick line).
-    const wk = (i: number) => (v.dates[i].weekday === 0 ? ' pl-wk' : '');
-    // Header tap targets + the highlight of the picked column / row.
-    const dh = (i: number) => ` data-hl-date="${v.dates[i].date}"`;
-    const col = (i: number) => (colLit(hl, v.dates[i].date) ? ' pl-lit' : '');
-
-    // Week header: the first week may be short only if the period does not start on a Monday.
-    const weeks: string[] = [];
-    let n = 0;
-    for (let i = 0; i < v.dates.length; ) {
-      const span = Math.min(v.dates[i].weekday === 0 ? 7 : 7 - v.dates[i].weekday, v.dates.length - i);
-      const range = span >= 5 ? `　${mmdd(v.dates[i].date)}–${mmdd(v.dates[i + span - 1].date)}` : '';
-      weeks.push(`<th class="pl-week pl-wk" colspan="${span}">第 ${++n} 週${range}</th>`);
-      i += span;
-    }
-
-    const head = `<tr><th class="pl-name pl-shiftname pl-${grid}">${SHIFT_NAME[grid]}</th>${weeks.join('')}</tr>
-      <tr><th class="pl-name"></th>${v.dates
-        .map((d, i) => {
-          const sp = d.special;
-          const title = sp ? ` title="${esc(`${mmdd(d.date)} ${SPECIAL_TITLE[sp.kind]}${sp.note ? `：${sp.note}` : ''}`)}"` : '';
-          return `<th class="pl-date${d.weekday >= 5 ? ' we' : ''}${sp ? ` sp-${sp.kind}` : ''}${wk(i)}${col(i)}"${dh(i)}${title}>${Number(d.date.slice(8, 10))}</th>`;
-        })
-        .join('')}</tr>
-      ${v.dates.some((d) => d.special) ? `<tr><th class="pl-name"></th>${v.dates
-        .map((d, i) => `<th class="pl-splabel${d.special ? ` sp-${d.special.kind}` : ''}${wk(i)}${col(i)}"${dh(i)}${d.special ? ` title="${esc(`${mmdd(d.date)} ${SPECIAL_TITLE[d.special.kind]}${d.special.note ? `：${d.special.note}` : ''}`)}"` : ''}>${esc(specialLabel(d))}</th>`)
-        .join('')}</tr>` : ''}
-      <tr><th class="pl-name"></th>${v.dates
-        .map((d, i) => `<th class="pl-wday${d.weekday >= 5 ? ' we' : ''}${wk(i)}${col(i)}"${dh(i)}>${WEEKDAYS[d.weekday]}</th>`)
-        .join('')}</tr>`;
-
-    const rows = v.people
-      .map((p, pi) => {
-        const designated = p.cells.filter((c) => c?.kind === 'leave' && (c.type === 'designated' || c.type === 'special')).length;
-        const other = p.cells.filter((c) => c?.kind === 'leave' && c.type === 'annual').length;
-        const bad = personOver.has(p.staffId);
-        const sep = pi > 0 && p.role !== v.people[pi - 1].role ? ' pl-role-gap' : '';
-        const rowOn = rowLit(hl, p.staffId);
-        return `<tr class="pl-row ${p.role}${sep}${rowOn ? ' pl-lit-row' : ''}"><th class="pl-name pl-who-th${rowOn ? ' pl-lit' : ''}" data-hl-staff="${p.staffId}"><span class="pl-who">${esc(p.name)}</span>
-          <span class="pl-sum${bad ? ' pl-bad' : ''}" title="指定休假＋特休 ${designated}／上限 ${v.designatedCap}${other ? `；年假 ${other} 天（不計入上限）` : ''}">${designated}/${v.designatedCap}${other ? `<small>＋${other}</small>` : ''}</span></th>
-          ${p.cells
-            .map((c, i) => {
-              const closed = closedReason(v.dates[i], grid);
-              // A closed shift (除夕 晚班): greyed and locked; a whole-day leave already there stays visible.
-              const f = closed
-                ? { ...cellFace(c, grid), text: c?.kind === 'leave' ? cellFace(c, grid).text : '🔒', cls: `${c?.kind === 'leave' ? cellFace(c, grid).cls : ''} pl-closed`, title: closed }
-                : cellFace(c, grid, p.overtime[i]);
-              const ot = !!p.overtime[i]?.[grid] && otOver.has(`${v.dates[i].date}/${grid}`);
-              const cls = ['pl-cell', f.cls, v.dates[i].weekday >= 5 ? 'we' : '', wk(i).trim(), colLit(hl, v.dates[i].date) ? 'pl-lit' : '', ot ? 'pl-bad-cell' : ''].filter(Boolean).join(' ');
-              return `<td class="${cls}" data-staff="${p.staffId}" data-date="${v.dates[i].date}" data-grid="${grid}"${closed ? ' aria-disabled="true"' : ' tabindex="0"'} title="${esc(f.title)}">${f.text}</td>`;
-            })
-            .join('')}</tr>`;
-      })
-      .join('');
-
-    // People off per day under the grid; red when over the daily cap.
-    const counts = (['pharmacist', 'assistant'] as const)
-      .map((role) => {
-        const cells = v.dates
-          .map((d, i) => {
-            const off = v.people.filter((p) => p.role === role && p.cells[i]?.kind === 'leave').length;
-            const bad = dayOver.has(`${d.date}/${role}`);
-            return `<td class="pl-cnt${bad ? ' pl-bad' : ''}${wk(i)}" title="${role === 'pharmacist' ? '藥師' : '助理'}休假 ${off}／上限 ${v.caps[role][i]}">${off}</td>`;
-          })
-          .join('');
-        return `<tr class="pl-count"><th class="pl-name">${role === 'pharmacist' ? '藥師休假' : '助理休假'}</th>${cells}</tr>`;
-      })
-      .join('');
-
-    const hasOt = v.dates.some((d) => d.overtimeQuota > 0 && d.special?.kind === 'overtime');
-    const otRow = hasOt
-      ? `<tr class="pl-count"><th class="pl-name">加班報名</th>${v.dates
-          .map((d, i) => {
-            if (d.special?.kind !== 'overtime') return `<td class="pl-cnt${wk(i)}"></td>`;
-            const taken = overtimeTaken(v.people, i, grid);
-            return `<td class="pl-cnt${taken > d.overtimeQuota ? ' pl-bad' : ''}${wk(i)}" title="${SHIFT_NAME[grid]}加班 ${taken}／名額 ${d.overtimeQuota}">${taken}/${d.overtimeQuota}</td>`;
-          })
-          .join('')}</tr>`
-      : '';
-    const cols = `<colgroup><col class="pl-col-name">${v.dates.map(() => '<col>').join('')}</colgroup>`;
-    return `<table class="pl-grid pl-grid-${grid}" style="--pl-days:${v.dates.length}">${cols}<thead>${head}</thead><tbody>${rows}</tbody><tfoot>${counts}${otRow}</tfoot></table>`;
-  };
+  const gridHtml = (v: PreLeaveView, grid: ShiftCode): string => preLeaveGridHtml(v, grid, hl);
 
   /** Why some days are coloured: every special day of the period with its rule. */
   const specialSummary = (v: PreLeaveView): string => {
