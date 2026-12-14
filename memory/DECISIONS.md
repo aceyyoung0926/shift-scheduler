@@ -296,3 +296,7 @@
 - Dedupe: the page action 預排休 (`data-open-pre-leave`, home grid / week view / 休假管理 / 排班 title bars) is dropped from section 2 whenever the 前往 section has the 預排休 entry (店長 / 主管), so no label appears twice; employees (no 前往 預排休) never had that action.
 - Verified in headless Chrome (demo): 員工 / 店長 / 主管, 1280 px and 390 px; every entry opens its page with the right aria-current, 首頁 returns, Esc / outside click close, 登出 from a sub-page. Unit tests: tests/navMenu.test.ts.
 
+## 2026-12-14 — red cell rule is now 預排休 + 特休 > 6 (replaces the 預排休-only rule above)
+- Owner: 「統計的部份只要預排、特休總數加起來超過6就都顯示紅框」. Per person, if 預排休 + 特休 (the two column values; 年假 NOT included) is strictly greater than 6, BOTH the 預排休 and the 特休 cell get the red highlight; exactly 6 = none. 預排休 alone > 6 is a subset, so it stays covered.
+- 「紅框」 was interpreted as the SAME red cell highlight as the rule above (background fill = 異常人數文字 colour, ink via `pickInk`), applied to both cells — not a border outline. Say so if the owner meant an actual border.
+- One shared rule: `preLeaveOver(designated, special)` in `web/src/leavePalette.ts` (threshold `PRE_LEAVE_OVER_DAYS` still = 每期指定休假上限 default 6, no Rules row); used by the screen table (`web/src/stats.ts`, `td.over`) and the 統計 PNG (`preLeaveSheetCell` in printSheet.ts). Legends updated. Other columns, target calculation and Rules untouched.

@@ -156,11 +156,12 @@ export function alertLook(theme: 'light' | 'dark' = 'light', a: Appearance = cur
   return { color: withAlpha(base, a.alert.alpha), fill: `rgb(${r} ${g} ${b} / ${t})` };
 }
 
-/** 本期統計 預排休 days above this get the solid alert cell (= the 每期指定休假上限 default, 6; no Rules row of its own). */
+/** 本期統計: a person whose 預排休 + 特休 days add up to more than this gets both cells red (= the 每期指定休假上限 default, 6; no Rules row of its own; 年假 not counted). */
 export const PRE_LEAVE_OVER_DAYS = RULE_DEFAULTS['每期指定休假上限'];
-export const preLeaveOver = (days: number | undefined): boolean => days != null && days > PRE_LEAVE_OVER_DAYS;
+export const preLeaveOver = (designated: number | undefined, special: number | undefined): boolean =>
+  (designated ?? 0) + (special ?? 0) > PRE_LEAVE_OVER_DAYS;
 
-/** Solid red cell of an over-limit 預排休 (the 異常人數文字 colour as background, readable ink on it). */
+/** Solid red cell of an over-limit 預排休／特休 pair (the 異常人數文字 colour as background, readable ink on it). */
 export function preLeaveOverLook(theme: 'light' | 'dark' = 'light', a: Appearance = current): { fill: string; ink: string } {
   const fill = alertColor(a, theme);
   return { fill, ink: pickInk(fill) };
