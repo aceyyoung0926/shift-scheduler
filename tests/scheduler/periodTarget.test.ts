@@ -80,3 +80,16 @@ describe('每期上班天數 target', () => {
     expect(checkRoster(inp, res.assignments).filter((v) => v.rule === 'periodDaysOver' || v.rule === 'periodDaysUnder')).toEqual([]);
   });
 });
+
+describe('Rules 每期上班天數：扣指定休假', () => {
+  it('defaults to 否 (#98 reading); only the literal 是 deducts 指定休假', async () => {
+    const { periodDeductsDesignated, loadRules, RULE_DEFAULTS } = await import('../../src/app/rules');
+    const { InMemoryRepository } = await import('../../src/adapters/memory/InMemoryRepository');
+    const rules = (v?: string) => loadRules(new InMemoryRepository({ rules: v === undefined ? {} : { '每期上班天數：扣指定休假': v } }));
+    expect(RULE_DEFAULTS['每期上班天數：扣指定休假']).toBe('否');
+    expect(periodDeductsDesignated(rules())).toBe(false);
+    expect(periodDeductsDesignated(rules(''))).toBe(false);
+    expect(periodDeductsDesignated(rules('x'))).toBe(false);
+    expect(periodDeductsDesignated(rules('是'))).toBe(true);
+  });
+});
