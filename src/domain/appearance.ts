@@ -53,11 +53,23 @@ export interface MonthSetting {
   alpha: number;
 }
 
+/** Text colour of an abnormal head count (the red 藥師+助理 on 人數 / 休假人數 rows). */
+export interface AlertSetting {
+  /** #rrggbb, light theme (and print, and exported images). */
+  color: string;
+  /** #rrggbb for the dark theme; null = derived automatically (the light colour, lightened). */
+  darkColor: string | null;
+  /** Opacity of the text colour, integer 0–100. */
+  alpha: number;
+}
+
 export interface Appearance {
   kinds: Record<KindKey, KindSetting>;
   /** Fill of the date header cells, by month parity. */
   months: Record<MonthKey, MonthSetting>;
   grid: GridSetting;
+  /** Abnormal head-count figures; the cell tint is derived from this colour. */
+  alert: AlertSetting;
 }
 
 /** What is stored: any subset of the settings (the rest keeps the built-in defaults). */
@@ -65,6 +77,7 @@ export interface AppearancePatch {
   kinds?: Partial<Record<KindKey, Partial<KindSetting>>>;
   months?: Partial<Record<MonthKey, Partial<MonthSetting>>>;
   grid?: Partial<GridSetting>;
+  alert?: Partial<AlertSetting>;
 }
 
 export const isHexColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
@@ -144,6 +157,19 @@ export function sanitizeAppearance(raw: unknown): { patch: AppearancePatch; erro
     if (grid.weekLine !== undefined) oneOf(WEEK_LINES, grid.weekLine) ? (out.weekLine = grid.weekLine) : errors.push('週界線不在允許的清單');
     if (grid.spacing !== undefined) oneOf(SPACINGS, grid.spacing) ? (out.spacing = grid.spacing) : errors.push('格距不在允許的清單');
     patch.grid = out;
+  }
+
+  const alert = obj(root.alert);
+  if (root.alert !== undefined && !alert) errors.push('alert 格式不對');
+  if (alert) {
+    const out: Partial<AlertSetting> = {};
+    if (alert.color !== undefined) isHexColor(alert.color) ? (out.color = alert.color.toLowerCase()) : errors.push('異常人數文字顏色要是 #rrggbb');
+    if (alert.darkColor !== undefined) {
+      if (alert.darkColor === null || alert.darkColor === '') out.darkColor = null;
+      else isHexColor(alert.darkColor) ? (out.darkColor = alert.darkColor.toLowerCase()) : errors.push('異常人數文字深色顏色要是 #rrggbb');
+    }
+    if (alert.alpha !== undefined) isAlpha(alert.alpha) ? (out.alpha = alert.alpha) : errors.push('異常人數文字透明度要是 0–100 的整數');
+    patch.alert = out;
   }
   return { patch, errors };
 }
