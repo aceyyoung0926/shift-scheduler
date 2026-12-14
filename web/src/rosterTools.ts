@@ -55,10 +55,43 @@ export function preLeaveSource(view: PreLeaveView, mode: GridMode, now: () => nu
   };
 }
 
-/** The buttons, to put inside a page's sticky <header>. */
-export const rosterToolsHtml = (enabled = true): string => {
+/** What the 主管's 自動排班 / 發佈 buttons (left of 列印 in the title bar) look like right now. */
+export interface ScheduleActions {
+  /** Only the 主管 gets them (a 模擬使用者 acting as someone else is not the 主管). */
+  canSchedule: boolean;
+  /** The period is published: nothing to (re-)schedule or publish from here. */
+  published: boolean;
+  hasRoster: boolean;
+  busy: boolean;
+  confirming: 'auto' | 'publish' | null;
+  gaps: number;
+  violations: number;
+}
+
+/** The long wording of the second tap, shown beside the bar (the bar itself keeps compact labels). */
+export function scheduleConfirmNote(a: Pick<ScheduleActions, 'confirming' | 'gaps' | 'violations'>): string {
+  if (a.confirming === 'auto') return '確定重排？重新自動排班會覆蓋目前的草稿，包含手動調整。';
+  if (a.confirming === 'publish') {
+    return `確定發佈？${a.gaps || a.violations ? `仍有 ${a.gaps} 個缺口、${a.violations} 個違規。` : '會寄信給全體。'}`;
+  }
+  return '';
+}
+
+/** 自動排班 / 重新自動排班 and 發佈, in the same states as the buttons that used to sit under the status panel. */
+export function scheduleActionsHtml(a: ScheduleActions): string {
+  if (!a.canSchedule || a.published) return '';
+  const off = a.busy ? ' disabled' : '';
+  const auto = a.confirming === 'auto' ? '確定重排？' : a.hasRoster ? '重新自動排班' : '自動排班';
+  const autoTitle = a.confirming === 'auto' ? '再按一次：重新自動排班會覆蓋目前的草稿，包含手動調整' : a.hasRoster ? '重新自動排班會覆蓋目前的草稿，包含手動調整' : '自動排班';
+  const publish = a.confirming === 'publish' ? '確定發佈？' : '發佈';
+  const publishTitle = a.hasRoster ? scheduleConfirmNote({ ...a, confirming: 'publish' }).replace(/^確定發佈？/, '發佈：') : '還沒有班表，沒有東西可以發佈';
+  return `<button type="button" class="tool tool-act${a.confirming === 'auto' ? ' danger' : ''}" data-auto title="${autoTitle}"${off}>${auto}</button><button type="button" class="tool tool-act${a.confirming === 'publish' ? ' danger' : ''}" data-publish title="${publishTitle}"${a.busy || !a.hasRoster ? ' disabled' : ''}>${publish}</button>`;
+}
+
+/** The buttons, to put inside a page's sticky <header>. `lead` = extra buttons placed left of 列印. */
+export const rosterToolsHtml = (enabled = true, lead = ''): string => {
   const off = enabled ? '' : ' disabled title="這一期還沒有班表"';
-  return `<div class="roster-tools" role="group" aria-label="列印與下載">
+  return `<div class="roster-tools" role="group" aria-label="${lead ? '排班、列印與下載' : '列印與下載'}">${lead}
     <button type="button" class="tool" data-print="A4"${off}>列印 A4</button><button type="button" class="tool" data-print="A3"${off}>列印 A3</button><button type="button" class="tool" data-png${off}>下載圖片</button>
   </div>`;
 };

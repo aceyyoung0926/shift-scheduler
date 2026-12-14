@@ -6,7 +6,7 @@ import type { Flag, Violation } from '../../src/scheduler/types';
 import { gridTableHtml, legendHtml } from './grid';
 import { legendItems } from './rosterCell';
 import { fitRosterGrid, onViewportChange } from './fitGrid';
-import { gridSource, rosterToolClick, rosterToolsHtml, setPageCtrlPrint } from './rosterTools';
+import { gridSource, rosterToolClick, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, setPageCtrlPrint } from './rosterTools';
 import { statsTableHtml } from './stats';
 import { toTop, userBadge } from './ui';
 
@@ -152,18 +152,8 @@ export function showAdminRosterPage(
       : `${view.exists ? STATUS_NAME[p.status] : '尚未排班'}・預定公佈 ${taipei(w.publishesAt)}。發佈前同事看到「班表確認中」。`;
     const hasRoster = view.grid.shifts.some((s) => s.rows.some((r) => r.cells.some((c) => c.kind === 'on')));
 
-    const autoLabel = confirming === 'auto' ? '確定重排？手動調整會被覆蓋' : hasRoster ? '重新自動排班' : '自動排班';
-    const publishLabel =
-      confirming === 'publish'
-        ? `確定發佈？${view.gaps.length || view.violations.length ? `（仍有 ${view.gaps.length} 個缺口、${view.violations.length} 個違規）` : '會寄信給全體'}`
-        : '發佈';
-    // Auto-schedule and publish: the 主管 only.
-    const actions = published
-      ? ''
-      : `<div class="actions">
-          ${canSchedule ? `<button class="primary small${confirming === 'auto' ? ' danger' : ''}" data-auto ${busy ? 'disabled' : ''}>${autoLabel}</button>` : ''}
-          ${hasRoster && canSchedule ? `<button class="primary small${confirming === 'publish' ? ' danger' : ''}" data-publish ${busy ? 'disabled' : ''}>${publishLabel}</button>` : ''}
-        </div>`;
+    const actionState = { canSchedule, published, hasRoster, busy: !!busy, confirming, gaps: view.gaps.length, violations: view.violations.length };
+    const confirmNote = scheduleConfirmNote(actionState);
 
     const gaps = view.gaps.length
       ? `<ul class="issues">${view.gaps.map((g) => `<li>${mdw(g.date)} ${SHIFT_NAME[g.shift]} ${ROLE_NAME[g.role]} 差 ${g.missing} 人</li>`).join('')}</ul>`
@@ -177,7 +167,7 @@ export function showAdminRosterPage(
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <button class="nav" ${prev ? `data-goto="${prev.id}"` : 'disabled'} aria-label="上一期">◀</button>
         <div class="title"><h1>排班 ${mmdd(p.startDate)} – ${mmdd(p.endDate)}</h1><small>${STATUS_NAME[p.status]}</small></div>
-        ${rosterToolsHtml(hasRoster)}
+        ${rosterToolsHtml(hasRoster, scheduleActionsHtml(actionState))}
         ${userBadge()}
         <button class="nav" ${next ? `data-goto="${next.id}"` : 'disabled'} aria-label="下一期">▶</button></header>
       <section class="panel"><p class="notice">${status}</p>
@@ -186,7 +176,7 @@ export function showAdminRosterPage(
         ${onOpenPreLeave ? '<p><button class="primary small" data-open-pre-leave>預排休</button></p>' : ''}
         ${!canSchedule && !published ? '<p class="fine">自動排班與發佈只有主管可以做；店長可以查看、手動調整、列印。</p>' : ''}
         ${busy ? `<p class="ok">${esc(busy)}</p>` : ''}
-        ${actions}</section>
+        ${confirmNote ? `<p class="over-note">${esc(confirmNote)}</p>` : ''}</section>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       ${hasRoster ? `
         ${gridTableHtml(view.grid, { editable: true, selected })}

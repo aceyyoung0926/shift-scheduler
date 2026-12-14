@@ -5,7 +5,7 @@ import { LEAVE_FILL, LEAVE_HATCH, UNAVAILABLE } from '../web/src/leavePalette';
 import { COUNT_ALERT } from '../web/src/rosterCell';
 import { buildPreLeaveSheet, preLeaveRows } from '../web/src/preLeaveSheet';
 import { rowHeightFor } from '../web/src/printSheet';
-import { gridForMode, gridSource, preLeaveSource, rosterToolsHtml, taipeiStamp } from '../web/src/rosterTools';
+import { gridForMode, gridSource, preLeaveSource, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, taipeiStamp, type ScheduleActions } from '../web/src/rosterTools';
 
 const dates = ['2027-01-11', '2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15', '2027-01-16', '2027-01-17'].map((date, i) => ({
   date,
@@ -158,5 +158,42 @@ describe('buildPreLeaveSheet', () => {
     expect(src.forPrint('A3').baseName).toBe('預排休-早班-2027-01-11_2027-01-17');
     expect(src.images().map((s) => s.baseName)).toEqual(['預排休-早班-2027-01-11_2027-01-17']);
     expect(taipeiStamp(Date.UTC(2027, 0, 13, 2, 0))).toBe('2027/1/13 10:00');
+  });
+});
+
+describe('主管 scheduling buttons in the title bar', () => {
+  const base = { canSchedule: true, published: false, hasRoster: true, busy: false, confirming: null, gaps: 0, violations: 0 } as const;
+  const bar = (a: Partial<ScheduleActions> = {}) => rosterToolsHtml(true, scheduleActionsHtml({ ...base, ...a }));
+  const order = (html: string) => [...html.matchAll(/data-(auto|publish|print="A4"|print="A3"|png)/g)].map((m) => m[1]);
+
+  it('sits left of 列印, in order 重新自動排班 · 發佈 · A4 · A3 · 下載圖片', () => {
+    const html = bar();
+    expect(order(html)).toEqual(['auto', 'publish', 'print="A4"', 'print="A3"', 'png']);
+    expect(html).toContain('>重新自動排班<');
+  });
+  it('says 自動排班 while there is no draft, and 發佈 is disabled', () => {
+    const html = bar({ hasRoster: false });
+    expect(html).toContain('>自動排班<');
+    expect(html).toMatch(/data-publish[^>]*disabled/);
+  });
+  it('店長 / 員工 / 模擬使用者 acting as a non-主管 (canSchedule false) get no scheduling buttons', () => {
+    const html = bar({ canSchedule: false });
+    expect(html).not.toMatch(/data-auto|data-publish/);
+    expect(order(html)).toEqual(['print="A4"', 'print="A3"', 'png']);
+  });
+  it('a published period has nothing to re-run or publish', () => {
+    expect(bar({ published: true })).not.toMatch(/data-auto|data-publish/);
+  });
+  it('disables both while busy, and turns the confirming one red', () => {
+    expect(bar({ busy: true })).toMatch(/data-auto[^>]*disabled[\s\S]*data-publish[^>]*disabled/);
+    const html = bar({ confirming: 'auto' });
+    expect(html).toMatch(/danger" data-auto/);
+    expect(html).toContain('確定重排？');
+  });
+  it('keeps the overwrite warning and the publish requirements in words', () => {
+    expect(scheduleConfirmNote({ confirming: 'auto', gaps: 0, violations: 0 })).toContain('覆蓋目前的草稿，包含手動調整');
+    expect(scheduleConfirmNote({ confirming: 'publish', gaps: 2, violations: 1 })).toContain('仍有 2 個缺口、1 個違規');
+    expect(scheduleConfirmNote({ confirming: 'publish', gaps: 0, violations: 0 })).toContain('會寄信給全體');
+    expect(scheduleConfirmNote({ confirming: null, gaps: 0, violations: 0 })).toBe('');
   });
 });
