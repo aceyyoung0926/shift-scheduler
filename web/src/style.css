@@ -653,6 +653,11 @@ button.banner.returned { background: #c0392b; }
 .pl-cell.pl-overtime, .pl-key.pl-overtime { background-color: #b57edc; }
 .pl-cell.pl-blocked { background-color: rgb(127 127 127 / 0.3); color: var(--muted); }
 .pl-cell.pl-pending, .pl-key.pl-pending { outline: 2px dashed #111; outline-offset: -2px; }
+.pl-who-th, .pl-date, .pl-splabel, .pl-wday { cursor: pointer; }
+/* Header-tap highlight: a tint over any cell colour plus an outline on the headers. */
+.pl-grid td.pl-lit { background-image: linear-gradient(rgb(255 193 7 / 0.45), rgb(255 193 7 / 0.45)); }
+.pl-grid th.pl-lit { background-image: linear-gradient(rgb(255 193 7 / 0.6), rgb(255 193 7 / 0.6)); box-shadow: inset 0 0 0 2px #f1a900; color: inherit; }
+.pl-grid tr.pl-lit-row td { background-image: linear-gradient(rgb(255 193 7 / 0.45), rgb(255 193 7 / 0.45)); }
 .pl-bad-cell { box-shadow: inset 0 0 0 2px #e74c3c; }
 .pl-warn ul { margin: 6px 0 0; padding-left: 20px; color: #e74c3c; font-weight: 600; line-height: 1.6; }
 .pl-overlay { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / 0.45); }

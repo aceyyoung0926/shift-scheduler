@@ -1,6 +1,6 @@
 import { preLeaveWarnings, type PreLeaveCell, type PreLeaveMark, type PreLeaveOvertime, type PreLeaveView } from '../../src/app/preLeave';
 import type { ShiftCode } from '../../src/domain/types';
-import { cellFace, clearOvertimeMark, closedReason, markOf, markRefusal, optimistic, optimisticOvertime, overtimeMark, overtimeRefusal, overtimeTaken, parseGridMode, SHIFT_NAME, specialLabel, type GridMode } from './preLeaveFace';
+import { cellFace, clearOvertimeMark, closedReason, markOf, markRefusal, optimistic, optimisticOvertime, overtimeMark, overtimeRefusal, overtimeTaken, parseGridMode, SHIFT_NAME, specialLabel, colLit, rowLit, toggleHighlight, type GridMode, type Highlight } from './preLeaveFace';
 import { toTop, userBadge } from './ui';
 
 export { cellFace, markOf } from './preLeaveFace';
@@ -51,6 +51,8 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
   let notice = '';
   /** Which grid(s) to show: both stacked, or one filling the window's height. */
   let mode: GridMode = loadMode();
+  /** Header-tap highlight (row or column), shared by both grids; not saved anywhere. */
+  let hl: Highlight = null;
   let menu: { staffId: string; date: string; grid: ShiftCode; reason: string } | null = null;
   /** Cell changes go to the server one after another, in the order they were made. */
   let queue: Promise<void> = Promise.resolve();
@@ -79,6 +81,9 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     const personOver = new Set(warn.people.map((w) => w.staffId));
     // A new week starts at every Monday column (the paper form's thick line).
     const wk = (i: number) => (v.dates[i].weekday === 0 ? ' pl-wk' : '');
+    // Header tap targets + the highlight of the picked column / row.
+    const dh = (i: number) => ` data-hl-date="${v.dates[i].date}"`;
+    const col = (i: number) => (colLit(hl, v.dates[i].date) ? ' pl-lit' : '');
 
     // Week header: the first week may be short only if the period does not start on a Monday.
     const weeks: string[] = [];
@@ -95,14 +100,14 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
         .map((d, i) => {
           const sp = d.special;
           const title = sp ? ` title="${esc(`${mmdd(d.date)} ${SPECIAL_TITLE[sp.kind]}${sp.note ? `：${sp.note}` : ''}`)}"` : '';
-          return `<th class="pl-date${d.weekday >= 5 ? ' we' : ''}${sp ? ` sp-${sp.kind}` : ''}${wk(i)}"${title}>${Number(d.date.slice(8, 10))}</th>`;
+          return `<th class="pl-date${d.weekday >= 5 ? ' we' : ''}${sp ? ` sp-${sp.kind}` : ''}${wk(i)}${col(i)}"${dh(i)}${title}>${Number(d.date.slice(8, 10))}</th>`;
         })
         .join('')}</tr>
       ${v.dates.some((d) => d.special) ? `<tr><th class="pl-name"></th>${v.dates
-        .map((d, i) => `<th class="pl-splabel${d.special ? ` sp-${d.special.kind}` : ''}${wk(i)}"${d.special ? ` title="${esc(`${mmdd(d.date)} ${SPECIAL_TITLE[d.special.kind]}${d.special.note ? `：${d.special.note}` : ''}`)}"` : ''}>${esc(specialLabel(d))}</th>`)
+        .map((d, i) => `<th class="pl-splabel${d.special ? ` sp-${d.special.kind}` : ''}${wk(i)}${col(i)}"${dh(i)}${d.special ? ` title="${esc(`${mmdd(d.date)} ${SPECIAL_TITLE[d.special.kind]}${d.special.note ? `：${d.special.note}` : ''}`)}"` : ''}>${esc(specialLabel(d))}</th>`)
         .join('')}</tr>` : ''}
       <tr><th class="pl-name"></th>${v.dates
-        .map((d, i) => `<th class="pl-wday${d.weekday >= 5 ? ' we' : ''}${wk(i)}">${WEEKDAYS[d.weekday]}</th>`)
+        .map((d, i) => `<th class="pl-wday${d.weekday >= 5 ? ' we' : ''}${wk(i)}${col(i)}"${dh(i)}>${WEEKDAYS[d.weekday]}</th>`)
         .join('')}</tr>`;
 
     const rows = v.people
@@ -111,7 +116,8 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
         const other = p.cells.filter((c) => c?.kind === 'leave' && c.type === 'annual').length;
         const bad = personOver.has(p.staffId);
         const sep = pi > 0 && p.role !== v.people[pi - 1].role ? ' pl-role-gap' : '';
-        return `<tr class="pl-row ${p.role}${sep}"><th class="pl-name"><span class="pl-who">${esc(p.name)}</span>
+        const rowOn = rowLit(hl, p.staffId);
+        return `<tr class="pl-row ${p.role}${sep}${rowOn ? ' pl-lit-row' : ''}"><th class="pl-name pl-who-th${rowOn ? ' pl-lit' : ''}" data-hl-staff="${p.staffId}"><span class="pl-who">${esc(p.name)}</span>
           <span class="pl-sum${bad ? ' pl-bad' : ''}" title="指定休假＋特休 ${designated}／上限 ${v.designatedCap}${other ? `；年假 ${other} 天（不計入上限）` : ''}">${designated}/${v.designatedCap}${other ? `<small>＋${other}</small>` : ''}</span></th>
           ${p.cells
             .map((c, i) => {
@@ -121,7 +127,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
                 ? { ...cellFace(c, grid), text: c?.kind === 'leave' ? cellFace(c, grid).text : '🔒', cls: `${c?.kind === 'leave' ? cellFace(c, grid).cls : ''} pl-closed`, title: closed }
                 : cellFace(c, grid, p.overtime[i]);
               const ot = !!p.overtime[i]?.[grid] && otOver.has(`${v.dates[i].date}/${grid}`);
-              const cls = ['pl-cell', f.cls, v.dates[i].weekday >= 5 ? 'we' : '', wk(i).trim(), ot ? 'pl-bad-cell' : ''].filter(Boolean).join(' ');
+              const cls = ['pl-cell', f.cls, v.dates[i].weekday >= 5 ? 'we' : '', wk(i).trim(), colLit(hl, v.dates[i].date) ? 'pl-lit' : '', ot ? 'pl-bad-cell' : ''].filter(Boolean).join(' ');
               return `<td class="${cls}" data-staff="${p.staffId}" data-date="${v.dates[i].date}" data-grid="${grid}"${closed ? ' aria-disabled="true"' : ' tabindex="0"'} title="${esc(f.title)}">${f.text}</td>`;
             })
             .join('')}</tr>`;
@@ -447,6 +453,13 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
   };
 
   const onClick = (e: MouseEvent) => {
+    // A name or date header lights its row / column in both grids; never edits a cell.
+    const h = (e.target as HTMLElement).closest<HTMLElement>('th[data-hl-staff], th[data-hl-date]');
+    if (h && !menu) {
+      hl = toggleHighlight(hl, h.dataset.hlStaff ? { kind: 'row', staffId: h.dataset.hlStaff } : { kind: 'col', date: h.dataset.hlDate! });
+      render();
+      return;
+    }
     const t = (e.target as HTMLElement).closest<HTMLElement>('button, .pl-overlay');
     if (!t) return;
     if (t.hasAttribute('data-back')) {
@@ -460,6 +473,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
       alignGrid();
     } else if (t.dataset.goto) {
       periodId = t.dataset.goto;
+      hl = null;
       notice = '';
       void reload().catch((err) => {
         fail(err);
