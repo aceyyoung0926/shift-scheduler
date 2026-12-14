@@ -15,8 +15,8 @@ export type GridCell =
    * `manual` (manager only): changed by hand, when, and who was on the slot before.
    * `makeup`: 補班 (預存時數), an extra day that is not counted.
    */
-  | { kind: 'on'; manual?: { at: string; originalName: string | null }; makeup?: true }
-  | { kind: 'off' }
+  | { kind: 'on'; manual?: { at: string; originalName: string | null }; makeup?: true; /** Client only: staged (unsaved) move onto this cell. */ pending?: 'to' }
+  | { kind: 'off'; /** Client only: a staged move left this cell. */ pending?: 'from' }
   /** On leave. `leaveType` is null when the viewer may not see which kind ("休" only). */
   | { kind: 'leave'; leaveType: LeaveType | null }
   /** Not available for this shift on this day (not leave). */

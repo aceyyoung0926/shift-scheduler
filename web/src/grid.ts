@@ -26,12 +26,13 @@ export interface GridOptions {
 }
 
 function cellHtml(c: GridCell, row: GridRow, shift: 'early' | 'late', colClass: string, attrs: string, selected: boolean, showManual: boolean): string {
-  const sel = selected ? ' sel' : '';
+  const sel = (selected ? ' sel' : '') + (c.kind === 'on' || c.kind === 'off' ? (c.pending ? ` pend-${c.pending}` : '') : '');
   const look = cellLook(c, aliasOf(row), { showManual });
   if (look.kind === 'on') {
     const ring = look.ring ? ` ring-${look.ring}` : '';
     const notes: string[] = [row.name];
     if (c.kind === 'on' && c.makeup) notes.push('補班（預存時數，不算上班天數）');
+    if (c.kind === 'on' && c.pending) notes.push('尚未儲存的變更');
     else if (c.kind === 'on' && c.manual && showManual) {
       notes.push(`手動調整 ${taipeiShort(c.manual.at)}${c.manual.originalName ? `，原本：${c.manual.originalName}` : ''}`);
     }
@@ -39,7 +40,7 @@ function cellHtml(c: GridCell, row: GridRow, shift: 'early' | 'late', colClass: 
   }
   if (look.kind === 'leave') return `<td class="${colClass} leave lv-${look.leave} hatch-${LEAVE_HATCH[look.leave]}${sel}" title="${LEAVE_NAME[look.leave]}"${attrs}></td>`;
   if (look.kind === 'unavailable') return `<td class="${colClass} unavailable${sel}" title="不排此班"${attrs}></td>`;
-  return `<td class="${colClass} off${sel}"${attrs}></td>`;
+  return `<td class="${colClass} off${sel}"${attrs}${c.kind === 'off' && c.pending ? ' title="尚未儲存：原本的班已移走"' : ''}></td>`;
 }
 
 /** Legend row shared by the six-week grid and the manager's page. */

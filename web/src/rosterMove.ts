@@ -3,9 +3,8 @@ import type { ShiftCode } from '../../src/domain/types';
 
 /**
  * Drag-and-drop shift move on the manager's roster grid: pure logic.
- * A move = "remove the person from (A, shift)" then "add them to (B, shift)",
- * i.e. exactly the two manual edits the edit bar already does, so audit,
- * 來源 marks and notifications behave as if the manager had clicked both.
+ * A drop only stages a move on the page (see rosterPending.ts); the staged
+ * moves are saved together as remove + add steps of ONE batch request.
  */
 
 export interface Slot {
@@ -17,14 +16,6 @@ export interface MoveSpec {
   staffId: string;
   from: Slot;
   to: Slot;
-}
-
-/** One call of the existing edit API. */
-export interface EditOp {
-  date: string;
-  shift: ShiftCode;
-  from?: string;
-  to?: string;
 }
 
 export type DropCheck = { ok: true; to: Slot } | { ok: false; reason: string };
@@ -79,32 +70,10 @@ export function dropTargets(grid: PeriodGrid, staffId: string, from: Slot): Set<
   return out;
 }
 
-/** Remove at A first, then add at B (so the person is never on two slots of one day). */
-export function moveOps(m: MoveSpec): EditOp[] {
-  return [
-    { date: m.from.date, shift: m.from.shift, from: m.staffId },
-    { date: m.to.date, shift: m.to.shift, to: m.staffId },
-  ];
-}
-
-/** Undo = the inverse move: remove at B, add back at A. */
-export function undoOps(m: MoveSpec): EditOp[] {
-  return moveOps({ staffId: m.staffId, from: m.to, to: m.from });
-}
-
-/** Re-adds the person on A when step 2 of a move failed after step 1 went through. */
-export function rollbackOp(m: MoveSpec): EditOp {
-  return { date: m.from.date, shift: m.from.shift, to: m.staffId };
-}
-
 const slotText = (s: Slot, withShift: boolean) => `${mmdd(s.date)}${withShift ? ` ${SHIFT_NAME[s.shift]}` : ''}`;
 
 /** 「已把 李 的 18 移到 23」 (the shift is spelled out only when it changes). */
 export function moveText(name: string, m: Pick<MoveSpec, 'from' | 'to'>): string {
   const changed = m.from.shift !== m.to.shift;
   return `已把 ${name} 的 ${slotText(m.from, true)} 移到 ${slotText(m.to, changed)}`;
-}
-
-export function mergeWarnings(lists: { message: string }[][]): string[] {
-  return [...new Set(lists.flat().map((w) => w.message))];
 }
