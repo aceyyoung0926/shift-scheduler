@@ -181,6 +181,19 @@ describe('regular days against 每期上班天數 (加班 on top) and the 請假
     expect(row.leaveByKind).toEqual({ designated: 2, special: 1, annual: 2 });
     expect(stats([]).leaveDays).toBe(0);
   });
+
+  it('counts 補排／auto 年假 rows like any 年假, and 請假 is always the sum of the kinds', () => {
+    const leaves = [
+      leave('a1', DATES[8], 'special'),
+      { ...leave('a1', DATES[9], 'annual'), auto: true },
+      leave('a1', DATES[10], 'annual'),
+      leave('a1', DATES[11], 'designated'),
+    ];
+    const row = stats([], { leaves, periodDays: 30 });
+    expect(row.leaveByKind).toEqual({ designated: 1, special: 1, annual: 2 });
+    expect(row.leaveDays).toBe(row.leaveByKind.designated + row.leaveByKind.special + row.leaveByKind.annual);
+    expect(row.targetDays).toBe(30 - 4); // every leave day lowers the target
+  });
 });
 
 describe('periodGrid stats', () => {

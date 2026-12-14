@@ -246,3 +246,5 @@
 - Overtime sign-up (staff): FULL `…週六晚班已達人數上限 N 人` when sign-ups + roster people on that weekend shift reach the cap (early too). 預排休 manager sign-ups only warn; `PreLeaveWarnings.lateOver` entries now carry `shift`, `PreLeaveView` gained `weekendEarlyCap` / `weekendLateCap`.
 - Existing tests that asserted the weekday late cap on an overtime Saturday (初一) now also set `週末晚班人數上限`.
 - Deploy: `setupSheets` creates the two Rules rows (code uses the defaults until then), then `deploy:gas` + merge for Pages.
+## 2026-12-14 — 本期統計 shows 特休／年假 explicitly
+- Owner: 「本期統計中特休、年假也要進統計」. Finding: both were already counted (`computePeriodStats.leaveByKind`, included in 請假 and in the 正規／目標 target, auto/補排 年假 rows are ordinary LeaveRequests so they count) but only visible in the 請假 cell's tooltip. Now two plain columns 特休 / 年假 follow 請假 in the on-screen table and the PNG; both read `leaveByKind` from the one `periodGrid.stats` source (no second counting). 請假 stays the total of all three kinds; target rule unchanged. Ambiguity: if the owner meant a totals row or yearly totals, that is not done (the 年度統計 請假 tab already has per-kind data).
