@@ -6,6 +6,8 @@
 //   - the 本期統計 table on its own -> saved as image 2 (never printed with the roster).
 
 import type { GridCell, PeriodGrid } from '../../src/app/getPeriodGrid';
+import { monthParity } from '../../src/domain/appearance';
+import { monthHead } from './leavePalette';
 import { shiftTitle } from './shiftTitle';
 import {
   aliasOf, cellLook, exportBaseName, legendItems,
@@ -30,6 +32,8 @@ export interface SheetCell {
   size?: number;
   /** Thicker line on the left (start of a week). */
   ruleLeft?: boolean;
+  /** A 3px strip along the bottom edge (weekend marker on a coloured date header). */
+  underline?: string;
 }
 
 export interface SheetRow {
@@ -148,11 +152,13 @@ export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintShe
     const day = Number(d.date.slice(8, 10));
     const label = i === 0 || day === 1 ? md(d.date) : String(day);
     const lines = [label, WEEKDAYS[d.weekday]];
+    const month = monthHead(monthParity(d.date));
     if (hasSpecial) lines.push(d.special ? SPECIAL_TAG[d.special.kind] : '');
     return {
       text: lines.join('\n'),
-      fill: d.special ? SPECIAL_FILL[d.special.kind] : weekend(i) ? WEEKEND_FILL : HEAD_FILL,
-      color: weekend(i) ? WEEKEND_INK : INK,
+      fill: d.special ? SPECIAL_FILL[d.special.kind] : month.fill,
+      color: d.special ? INK : month.ink,
+      underline: weekend(i) ? WEEKEND_INK : undefined,
       bold: true,
       size: smallFont,
       ruleLeft: weekStart(i),
@@ -386,6 +392,10 @@ export function drawSheet(sheet: PrintSheet, scale: number): HTMLCanvasElement {
           g.moveTo(x, y);
           g.lineTo(x, y + row.height);
           g.stroke();
+        }
+        if (c.underline) {
+          g.fillStyle = c.underline;
+          g.fillRect(x, y + row.height - 3, w, 3);
         }
         if (c.ring) {
           g.strokeStyle = c.ring;

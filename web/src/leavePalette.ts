@@ -20,8 +20,8 @@
 
 import type { LeaveType } from '../../src/domain/types';
 import {
-  INK_DARK, deriveDark, mixColors, pickInk,
-  type Appearance, type AppearancePatch, type Hatch, type KindKey, type KindSetting,
+  INK_DARK, MONTH_KEYS, deriveDark, inkOver, mixColors, withAlpha,
+  type Appearance, type AppearancePatch, type Hatch, type KindKey, type KindSetting, type MonthKey, type MonthSetting,
 } from '../../src/domain/appearance';
 
 export type { Hatch } from '../../src/domain/appearance';
@@ -41,13 +41,18 @@ export interface LeaveStyle {
 /** The built-in look. The saved settings (Rules tab) are laid over it. */
 export const LEAVE_DEFAULTS: Appearance = {
   kinds: {
-    designated: { fill: '#d6dade', darkFill: null, hatch: 'none' }, // soft light grey (was mid-grey #b3b8bd, too loud)
-    special: { fill: '#fff176', darkFill: null, hatch: 'diagonal' }, // yellow
-    annual: { fill: '#a5d6a7', darkFill: null, hatch: 'cross' }, // green
-    unknown: { fill: '#f48fb1', darkFill: null, hatch: 'horizontal' }, // pink: a kind the viewer may not see
-    unavailable: { fill: '#f4f5f7', darkFill: '#252a2f', hatch: 'vertical' }, // 不排此班: very light + vertical lines
+    designated: { fill: '#d6dade', darkFill: null, hatch: 'none', alpha: 100 }, // soft light grey (was mid-grey #b3b8bd, too loud)
+    special: { fill: '#fff176', darkFill: null, hatch: 'diagonal', alpha: 100 }, // yellow
+    annual: { fill: '#a5d6a7', darkFill: null, hatch: 'cross', alpha: 100 }, // green
+    unknown: { fill: '#f48fb1', darkFill: null, hatch: 'horizontal', alpha: 100 }, // pink: a kind the viewer may not see
+    unavailable: { fill: '#f4f5f7', darkFill: '#252a2f', hatch: 'vertical', alpha: 100 }, // 不排此班: very light + vertical lines
   },
-  grid: { color: '#e4e6e9', darkColor: '#343a40', thickness: 'normal', direction: 'both', weekLine: 'normal', spacing: 'none' },
+  // Date headers, as in the owner's Excel: odd months blue, even months orange (dark twins are muted).
+  months: {
+    odd: { fill: '#4584d3', darkFill: '#2f5d9e', alpha: 100 },
+    even: { fill: '#f5c040', darkFill: '#8f6a14', alpha: 100 },
+  },
+  grid: { color: '#e4e6e9', darkColor: '#343a40', alpha: 100, thickness: 'normal', direction: 'both', weekLine: 'normal', spacing: 'none' },
 };
 
 const NAMES: Record<LeaveKey, { name: string; short: string }> = {
@@ -90,6 +95,7 @@ export const currentAppearance = (): Appearance => clone(current);
 export function mergeAppearance(patch: AppearancePatch | null | undefined): Appearance {
   const out = clone(LEAVE_DEFAULTS);
   for (const k of KIND_ORDER) Object.assign(out.kinds[k], patch?.kinds?.[k] ?? {});
+  for (const m of MONTH_KEYS) Object.assign(out.months[m], patch?.months?.[m] ?? {});
   Object.assign(out.grid, patch?.grid ?? {});
   return out;
 }
@@ -99,8 +105,13 @@ export function appearanceDiff(a: Appearance): AppearancePatch {
   const out: AppearancePatch = {};
   for (const k of KIND_ORDER) {
     const d: Partial<KindSetting> = {};
-    for (const f of ['fill', 'darkFill', 'hatch'] as const) if (a.kinds[k][f] !== LEAVE_DEFAULTS.kinds[k][f]) (d as Record<string, unknown>)[f] = a.kinds[k][f];
+    for (const f of ['fill', 'darkFill', 'hatch', 'alpha'] as const) if (a.kinds[k][f] !== LEAVE_DEFAULTS.kinds[k][f]) (d as Record<string, unknown>)[f] = a.kinds[k][f];
     if (Object.keys(d).length) (out.kinds ??= {})[k] = d;
+  }
+  for (const m of MONTH_KEYS) {
+    const d: Partial<MonthSetting> = {};
+    for (const f of ['fill', 'darkFill', 'alpha'] as const) if (a.months[m][f] !== LEAVE_DEFAULTS.months[m][f]) (d as Record<string, unknown>)[f] = a.months[m][f];
+    if (Object.keys(d).length) (out.months ??= {})[m] = d;
   }
   const g: Partial<Appearance['grid']> = {};
   for (const f of Object.keys(LEAVE_DEFAULTS.grid) as (keyof Appearance['grid'])[]) if (a.grid[f] !== LEAVE_DEFAULTS.grid[f]) (g as Record<string, unknown>)[f] = a.grid[f];
@@ -115,18 +126,30 @@ export function kindFill(a: Appearance, k: KindKey, theme: 'light' | 'dark'): st
   return s.darkFill ?? (k === 'unavailable' ? deriveDark(s.fill, 'fill') : s.fill);
 }
 
+/** The colour of a date header of this month parity in a theme (auto dark = derived from the light colour). */
+export function monthFill(a: Appearance, m: MonthKey, theme: 'light' | 'dark'): string {
+  const s = a.months[m];
+  return theme === 'light' ? s.fill : (s.darkFill ?? deriveDark(s.fill, 'fill'));
+}
+
+/** Fill + ink of a date header of this month parity, light theme (print, exported images) unless asked. */
+export function monthHead(m: MonthKey, theme: 'light' | 'dark' = 'light', a: Appearance = current): { fill: string; ink: string } {
+  const base = monthFill(a, m, theme);
+  return { fill: withAlpha(base, a.months[m].alpha), ink: inkOver(base, a.months[m].alpha, theme) };
+}
+
 /** Text colour on a leave kind's fill (light theme unless asked): black, or white when black is too weak. */
-export const leaveInk = (k: KindKey, theme: 'light' | 'dark' = 'light', a: Appearance = current): string => pickInk(kindFill(a, k, theme));
+export const leaveInk = (k: KindKey, theme: 'light' | 'dark' = 'light', a: Appearance = current): string => inkOver(kindFill(a, k, theme), a.kinds[k].alpha, theme);
 
 /** Makes `a` (defaults + saved) the palette: updates the exported objects in place and the page's CSS. */
 export function applyAppearance(patch: AppearancePatch | Appearance | null | undefined, doc?: Document): Appearance {
   current = mergeAppearance(patch as AppearancePatch);
   for (const k of LEAVE_KEYS) {
-    LEAVE_PALETTE[k].fill = LEAVE_FILL[k] = current.kinds[k].fill;
+    LEAVE_PALETTE[k].fill = LEAVE_FILL[k] = withAlpha(current.kinds[k].fill, current.kinds[k].alpha);
     LEAVE_PALETTE[k].hatch = LEAVE_HATCH[k] = current.kinds[k].hatch;
   }
-  UNAVAILABLE.fill = current.kinds.unavailable.fill;
-  UNAVAILABLE.darkFill = kindFill(current, 'unavailable', 'dark');
+  UNAVAILABLE.fill = withAlpha(current.kinds.unavailable.fill, current.kinds.unavailable.alpha);
+  UNAVAILABLE.darkFill = withAlpha(kindFill(current, 'unavailable', 'dark'), current.kinds.unavailable.alpha);
   UNAVAILABLE.hatch = current.kinds.unavailable.hatch;
   const d = doc ?? (typeof document === 'undefined' ? undefined : document);
   if (d) installLeavePalette(d);
@@ -155,23 +178,32 @@ function themeCss(a: Appearance, theme: 'light' | 'dark', scope: string, rootSel
   const vars: string[] = [];
   const rules: string[] = [];
   for (const k of LEAVE_KEYS) {
-    const fill = kindFill(a, k, theme);
-    const ink = pickInk(fill);
+    const fill = withAlpha(kindFill(a, k, theme), a.kinds[k].alpha);
+    const ink = inkOver(kindFill(a, k, theme), a.kinds[k].alpha, theme);
     vars.push(`--leave-${k}:${fill};--leave-ink-${k}:${ink};`);
     rules.push(`${scope}.grid td.leave.lv-${k},${scope}.sw.lv-${k}{background-color:var(--leave-${k});background-image:${hatchImage(a.kinds[k].hatch, ink)}}`);
     rules.push(`${scope}.pl-cell.pl-${k},${scope}.pl-key.pl-${k}{color:var(--leave-ink-${k})}`);
   }
-  const u = kindFill(a, 'unavailable', theme);
-  vars.push(`--unavailable:${u};--unavailable-ink:${pickInk(u)};`);
+  for (const m of MONTH_KEYS) {
+    const f = withAlpha(monthFill(a, m, theme), a.months[m].alpha);
+    vars.push(`--mo-${m}:${f};--mo-ink-${m}:${inkOver(monthFill(a, m, theme), a.months[m].alpha, theme)};`);
+    rules.push(`${scope}.grid th.mo-${m},${scope}.pl-date.mo-${m},${scope}.pl-wday.mo-${m},${scope}.sw.mo-${m}{background-color:var(--mo-${m});color:var(--mo-ink-${m})}`);
+    rules.push(`${scope}.grid th.mo-${m} small,${scope}.pl-wday.mo-${m}{color:var(--mo-ink-${m})}`);
+  }
+  const ub = kindFill(a, 'unavailable', theme);
+  const ua = a.kinds.unavailable.alpha;
+  const u = withAlpha(ub, ua);
+  const uInk = inkOver(ub, ua, theme);
+  vars.push(`--unavailable:${u};--unavailable-ink:${uInk};`);
   const off = ['.grid td.unavailable', '.sw.unavailable', '.pl-cell.pl-blocked', '.pl-cell.pl-closed'].map((x) => `${scope}${x}`).join(',');
-  rules.push(`${off}{background-color:var(--unavailable);background-image:${hatchImage(a.kinds.unavailable.hatch, pickInk(u))}}`);
+  rules.push(`${off}{background-color:var(--unavailable);background-image:${hatchImage(a.kinds.unavailable.hatch, uInk)}}`);
 
   const g = a.grid;
   const color = theme === 'light' ? g.color : (g.darkColor ?? deriveDark(g.color, 'line'));
   const w = THICKNESS_PX[g.thickness];
   const wkW = WEEK_PX[g.weekLine];
   const wkColor = mixColors(color, theme === 'light' ? '#000000' : '#ffffff', g.weekLine === 'strong' ? 0.5 : 0.25);
-  vars.push(`--gl-color:${color};--gl-w:${w}px;--gl-vw:${g.direction === 'both' ? w : 0}px;--gl-wk-color:${wkColor};--gl-wk-w:${wkW}px;--gl-gap:${GAP_PX[g.spacing]}px;`);
+  vars.push(`--gl-color:${withAlpha(color, g.alpha)};--gl-w:${w}px;--gl-vw:${g.direction === 'both' ? w : 0}px;--gl-wk-color:${withAlpha(wkColor, g.alpha)};--gl-wk-w:${wkW}px;--gl-gap:${GAP_PX[g.spacing]}px;`);
   return `${rootSel}{${vars.join('')}}\n${rules.join('\n')}\n`;
 }
 

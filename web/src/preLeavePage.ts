@@ -1,4 +1,5 @@
 import { preLeaveWarnings, type PreLeaveCell, type PreLeaveMark, type PreLeaveOvertime, type PreLeaveView } from '../../src/app/preLeave';
+import { monthParity } from '../../src/domain/appearance';
 import type { ShiftCode } from '../../src/domain/types';
 import { cellFace, clearOvertimeMark, closedReason, markOf, markRefusal, optimistic, optimisticOvertime, overtimeMark, overtimeRefusal, overtimeTaken, parseGridMode, SHIFT_NAME, specialLabel, colLit, rowLit, toggleHighlight, highlightAfterCellUse, type GridMode, type Highlight } from './preLeaveFace';
 import { LEAVE_NAME, LEAVE_SHORT } from './leavePalette';
@@ -71,14 +72,14 @@ export function preLeaveGridHtml(v: PreLeaveView, grid: ShiftCode, hl: Highlight
       .map((d, i) => {
         const sp = d.special;
         const title = sp ? ` title="${esc(`${mmdd(d.date)} ${SPECIAL_TITLE[sp.kind]}${sp.note ? `：${sp.note}` : ''}`)}"` : '';
-        return `<th class="pl-date${d.weekday >= 5 ? ' we' : ''}${sp ? ` sp-${sp.kind}` : ''}${wk(i)}${col(i)}"${dh(i)}${title}>${Number(d.date.slice(8, 10))}</th>`;
+        return `<th class="pl-date${d.weekday >= 5 ? ' we' : ''}${sp ? ` sp-${sp.kind}` : ` mo-${monthParity(d.date)}`}${wk(i)}${col(i)}"${dh(i)}${title}>${Number(d.date.slice(8, 10))}</th>`;
       })
       .join('')}</tr>
     ${v.dates.some((d) => d.special) ? `<tr><th class="pl-name"></th>${v.dates
       .map((d, i) => `<th class="pl-splabel${d.special ? ` sp-${d.special.kind}` : ''}${wk(i)}${col(i)}"${dh(i)}${d.special ? ` title="${esc(`${mmdd(d.date)} ${SPECIAL_TITLE[d.special.kind]}${d.special.note ? `：${d.special.note}` : ''}`)}"` : ''}>${esc(specialLabel(d))}</th>`)
       .join('')}</tr>` : ''}
     <tr><th class="pl-name"></th>${v.dates
-      .map((d, i) => `<th class="pl-wday${d.weekday >= 5 ? ' we' : ''}${wk(i)}${col(i)}"${dh(i)}>${WEEKDAYS[d.weekday]}</th>`)
+      .map((d, i) => `<th class="pl-wday${d.weekday >= 5 ? ' we' : ''} mo-${monthParity(d.date)}${wk(i)}${col(i)}"${dh(i)}>${WEEKDAYS[d.weekday]}</th>`)
       .join('')}</tr>`;
 
   const rows = v.people
