@@ -39,8 +39,7 @@ export interface StaffStats {
   targetDays: number | null;
   /** Red when regularDays is below the target, orange when above (overtime days never count). */
   totalMark: TotalMark;
-  /** Leave days in the period (指定休假 + 特休 + 年假), and by kind. */
-  leaveDays: number;
+  /** Leave days in the period by kind: 預排休 (designated), 特休, 年假; the three stats columns, never overlapping. */
   leaveByKind: LeaveCounts;
   earlyShifts: number;
   /** Saturdays and Sundays worked; holidays and overtime days do not count (plan §3.6). */
@@ -125,7 +124,6 @@ export function computePeriodStats(input: StatsInput): PeriodStats {
       regularDays,
       targetDays,
       totalMark: targetDays === null || regularDays === targetDays ? null : regularDays < targetDays ? 'low' : 'high',
-      leaveDays: leaveByKind.designated + leaveByKind.special + leaveByKind.annual,
       leaveByKind,
       earlyShifts: entries.filter((e) => e.shift === 'early').length,
       weekendDays: worked.filter((d) => countsAsWeekend(specials.get(d), d)).length,

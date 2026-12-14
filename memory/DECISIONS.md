@@ -248,3 +248,8 @@
 - Deploy: `setupSheets` creates the two Rules rows (code uses the defaults until then), then `deploy:gas` + merge for Pages.
 ## 2026-12-14 — 本期統計 shows 特休／年假 explicitly
 - Owner: 「本期統計中特休、年假也要進統計」. Finding: both were already counted (`computePeriodStats.leaveByKind`, included in 請假 and in the 正規／目標 target, auto/補排 年假 rows are ordinary LeaveRequests so they count) but only visible in the 請假 cell's tooltip. Now two plain columns 特休 / 年假 follow 請假 in the on-screen table and the PNG; both read `leaveByKind` from the one `periodGrid.stats` source (no second counting). 請假 stays the total of all three kinds; target rule unchanged. Ambiguity: if the owner meant a totals row or yearly totals, that is not done (the 年度統計 請假 tab already has per-kind data).
+
+## 2026-12-14 — stats 請假 column → 預排休
+- The 本期統計 column 請假 (sum of all kinds) is now 預排休 = `leaveByKind.designated` (指定休假 only), so the columns read 預排休 | 特休 | 年假 with no overlap. `StaffStats.leaveDays` was removed; screen (`web/src/stats.ts`), 統計 PNG (`printSheet.ts`) and tests all read `leaveByKind`.
+- 正規／目標 and the target rule are untouched (指定休假 still deducted per Rules 每期上班天數：扣指定休假 = 是 default; the cell stays as the owner set it).
+- Other kinds (事假, 病假 …) never appeared in this table: they live in 請假單 (年度統計), and the old 請假 total was only 指定休假＋特休＋年假. So nothing vanishes; the legend says 事假、病假等請假單不在此表. No 其他 column added. There is no CSV mirror of this table.
