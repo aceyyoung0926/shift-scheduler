@@ -12,6 +12,7 @@ import type { Viewer } from './auth';
 import { AppError } from './errors';
 import { currentWindow, managedWindow, type RegistrationWindow } from './leave';
 import type { Deps } from './ports';
+import { lateShiftCap, loadRules } from './rules';
 import { requireVisibleDate } from './visibility';
 
 // Overtime sign-up (plan §4.3): on overtime days (SpecialDays 類型 = 加班日)
@@ -109,6 +110,14 @@ export function signupOvertime(deps: Deps, viewer: Viewer, date: string | undefi
     if (onLeave) throw new AppError('INVALID_INPUT', `${md(date)} 已登記休假`);
     const taken = active.filter((o) => o.date === date && o.shift === shift).length;
     if (taken >= quota) throw new AppError('FULL', `${md(date)} ${SHIFT_NAME[shift]}已額滿`);
+    // 晚班人數上限: everyone on that late shift counts, sign-ups and anyone already on the roster that day.
+    if (shift === 'late') {
+      const cap = lateShiftCap(loadRules(deps.repo));
+      const onLate = new Set(active.filter((o) => o.date === date && o.shift === 'late').map((o) => o.staffId));
+      const rostered = new Set(deps.repo.listStaff().filter(isRostered).map((s) => s.id));
+      for (const e of deps.repo.listRoster(date, date)) if (e.shift === 'late' && rostered.has(e.staffId)) onLate.add(e.staffId);
+      if (onLate.size >= cap) throw new AppError('FULL', `${md(date)} 晚班已達人數上限 ${cap} 人`);
+    }
 
     const now = deps.clock.now();
     const signup: OvertimeSignup = {

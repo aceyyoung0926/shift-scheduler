@@ -53,6 +53,11 @@ export class RosterState {
     return n;
   }
 
+  /** 晚班人數上限 (Infinity when the input sets none). */
+  get lateCap(): number {
+    return this.input.rules.lateShiftCap ?? Infinity;
+  }
+
   /** Did the person sign up for either shift of this overtime day? */
   signedUpOn(staffId: string, date: IsoDate): boolean {
     return this.signedUp.has(`${date}/${staffId}/early`) || this.signedUp.has(`${date}/${staffId}/late`);

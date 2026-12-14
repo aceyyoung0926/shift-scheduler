@@ -44,6 +44,7 @@ export function improve(
         const role = state.staffById.get(op.a.staffId)!.role;
         if (
           !state.canAssign(op.a.staffId, op.a.date, op.a.shift) ||
+          !board.hasRoom(op.a.date, op.a.shift) ||
           board.count(op.a.date, op.a.shift, role) >= state.need(op.a.date, op.a.shift, role).cap
         ) {
           undo(done);

@@ -488,3 +488,16 @@ describe('休假人數 abnormal flag follows the red daily-cap warning', () => {
     v.dates.forEach((d, k) => expect(leaveCountOn(v, k).over).toBe(preLeaveWarnings(v).days.some((w) => w.date === d.date)));
   });
 });
+
+describe('晚班人數上限 warning', () => {
+  it('turns red when the late overtime sign-ups alone exceed the ceiling, but still saves', () => {
+    const { set, view } = setup();
+    for (const id of ['p1', 'a1', 'a2', 'a3']) expect(code(set(id, OT, 'overtimeLate'))).toBe('OK');
+    expect(preLeaveWarnings(view()).lateOver).toEqual([]);
+    expect(code(set('a4', OT, 'overtimeLate'))).toBe('OK');
+    expect(view().lateCap).toBe(4);
+    expect(preLeaveWarnings(view()).lateOver).toEqual([{ date: OT, taken: 5, cap: 4 }]);
+    // The early shift has no total ceiling.
+    expect(preLeaveWarnings(view()).overtime.every((w) => w.shift === 'late' || w.taken > 0)).toBe(true);
+  });
+});

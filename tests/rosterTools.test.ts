@@ -55,6 +55,7 @@ const view = (published = false): PreLeaveView =>
     ],
     caps: { pharmacist: dates.map(() => 1), assistant: dates.map((_, i) => (i >= 5 ? 3 : 2)) },
     designatedCap: 6,
+    lateCap: 4,
   }) as unknown as PreLeaveView;
 
 describe('title-bar tools', () => {

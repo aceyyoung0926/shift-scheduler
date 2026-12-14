@@ -17,6 +17,8 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (晚班人數上限 4 人)
+- Branch `aceyyoung0926/evening-shift-headcount-rule` (PR open, not deployed): Rules `晚班人數上限` (default 4; setupSheets adds the row). Auto-schedule never exceeds it (unmet min → 缺口); manual edits / 預排休 sign-ups warn in red; staff self-service late overtime refused when over; 違規 list shows 「晚班超過 N 人」; 人數 row abnormal (藥師+助理 red) when late total > cap, legend note updated. See DECISIONS. To go live: Pages deploy + `npm run deploy:gas` + run setupSheets (adds the Rules row; before that the default 4 applies anyway).
 ## 2026-12-14 (參與排班 = 否)
 - Branch `aceyyoung0926/non-rostered-staff` (PR open, not deployed): Staff column 參與排班 = 否 keeps a test account (s13 測試員工) off the roster, grids, headcounts, stats, caps and 加班; leave / forms unaffected. Owner must fill that cell for s13 after `setupSheets` adds the column. See DECISIONS. To go live: `npm run deploy:gas` + run setupSheets + Pages deploy (draft `staff` API field unchanged).
 ## 2026-12-14 (月份顏色只在日期列)

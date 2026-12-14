@@ -90,5 +90,6 @@ export function samplePreLeave(): PreLeaveView {
     people,
     caps: { pharmacist: dates.map(() => 1), assistant: dates.map(() => 2) },
     designatedCap: 6,
+    lateCap: 4,
   };
 }
