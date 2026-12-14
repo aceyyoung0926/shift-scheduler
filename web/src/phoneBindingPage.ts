@@ -1,3 +1,4 @@
+import { pageToolsHtml } from './rosterTools';
 import { DECIDED_SHOWN, type BindingCodeIssued, type PhoneBindingRow, type PhoneBindingView } from '../../src/app/phoneBinding';
 import { toTop, userBadge } from './ui';
 
@@ -40,8 +41,9 @@ export function showPhoneBindingPage(app: HTMLElement, api: PhoneBindingApi, don
   let notice = '';
   let busy = false;
 
-  const header = `<header><button class="nav" data-back aria-label="返回">✕</button>
+  const header = (tools = '') => `<header><button class="nav" data-back aria-label="返回">✕</button>
       <div class="title"><h1>打卡手機</h1><small>發綁定碼、核准同事的打卡手機</small></div>
+      ${tools}
       ${userBadge()}</header>`;
 
   function issueHtml(v: PhoneBindingView): string {
@@ -55,7 +57,6 @@ export function showPhoneBindingPage(app: HTMLElement, api: PhoneBindingApi, don
       <div class="form-grid">
         <label>同事 <select data-staff><option value="">請選擇</option>${options}</select></label>
       </div>
-      <div class="actions"><button class="primary small" data-issue ${busy || !staffId ? 'disabled' : ''}>${busy ? '產生中…' : '產生綁定碼'}</button></div>
       ${shown}
       <p class="fine">同一人重發時，舊的碼立即失效。系統只存雜湊，之後無法再查到碼。</p>
     </section>`;
@@ -98,7 +99,7 @@ export function showPhoneBindingPage(app: HTMLElement, api: PhoneBindingApi, don
 
   function render(): void {
     if (!view) return;
-    app.innerHTML = `${header}
+    app.innerHTML = `${header(view.staff.length ? pageToolsHtml('綁定碼', [{ attr: 'data-issue', label: busy ? '產生中…' : '產生綁定碼', disabled: busy || !staffId }]) : '')}
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       ${issueHtml(view)}
       ${pendingHtml(view.pending)}

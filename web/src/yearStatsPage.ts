@@ -9,6 +9,7 @@ import {
   type YearStats,
 } from '../../src/app/yearStats';
 import type { AnnualSection } from '../../src/app/annualLeave';
+import { pageToolsHtml, type ToolButton } from './rosterTools';
 import { toTop, userBadge } from './ui';
 
 const mmdd = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
@@ -20,7 +21,7 @@ function esc(s: string): string {
 /** Loads a year (undefined = this year) and a month (null = whole year); `note` explains a cached copy shown offline. */
 export type YearStatsLoader = (year: number | undefined, month: number | null) => Promise<{ stats: YearStats; note: string }>;
 
-type Tab = 'work' | 'leave' | 'attendance';
+export type Tab = 'work' | 'leave' | 'attendance';
 const TABS: [Tab, string][] = [
   ['work', '上班'],
   ['leave', '請假'],
@@ -43,6 +44,14 @@ function workMine(r: YearRow | undefined): string {
     </div>`;
 }
 
+/** The CSV download of the tab on screen, a title-bar button (null = this viewer gets none on this tab). */
+export function csvTool(tab: Tab, stats: Pick<YearStats, 'owner'>, isAdmin: boolean): ToolButton | null {
+  if (!isAdmin) return null;
+  if (tab === 'work') return { attr: 'data-csv="work"', label: '下載 CSV' };
+  if (tab === 'leave') return stats.owner ? { attr: 'data-csv="leave"', label: '下載請假 CSV' } : null;
+  return stats.owner ? { attr: 'data-csv="attendance"', label: '下載出勤異常 CSV' } : null;
+}
+
 function workAll(stats: YearStats): string {
   const body = stats.rows
     .map(
@@ -53,8 +62,7 @@ function workAll(stats: YearStats): string {
     .join('');
   return `<div class="grid-wrap"><table class="grid stats">
       <tr><th>排名</th><th class="name"></th><th>國定<br>假日</th><th>加班</th><th>週末</th><th>總天數</th></tr>${body}
-    </table></div>
-    <p class="year-actions"><button class="primary small" data-csv="work">下載 CSV</button></p>`;
+    </table></div>`;
 }
 
 function workLegend(stats: YearStats): string {
@@ -111,8 +119,7 @@ function leaveAll(stats: YearStats): string {
     .join('');
   return `<div class="grid-wrap"><table class="grid stats">${head}${body}</table></div>
     <h2 class="stats-title">病假</h2>
-    <div class="grid-wrap"><table class="grid stats"><tr><th class="name"></th><th>這段期間</th><th>全年（天）</th></tr>${sick}</table></div>
-    ${pay ? '<p class="year-actions"><button class="primary small" data-csv="leave">下載請假 CSV</button></p>' : ''}`;
+    <div class="grid-wrap"><table class="grid stats"><tr><th class="name"></th><th>這段期間</th><th>全年（天）</th></tr>${sick}</table></div>`;
 }
 
 const LEAVE_LEGEND =
@@ -170,8 +177,7 @@ function attendanceAll(stats: YearStats): string {
     .join('');
   return `<div class="grid-wrap"><table class="grid stats">
       <tr><th class="name"></th><th>遲到<br>次數</th><th>遲到<br>分鐘</th><th>早退<br>次數</th><th>早退<br>分鐘</th><th>補時數<br>分鐘</th><th>淨缺少<br>分鐘</th></tr>${body}
-    </table></div>
-    ${stats.owner ? '<p class="year-actions"><button class="primary small" data-csv="attendance">下載出勤異常 CSV</button></p>' : ''}`;
+    </table></div>`;
 }
 
 const ATTENDANCE_LEGEND = '只算已核准的出勤異常。淨缺少＝遲到＋早退−補時數（最少 0）；次數不因補時數抵銷。病假不在這張表。';
@@ -232,6 +238,7 @@ export function showYearStatsPage(
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <button class="nav" ${prev ? `data-year="${prev}"` : 'disabled'} aria-label="上一年">◀</button>
         <div class="title"><h1>${stats.year} 年${stats.month ? ` ${stats.month} 月` : ''}</h1><small>${stats.month ? '月' : '年度'}統計</small></div>
+        ${pageToolsHtml('下載', [csvTool(tab, stats, isAdmin)])}
         ${userBadge()}
         <button class="nav" ${next ? `data-year="${next}"` : 'disabled'} aria-label="下一年">▶</button></header>
       ${note ? `<p class="offline-note">${esc(note)}</p>` : ''}

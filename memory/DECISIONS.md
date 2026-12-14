@@ -248,3 +248,10 @@
 - Deploy: `setupSheets` creates the two Rules rows (code uses the defaults until then), then `deploy:gas` + merge for Pages.
 ## 2026-12-14 — 本期統計 shows 特休／年假 explicitly
 - Owner: 「本期統計中特休、年假也要進統計」. Finding: both were already counted (`computePeriodStats.leaveByKind`, included in 請假 and in the 正規／目標 target, auto/補排 年假 rows are ordinary LeaveRequests so they count) but only visible in the 請假 cell's tooltip. Now two plain columns 特休 / 年假 follow 請假 in the on-screen table and the PNG; both read `leaveByKind` from the one `periodGrid.stats` source (no second counting). 請假 stays the total of all three kinds; target rule unchanged. Ambiguity: if the owner meant a totals row or yearly totals, that is not done (the 年度統計 請假 tab already has per-kind data).
+
+## 2026-12-14 — every page-level action lives in the title bar
+- Owner: 「其他按鈕也都搬進標題列」. One helper, `pageToolsHtml(label, buttons)` + `ToolButton` in web/src/rosterTools.ts (same `.roster-tools .tool-act` look and wrapping as 列印 / 自動排班). Each page builds its list with a small exported pure function so it is testable (`adminLeaveTools`, `csvTool`, `ownerAwayTools`, `appearanceTools`, `leaveTools`, `batchTool`; tests/pageTools.test.ts). Click handlers are unchanged (attribute based, delegated on `app`).
+- Rule used: whole-page / whole-form / bulk actions go up; per-row, per-cell and in-popup buttons stay (行內 核准/退回/駁回/撤回/修改/刪除, 加班報名 per day, 編輯列 換人/移除/排上, 還原這項, 年假 inputs, 模擬使用者 rows, 手機核准 rows). Inputs stay in the body; only submit / cancel move (請假單・出勤異常 editors, 主管不在 form, 預存時數 手動調整, 發綁定碼, 匯入 確認匯入).
+- 休假管理: the floating pick-bar keeps only its summary text; 全選待核准 / 核准 N / 退回 N / 代取消 / 清除代登記 / 代登記 are title-bar buttons (shown only when they apply). 休假登記 (staff) likewise: 清除 / 登記 / 取消休假 up, summary bar stays.
+- Home screen: the 預排休 panel is gone; the button sits first in the title bar (wide grid: left of 列印; week view: its own group). The footer 預排休 / 匯入班表 stay (navigation to a page, not an action of this page).
+- Pitfall: in importPage the header is redrawn (`outerHTML`) whenever `pending` changes so 確認匯入 appears only after a preview.

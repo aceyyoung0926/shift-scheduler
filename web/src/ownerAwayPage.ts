@@ -1,3 +1,4 @@
+import { pageToolsHtml, type ToolButton } from './rosterTools';
 import { weekdayIndex } from '../../src/domain/dates';
 import type { OwnerAway } from '../../src/domain/types';
 import { PAST_SHOWN, type OwnerAwayInput, type OwnerAwayView } from '../../src/app/ownerAway';
@@ -25,6 +26,13 @@ interface Form {
 
 const blank = (today: string): Form => ({ id: '', date: today, whole: true, from: '', to: '', note: '' });
 
+/** 主管不在 title bar: 新增 while the list shows, 儲存 / 取消 while the form is open. */
+export function ownerAwayTools(formOpen: boolean, busy: boolean): ToolButton[] {
+  return formOpen
+    ? [{ attr: 'data-save', label: busy ? '儲存中…' : '儲存', disabled: busy }, { attr: 'data-cancel', label: '取消' }]
+    : [{ attr: 'data-add', label: '新增主管不在' }];
+}
+
 /**
  * 主管不在: the 主管 logs the days or hours they are out of the pharmacy.
  * No approval; add, change and delete freely.
@@ -36,8 +44,9 @@ export function showOwnerAwayPage(app: HTMLElement, api: OwnerAwayApi, done: () 
   let notice = '';
   let busy = false;
 
-  const header = `<header><button class="nav" data-back aria-label="返回">✕</button>
+  const header = (tools: string) => `<header><button class="nav" data-back aria-label="返回">✕</button>
       <div class="title"><h1>主管不在</h1><small>登錄不在藥局的日期或時段</small></div>
+      ${tools}
       ${userBadge()}</header>`;
 
   function rowsHtml(items: OwnerAway[]): string {
@@ -66,17 +75,15 @@ export function showOwnerAwayPage(app: HTMLElement, api: OwnerAwayApi, done: () 
         <label>結束 <input data-f="to" type="time" value="${esc(f.to)}"></label>`}
         <label>備註（可空白） <input data-f="note" maxlength="200" placeholder="例 拜訪廠商" value="${esc(f.note)}"></label>
       </div>
-      <div class="actions"><button class="primary small" data-save ${busy ? 'disabled' : ''}>${busy ? '儲存中…' : '儲存'}</button>
-        <button class="link" data-cancel>取消</button></div>
     </section>`;
   }
 
   function render(): void {
     if (!view) return;
     const v = view;
-    app.innerHTML = `${header}
+    app.innerHTML = `${header(pageToolsHtml('主管不在', ownerAwayTools(!!form, busy)))}
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
-      ${form ? formHtml(form) : `<section class="panel"><div class="actions"><button class="primary small" data-add>新增主管不在</button></div>
+      ${form ? formHtml(form) : `<section class="panel">
         <p class="fine">不需簽核，不進統計與薪資。同事在班表上的顯示之後再做。</p></section>`}
       <section class="panel"><h2>今天起</h2>
         ${v.upcoming.length ? tableHtml(v.upcoming) : '<p class="fine">目前沒有登錄。</p>'}

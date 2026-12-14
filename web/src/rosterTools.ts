@@ -130,6 +130,26 @@ export const preLeaveToolHtml = (available: boolean): string =>
 export const preLeaveToolsHtml = (available: boolean): string =>
   available ? `<div class="roster-tools" role="group" aria-label="預排休">${preLeaveToolHtml(true)}</div>` : '';
 
+/** One button of a title-bar group: `attr` is the raw attribute text the page's click handler looks for (e.g. `data-csv="work"`). */
+export interface ToolButton {
+  attr: string;
+  label: string;
+  title?: string;
+  /** Red (a destructive or confirming second tap). */
+  danger?: boolean;
+  disabled?: boolean;
+}
+
+/** A page's own action buttons in the sticky title bar (same look as 列印 / 自動排班). '' when there are none. */
+export function pageToolsHtml(label: string, buttons: (ToolButton | null | false | undefined)[]): string {
+  const list = buttons.filter((b): b is ToolButton => !!b);
+  if (!list.length) return '';
+  const html = list
+    .map((b) => `<button type="button" class="tool tool-act${b.danger ? ' danger' : ''}" ${b.attr}${b.title ? ` title="${escHtml(b.title)}"` : ''}${b.disabled ? ' disabled' : ''}>${escHtml(b.label)}</button>`)
+    .join('');
+  return `<div class="roster-tools" role="group" aria-label="${escHtml(label)}">${html}</div>`;
+}
+
 /** The buttons, to put inside a page's sticky <header>. `lead` = extra buttons placed left of 列印. */
 export const rosterToolsHtml = (enabled = true, lead = ''): string => {
   const off = enabled ? '' : ' disabled title="這一期還沒有班表"';

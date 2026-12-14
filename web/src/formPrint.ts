@@ -4,6 +4,7 @@ import type { LeaveFormView } from '../../src/app/leaveForms';
 import type { ProofInfo } from '../../src/app/proofs';
 import type { LeaveKind } from '../../src/domain/types';
 import type { ProofApi } from './proofPhotos';
+import type { ToolButton } from './rosterTools';
 import { personalize } from '../../src/app/titleNames';
 import { applyTitleNames, currentTitleNames } from './titleNames';
 
@@ -272,9 +273,9 @@ export async function printForms(forms: PrintForm[], proofApi: ProofApi, progres
 /** The 列印 link shown on every form line. */
 export const printButton = (id: string) => `<button class="link" data-print-form="${esc(id)}">列印</button>`;
 
-/** The 主管's 批次列印 button for a month's approved forms. */
-export const batchButton = (count: number) =>
-  count ? `<button class="primary small" data-print-batch>批次列印本月已核准（${count} 張）</button>` : '';
+/** The 主管's 批次列印 button for a month's approved forms (a title-bar button; null when there is nothing to print). */
+export const batchTool = (count: number): ToolButton | null =>
+  count ? { attr: 'data-print-batch', label: `批次列印本月已核准（${count} 張）` } : null;
 
 /**
  * Handles 列印 ([data-print-form]) and 批次列印 ([data-print-batch]) clicks on a
