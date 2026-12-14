@@ -516,7 +516,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
       return;
     }
     // A name or date header lights its row / column in both grids; never edits a cell.
-    const h = (e.target as HTMLElement).closest<HTMLElement>('th[data-hl-staff], th[data-hl-date]');
+    const h = (e.target as HTMLElement).closest('.pl-al-b') ? null : (e.target as HTMLElement).closest<HTMLElement>('th[data-hl-staff], th[data-hl-date]');
     if (h && !menu) {
       hl = toggleHighlight(hl, h.dataset.hlStaff ? { kind: 'row', staffId: h.dataset.hlStaff } : { kind: 'col', date: h.dataset.hlDate! });
       render();

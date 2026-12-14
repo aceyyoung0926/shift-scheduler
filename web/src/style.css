@@ -661,7 +661,7 @@ button.banner.returned { background: #c0392b; }
 .pl-sum { font-size: 0.7rem; color: var(--muted); }
 .pl-sum small { margin-left: 1px; }
 /* 年假: 剩餘 stepper (主管) + 已排 / 待排, in the name cell; the name column is wider while it is there */
-.pl-has-al { --pl-name: 12.2rem; }
+.pl-has-al { --pl-name: 13.5rem; }
 .pl-al { display: inline-flex; align-items: center; gap: 2px; margin-left: 4px; font-size: 0.7rem; color: var(--muted); white-space: nowrap; }
 .pl-al.pl-bad { color: #c0392b; font-weight: 700; }
 .pl-al-n { min-width: 1ch; text-align: center; color: var(--text); font-size: 0.78rem; }

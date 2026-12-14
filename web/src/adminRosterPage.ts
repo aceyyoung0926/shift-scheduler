@@ -1,3 +1,4 @@
+import { annualWarningText } from '../../src/app/annualLeave';
 import type { DraftView, EditResult, PublishResult } from '../../src/app/rosterAdmin';
 import { weekdayIndex } from '../../src/domain/dates';
 import type { PeriodStatus, ShiftCode } from '../../src/domain/types';
@@ -303,7 +304,8 @@ export function showAdminRosterPage(
       selected = null;
       void run('自動排班中…（最多約 1 分鐘）', async () => {
         view = await api.autoSchedule(pid);
-        return `<p class="ok">已產生草稿：缺口 ${view.gaps.length} 個、違規 ${view.violations.length} 個。</p>`;
+        const annual = (view.annualWarnings ?? []).map((w) => `<li>${esc(annualWarningText(pid, w))}</li>`).join('');
+        return `<p class="ok">已產生草稿：缺口 ${view.gaps.length} 個、違規 ${view.violations.length} 個。</p>${annual ? `<p class="fine">年假提醒：</p><ul class="issues">${annual}</ul>` : ''}`;
       });
     } else if (t.hasAttribute('data-publish')) {
       if (confirming !== 'publish') {
