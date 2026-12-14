@@ -155,6 +155,7 @@ const READ_ACTIONS = new Set([
   'dayRegistrations',
   'dayOvertime',
   'adminLeaveOverview',
+  'adminPreLeave',
   'adminDraft',
   'myTimeBank',
   'adminTimeBank',

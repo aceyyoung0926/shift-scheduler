@@ -1,0 +1,345 @@
+import { datesFrom, isIsoDate, weekdayIndex } from '../domain/dates';
+import {
+  BLOCKING_LEAVE_STATUSES,
+  type IsoDate,
+  type LeaveStatus,
+  type LeaveType,
+  type OvertimeSignup,
+  type Role,
+  type ShiftCode,
+  type ShiftUnavailability,
+  type SpecialDayKind,
+  type Staff,
+} from '../domain/types';
+import type { Viewer } from './auth';
+import { AppError } from './errors';
+import { currentWindow, dailyCap, LeaveTx, windowsAround, type RegistrationWindow } from './leave';
+import { activeOvertime } from './overtime';
+import type { AuditEntry, Deps } from './ports';
+import { loadRules } from './rules';
+
+// 預排休: the 店長 fills a whole period for everyone on one grid, before or
+// while registration is open. Every cell holds ONE mark:
+//   休 / 特休 / 年假  = a LeaveRequests row entered on the person's behalf (approved at once, the
+//                       same as the 休假管理 代登記: past full days, past the period cap),
+//   早班 / 晚班       = only that shift that day, stored as 不排 the other shift (Unavailable),
+//   加班              = an overtime sign-up (only on SpecialDays 加班日).
+// The caps never refuse the 店長 here; the page marks the breaches (preLeaveWarnings).
+
+export type PreLeaveMark =
+  | 'designated'
+  | 'special'
+  | 'annual'
+  | 'earlyOnly'
+  | 'lateOnly'
+  | 'overtimeEarly'
+  | 'overtimeLate';
+
+const MARKS: readonly PreLeaveMark[] = ['designated', 'special', 'annual', 'earlyOnly', 'lateOnly', 'overtimeEarly', 'overtimeLate'];
+const LEAVE_MARKS: readonly PreLeaveMark[] = ['designated', 'special', 'annual'];
+const SHIFT_NAME: Record<ShiftCode, string> = { early: '早班', late: '晚班' };
+const MARK_NAME: Record<PreLeaveMark, string> = {
+  designated: '休假',
+  special: '特休',
+  annual: '年假',
+  earlyOnly: '早班',
+  lateOnly: '晚班',
+  overtimeEarly: '加班（早班）',
+  overtimeLate: '加班（晚班）',
+};
+const ACTIVE: readonly LeaveStatus[] = BLOCKING_LEAVE_STATUSES;
+const DAY_MS = 86_400_000;
+
+export type PreLeaveCell =
+  | { kind: 'leave'; id: string; type: LeaveType; status: LeaveStatus }
+  /** Only this shift that day (the other one is 不排). */
+  | { kind: 'only'; shift: ShiftCode }
+  /** Both shifts are 不排 (e.g. from an import): not leave; shown as ×, cleared by a tap. */
+  | { kind: 'blocked' }
+  | { kind: 'overtime'; id: string; shift: ShiftCode };
+
+export interface PreLeavePerson {
+  staffId: string;
+  name: string;
+  shortName: string;
+  role: Role;
+  allowedShifts: ShiftCode[];
+  /** One cell per date of the period, null = empty. */
+  cells: (PreLeaveCell | null)[];
+}
+
+export interface PreLeaveView {
+  window: RegistrationWindow;
+  /** Period already published: the grid is read only. */
+  published: boolean;
+  /** The periods the 店長 may fill in (around today), oldest first. */
+  windows: { periodId: string; startDate: IsoDate; endDate: IsoDate; state: RegistrationWindow['state'] }[];
+  dates: { date: IsoDate; weekday: number; special: { kind: SpecialDayKind; note: string } | null; overtimeQuota: number }[];
+  /** People of the period in roster order (pharmacists first, then the Staff tab order). */
+  people: PreLeavePerson[];
+  /** Daily 休假 cap per role, per date (Rules). */
+  caps: Record<Role, number[]>;
+  /** 每期指定休假上限 (指定休假 only: 特休 / 年假 are not counted, plan §4.2). */
+  designatedCap: number;
+}
+
+const ROLE_ORDER: Record<Role, number> = { pharmacist: 0, assistant: 1 };
+const isoSeconds = (ms: number) => new Date(ms).toISOString().slice(0, 19) + 'Z';
+const md = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
+const lengthOf = (w: RegistrationWindow) => Math.round((Date.parse(w.endDate) - Date.parse(w.startDate)) / DAY_MS) + 1;
+
+function resolveWindow(deps: Deps, periodId: string | undefined): RegistrationWindow {
+  const rules = loadRules(deps.repo);
+  if (!periodId) return currentWindow(deps, rules);
+  const w = windowsAround(deps, rules).find((x) => x.periodId === periodId);
+  if (!w) throw new AppError('NOT_FOUND', '找不到這一期');
+  return w;
+}
+
+const isPublished = (deps: Deps, w: RegistrationWindow) =>
+  deps.repo.listPeriods().find((p) => p.id === w.periodId)?.status === 'published';
+
+const employedIn = (s: Staff, w: Pick<RegistrationWindow, 'startDate' | 'endDate'>) =>
+  (!s.startDate || s.startDate <= w.endDate) && (!s.endDate || s.endDate >= w.startDate);
+
+/** The 店長's whole-period grid: everyone in roster order, one cell per day, with what is already registered. */
+export function getPreLeave(deps: Deps, periodId?: string): PreLeaveView {
+  const rules = loadRules(deps.repo);
+  const window = resolveWindow(deps, periodId);
+  const staff = deps.repo.listStaff();
+  const sheetOrder = new Map(staff.map((s, i) => [s.id, i]));
+  const people = staff
+    .filter((s) => employedIn(s, window))
+    .sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || sheetOrder.get(a.id)! - sheetOrder.get(b.id)!);
+  const dates = datesFrom(window.startDate, lengthOf(window));
+  const index = new Map(dates.map((d, i) => [d, i]));
+  const specials = new Map(deps.repo.listSpecialDays(window.startDate, window.endDate).map((d) => [d.date, d]));
+
+  const leaves = deps.repo
+    .listLeaves(window.startDate, window.endDate)
+    .filter((l) => l.periodId === window.periodId && ACTIVE.includes(l.status));
+  const signups = activeOvertime(deps, window);
+  const unavailable = deps.repo
+    .listUnavailability(window.startDate, window.endDate)
+    .filter((u) => u.periodId === window.periodId);
+
+  const rows = people.map((s): PreLeavePerson => {
+    const cells: (PreLeaveCell | null)[] = dates.map(() => null);
+    for (const u of unavailable.filter((x) => x.staffId === s.id)) {
+      const i = index.get(u.date);
+      if (i === undefined) continue;
+      const cur = cells[i];
+      cells[i] = cur ? { kind: 'blocked' } : { kind: 'only', shift: u.shift === 'early' ? 'late' : 'early' };
+    }
+    for (const o of signups.filter((x) => x.staffId === s.id)) {
+      const i = index.get(o.date);
+      if (i !== undefined) cells[i] = { kind: 'overtime', id: o.id, shift: o.shift };
+    }
+    for (const l of leaves.filter((x) => x.staffId === s.id)) {
+      const i = index.get(l.date);
+      if (i !== undefined) cells[i] = { kind: 'leave', id: l.id, type: l.type, status: l.status };
+    }
+    return { staffId: s.id, name: s.name, shortName: s.shortName, role: s.role, allowedShifts: s.allowedShifts, cells };
+  });
+
+  return {
+    window,
+    published: isPublished(deps, window),
+    windows: windowsAround(deps, rules).map((w) => ({ periodId: w.periodId, startDate: w.startDate, endDate: w.endDate, state: w.state })),
+    dates: dates.map((date) => {
+      const sp = specials.get(date);
+      return {
+        date,
+        weekday: weekdayIndex(date),
+        special: sp ? { kind: sp.kind, note: sp.note } : null,
+        overtimeQuota: sp?.kind === 'overtime' ? sp.overtimeQuota : 0,
+      };
+    }),
+    people: rows,
+    caps: {
+      pharmacist: dates.map((d) => dailyCap(rules, 'pharmacist', d)),
+      assistant: dates.map((d) => dailyCap(rules, 'assistant', d)),
+    },
+    designatedCap: rules.num('每期指定休假上限'),
+  };
+}
+
+export interface PreLeaveWarnings {
+  /** Days with more people of a role off than the daily cap. */
+  days: { date: IsoDate; role: Role; taken: number; cap: number }[];
+  /** People with more 指定休假 than the period cap. */
+  people: { staffId: string; designated: number; cap: number }[];
+  /** Overtime shifts with more sign-ups than places. */
+  overtime: { date: IsoDate; shift: ShiftCode; taken: number; quota: number }[];
+}
+
+/**
+ * Everything the grid shows in red. The same function judges the page (live,
+ * as cells change) and the tests; the server never refuses on these.
+ */
+export function preLeaveWarnings(view: PreLeaveView): PreLeaveWarnings {
+  const out: PreLeaveWarnings = { days: [], people: [], overtime: [] };
+  view.dates.forEach((d, i) => {
+    for (const role of ['pharmacist', 'assistant'] as const) {
+      const taken = view.people.filter((p) => p.role === role && p.cells[i]?.kind === 'leave').length;
+      const cap = view.caps[role][i];
+      if (taken > cap) out.days.push({ date: d.date, role, taken, cap });
+    }
+    for (const shift of ['early', 'late'] as const) {
+      const taken = view.people.filter((p) => {
+        const c = p.cells[i];
+        return c?.kind === 'overtime' && c.shift === shift;
+      }).length;
+      if (taken > d.overtimeQuota) out.overtime.push({ date: d.date, shift, taken, quota: d.overtimeQuota });
+    }
+  });
+  for (const p of view.people) {
+    const designated = p.cells.filter((c) => c?.kind === 'leave' && c.type === 'designated').length;
+    if (designated > view.designatedCap) out.people.push({ staffId: p.staffId, designated, cap: view.designatedCap });
+  }
+  return out;
+}
+
+export interface SetPreLeaveInput {
+  periodId?: string;
+  staffId?: string;
+  date?: string;
+  /** A PreLeaveMark, or blank to clear the cell. */
+  mark?: string;
+}
+
+/**
+ * Sets (or clears) one cell. A cell holds one mark, so setting another mark
+ * replaces the old one; the same mark again changes nothing. One write lock,
+ * one Sheet read per kind, so a tap stays fast.
+ */
+export function setPreLeave(deps: Deps, viewer: Viewer, input: SetPreLeaveInput): { cell: PreLeaveCell | null } {
+  const mark = (input.mark ?? '') as PreLeaveMark | '';
+  if (mark && !MARKS.includes(mark)) throw new AppError('INVALID_INPUT', `不明的標記：${input.mark}`);
+  return deps.repo.runExclusive(() => {
+    const w = resolveWindow(deps, input.periodId);
+    if (isPublished(deps, w)) throw new AppError('ALREADY', '這一期已發佈，預排休不能再改；請用「休假管理」或排班頁手動調整');
+    const date = input.date;
+    if (!date || !isIsoDate(date) || date < w.startDate || date > w.endDate) {
+      throw new AppError('INVALID_DATE', `${date ?? ''} 不在這一期`);
+    }
+    const person = deps.repo.listStaff().find((s) => s.id === input.staffId);
+    if (!person) throw new AppError('NOT_FOUND', '名單上沒有這個人');
+
+    const leaves = deps.repo
+      .listLeaves(date, date)
+      .filter((l) => l.periodId === w.periodId && l.staffId === person.id && ACTIVE.includes(l.status));
+    const signups = activeOvertime(deps, w).filter((o) => o.staffId === person.id && o.date === date);
+    const periodUnavailable = deps.repo.listUnavailability(w.startDate, w.endDate).filter((u) => u.periodId === w.periodId);
+    const myUnavailable = periodUnavailable.filter((u) => u.staffId === person.id && u.date === date);
+
+    const current = cellOf(leaves[0], signups[0], myUnavailable);
+    const wanted = wantedCell(mark);
+    if (wanted && current && same(current, wanted)) return { cell: current }; // idempotent
+
+    // Judge the new mark before anything is removed, so a refusal leaves the old one in place.
+    const day = deps.repo.listSpecialDays(date, date).find((d) => d.date === date);
+    if (mark === 'earlyOnly' || mark === 'lateOnly') {
+      const keep: ShiftCode = mark === 'earlyOnly' ? 'early' : 'late';
+      const other: ShiftCode = keep === 'early' ? 'late' : 'early';
+      if (!person.allowedShifts.includes(keep)) throw new AppError('FORBIDDEN', `${person.name} 不能上${SHIFT_NAME[keep]}`);
+      if (!person.allowedShifts.includes(other)) {
+        throw new AppError('INVALID_INPUT', `${person.name} 本來就只上${SHIFT_NAME[keep]}，不用另外標`);
+      }
+    }
+    if (mark === 'overtimeEarly' || mark === 'overtimeLate') {
+      const shift: ShiftCode = mark === 'overtimeEarly' ? 'early' : 'late';
+      if (day?.kind !== 'overtime') {
+        throw new AppError('INVALID_DATE', `${md(date)} 不是加班日（特殊日期沒有設為加班日），不能報名加班`);
+      }
+      if (!person.allowedShifts.includes(shift)) throw new AppError('FORBIDDEN', `${person.name} 不能上${SHIFT_NAME[shift]}`);
+      if (day.overtimeQuota <= 0) throw new AppError('FORBIDDEN', `${md(date)} 沒有加班名額`);
+    }
+
+    const now = deps.clock.now();
+    const at = isoSeconds(now);
+    const audits: AuditEntry[] = [];
+    const audit = (action: string, detail: string) =>
+      audits.push({ at, actor: viewer.email, action, target: `${person.id} ${date}`, detail });
+    const tx = new LeaveTx(deps, viewer, w);
+
+    // 1. take away what is there now
+    if (current) {
+      if (leaves[0]) tx.cancel(leaves[0].id, true); // audited by the leave transaction (店長代取消)
+      if (signups[0]) {
+        deps.repo.updateOvertime([{ ...signups[0], status: 'cancelled', cancelledAt: at }]);
+        audit('預排休：取消加班', `${SHIFT_NAME[signups[0].shift]} ${signups[0].id}`);
+      }
+      if (myUnavailable.length) {
+        const gone = new Set(myUnavailable);
+        deps.repo.replacePeriodUnavailability(w.periodId, periodUnavailable.filter((u) => !gone.has(u)));
+        audit('預排休：取消只上單一班', myUnavailable.map((u) => `不排${SHIFT_NAME[u.shift]}`).join('、'));
+      }
+    }
+
+    // 2. put the new mark
+    let cell: PreLeaveCell | null = null;
+    if (mark && LEAVE_MARKS.includes(mark)) {
+      const leave = tx.register(person.id, date, mark as LeaveType, true); // 店長代登記, approved
+      cell = { kind: 'leave', id: leave.id, type: leave.type, status: leave.status };
+    } else if (mark === 'earlyOnly' || mark === 'lateOnly') {
+      const blocked: ShiftUnavailability = {
+        periodId: w.periodId,
+        staffId: person.id,
+        date,
+        shift: mark === 'earlyOnly' ? 'late' : 'early',
+      };
+      const rest = periodUnavailable.filter((u) => !myUnavailable.includes(u));
+      deps.repo.replacePeriodUnavailability(w.periodId, [...rest, blocked]);
+      audit('預排休：只上單一班', `${MARK_NAME[mark]}（不排${SHIFT_NAME[blocked.shift]}）`);
+      cell = { kind: 'only', shift: mark === 'earlyOnly' ? 'early' : 'late' };
+    } else if (mark === 'overtimeEarly' || mark === 'overtimeLate') {
+      const shift: ShiftCode = mark === 'overtimeEarly' ? 'early' : 'late';
+      const signup: OvertimeSignup = {
+        id: `${w.periodId}-${person.id}-${date}-${shift}-${now}`,
+        periodId: w.periodId,
+        staffId: person.id,
+        date,
+        shift,
+        status: 'active',
+        submittedAt: at,
+        cancelledAt: null,
+      };
+      const taken = activeOvertime(deps, w).filter((o) => o.date === date && o.shift === shift && o.id !== signups[0]?.id).length;
+      deps.repo.addOvertime([signup]);
+      audit('預排休：報名加班', `${SHIFT_NAME[shift]}${taken >= day!.overtimeQuota ? '（超過名額）' : ''}`);
+      cell = { kind: 'overtime', id: signup.id, shift };
+    }
+    tx.commit();
+    if (audits.length) deps.repo.appendAudits(audits);
+    return { cell };
+  });
+}
+
+function cellOf(
+  leave: { id: string; type: LeaveType; status: LeaveStatus } | undefined,
+  signup: OvertimeSignup | undefined,
+  unavailable: ShiftUnavailability[],
+): PreLeaveCell | null {
+  if (leave) return { kind: 'leave', id: leave.id, type: leave.type, status: leave.status };
+  if (signup) return { kind: 'overtime', id: signup.id, shift: signup.shift };
+  if (unavailable.length > 1) return { kind: 'blocked' };
+  if (unavailable.length === 1) return { kind: 'only', shift: unavailable[0].shift === 'early' ? 'late' : 'early' };
+  return null;
+}
+
+/** What a mark looks like as a cell, ignoring ids. */
+function wantedCell(mark: PreLeaveMark | ''): { kind: string; type?: LeaveType; shift?: ShiftCode } | null {
+  if (!mark) return null;
+  if (LEAVE_MARKS.includes(mark)) return { kind: 'leave', type: mark as LeaveType };
+  if (mark === 'earlyOnly') return { kind: 'only', shift: 'early' };
+  if (mark === 'lateOnly') return { kind: 'only', shift: 'late' };
+  return { kind: 'overtime', shift: mark === 'overtimeEarly' ? 'early' : 'late' };
+}
+
+function same(a: PreLeaveCell, b: { kind: string; type?: LeaveType; shift?: ShiftCode }): boolean {
+  if (a.kind !== b.kind) return false;
+  if (a.kind === 'leave') return a.type === b.type;
+  if (a.kind === 'only' || a.kind === 'overtime') return a.shift === b.shift;
+  return false;
+}

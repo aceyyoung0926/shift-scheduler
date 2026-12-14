@@ -17,6 +17,10 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-14 (預排休 entry page)
+- Branch `pre-leave-entry`: 店長-only 預排休 grid (`src/app/preLeave.ts`, `web/src/preLeavePage.ts`, footer button 預排休, API `adminPreLeave` (店長 + 主管 read) / `adminSetPreLeave` (店長 only)). One cell = one mark: 休/特休/年假 (LeaveRequests via LeaveTx.register byManager: approved, past full days and the 6-day cap, audit 店長代登記), 早班/晚班 only (Unavailable: the other shift), 加班 (OvertimeSignups, only SpecialDays 加班日). Works before registration opens (period picker; byManager bypasses the window). Published period = read only. Warnings (daily cap, 指定休假 cap, overtime places) are red on the page, never refused. Tap = 休 / clear, double tap / long press / right click / Shift+Enter = menu. 409 tests; checked in the demo.
+- To go live: merge, `npm run deploy:gas` (no new tab, no new scope), Pages deploys on push. Unverified: touch gestures on a real phone, GAS latency per tap (optimistic UI, queued writes).
+
 ## 2026-12-14 (手機核准 for punch-clock#40)
 - Branch `phone-approval`: manager-side 手機核准 page (`web/src/bindingApprovalPage.ts`, `src/app/bindingApproval.ts`), tabs BindingRequests (IMPORTRANGE, read only) / BindingDecisions (append only), Rules 手機核准人 + 主管打卡 id, `Viewer.approverId`, pinned banner kind `approval`. Contract in `docs/binding-approval.md`. 387 tests; demo seed has 4 requests (demo accounts: 店長 and 主管 see different buttons).
 - To go live: merge, `npm run deploy:gas`, setupSheets (creates both tabs + 2 Rules rows), fill the two Rules, put the two IMPORTRANGE formulas (A2 of each side) and click Allow access. Not run against a real Sheet or the real host: unverified end to end (IMPORTRANGE latency, host applying the rows).
