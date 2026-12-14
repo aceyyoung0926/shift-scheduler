@@ -177,6 +177,8 @@ body.wide #app { max-width: none; padding-bottom: 24px; }
 }
 .grid .section .name { padding-top: 12px; font-size: 0.9rem; color: var(--accent); }
 .grid .we { background: rgb(192 57 43 / 0.07); }
+/* Weekend marker on a date header whose fill is the month colour: a red strip along the bottom, so the ink stays exact. */
+.grid th.we, .pl-wday.we { background-image: linear-gradient(#c0392b, #c0392b); background-size: 100% 3px; background-position: bottom; background-repeat: no-repeat; }
 .grid .wk { border-left: var(--gl-wk-w, 2px) solid var(--gl-wk-color, rgb(127 127 127 / 0.35)); }
 .grid .today { box-shadow: inset 2px 0 var(--accent), inset -2px 0 var(--accent); }
 .grid td.on { font-weight: 700; }

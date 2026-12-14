@@ -10,6 +10,11 @@ export type Hatch = (typeof HATCHES)[number];
 export const KIND_KEYS = ['designated', 'special', 'annual', 'unknown', 'unavailable'] as const;
 export type KindKey = (typeof KIND_KEYS)[number];
 
+/** Date header colours alternate by month parity: odd = 單月 (1,3,5,7,9,11), even = 雙月 (2,4,…,12). */
+export const MONTH_KEYS = ['odd', 'even'] as const;
+export type MonthKey = (typeof MONTH_KEYS)[number];
+export const monthParity = (iso: string): MonthKey => (Number(iso.slice(5, 7)) % 2 === 1 ? 'odd' : 'even');
+
 export const THICKNESSES = ['none', 'hairline', 'normal', 'thick'] as const;
 export const DIRECTIONS = ['rows', 'both'] as const;
 export const WEEK_LINES = ['none', 'normal', 'strong'] as const;
@@ -35,14 +40,24 @@ export interface GridSetting {
   spacing: (typeof SPACINGS)[number];
 }
 
+export interface MonthSetting {
+  /** #rrggbb, light theme (and print, and exported images). */
+  fill: string;
+  /** #rrggbb for the dark theme; null = derived automatically. */
+  darkFill: string | null;
+}
+
 export interface Appearance {
   kinds: Record<KindKey, KindSetting>;
+  /** Fill of the date header cells, by month parity. */
+  months: Record<MonthKey, MonthSetting>;
   grid: GridSetting;
 }
 
 /** What is stored: any subset of the settings (the rest keeps the built-in defaults). */
 export interface AppearancePatch {
   kinds?: Partial<Record<KindKey, Partial<KindSetting>>>;
+  months?: Partial<Record<MonthKey, Partial<MonthSetting>>>;
   grid?: Partial<GridSetting>;
 }
 
@@ -80,6 +95,28 @@ export function sanitizeAppearance(raw: unknown): { patch: AppearancePatch; erro
       }
       if (k.hatch !== undefined) oneOf(HATCHES, k.hatch) ? (out.hatch = k.hatch) : errors.push(`${key} 紋路不在允許的清單`);
       patch.kinds[key] = out;
+    }
+  }
+
+  const months = obj(root.months);
+  if (root.months !== undefined && !months) errors.push('months 格式不對');
+  if (months) {
+    patch.months = {};
+    for (const key of Object.keys(months)) {
+      if (!oneOf(MONTH_KEYS, key)) continue;
+      const m = obj(months[key]);
+      if (!m) {
+        errors.push(`${key} 月份顏色格式不對`);
+        continue;
+      }
+      const out: Partial<MonthSetting> = {};
+      const name = key === 'odd' ? '單月日期' : '雙月日期';
+      if (m.fill !== undefined) isHexColor(m.fill) ? (out.fill = m.fill.toLowerCase()) : errors.push(`${name}顏色要是 #rrggbb`);
+      if (m.darkFill !== undefined) {
+        if (m.darkFill === null || m.darkFill === '') out.darkFill = null;
+        else isHexColor(m.darkFill) ? (out.darkFill = m.darkFill.toLowerCase()) : errors.push(`${name}深色顏色要是 #rrggbb`);
+      }
+      patch.months[key] = out;
     }
   }
 

@@ -1,4 +1,5 @@
 import type { GridCell, GridRow, PeriodGrid } from '../../src/app/getPeriodGrid';
+import { monthParity } from '../../src/domain/appearance';
 import { shiftTitle } from './shiftTitle';
 import { aliasOf, cellLook, legendItems, LEAVE_HATCH, LEAVE_NAME, SPECIAL_TAG, SPECIAL_TITLE, type LegendItem } from './rosterCell';
 
@@ -65,7 +66,7 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
         const tag = sp
           ? ` <span class="sp sp-${sp.kind}" title="${esc(SPECIAL_TITLE[sp.kind] + (sp.note ? `：${sp.note}` : ''))}">${SPECIAL_TAG[sp.kind]}</span>`
           : '';
-        return `<th class="${colClass[i]}">${mmdd(d.date)}<br><small>${WEEKDAYS[d.weekday]}</small>${tag}</th>`;
+        return `<th class="${`${colClass[i]} mo-${monthParity(d.date)}`.trim()}">${mmdd(d.date)}<br><small>${WEEKDAYS[d.weekday]}</small>${tag}</th>`;
       })
       .join('')}</tr>`;
 

@@ -1,13 +1,13 @@
 import type { AppearanceView } from '../../src/app/appearance';
 import {
-  contrastRatio, deriveDark, inkTooWeak, pickInk, HATCHES,
-  type Appearance, type AppearancePatch, type Hatch, type KindKey,
+  contrastRatio, deriveDark, inkTooWeak, pickInk, HATCHES, MONTH_KEYS,
+  type Appearance, type AppearancePatch, type Hatch, type KindKey, type MonthKey,
 } from '../../src/domain/appearance';
 import { sampleGrid, samplePreLeave } from './appearanceSample';
 import { rememberAppearance } from './appearanceStore';
 import { gridTableHtml, legendHtml } from './grid';
 import {
-  KIND_ORDER, LEAVE_DEFAULTS, LEAVE_NAME, UNAVAILABLE, appearanceDiff, applyAppearance, currentAppearance, kindFill, mergeAppearance,
+  KIND_ORDER, LEAVE_DEFAULTS, LEAVE_NAME, UNAVAILABLE, appearanceDiff, applyAppearance, currentAppearance, kindFill, mergeAppearance, monthFill,
 } from './leavePalette';
 import { preLeaveGridHtml } from './preLeavePage';
 import { legendItems } from './rosterCell';
@@ -31,6 +31,11 @@ const KIND_LABEL: Record<KindKey, { title: string; note: string }> = {
 };
 const HATCH_LABEL: Record<Hatch, string> = { none: '無紋路', diagonal: '斜線', cross: '交叉線', horizontal: '橫線', vertical: '直線' };
 const KIND_PRESETS = ['#fff59d', '#c5e1a5', '#f8bbd0', '#90caf9', '#ffcc80', '#ce93d8', '#80deea', '#eceff1', '#cfd8dc', '#b0bec5', '#e3e6e9', '#ef9a9a'];
+const MONTH_PRESETS = ['#4584d3', '#f5c040', '#90caf9', '#ffcc80', '#9ccc65', '#ce93d8', '#80deea', '#ef9a9a', '#e3e6e9', '#b0bec5', '#7e9ec9', '#e8a838'];
+const MONTH_LABEL: Record<MonthKey, { title: string; note: string }> = {
+  odd: { title: '單月日期', note: '1、3、5、7、9、11 月的日期標題' },
+  even: { title: '雙月日期', note: '2、4、6、8、10、12 月的日期標題' },
+};
 const LINE_PRESETS = ['#f0f1f3', '#d0d4d8', '#b8bec4', '#9aa1a8', '#6b7580', '#2b3138'];
 const THICKNESS_LABEL = { none: '無', hairline: '極細', normal: '標準', thick: '粗' } as const;
 const DIRECTION_LABEL = { rows: '只有橫線', both: '橫線＋直線' } as const;
@@ -94,6 +99,26 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
     </section>`;
   };
 
+  const monthInk = (m: MonthKey): string => {
+    const light = work.months[m].fill;
+    const dark = monthFill(work, m, 'dark');
+    return `${inkNote(light, '淺色：')}<br>${inkNote(dark, '深色：')}`;
+  };
+
+  const monthCard = (m: MonthKey): string => {
+    const s = work.months[m];
+    const auto = s.darkFill === null;
+    const darkValue = monthFill(work, m, 'dark');
+    return `<section class="panel ap-card" data-card="month-${m}">
+      <h2><i class="ap-sw sw mo-${m}"></i> ${esc(MONTH_LABEL[m].title)} <button type="button" class="link small" data-reset-month="${m}">還原這項</button></h2>
+      <p class="fine">${esc(MONTH_LABEL[m].note)}（預排休、班表、列印與匯出圖片都一樣）。週末仍會在標題下緣加紅線，除夕／初一／初二照舊標示。</p>
+      <div class="ap-row"><label>顏色 <input type="color" value="${s.fill}" data-month="${m}" data-f="fill"></label><code data-hex="month.${m}.fill">${s.fill}</code>${presets(MONTH_PRESETS, `month:${m}`, 'fill')}</div>
+      <div class="ap-row"><label><input type="checkbox" data-month="${m}" data-f="darkAuto"${auto ? ' checked' : ''}> 深色模式自動</label>
+        <label>深色 <input type="color" value="${darkValue}" data-month="${m}" data-f="darkFill"${auto ? ' disabled' : ''}></label><code data-hex="month.${m}.dark">${darkValue}</code></div>
+      <p data-month-ink="${m}">${monthInk(m)}</p>
+    </section>`;
+  };
+
   const chips = <T extends string>(field: string, labels: Record<T, string>, value: T) =>
     `<span class="ap-chips">${(Object.keys(labels) as T[]).map((v) => `<button type="button" class="chip${v === value ? ' on' : ''}" data-grid-field="${field}" data-value="${v}">${labels[v]}</button>`).join('')}</span>`;
 
@@ -145,6 +170,7 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
       <section class="panel"><p class="fine">改完按「儲存」，所有人（手機、電腦、列印、匯出圖片）就會用新的顏色；其他人下次開啟或回到 App 時更新，最慢不超過幾分鐘。文字顏色自動選黑或白，不用自己挑。</p></section>
       ${previewHtml()}
       ${KIND_ORDER.map(kindCard).join('')}
+      ${MONTH_KEYS.map(monthCard).join('')}
       ${gridCard()}
       <div class="ap-bar">
         <button class="primary" data-save ${busy || !dirty() ? 'disabled' : ''}>${busy ? '儲存中…' : dirty() ? '儲存' : '沒有更動'}</button>
@@ -164,6 +190,13 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
       if (hex) hex.textContent = work.kinds[k].fill;
       const dk = app.querySelector<HTMLElement>(`[data-hex="${k}.dark"]`);
       if (dk) dk.textContent = kindFill(work, k, 'dark');
+    }
+    app.querySelectorAll<HTMLElement>('[data-month-ink]').forEach((el) => (el.innerHTML = monthInk(el.dataset.monthInk as MonthKey)));
+    for (const m of MONTH_KEYS) {
+      const hex = app.querySelector<HTMLElement>(`[data-hex="month.${m}.fill"]`);
+      if (hex) hex.textContent = work.months[m].fill;
+      const dk = app.querySelector<HTMLElement>(`[data-hex="month.${m}.dark"]`);
+      if (dk) dk.textContent = monthFill(work, m, 'dark');
     }
     const gh = app.querySelector<HTMLElement>('[data-hex="grid.color"]');
     if (gh) gh.textContent = work.grid.color;
@@ -221,13 +254,19 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
     else if (f === 'darkFill') s.darkFill = value;
   };
 
+  const setMonth = (m: MonthKey, f: string, value: string | null) => {
+    if (f === 'fill') work.months[m].fill = value as string;
+    else if (f === 'darkFill') work.months[m].darkFill = value;
+  };
+
   const ac = new AbortController();
   app.addEventListener(
     'input',
     (e) => {
       const t = e.target as HTMLInputElement;
       if (t.type !== 'color') return;
-      if (t.dataset.k) setKind(t.dataset.k as KindKey, t.dataset.f!, t.value);
+      if (t.dataset.month) setMonth(t.dataset.month as MonthKey, t.dataset.f!, t.value);
+      else if (t.dataset.k) setKind(t.dataset.k as KindKey, t.dataset.f!, t.value);
       else if (t.dataset.gridColor) (work.grid as unknown as Record<string, unknown>)[t.dataset.gridColor] = t.value;
       else return;
       liveUpdate();
@@ -238,7 +277,12 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
     'change',
     (e) => {
       const t = e.target as HTMLInputElement | HTMLSelectElement;
-      if (t instanceof HTMLSelectElement && t.dataset.k) {
+      if (t instanceof HTMLInputElement && t.type === 'checkbox' && t.dataset.month && t.dataset.f === 'darkAuto') {
+        const m = t.dataset.month as MonthKey;
+        setMonth(m, 'darkFill', t.checked ? null : monthFill(work, m, 'dark'));
+        live();
+        draw();
+      } else if (t instanceof HTMLSelectElement && t.dataset.k) {
         setKind(t.dataset.k as KindKey, 'hatch', t.value);
         live();
         draw();
@@ -261,7 +305,7 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
     'click',
     (e) => {
       const t = (e.target as HTMLElement).closest<HTMLElement>(
-        '[data-back],[data-save],[data-undo],[data-reset-all],[data-reset-kind],[data-reset-grid],[data-pre],[data-theme],[data-grid-field]',
+        '[data-back],[data-save],[data-undo],[data-reset-all],[data-reset-kind],[data-reset-month],[data-reset-grid],[data-pre],[data-theme],[data-grid-field]',
       );
       if (!t) return;
       if (!t.hasAttribute('data-reset-all')) confirmReset = false;
@@ -281,9 +325,13 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
       } else if (t.dataset.resetKind) {
         const k = t.dataset.resetKind as KindKey;
         work.kinds[k] = { ...LEAVE_DEFAULTS.kinds[k] };
+      } else if (t.dataset.resetMonth) {
+        const m = t.dataset.resetMonth as MonthKey;
+        work.months[m] = { ...LEAVE_DEFAULTS.months[m] };
       } else if (t.hasAttribute('data-reset-grid')) work.grid = { ...LEAVE_DEFAULTS.grid };
       else if (t.dataset.pre) {
         if (t.dataset.k === 'grid') work.grid.color = t.dataset.pre;
+        else if (t.dataset.k!.startsWith('month:')) setMonth(t.dataset.k!.slice(6) as MonthKey, 'fill', t.dataset.pre);
         else setKind(t.dataset.k as KindKey, 'fill', t.dataset.pre);
       } else if (t.dataset.gridField) (work.grid as unknown as Record<string, string>)[t.dataset.gridField] = t.dataset.value!;
       live();

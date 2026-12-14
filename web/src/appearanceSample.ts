@@ -6,7 +6,7 @@ import type { LeaveType, Role } from '../../src/domain/types';
 // A small made-up period (fake names) for the 顏色與格線設定 preview. It is fed to the very same
 // renderers as the real pages (gridTableHtml, preLeaveGridHtml, legendHtml), so the preview cannot drift.
 
-const START = '2027-01-11'; // a Monday
+const START = '2027-01-25'; // a Monday; the 14 days run 1/25–2/7, so the header crosses a month boundary (1/31 → 2/1)
 const DAYS = 14;
 const PEOPLE: { id: string; name: string; short: string; role: Role }[] = [
   { id: 's1', name: '藥師甲', short: '甲', role: 'pharmacist' },
