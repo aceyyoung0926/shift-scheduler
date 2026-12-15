@@ -27,6 +27,14 @@ export function setMorphProvider(fn: () => '變身' | '還原' | null): void {
   morphProvider = fn;
 }
 
+/**
+ * Inner HTML of the fixed bar shown on every screen while the 主管 acts as someone: who, plus a 還原 button
+ * (`data-morph`, handled by the document-level click listener). Independent of any title bar / ☰ menu.
+ */
+export function actingBarHtml(name: string): string {
+  return `<span>目前以 <b>${esc(name)}</b> 身分檢視（模擬中不會寄出通知）</span><button type="button" class="acting-restore" data-morph>還原</button>`;
+}
+
 /** The signed-in person's name at the right end of the green header, with 變身 / 還原 left of it (主管 only). */
 export function userBadge(): string {
   if (!userName) return '<span class="nav-space"></span>';

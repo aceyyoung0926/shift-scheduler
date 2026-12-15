@@ -325,3 +325,5 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - Deploy: GAS deploy required (new action, `checkInput` in `adminDraft`, `lite`); NO setupSheets (no schema change). Pages deploy for the web part. Removed from web: `moveOps` / `undoOps` / `rollbackOp` / `mergeWarnings` (old two-call logic). `violationKey` / `newViolations` now live in scheduler/checker.ts.
 - Limits: not tried in a real browser / phone; undo is step-wise but session-local; a stale page (someone else edited) fails with 「已經不在這一班了，請重新整理」 and keeps the stack, so the manager must 放棄 and redo.
 
+
+- 2026-12-15: When a control must stay reachable in a mode (acting as someone), put it in the always-present fixed bar (`#acting-bar`), not only in title-bar/menu markup that some pages lack. Never point to a button location in text.

@@ -739,7 +739,7 @@ button.banner.returned { background: #c0392b; }
 .pl-single .pl-cell { height: auto; }
 
 /* 模擬使用者: persistent bar while the 主管 acts as someone else */
-body.acting { padding-bottom: 56px; }
+body.acting { padding-bottom: 64px; }
 body.acting::before { content: ''; position: fixed; inset: 0; border: 4px solid #c0392b; pointer-events: none; z-index: 999; }
 #acting-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; background: #c0392b; color: #fff; font-size: 15px; box-shadow: 0 -2px 8px rgb(0 0 0 / 0.3); }
 .act-as-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
@@ -774,3 +774,8 @@ body.acting::before { content: ''; position: fixed; inset: 0; border: 4px solid 
 .pending-pill > span { flex: 1; }
 .pending-pill button { background: #fff; color: #b35a00; border: 0; border-radius: 999px; padding: 4px 12px; font-weight: 700; cursor: pointer; }
 .pending-pill button:disabled { opacity: 0.5; }
+
+#acting-bar span { min-width: 0; }
+#acting-bar .acting-restore { flex: none; min-height: 44px; min-width: 72px; padding: 0 18px; border: 2px solid #fff; border-radius: 8px; background: #fff; color: #c0392b; font-size: 16px; font-weight: 700; cursor: pointer; }
+#acting-bar .acting-restore:focus-visible { outline: 3px solid #ffd54a; outline-offset: 2px; }
+@media print { #acting-bar { display: none !important; } body.acting { padding-bottom: 0; } body.acting::before { display: none; } }

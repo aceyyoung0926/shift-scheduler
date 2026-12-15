@@ -65,7 +65,7 @@ import { installPullToRefresh } from './pullRefresh';
 import { installToolsMenu, setNavProvider } from './toolsMenu';
 import { bannersHtml as bannersHtmlFor } from './bannerHtml';
 import { navItems, navSectionHtml, type NavKey } from './navMenu';
-import { morphLabel, setMorphProvider, setUserName, toTop, userBadge } from './ui';
+import { actingBarHtml, morphLabel, setMorphProvider, setUserName, toTop, userBadge } from './ui';
 import { setTitleNames } from './titleNames';
 import { freshenWeek, gridKey, gridKeysFor, lastUpdatedText, weekKey } from './offline';
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
@@ -522,7 +522,7 @@ function updateActingBar(): void {
     bar.setAttribute('role', 'status');
     document.body.append(bar);
   }
-  bar.innerHTML = `<span>正在以 <b>${esc(a.name)}</b> 身分操作（模擬中不會寄出通知）。按右上角「還原」回到自己</span>`;
+  bar.innerHTML = actingBarHtml(a.name);
 }
 
 /** Leaves the picker and shows the app as `target` sees it (the home screen). */
