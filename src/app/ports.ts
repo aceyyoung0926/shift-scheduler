@@ -17,6 +17,7 @@ import type {
   ProofPhoto,
   Role,
   RosterEntry,
+  RosterSnapshot,
   ShiftCode,
   ShiftUnavailability,
   SpecialDay,
@@ -35,6 +36,8 @@ export interface Repository {
   listLeaves(from: IsoDate, to: IsoDate): LeaveRequest[];
   /** RosterNotes rows of one period: why a person-week is off its target, as the last 自動排班 explained it. */
   listRosterNotes(periodId: string): RosterWeekNote[];
+  /** RosterSnapshots of one period, oldest first. */
+  listRosterSnapshots(periodId: string): RosterSnapshot[];
   /** 年假 settings rows of one 年假季 (AnnualQuota tab). */
   listAnnualQuota(season: string): AnnualQuota[];
   /** "Not this shift" constraints with from <= date <= to (inclusive). */
@@ -80,6 +83,10 @@ export interface Repository {
   replacePeriodLeaves(periodId: string, leaves: LeaveRequest[]): void;
   /** Replaces every RosterNotes row of the period with `notes`. */
   replaceRosterNotes(periodId: string, notes: RosterWeekNote[]): void;
+  /** Appends a snapshot, then drops the oldest ones of the same period so that at most `keep` remain. */
+  addRosterSnapshot(snapshot: RosterSnapshot, keep: number): void;
+  /** Removes the period's snapshot taken at `at`, or every snapshot of the period when `at` is omitted. */
+  removeRosterSnapshots(periodId: string, at?: string): void;
   /** Replaces every 年假 settings row of the season with `items`. */
   replaceSeasonAnnualQuota(season: string, items: AnnualQuota[]): void;
   /** Replaces every "not this shift" constraint of the period. */

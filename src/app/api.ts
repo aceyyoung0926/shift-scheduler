@@ -17,7 +17,7 @@ import {
 import { getPreLeave, setPreLeave } from './preLeave';
 import { cancelOvertime, getDayOvertime, signupOvertime } from './overtime';
 import { cancelFor, decideLeaves, getLeaveOverview, registerFor } from './leaveAdmin';
-import { applyRosterChanges, type ChangeOp, autoSchedule, editRoster, editRosterLite, getDraft, managedPeriod, publishRoster } from './rosterAdmin';
+import { applyRosterChanges, type ChangeOp, autoSchedule, editRoster, editRosterLite, getDraft, managedPeriod, publishRoster, restoreRosterSnapshot } from './rosterAdmin';
 import { fillAnnual, previewAnnualFill, setAnnual } from './annualLeave';
 import { getYearStats } from './yearStats';
 import {
@@ -210,6 +210,8 @@ const reviewActions: Record<string, Handler> = {
 const schedulerActions: Record<string, Handler> = {
   adminAutoSchedule: (deps, viewer, req) => autoSchedule(deps, viewer, req.periodId || undefined),
   adminPublishRoster: (deps, viewer, req) => publishRoster(deps, viewer, req.periodId || undefined),
+  // 退回上一個版本 of a draft (one step; at = the snapshot the page offered, refused when a newer one exists).
+  adminRestoreRoster: (deps, viewer, req) => restoreRosterSnapshot(deps, viewer, { periodId: req.periodId, at: req.at }),
 };
 
 /** Changes open to the 店長 and the 主管 (refused to colleagues). */

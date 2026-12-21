@@ -293,6 +293,7 @@ export const adminRosterApi = (session: Session) => ({
   applyChanges: (periodId: string, ops: ChangeOp[]) =>
     call<ChangesResult>({ action: 'adminApplyRosterChanges', token: session.token, periodId, ops: JSON.stringify(ops) }),
   publish: (periodId: string) => call<PublishResult>({ action: 'adminPublishRoster', token: session.token, periodId }),
+  restore: (periodId: string, at: string) => call<DraftView>({ action: 'adminRestoreRoster', token: session.token, periodId, at }),
   annualPreview: (periodId: string) => call<AnnualFillPlan>({ action: 'adminAnnualFillPreview', token: session.token, periodId }),
   fillAnnual: (periodId: string, fill: Record<string, number>) =>
     call<AnnualFillResult>({ action: 'adminFillAnnual', token: session.token, periodId, fill: JSON.stringify(fill) }),

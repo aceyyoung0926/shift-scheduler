@@ -24,6 +24,10 @@
 
 ## 2026-12-21 (測試排班)
 - Branch `aceyyoung0926/add-test-schedule-feature` (PR open, NOT deployed). 排班 page title bar 「測試排班」 (店長 + 主管): checks the roster on screen (staged drags included) with the scheduler's own rule code, lists 違反規則（必須改）／缺口／提醒 with fix suggestions, tap = jump to the cell; 全部符合 when clean; publish asks once more when 違反規則 remain. See DECISIONS 2026-12-21 測試排班. To go live: Pages deploy (enough for the button); `npm run deploy:gas` recommended so server edit warnings include the new rule `roleOverCap`. No setupSheets.
+## 2026-12-21 (退回上一個版本 + 偏離說明先不顯示)
+- Branch `aceyyoung0926/shift-scheduler-two-changes`. Owner: hide the 偏離說明 under the 排班 grid (screen / print / images; RosterNotes still written; Rules 顯示偏離說明 = 是 brings it back), and a 「退回上一個版本」 button beside 重新自動排班 (snapshot before every 自動排班 / 重排 / 手動調整 / 拖曳後儲存 in the new RosterSnapshots tab, 10 per period, one step per 退回, two-tap confirm naming time + action + who; 主管 only; drafts only). See DECISIONS 2026-12-21 「退回上一個版本」. Needs setupSheets (Rules row 顯示偏離說明 + RosterSnapshots tab; both are also fine without it: default 否, tab created on first write) + `npm run deploy:gas` + Pages deploy.
+- Open for the owner: 測試排班's 提醒 list still shows the week-target lines with the stored reasons (a different panel, only when 測試排班 is pressed); 補排年假 / 請假單 roster changes are not snapshotted.
+
 ## 2026-12-21 (國定假日那週正規班減少 + 每週剛好 5 天 + 初一初二年假底色 + 重排保留手動格子)
 - Branch `aceyyoung0926/holiday-week-reduce-regular` (PR open, NOT deployed). See DECISIONS 2026-12-21. To go live: `npm run deploy:gas` (scheduler, stats, autoSchedule run in GAS) THEN Pages deploy (legends, colours, confirm text). No setupSheets, no new Rules row. This machine has no .env / .clasp.json: run `bash scripts/setup-wizard.sh` once (or deploy from the machine that has them).
 - Also in the PR: re-run keeps 手動 cells; RosterNotes tab + 偏離說明 under the 排班 grid (print/images include it). Running setupSheets is optional (the tab is created on first write).

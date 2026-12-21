@@ -20,6 +20,7 @@ export const RULE_DEFAULTS = {
   '每日休假上限：助理週末': 3,
   '每期上班天數': 30,
   '每期上班天數：扣指定休假': '否',
+  '顯示偏離說明': '否',
   '每週上班目標': 5,
   '每週上班下限': 4,
   '每週上班上限': 6,
@@ -81,6 +82,7 @@ export const RULE_NOTES: Record<RuleName, string> = {
   '每週上班下限': '每週正規班最少幾天（彈性範圍下限；上限＝每週上班上限）。每週在下限～上限之間可彈性調整，以每期上班天數為準；特休、年假的週同步降低。整數 0 ～ 每週上班目標',
   '每週上班上限': '每週最多上幾天',
   '連續上班上限': '最多連續上幾天（跨期也算）',
+  '顯示偏離說明': '排班頁下方「每人每週天數偏離目標的說明」（含列印、下載圖片）：「是」才顯示；預設「否」＝先不顯示（主管 2026-12-21）。自動排班照樣把原因寫進 RosterNotes 分頁。填其他值當作「否」',
   '寄送 Email 通知': '「是」才真的寄信；其他值只記錄會寄什麼（試跑）',
   '主管摘要時間': '每天幾點起寄主管每日摘要（待核准請假單、前一天核准的出勤異常；沒有內容不寄）',
   '申請時限（小時）': '出勤異常／請假在開始後超過幾小時才送出，標記「逾期申請」（不擋）',
@@ -174,6 +176,11 @@ export function annualSeasonWeeks(rules: Rules): { before: number; after: number
     return Number.isInteger(v) && v >= 0 ? v : RULE_DEFAULTS[name];
   };
   return { before: pick('年假季：初一前幾週'), after: pick('年假季：初一後幾週') };
+}
+
+/** 顯示偏離說明: only the literal 是 shows the week notes on the 排班 page, print and images (default 否). */
+export function showWeekNotes(rules: Rules): boolean {
+  return rules.text('顯示偏離說明') === '是';
 }
 
 /** 每期上班天數：扣指定休假: only the literal 是 deducts 指定休假 (default 否 = the #98 reading until the owner confirms). */

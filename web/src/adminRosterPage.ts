@@ -14,7 +14,7 @@ import { assignmentsOf, pendingWarnings, settle, withPending } from './rosterPen
 import { testRoster, type RosterTest } from '../../src/scheduler/testRoster';
 import { findingAt, findingWhere, rosterTestHtml, testToolHtml } from './rosterTest';
 import { fitRosterGrid, onViewportChange } from './fitGrid';
-import { annualFillDialogHtml, clampFillDays, gridSource, pendingToolHtml, rosterToolClick, preLeaveToolHtml, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, setPageCtrlPrint } from './rosterTools';
+import { annualFillDialogHtml, clampFillDays, gridSource, undoPointText, pendingToolHtml, rosterToolClick, preLeaveToolHtml, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, setPageCtrlPrint } from './rosterTools';
 import { statsTableHtml } from './stats';
 import { toTop, userBadge } from './ui';
 
@@ -30,6 +30,8 @@ export interface AdminRosterApi {
   /** The staged drag-and-drop moves, saved together (all or nothing). */
   applyChanges(periodId: string, ops: ChangeOp[]): Promise<ChangesResult>;
   publish(periodId: string): Promise<PublishResult>;
+  /** 退回上一個版本 (主管): `at` = the snapshot the page offered. */
+  restore(periodId: string, at: string): Promise<DraftView>;
   /** 補排年假 (主管): the popup's rows, then the write. */
   annualPreview(periodId: string): Promise<AnnualFillPlan>;
   fillAnnual(periodId: string, fill: Record<string, number>): Promise<AnnualFillResult>;
@@ -66,7 +68,7 @@ export function showAdminRosterPage(
   let busy = '';
   let selected: Selected | null = null;
   /** Two-step buttons: which one is waiting for the second tap. */
-  let confirming: 'auto' | 'publish' | 'publishAgain' | null = null;
+  let confirming: 'auto' | 'publish' | 'publishAgain' | 'restore' | null = null;
   /** 測試排班: when the result panel was opened (null = closed). The list itself follows every change on screen. */
   let testedAt: string | null = null;
   /** The findings of the last render (what a `data-jump` index refers to). */
@@ -95,6 +97,8 @@ export function showAdminRosterPage(
     v.checkInput ? testRoster(v.checkInput, assignmentsOf(v.grid), v.savedWeekNotes ?? []) : null;
   /** 「回到測試結果」 in the bottom bars while the panel is open. */
   const backToTest = () => (testedAt ? '<button class="link" data-test-back>回到測試結果</button>' : '');
+  /** 偏離說明 lines for the page, print and images: none while Rules 顯示偏離說明 is not 是. */
+  const noteLines = (v: DraftView): string[] => (v.showWeekNotes ? v.weekNotes.map(weekNoteLine) : []);
 
   const flagLines = (flags: Flag[]) => {
     const lte = flags.filter((f) => f.kind === 'lateThenEarly');
@@ -211,7 +215,10 @@ export function showAdminRosterPage(
     lastTest = test;
     // 違反規則（必須改）= the hard rules of 測試排班 (the weekly band is a 提醒), for the publish confirmation too.
     const hardViolations = test ? test.violations.length : view.violations.length;
-    const actionState = { canSchedule, published, hasRoster, busy: !!busy, confirming, gaps: view.gaps.length, violations: hardViolations };
+    const actionState = {
+      canSchedule, published, hasRoster, busy: !!busy, confirming, gaps: view.gaps.length, violations: hardViolations,
+      undo: view.undo ?? null, pending: pendingCount(),
+    };
     const confirmNote = scheduleConfirmNote(actionState);
 
     const gaps = view.gaps.length
@@ -241,11 +248,11 @@ export function showAdminRosterPage(
         ${gridTableHtml(view.grid, { editable: true, selected })}
         <p class="legend">點格子可排上、移除或換人。${canDrag ? '拖曳（手機：長按再拖）上班的格子到同一個人的空白日可以換班；可以連拖好幾個，確認沒問題再按「儲存」才會送出。' : ''}</p>
         ${legendHtml(legendItems(view.grid, { showManual: true }))}
-        <section class="panel week-notes"><h2>每人每週天數偏離目標的說明（${view.weekNotes.length}）</h2>${
+        ${view.showWeekNotes ? `<section class="panel week-notes"><h2>每人每週天數偏離目標的說明（${view.weekNotes.length}）</h2>${
           view.weekNotes.length
             ? `<ul class="issues soft">${view.weekNotes.map((n) => `<li>${esc(weekNoteLine(n))}</li>`).join('')}</ul>`
             : '<p class="fine">每個人每週都剛好排到目標天數。</p>'
-        }<p class="fine">目標＝每週 5 天，扣掉特休、年假與國定假日（初一、初二）。自動排班時寫下原因；之後手動調整造成的偏離寫「手動調整」。只有主管、店長看得到；列印與下載圖片也會附上。</p></section>
+        }<p class="fine">目標＝每週 5 天，扣掉特休、年假與國定假日（初一、初二）。自動排班時寫下原因；之後手動調整造成的偏離寫「手動調整」。只有主管、店長看得到；列印與下載圖片也會附上。</p></section>` : ''}
         ${testedAt && test
           ? rosterTestHtml(test, pendingCount(), testedAt)
           : `<section class="panel"><h2>缺口（${view.gaps.length}）</h2>${gaps}
@@ -298,7 +305,7 @@ export function showAdminRosterPage(
       const res = await api.edit({ periodId: pid, date: s.date, shift: s.shift, from, to, ...(makeup ? { makeup: 'yes' as const } : {}) });
       // A current server sends only the touched cells; an older one the whole draft.
       if ('draft' in res) setBase(res.draft);
-      else setBase(settle(view!, res.cells));
+      else setBase({ ...settle(view!, res.cells), ...('undo' in res ? { undo: res.undo } : {}) });
       const what = from && to ? `${esc(nameOf(from))} → ${esc(nameOf(to))}` : to ? `排上${makeup ? '補班' : ''} ${esc(nameOf(to))}` : `移除 ${esc(nameOf(from!))}`;
       toast = `<span class="ok">已儲存：${mdw(s.date)} ${SHIFT_NAME[s.shift]} ${what}</span>${
         res.warnings.length ? `<br><span class="over-note">違反規則（已儲存）：${res.warnings.map((w) => esc(w.message)).join('；')}</span>` : ''
@@ -356,7 +363,7 @@ export function showAdminRosterPage(
     render();
     let ok = false;
     try {
-      let result: { warnings: { message: string }[]; cells: ChangesResult['cells'] };
+      let result: { warnings: { message: string }[]; cells: ChangesResult['cells']; undo?: ChangesResult['undo'] };
       try {
         result = await api.applyChanges(pid, ops);
       } catch (err) {
@@ -367,7 +374,7 @@ export function showAdminRosterPage(
         result = { warnings: [...new Map(warnings.map((w) => [w.message, w])).values()], cells: [] };
         setBase(await api.draft(pid));
       }
-      if (result.cells.length) setBase(settle(staged, result.cells));
+      if (result.cells.length) setBase({ ...settle(staged, result.cells), ...(result.undo !== undefined ? { undo: result.undo } : {}) });
       toast = `<span class="ok">已儲存 ${ops.length / 2} 項變更</span>${
         result.warnings.length ? `<br><span class="over-note">違反規則（已儲存）：${result.warnings.map((w) => esc(w.message)).join('；')}</span>` : ''
       }`;
@@ -455,7 +462,7 @@ export function showAdminRosterPage(
     }
     const t = target.closest<HTMLElement>('button');
     if (!t) return;
-    const tool = view ? rosterToolClick(t, gridSource(view.grid, 'all', Date.now, view.weekNotes.map(weekNoteLine))) : null;
+    const tool = view ? rosterToolClick(t, gridSource(view.grid, 'all', Date.now, noteLines(view))) : null;
     if (tool) {
       // Print: the roster only. Images: the roster and 本期統計 as two files.
       void tool.then((note) => {
@@ -579,6 +586,21 @@ export function showAdminRosterPage(
         setBase(await api.autoSchedule(pid));
         return `<p class="ok">已產生草稿：缺口 ${view!.gaps.length} 個、違規 ${view!.violations.length} 個。</p>`;
       });
+    } else if (t.hasAttribute('data-restore')) {
+      const undo = view.undo;
+      if (!canSchedule || busy || !undo || pendingCount()) return;
+      if (confirming !== 'restore') {
+        confirming = 'restore';
+        render();
+        return;
+      }
+      const pid = view.period.id;
+      selected = null;
+      void run('退回中…', async () => {
+        setBase(await api.restore(pid, undo.at));
+        const left = view!.undo ? `還可以再退 ${view!.undo.count} 次。` : '已經沒有更早的版本可以退回。';
+        return `<p class="ok">已退回到 ${esc(undoPointText(undo))}的版本。${left}</p>`;
+      });
     } else if (t.hasAttribute('data-fill-annual')) {
       if (!canSchedule || busy) return;
       const pid = view.period.id;
@@ -661,7 +683,7 @@ export function showAdminRosterPage(
   });
 
   document.body.classList.add('roster'); // the grid needs the full width
-  setPageCtrlPrint(() => (view && view.grid.shifts.some((x) => x.rows.length) ? gridSource(view.grid, 'all', Date.now, view.weekNotes.map(weekNoteLine)) : null)); // Ctrl+P prints the roster
+  setPageCtrlPrint(() => (view && view.grid.shifts.some((x) => x.rows.length) ? gridSource(view.grid, 'all', Date.now, noteLines(view)) : null)); // Ctrl+P prints the roster
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';
   reload(true).catch((err) => {
     app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;
