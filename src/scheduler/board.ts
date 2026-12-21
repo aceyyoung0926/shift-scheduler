@@ -39,9 +39,20 @@ export class Board {
     return this.on(date, shift).length;
   }
 
-  /** Is there still room under the 晚班人數上限 / 週末早／晚班人數上限 for one more person on this shift? */
+  /**
+   * Is there still room under the 晚班人數上限 / 週末早／晚班人數上限 for one more person on this shift? In a one-role
+   * run (藥師排班 / 助理排班) the role not planned keeps room for its minimum: 助理排班 on an empty roster never takes
+   * the place the later 藥師排班 needs for the shift's pharmacist.
+   */
   hasRoom(date: IsoDate, shift: ShiftCode): boolean {
-    return this.total(date, shift) < this.state.totalCap(date, shift);
+    return this.total(date, shift) + this.reserved(date, shift) < this.state.totalCap(date, shift);
+  }
+
+  /** Places kept free for the minimum of the role this run does not plan (0 without a scope). */
+  private reserved(date: IsoDate, shift: ShiftCode): number {
+    const scope = this.state.input.scope;
+    if (!scope) return 0;
+    return ROLES.filter((r) => r !== scope).reduce((n, r) => n + Math.max(0, this.state.need(date, shift, r).min - this.count(date, shift, r)), 0);
   }
 
   add(a: Assignment): void {
