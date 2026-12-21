@@ -33,11 +33,11 @@ export function gridForMode(grid: PeriodGrid, mode: GridMode): PeriodGrid {
 }
 
 /** Six-week roster (the 排班 page and the main page). */
-export function gridSource(grid: PeriodGrid, mode: GridMode = 'all', now: () => number = Date.now): RosterSource {
+export function gridSource(grid: PeriodGrid, mode: GridMode = 'all', now: () => number = Date.now, notes: string[] = []): RosterSource {
   const g = gridForMode(grid, mode);
-  const opts = () => ({ draft: (g.period.status ?? 'published') !== 'published', printedAt: taipeiStamp(now()) });
+  const opts = () => ({ draft: (g.period.status ?? 'published') !== 'published', printedAt: taipeiStamp(now()), notes });
   return {
-    forPrint: (paper) => buildRosterSheet(g, { ...opts(), rowHeight: rowHeightForPage(g, paper) }),
+    forPrint: (paper) => buildRosterSheet(g, { ...opts(), rowHeight: rowHeightForPage(g, paper, notes) }),
     images: () => [buildRosterSheet(g, opts()), buildStatsSheet(g, opts())].filter((x): x is PrintSheet => x !== null),
   };
 }
@@ -70,7 +70,7 @@ export interface ScheduleActions {
 
 /** The long wording of the second tap, shown beside the bar (the bar itself keeps compact labels). */
 export function scheduleConfirmNote(a: Pick<ScheduleActions, 'confirming' | 'gaps' | 'violations'>): string {
-  if (a.confirming === 'auto') return '確定重排？重新自動排班會覆蓋目前的草稿，包含手動調整。';
+  if (a.confirming === 'auto') return '確定重排？會重排自動排的格子，手動調整過的會保留。';
   if (a.confirming === 'publish') {
     return `確定發佈？${a.gaps || a.violations ? `仍有 ${a.gaps} 個缺口、${a.violations} 個違規。` : '會寄信給全體。'}`;
   }
@@ -82,7 +82,7 @@ export function scheduleActionsHtml(a: ScheduleActions): string {
   if (!a.canSchedule || a.published) return '';
   const off = a.busy ? ' disabled' : '';
   const auto = a.confirming === 'auto' ? '確定重排？' : a.hasRoster ? '重新自動排班' : '自動排班';
-  const autoTitle = a.confirming === 'auto' ? '再按一次：重新自動排班會覆蓋目前的草稿，包含手動調整' : a.hasRoster ? '重新自動排班會覆蓋目前的草稿，包含手動調整' : '自動排班';
+  const autoTitle = a.confirming === 'auto' ? '再按一次：會重排自動排的格子，手動調整過的會保留' : a.hasRoster ? '重新自動排班：重排自動排的格子，手動調整過的會保留' : '自動排班';
   const publish = a.confirming === 'publish' ? '確定發佈？' : '發佈';
   const publishTitle = a.hasRoster ? scheduleConfirmNote({ ...a, confirming: 'publish' }).replace(/^確定發佈？/, '發佈：') : '還沒有班表，沒有東西可以發佈';
   return `<button type="button" class="tool tool-act${a.confirming === 'auto' ? ' danger' : ''}" data-auto data-primary title="${autoTitle}"${off}>${auto}</button>${annualFillButtonHtml(a)}<button type="button" class="tool tool-act${a.confirming === 'publish' ? ' danger' : ''}" data-publish title="${publishTitle}"${a.busy || !a.hasRoster ? ' disabled' : ''}>${publish}</button>`;

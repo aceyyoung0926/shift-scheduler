@@ -9,6 +9,7 @@ import type {
   LeavePayrollRow,
   OwnerAway,
   AnnualQuota,
+  RosterWeekNote,
   BindingRequest,
   BindingDecision,
   BoundDevice,
@@ -170,6 +171,25 @@ export class SheetRepository implements Repository {
         },
       ];
     });
+  }
+
+  listRosterNotes(periodId: string): RosterWeekNote[] {
+    return this.rows(SHEETS.rosterNotes.name).flatMap((r) => {
+      const staffId = this.text(r['人員']);
+      const weekStart = this.date(r['週']);
+      const days = Number(this.text(r['天數']));
+      const target = Number(this.text(r['目標']));
+      if (this.text(r['期別']) !== periodId || !staffId || !weekStart || !Number.isInteger(days) || !Number.isInteger(target)) return [];
+      return [{ periodId, staffId, weekStart, days, target, reason: this.text(r['原因']) }];
+    });
+  }
+
+  replaceRosterNotes(periodId: string, notes: RosterWeekNote[]): void {
+    this.replaceWhere(
+      SHEETS.rosterNotes,
+      (r) => this.text(r['期別']) === periodId,
+      notes.map((n) => ({ 期別: n.periodId, 人員: n.staffId, 週: n.weekStart, 天數: n.days, 目標: n.target, 原因: n.reason })),
+    );
   }
 
   listAnnualQuota(season: string): AnnualQuota[] {

@@ -1,3 +1,4 @@
+import { currentWeekNotes } from '../../src/scheduler/weekNotes';
 import type { ChangeOp, ChangedCell, DraftView } from '../../src/app/rosterAdmin';
 import type { GridCell, PeriodGrid } from '../../src/app/getPeriodGrid';
 import { computePeriodStats } from '../../src/app/periodStats';
@@ -84,7 +85,7 @@ export function recompute(view: DraftView): DraftView {
     periodDays: input.rules.periodDays,
     periodDeductDesignated: input.rules.periodDeductDesignated,
   });
-  return { ...out, ...review };
+  return { ...out, ...review, weekNotes: currentWeekNotes(input, assignments, out.savedWeekNotes ?? []) };
 }
 
 /** The server's draft with the staged moves applied (marked `pending`), everything derived recomputed. */

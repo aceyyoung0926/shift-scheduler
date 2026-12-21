@@ -210,7 +210,7 @@ describe('主管 scheduling buttons in the title bar', () => {
     expect(html).toContain('確定重排？');
   });
   it('keeps the overwrite warning and the publish requirements in words', () => {
-    expect(scheduleConfirmNote({ confirming: 'auto', gaps: 0, violations: 0 })).toContain('覆蓋目前的草稿，包含手動調整');
+    expect(scheduleConfirmNote({ confirming: 'auto', gaps: 0, violations: 0 })).toContain('會重排自動排的格子，手動調整過的會保留');
     expect(scheduleConfirmNote({ confirming: 'publish', gaps: 2, violations: 1 })).toContain('仍有 2 個缺口、1 個違規');
     expect(scheduleConfirmNote({ confirming: 'publish', gaps: 0, violations: 0 })).toContain('會寄信給全體');
     expect(scheduleConfirmNote({ confirming: null, gaps: 0, violations: 0 })).toBe('');

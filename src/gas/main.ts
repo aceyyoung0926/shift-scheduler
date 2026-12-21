@@ -229,6 +229,7 @@ export function setupSheets(): string {
   const requirementsSheet = ensure(SHEETS.requirements);
   ensure(SHEETS.leaves);
   ensure(SHEETS.annualQuota);
+  ensure(SHEETS.rosterNotes);
   ensure(SHEETS.unavailability);
   ensure(SHEETS.audit);
   ensure(SHEETS.notices);

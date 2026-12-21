@@ -1,5 +1,6 @@
 import type {
   AnnualQuota,
+  RosterWeekNote,
   AttendanceForm,
   IsoDate,
   LeaveForm,
@@ -32,6 +33,8 @@ export interface Repository {
   listRoster(from: IsoDate, to: IsoDate): RosterEntry[];
   /** Leave requests (any status) with from <= date <= to (inclusive). */
   listLeaves(from: IsoDate, to: IsoDate): LeaveRequest[];
+  /** RosterNotes rows of one period: why a person-week is off its target, as the last 自動排班 explained it. */
+  listRosterNotes(periodId: string): RosterWeekNote[];
   /** 年假 settings rows of one 年假季 (AnnualQuota tab). */
   listAnnualQuota(season: string): AnnualQuota[];
   /** "Not this shift" constraints with from <= date <= to (inclusive). */
@@ -75,6 +78,8 @@ export interface Repository {
   replacePeriodRoster(periodId: string, entries: RosterEntry[]): void;
   /** Replaces every leave request of the period with `leaves`. */
   replacePeriodLeaves(periodId: string, leaves: LeaveRequest[]): void;
+  /** Replaces every RosterNotes row of the period with `notes`. */
+  replaceRosterNotes(periodId: string, notes: RosterWeekNote[]): void;
   /** Replaces every 年假 settings row of the season with `items`. */
   replaceSeasonAnnualQuota(season: string, items: AnnualQuota[]): void;
   /** Replaces every "not this shift" constraint of the period. */

@@ -59,6 +59,12 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
   for (const o of [...(input.overtime ?? [])].sort((a, b) => a.date.localeCompare(b.date))) {
     if (state.canAssign(o.staffId, o.date, o.shift)) board.add({ date: o.date, shift: o.shift, staffId: o.staffId });
   }
+  // 0b. Hand-set cells of the previous draft are kept as they are, even one that breaks a rule (the preview
+  //     reports it, as for any manual edit); everything else is planned around them.
+  for (const f of [...(input.fixed ?? [])].sort((a, b) => a.date.localeCompare(b.date))) {
+    if (!state.staffById.has(f.staffId) || state.shiftOn(f.staffId, f.date) === f.shift) continue;
+    board.add({ date: f.date, shift: f.shift, staffId: f.staffId });
+  }
 
   // 1. Constructive pass, day by day; within a day, always serve the slot
   //    with the fewest remaining candidates first.
@@ -106,7 +112,7 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
       if (!blockers.length || !blockers.every((b) => RELIEVABLE.has(b))) continue;
       const own = board
         .assignments()
-        .filter((a) => a.staffId === s.id && !state.isOvertimeDay(a.date) && Math.abs(Date.parse(a.date) - Date.parse(slot.date)) <= 6 * 86_400_000);
+        .filter((a) => a.staffId === s.id && !state.isOvertimeDay(a.date) && !state.isFixed(a) && Math.abs(Date.parse(a.date) - Date.parse(slot.date)) <= 6 * 86_400_000);
       for (const a of own) {
         const wasSurplus = surplus(a);
         board.remove(a);

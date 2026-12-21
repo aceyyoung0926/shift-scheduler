@@ -52,8 +52,8 @@ export function improve(
         }
         board.add(op.a);
       } else {
-        // Overtime sign-ups are fixed: the search never takes one away.
-        if (state.isOvertimeDay(op.a.date)) {
+        // Overtime sign-ups and hand-set cells are fixed: the search never takes one away.
+        if (state.isOvertimeDay(op.a.date) || state.isFixed(op.a)) {
           undo(done);
           return null;
         }
@@ -157,7 +157,7 @@ export function improve(
    */
   function proposeRelocate(all: Assignment[]): Op[] | null {
     const a = pick(all);
-    if (state.isOvertimeDay(a.date)) return null;
+    if (state.isOvertimeDay(a.date) || state.isFixed(a)) return null;
     const role = state.staffById.get(a.staffId)!.role;
     const person = state.staffById.get(a.staffId)!;
     if (random() < 0.5) {

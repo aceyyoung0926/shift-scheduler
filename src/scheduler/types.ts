@@ -65,6 +65,11 @@ export interface SchedulerInput {
   specialDays?: SpecialDay[];
   /** Active overtime sign-ups: the only people placed on overtime days. */
   overtime?: Assignment[];
+  /**
+   * Regular cells the 主管／店長 set by hand (Roster 來源 = 手動, drag-and-drop included): placed first and never
+   * moved or removed; they count toward every per-person and per-shift number like any other day (owner 2026-12-21).
+   */
+  fixed?: Assignment[];
 }
 
 export interface Assignment {

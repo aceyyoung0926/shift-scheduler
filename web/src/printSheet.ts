@@ -105,6 +105,8 @@ export interface SheetOptions {
   printedAt: string;
   /** Row height in sheet px (default 22). */
   rowHeight?: number;
+  /** 每人每週天數偏離目標的說明, one line each, printed under the legend (主管／店長 pages only). */
+  notes?: string[];
 }
 
 /** Estimated drawn width of a legend item, in sheet px (CJK = 1em, ASCII ≈ 0.6em). */
@@ -254,7 +256,8 @@ export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintShe
 
   const width = PAD * 2 + gridWidth;
   // The paper is posted for everyone: no 手動調整 ring, no 缺口 red text.
-  const legend = wrapLegend(legendItems(grid, { showManual: false }), gridWidth, smallFont);
+  const noteItems: LegendItem[] = opts.notes?.length ? [{ label: '每人每週天數偏離目標的說明：' }, ...opts.notes.map((label) => ({ label }))] : [];
+  const legend = [...wrapLegend(legendItems(grid, { showManual: false }), gridWidth, smallFont), ...noteItems.map((i) => [i])];
   const tablesHeight = tables.reduce((h, t) => h + sum(t.rows.map((r) => r.height)), 0) + GAP * tables.length;
   return {
     width,
@@ -286,8 +289,8 @@ export function rowHeightFor(build: (rowHeight: number) => Pick<PrintSheet, 'wid
   return Math.max(MIN_ROW_H, Math.min(MAX_ROW_H, k));
 }
 
-export function rowHeightForPage(grid: PeriodGrid, paper: Paper): number {
-  return rowHeightFor((rowHeight) => buildRosterSheet(grid, { draft: false, printedAt: '', rowHeight }), personRows(grid), paper);
+export function rowHeightForPage(grid: PeriodGrid, paper: Paper, notes: string[] = []): number {
+  return rowHeightFor((rowHeight) => buildRosterSheet(grid, { draft: false, printedAt: '', rowHeight, notes }), personRows(grid), paper);
 }
 
 /** 正規／目標 cell of the stats picture, coloured like the week cells (fewer = red, more = orange). */

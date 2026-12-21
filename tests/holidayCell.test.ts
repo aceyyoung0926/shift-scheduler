@@ -91,3 +91,13 @@ describe('初一／初二 cells wear the 年假 colour', () => {
     expect(sheet.legend.flat().some((l) => l.label.includes('初一、初二'))).toBe(true);
   });
 });
+
+describe('print / image carry the week notes under the legend (default: included)', () => {
+  it('one line per note after a heading', () => {
+    const s = buildRosterSheet(grid(), { draft: true, printedAt: '', notes: ['乙助理　第 2 週（1/18–1/24）排 4 天／目標 5：手動調整'] });
+    const labels = s.legend.flat().map((l) => l.label);
+    expect(labels).toContain('每人每週天數偏離目標的說明：');
+    expect(labels.at(-1)).toContain('手動調整');
+    expect(buildRosterSheet(grid(), { draft: true, printedAt: '' }).legend.flat().some((l) => l.label.startsWith('每人每週'))).toBe(false);
+  });
+});

@@ -33,6 +33,8 @@ export const SHEETS = {
   },
 
   annualQuota: { name: 'AnnualQuota', headers: ['期別', '人員', '天數', '本季保留'] },
+  // Why a person-week is off its target (written by 自動排班; 週 = the Monday).
+  rosterNotes: { name: 'RosterNotes', headers: ['期別', '人員', '週', '天數', '目標', '原因'] },
   unavailability: { name: 'Unavailable', headers: ['期別', '人員', '日期', '班別'] },
   audit: { name: 'AuditLog', headers: ['時間', '操作者', '動作', '對象', '內容'] },
   requirements: { name: 'Requirements', headers: ['日別', '班別', '職務', '最少', '理想'] },

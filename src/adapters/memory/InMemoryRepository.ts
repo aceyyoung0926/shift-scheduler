@@ -22,6 +22,7 @@ import type {
   LeavePayrollRow,
   OwnerAway,
   AnnualQuota,
+  RosterWeekNote,
   BindingRequest,
   BindingDecision,
   BoundDevice,
@@ -54,6 +55,7 @@ export interface MemoryData {
   leavePayroll?: LeavePayrollRow[];
   ownerAway?: OwnerAway[];
   annualQuota?: AnnualQuota[];
+  rosterNotes?: RosterWeekNote[];
   bindingRequests?: BindingRequest[];
   bindingDecisions?: BindingDecision[];
   boundDevices?: BoundDevice[];
@@ -89,6 +91,14 @@ export class InMemoryRepository implements Repository {
 
   listLeaves(from: IsoDate, to: IsoDate): LeaveRequest[] {
     return (this.data.leaves ?? []).filter((l) => l.date >= from && l.date <= to);
+  }
+
+  listRosterNotes(periodId: string): RosterWeekNote[] {
+    return (this.data.rosterNotes ?? []).filter((n) => n.periodId === periodId).map((n) => ({ ...n }));
+  }
+
+  replaceRosterNotes(periodId: string, notes: RosterWeekNote[]): void {
+    this.data.rosterNotes = [...(this.data.rosterNotes ?? []).filter((n) => n.periodId !== periodId), ...notes.map((n) => ({ ...n }))];
   }
 
   listAnnualQuota(season: string): AnnualQuota[] {

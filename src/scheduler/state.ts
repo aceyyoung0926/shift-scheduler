@@ -44,6 +44,7 @@ export class RosterState {
   /** staffId -> regular (non-overtime-day) days worked in the period. */
   private readonly regular = new Map<string, number>();
   private readonly targets = new Map<string, number | null>();
+  private readonly fixedSet = new Set<string>(); // date/staffId/shift
 
   constructor(readonly input: SchedulerInput) {
     this.dates = datesFrom(input.startDate, input.days);
@@ -55,6 +56,7 @@ export class RosterState {
     for (const u of input.unavailability) this.unavailable.add(`${u.date}/${u.staffId}/${u.shift}`);
     this.specialByDate = new Map((input.specialDays ?? []).map((d) => [d.date, d]));
     for (const o of input.overtime ?? []) this.signedUp.add(`${o.date}/${o.staffId}/${o.shift}`);
+    for (const f of input.fixed ?? []) this.fixedSet.add(`${f.date}/${f.staffId}/${f.shift}`);
     for (const h of input.history) {
       if (h.date < input.startDate) this.mark(h.staffId, h.date, h.shift);
     }
@@ -97,6 +99,11 @@ export class RosterState {
   /** Did the person sign up for either shift of this overtime day? */
   signedUpOn(staffId: string, date: IsoDate): boolean {
     return this.signedUp.has(`${date}/${staffId}/early`) || this.signedUp.has(`${date}/${staffId}/late`);
+  }
+
+  /** A hand-set cell kept from the previous draft: the search never moves or removes it. */
+  isFixed(a: Assignment): boolean {
+    return this.fixedSet.has(`${a.date}/${a.staffId}/${a.shift}`);
   }
 
   isOvertimeDay(date: IsoDate): boolean {
