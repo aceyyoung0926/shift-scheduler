@@ -193,5 +193,7 @@ export interface Violation {
   date: IsoDate;
   staffId: string;
   shift?: ShiftCode;
+  /** The role a day-level finding is about (roleOverCap); person-level findings take the person's role. */
+  role?: Role;
   message: string;
 }

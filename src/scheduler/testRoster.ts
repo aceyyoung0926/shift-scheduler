@@ -132,7 +132,7 @@ export function testRoster(input: SchedulerInput, assignments: Assignment[], sav
   function violationFinding(v: Violation): Finding {
     const message = v.message.replace(/^\d{4}-\d{2}-\d{2} /, '').replace(new RegExp(`^${escapeRe(nameOf(v.staffId))}：`), '');
     const base = { level: 'violation' as const, rule: v.rule, ruleName: RULE_NAME[v.rule], date: v.date, shift: v.shift, message };
-    if (!v.staffId) return { ...base, fix: FIX[v.rule] ?? '', at: { date: v.date, shift: v.shift ?? 'early' } };
+    if (!v.staffId) return { ...base, role: v.role, fix: FIX[v.rule] ?? '', at: { date: v.date, shift: v.shift ?? 'early' } };
     const role = roleOf(v.staffId);
     const person = { staffId: v.staffId, name: nameOf(v.staffId), role };
     if (v.rule === 'periodDaysUnder') {
@@ -267,14 +267,17 @@ export function testRoster(input: SchedulerInput, assignments: Assignment[], sav
   }
 
   // 早晚班平衡: people who may work both and whose early / late days differ by 2 or more (one swap evens them).
-  const uneven = shiftCounts(state).filter((b) => Math.abs(b.early - b.late) >= 2);
-  if (uneven.length) {
+  // One line per role, so 藥師排班 / 助理排班 each see their own.
+  for (const role of ROLES) {
+    const uneven = shiftCounts(state).filter((b) => roleOf(b.staffId) === role && Math.abs(b.early - b.late) >= 2);
+    if (!uneven.length) continue;
     reminders.push({
       level: 'reminder',
       rule: 'shiftBalance',
       ruleName: '早晚班平衡',
       date: state.dates[0],
-      message: `早晚班相差 2 天以上：${uneven.map((b) => `${nameOf(b.staffId)} 早 ${b.early}／晚 ${b.late}`).join('、')}`,
+      role,
+      message: `${ROLE_NAME[role]}早晚班相差 2 天以上：${uneven.map((b) => `${nameOf(b.staffId)} 早 ${b.early}／晚 ${b.late}`).join('、')}`,
       fix: '把多的那一班的一天改成另一班（同一天換班別）。',
       at: { date: state.dates[0], shift: 'early', staffId: uneven[0].staffId },
     });
@@ -309,3 +312,19 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Nothing to fix and nothing to look at. */
 export const allPass = (t: RosterTest): boolean => !t.violations.length && !t.gaps.length && !t.reminders.length;
+
+/** 藥師 / 助理 / 共同 (both roles together: the total-people caps of a shift). */
+export type FindingGroup = Role | 'common';
+
+/** Which block of the 測試排班 result a finding belongs to (owner 2026-12-21: 藥師 and 助理 apart). */
+export const findingGroup = (f: Pick<Finding, 'role'>): FindingGroup => f.role ?? 'common';
+
+/** The test result split into 藥師 / 助理 / 共同, each with the same three lists. */
+export function splitByGroup(t: RosterTest): Record<FindingGroup, RosterTest> {
+  const pick = (g: FindingGroup): RosterTest => ({
+    violations: t.violations.filter((f) => findingGroup(f) === g),
+    gaps: t.gaps.filter((f) => findingGroup(f) === g),
+    reminders: t.reminders.filter((f) => findingGroup(f) === g),
+  });
+  return { pharmacist: pick('pharmacist'), assistant: pick('assistant'), common: pick('common') };
+}

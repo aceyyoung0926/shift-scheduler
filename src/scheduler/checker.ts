@@ -106,6 +106,7 @@ function roleOverCap(state: RosterState, sorted: Assignment[]): Violation[] {
       date,
       staffId: '',
       shift,
+      role,
       message: `${date} ${day}${shift === 'late' ? '晚班' : '早班'}${ROLE_NAME[role]}只排 ${cap} 人（現在 ${n} 人）`,
     });
   }

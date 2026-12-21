@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays } from '../../src/domain/dates';
 import { checkRoster } from '../../src/scheduler/checker';
 import { schedule } from '../../src/scheduler/schedule';
-import { allPass, testRoster } from '../../src/scheduler/testRoster';
+import { allPass, splitByGroup, testRoster } from '../../src/scheduler/testRoster';
 import type { Assignment } from '../../src/scheduler/types';
 import { input, leave, MONDAY, person, requirementsOf } from './fixtures';
 
@@ -127,5 +127,31 @@ describe('testRoster (測試排班)', () => {
     const inp = input({ days: 14, rules: { maxDaysPerWeek: 6, maxConsecutiveDays: 6, targetDaysPerWeek: 5, periodDays: 10, minDaysPerWeek: 4 } });
     const res = schedule(inp, { timeLimitMs: 300 });
     expect(testRoster(inp, res.assignments).violations.filter((v) => v.rule !== 'periodDaysUnder')).toEqual([]);
+  });
+});
+
+describe('testRoster split into 藥師 / 助理 / 共同', () => {
+  it('every finding lands in its role, total-people caps in 共同', () => {
+    const staff = [person('p1', 'pharmacist'), person('a1', 'assistant'), person('a2', 'assistant')];
+    const inp = input({
+      days: 7,
+      staff,
+      requirements: requirementsOf([1, 1], [1, 1]),
+      rules: { maxDaysPerWeek: 6, maxConsecutiveDays: 6, targetDaysPerWeek: 5, lateShiftCap: 2 },
+      leaves: [leave('a1', addDays(MONDAY, 0))],
+    });
+    // p1 early every day (7 in a row: streak + week limit), a1 on leave Monday, a2 + a1 + p1 on Tuesday late (3 > cap 2).
+    const roster: Assignment[] = [];
+    for (let d = 0; d < 7; d++) roster.push(on('p1', d, d === 1 ? 'late' : 'early'));
+    roster.push(on('a1', 0, 'early'), on('a1', 1, 'late'), on('a2', 1, 'late'));
+    const groups = splitByGroup(testRoster(inp, roster));
+    const all = (t: ReturnType<typeof testRoster>) => [...t.violations, ...t.gaps, ...t.reminders];
+    expect(all(groups.pharmacist).every((f) => f.role === 'pharmacist')).toBe(true);
+    expect(all(groups.assistant).every((f) => f.role === 'assistant')).toBe(true);
+    expect(rules(groups.pharmacist.violations)).toContain('tooManyConsecutiveDays');
+    expect(rules(groups.assistant.violations)).toContain('onLeave');
+    expect(rules(groups.common.violations)).toEqual(['lateOverCap']);
+    expect(groups.assistant.gaps.length).toBeGreaterThan(0);
+    expect(groups.pharmacist.gaps.length).toBeGreaterThan(0);
   });
 });
