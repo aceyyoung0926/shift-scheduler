@@ -105,8 +105,9 @@ export function leaveTools(s: { picked: number; toCancel: number; busy: boolean 
   const label = (text: string) => (s.busy ? '處理中…' : text);
   return [
     { attr: 'data-clear', label: '清除' },
-    ...(s.picked ? [{ attr: 'data-submit', label: label('登記'), disabled: s.busy }] : []),
-    ...(s.toCancel ? [{ attr: 'data-cancel-many', label: label('取消休假'), danger: true, disabled: s.busy }] : []),
+    ...(s.picked ? [{ attr: 'data-submit', label: label('登記'), disabled: s.busy, primary: true }] : []),
+    // Only cancelling: 取消休假 is what the page is for right now.
+    ...(s.toCancel ? [{ attr: 'data-cancel-many', label: label('取消休假'), danger: true, disabled: s.busy, primary: !s.picked }] : []),
   ];
 }
 

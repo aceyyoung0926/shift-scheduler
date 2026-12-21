@@ -27,11 +27,13 @@ describe('collapseHeaderTools', () => {
 
   it('keeps every action in the same order with its attributes, and leaves no stray button in the bar', () => {
     const out = collapseHeaderTools(header(rosterToolsHtml(true, preLeaveToolHtml(true) + scheduleActionsHtml(sched))));
-    expect(items(out)).toEqual(['預排休', '重新自動排班', '補排年假', '發佈', '列印 A4', '列印 A3', '下載圖片']);
+    // 重新自動排班 is the page's main action: in the bar, not in the menu
+    expect(items(out)).toEqual(['預排休', '補排年假', '發佈', '列印 A4', '列印 A3', '下載圖片']);
     for (const a of ['data-open-pre-leave', 'data-auto', 'data-fill-annual', 'data-publish', 'data-print="A4"', 'data-print="A3"', 'data-png']) expect(out).toContain(a);
     expect(out).not.toContain('roster-tools');
     const bar = out.replace(/<div class="tools-menu[\s\S]*?<\/div><\/div>/, '');
-    expect(bar).not.toContain('tool-act');
+    expect(bar.match(/tool-act/g)).toHaveLength(1);
+    expect(bar).toMatch(/class="head-primary tool tool-act" data-auto data-primary[^>]*>重新自動排班</);
     expect(bar).toContain('data-back'); // navigation stays
   });
 
@@ -43,10 +45,12 @@ describe('collapseHeaderTools', () => {
   it('keeps disabled state, danger and live labels inside the menu', () => {
     const tools = adminLeaveTools({ readOnly: false, hasPreLeave: true, pending: 5, picked: 3, cancelPicked: 0, proxyDays: 0, busy: false });
     const out = collapseHeaderTools(header(pageToolsHtml('休假管理', tools)));
-    expect(items(out)).toEqual(tools.map((t) => t.label));
-    expect(items(out).some((l) => /核准 3/.test(l))).toBe(true);
+    // 核准 3 is the main action (bar); the rest stay in the menu
+    expect(items(out)).toEqual(tools.filter((t) => !t.primary).map((t) => t.label));
+    expect(out).toMatch(/class="head-primary tool tool-act" data-approve data-primary>核准 3</);
     const busy = collapseHeaderTools(header(scheduleActionsHtml({ ...sched, busy: true, confirming: 'auto' }).replace(/^/, '<div class="roster-tools" role="group" aria-label="x">') + '</div>'));
-    expect(busy).toMatch(/class="menu-item tool tool-act danger" data-auto[^>]*>確定重排？/);
+    // the second tap keeps its red confirm label and the busy lock outside the menu too
+    expect(busy).toMatch(/class="head-primary tool tool-act danger" data-auto data-primary[^>]*disabled>確定重排？/);
     expect(busy).toMatch(/data-publish[^>]*disabled/);
   });
 
@@ -86,5 +90,51 @@ describe('collapseHeaderTools', () => {
     expect(collapseHeaderTools(plain)).toBe(plain);
     setMorphProvider(() => null);
     setUserName('');
+  });
+
+  describe('main action next to the name', () => {
+    const nav = '<div class="menu-group menu-nav"><button data-nav="pre-leave">預排休</button></div>';
+
+    it('sits immediately left of the name badge, outside the menu, exactly once', () => {
+      setUserName('秉中');
+      const out = collapseHeaderTools(header(pageToolsHtml('休假登記', [{ attr: 'data-clear', label: '清除' }, { attr: 'data-submit', label: '登記', primary: true }]) + userBadge()), false, nav);
+      expect(out.match(/data-submit/g)).toHaveLength(1);
+      expect(out).toMatch(/<button type="button" class="head-primary tool tool-act" data-submit data-primary>登記<\/button><span class="who">秉中<\/span>/);
+      expect(items(out)).toEqual(['清除']);
+      setUserName('');
+    });
+
+    it('stays left of the name when 變身 moves into the menu (主管), and right of the title', () => {
+      setUserName('秉中');
+      setMorphProvider(() => morphLabel(true, false));
+      const out = collapseHeaderTools(header(rosterToolsHtml(true, scheduleActionsHtml({ ...sched, hasRoster: false })) + userBadge()), false, nav);
+      expect(items(out)).toEqual(['補排年假', '發佈', '列印 A4', '列印 A3', '下載圖片', '變身']);
+      const bar = out.replace(/<div class="tools-menu[\s\S]*?<\/div><\/div>/, '');
+      expect(bar.indexOf('data-auto')).toBeGreaterThan(bar.indexOf('class="title"'));
+      expect(bar).toMatch(/>自動排班<\/button><span class="who">秉中/);
+      setMorphProvider(() => null);
+      setUserName('');
+    });
+
+    it('only the first marked button moves; a later one stays in the menu', () => {
+      const out = collapseHeaderTools(header(pageToolsHtml('x', [{ attr: 'data-a', label: 'A', primary: true }, { attr: 'data-b', label: 'B', primary: true }]) + '<span class="who">x</span>'), false, nav);
+      expect(items(out)).toEqual(['B']);
+      expect(out.match(/head-primary/g)).toHaveLength(1);
+    });
+
+    it('works without a name badge or menu (signed out): goes to the end of the bar', () => {
+      const out = collapseHeaderTools(header(pageToolsHtml('匯入', [{ attr: 'data-confirm', label: '確認匯入', primary: true }])));
+      expect(out).not.toContain('tools-menu');
+      expect(out).toMatch(/data-confirm data-primary>確認匯入<\/button><\/header>$/);
+      expect(collapseHeaderTools(out)).toBe(out);
+    });
+
+    it('no primary button for non-主管 on the 排班 page (店長 / 同事 get no 自動排班)', () => {
+      const out = collapseHeaderTools(header(rosterToolsHtml(true, scheduleActionsHtml({ ...sched, canSchedule: false })) + '<span class="who">x</span>'), false, nav);
+      expect(out).not.toContain('head-primary');
+      expect(out).not.toContain('data-auto');
+      const published = collapseHeaderTools(header(rosterToolsHtml(true, scheduleActionsHtml({ ...sched, published: true })) + '<span class="who">x</span>'), false, nav);
+      expect(published).not.toContain('head-primary');
+    });
   });
 });

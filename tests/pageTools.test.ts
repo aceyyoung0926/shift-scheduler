@@ -73,7 +73,7 @@ describe('出勤異常 / 請假單 batch print', () => {
 
 describe('主管不在 title bar', () => {
   it('新增 on the list, 儲存 / 取消 while the form is open', () => {
-    expect(labels(ownerAwayTools(false, false))).toEqual(['新增主管不在']);
+    expect(labels(ownerAwayTools(false, false))).toEqual(['新增']);
     const t = ownerAwayTools(true, true);
     expect(labels(t)).toEqual(['儲存中…', '取消']);
     expect(t[0].disabled).toBe(true);
@@ -98,5 +98,39 @@ describe('休假登記 title bar', () => {
     expect(labels(leaveTools({ picked: 2, toCancel: 0, busy: false }))).toEqual(['清除', '登記']);
     expect(labels(leaveTools({ picked: 0, toCancel: 1, busy: false }))).toEqual(['清除', '取消休假']);
     expect(labels(leaveTools({ picked: 1, toCancel: 1, busy: true }))).toEqual(['清除', '處理中…', '處理中…']);
+  });
+});
+
+describe('main action (shown left of the name)', () => {
+  const primaryOf = (b: { label: string; primary?: boolean }[]) => b.filter((x) => x.primary).map((x) => x.label);
+  const base = { readOnly: false, hasPreLeave: true, pending: 2, picked: 1, cancelPicked: 0, proxyDays: 0, busy: false };
+
+  it('休假管理: 核准, or 代登記 while registering for someone; nothing when read only', () => {
+    expect(primaryOf(adminLeaveTools(base))).toEqual(['核准 1']);
+    expect(primaryOf(adminLeaveTools({ ...base, proxyDays: 2 }))).toEqual(['代登記 2 天']);
+    expect(primaryOf(adminLeaveTools({ ...base, pending: 0 }))).toEqual([]);
+    expect(primaryOf(adminLeaveTools({ ...base, readOnly: true }))).toEqual([]);
+  });
+
+  it('休假登記: 登記, or 取消休假 when only cancelling', () => {
+    expect(primaryOf(leaveTools({ picked: 2, toCancel: 0, busy: false }))).toEqual(['登記']);
+    expect(primaryOf(leaveTools({ picked: 2, toCancel: 1, busy: false }))).toEqual(['登記']);
+    expect(primaryOf(leaveTools({ picked: 0, toCancel: 1, busy: false }))).toEqual(['取消休假']);
+  });
+
+  it('主管不在 / 顏色與格線設定: 新增 or 儲存', () => {
+    expect(primaryOf(ownerAwayTools(false, false))).toEqual(['新增']);
+    expect(primaryOf(ownerAwayTools(true, false))).toEqual(['儲存']);
+    expect(primaryOf(appearanceTools({ busy: false, dirty: true, confirmReset: false }))).toEqual(['儲存']);
+  });
+
+  it('年度統計 CSV and 批次列印 are not main actions', () => {
+    expect(csvTool('work', { owner: true }, true)?.primary).toBeFalsy();
+    expect(batchTool(3)?.primary).toBeFalsy();
+  });
+
+  it('pageToolsHtml marks it with data-primary', () => {
+    expect(pageToolsHtml('x', [{ attr: 'data-a', label: 'A', primary: true }, { attr: 'data-b', label: 'B' }])).toContain('data-a data-primary>A<');
+    expect(pageToolsHtml('x', [{ attr: 'data-b', label: 'B' }])).not.toContain('data-primary');
   });
 });

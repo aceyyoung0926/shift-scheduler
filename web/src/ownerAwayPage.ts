@@ -29,8 +29,8 @@ const blank = (today: string): Form => ({ id: '', date: today, whole: true, from
 /** 主管不在 title bar: 新增 while the list shows, 儲存 / 取消 while the form is open. */
 export function ownerAwayTools(formOpen: boolean, busy: boolean): ToolButton[] {
   return formOpen
-    ? [{ attr: 'data-save', label: busy ? '儲存中…' : '儲存', disabled: busy }, { attr: 'data-cancel', label: '取消' }]
-    : [{ attr: 'data-add', label: '新增主管不在' }];
+    ? [{ attr: 'data-save', label: busy ? '儲存中…' : '儲存', disabled: busy, primary: true }, { attr: 'data-cancel', label: '取消' }]
+    : [{ attr: 'data-add', label: '新增', title: '新增主管不在', primary: true }];
 }
 
 /**

@@ -5,6 +5,9 @@
 // working). Every title bar is passed through `collapseHeaderTools`, which moves those buttons into a dropdown panel
 // behind the menu button. The panel is closed by default; a click on an action, a click outside or Esc closes it.
 //
+// Exception: the page's main action (a button marked `data-primary`, see `ToolButton.primary`) is not put in the
+// menu; it stays in the bar, immediately left of the signed-in name, so it is one tap away.
+//
 // The transform is a pure string function (unit tested under Node); `installToolsMenu` is the thin DOM glue.
 
 const GROUP_RE = /<div class="roster-tools"[^>]*>([\s\S]*?)<\/div>/g;
@@ -13,38 +16,66 @@ const MORPH_RE = /<button\b[^>]*\bdata-morph\b[\s\S]*?<\/button>/;
 const labelOf = (group: string): string => /aria-label="([^"]*)"/.exec(group)?.[1] ?? '';
 
 /** Buttons that start a new sub-group (列印 / 下載, 排班操作) when something precedes them in the same group. */
-const SUB_GROUP_START = /\bdata-(print|auto)\b/;
+const SUB_GROUP_START = /\bdata-(print|auto|fill-annual|publish)\b/;
+/** 自動排班 / 補排年假 / 發佈 are one sub-group (自動排班 may have moved out of the menu as the main action). */
+const subGroupOf = (button: string): string => {
+  const k = SUB_GROUP_START.exec(button)?.[1] ?? '';
+  return k && k !== 'print' ? 'schedule' : k;
+};
+
+/** Marks the page's main action (`ToolButton.primary`, 自動排班). */
+const PRIMARY_RE = /<button\b[^>]*\bdata-primary\b/;
+
+/** The main action as a bar button, placed immediately left of the name badge (or at the end of the bar). */
+function placePrimary(headerHtml: string, button: string): string {
+  const el = button.replace(/\bclass="/, 'class="head-primary ');
+  for (const anchor of ['<span class="who"', '<span class="nav-space"']) {
+    const at = headerHtml.indexOf(anchor);
+    if (at >= 0) return headerHtml.slice(0, at) + el + headerHtml.slice(at);
+  }
+  return headerHtml.replace(/<\/header>\s*$/, `${el}</header>`);
+}
 
 const asItem = (button: string): string => button.replace(/^<button\b/, '<button role="menuitem"').replace(/\bclass="/, 'class="menu-item ');
 
 /**
  * `headerHtml` (one `<header>…</header>`) with its action buttons (every `.roster-tools` group, then 變身 / 還原)
- * moved into the menu. A header with no actions, or one that already has a menu, comes back unchanged
+ * moved into the menu, except the first `data-primary` button, which moves next to the name. A header with no actions, or one that already has a menu, comes back unchanged
  * (no menu button on a page without actions).
  */
 export function collapseHeaderTools(headerHtml: string, open = false, nav = ''): string {
   if (headerHtml.includes('tools-menu')) return headerHtml;
   const groups: { label: string; items: string[] }[] = [];
+  let primary = '';
   let rest = headerHtml.replace(GROUP_RE, (whole, inner: string) => {
-    const items = inner.match(BUTTON_RE) ?? [];
+    let items: string[] = inner.match(BUTTON_RE) ?? [];
+    // The page's main action stays in the bar (left of the name) instead of the menu: exactly once.
+    if (!primary) {
+      const at = items.findIndex((b) => PRIMARY_RE.test(b));
+      if (at >= 0) {
+        primary = items[at];
+        items = items.filter((_, i) => i !== at);
+      }
+    }
     // 預排休 is a 前往 entry of the menu's first section: not listed twice.
     const kept = nav.includes('data-nav="pre-leave"') ? items.filter((b) => !/\bdata-open-pre-leave\b/.test(b)) : items;
     if (kept.length) groups.push({ label: labelOf(whole), items: kept });
     return '';
   });
+  if (primary) rest = placePrimary(rest, primary);
   const morph = MORPH_RE.exec(rest)?.[0];
   if (morph) {
     rest = rest.replace(morph, '');
     groups.push({ label: '身分', items: [morph] });
   }
-  if (!groups.length && !nav) return headerHtml;
+  if (!groups.length && !nav) return primary ? rest : headerHtml;
 
   const body = groups
     .map((g) => {
       const parts: string[] = [];
       let kind = '';
       g.items.forEach((b, i) => {
-        const k = SUB_GROUP_START.exec(b)?.[1] ?? '';
+        const k = subGroupOf(b);
         if (i > 0 && k && k !== kind) parts.push('<hr class="menu-sep" role="separator">');
         if (k) kind = k;
         parts.push(asItem(b));

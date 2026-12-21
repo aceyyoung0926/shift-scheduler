@@ -310,7 +310,7 @@ export function showLeaveFormPage(
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>請假單</h1><small>班表發佈後的請假</small></div>
-        ${pageToolsHtml('請假單', [fixing && { attr: 'data-fix-cancel', label: '不改了' }, { attr: 'data-submit', label: fixing ? '重送' : '送出', disabled: busy }])}
+        ${pageToolsHtml('請假單', [fixing && { attr: 'data-fix-cancel', label: '不改了' }, { attr: 'data-submit', label: fixing ? '重送' : '送出', disabled: busy, primary: true }])}
         ${userBadge()}</header>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       <section class="panel"><h2>${fixing ? '修改後重送' : '新的請假單'}</h2>
@@ -565,7 +565,7 @@ export function showAdminLeaveFormPage(
         ${pageToolsHtml('代填與批次列印', [
           !proxy && { attr: 'data-proxy', label: '代填請假單' },
           proxy && { attr: 'data-proxy-cancel', label: '取消' },
-          !!proxy?.staffId && { attr: 'data-submit', label: '代填送出', disabled: busy },
+          !!proxy?.staffId && { attr: 'data-submit', label: '代填送出', disabled: busy, primary: true },
           isOwner && batchTool(approvedInMonth(v).length),
         ])}
         ${userBadge()}</header>

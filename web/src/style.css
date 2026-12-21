@@ -38,7 +38,8 @@ body { margin: 0; }
 header {
   position: sticky;
   top: 0;
-  z-index: 1;
+  /* above the roster's sticky name column (.grid .name, z 1) and the pick bar (2); below banners / pill / menu */
+  z-index: 3;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -493,6 +494,28 @@ header:has(.menu-panel:not([hidden])) { z-index: 60; }
 header.min-bar { justify-content: flex-start; }
 header.min-bar .title { text-align: left; }
 @media print { .tools-menu { display: none !important; } }
+/* the page's main action, kept out of the menu and placed left of the name (toolsMenu.ts placePrimary) */
+.head-primary { flex: none; min-height: 40px; max-width: 9em; padding: 0 12px; border: 0; border-radius: 10px; background: #fff; color: #155e46; font-size: 0.9rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 1px 3px rgb(0 0 0 / 0.25); }
+.head-primary.danger { background: #c0392b; color: #fff; }
+.head-primary:disabled { opacity: 0.55; cursor: default; box-shadow: none; }
+@media (prefers-color-scheme: dark) { .head-primary:not(.danger) { background: #dfe7e3; color: #10402f; } }
+header .title { min-width: 0; }
+@media (max-width: 480px) {
+  header:has(.head-primary) { gap: 4px; padding-left: 6px; padding-right: 6px; }
+  header:has(.head-primary) .nav { width: 36px; height: 36px; flex: none; }
+  header:has(.head-primary) .title h1 { font-size: 1rem; }
+  header:has(.head-primary) .title small { font-size: 0.7rem; }
+  .head-primary { min-height: 36px; max-width: 8.5em; padding: 0 8px; font-size: 0.85rem; }
+  /* Period pages (◀ ▶) and 預排休 (早班 / 晚班 / 全部) have too many buttons for one row: buttons and the name on the first row,
+     the title on its own full-width row below, instead of a title squeezed into a narrow column. */
+  header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)) { flex-wrap: wrap; row-gap: 2px; gap: 4px; padding-left: 6px; padding-right: 6px; }
+  header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)) .nav { width: 36px; height: 36px; flex: none; }
+  header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)) > :is(.pl-modes, .head-primary, .who) { margin-left: auto; }
+  header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)) > :is(.pl-modes, .head-primary) ~ :is(.head-primary, .who) { margin-left: 0; }
+  header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)) .title { order: 1; flex: 1 0 100%; }
+  header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)) .title h1 { font-size: 1.05rem; }
+}
+@media print { .head-primary { display: none !important; } }
 
 /* ---- print (T13): only the roster picture is printed ---- */
 #print-root { display: none; }

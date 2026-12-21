@@ -327,3 +327,8 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 
 
 - 2026-12-15: When a control must stay reachable in a mode (acting as someone), put it in the always-present fixed bar (`#acting-bar`), not only in title-bar/menu markup that some pages lack. Never point to a button location in text.
+
+## 2026-12-21 — page's main action left of the name (outside the ☰ menu)
+- Owner: put 「排班」 next to the name and do the same for every page. Pages mark one `ToolButton` `primary: true` (or `data-primary` in `scheduleActionsHtml`); `collapseHeaderTools` moves the FIRST marked button out of its group into the bar right before `<span class="who">` (fallback: `.nav-space`, then end of header). Everything else still goes to the menu. Role gating is whatever the page already renders: nothing new appears (店長 / 同事 never get 自動排班; read-only 休假管理 gets nothing).
+- Mapping: 排班 (主管, unpublished) 自動排班 / 重新自動排班; 休假登記 登記 (取消休假 when only cancelling); 請假單 / 出勤異常申請 送出 / 重送; 休假管理 核准 N (代登記 N 天 while registering for someone); 請假單審核 / 出勤異常審核 代填送出 / 儲存修改 while the editor is open; 主管不在 新增 / 儲存; 顏色與格線設定 儲存; 預存時數 送出調整; 匯入班表 確認匯入. None: 首頁, 預排休, 統計, 年度統計 (CSV is secondary), 手機核准 (per-row approve), 變身 picker.
+- Phone: `header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes))` wraps into two rows at ≤480px (title gets its own row, order 1). The home grid header (no ✕) is untouched.

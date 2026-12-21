@@ -55,7 +55,7 @@ const ratio = (a: string, b: string) => contrastRatio(a, b).toFixed(1);
 /** 儲存 / 還原預設 / 取消更動, the page's three actions in the title bar. */
 export function appearanceTools(s: { busy: boolean; dirty: boolean; confirmReset: boolean }): ToolButton[] {
   return [
-    { attr: 'data-save', label: s.busy ? '儲存中…' : s.dirty ? '儲存' : '沒有更動', disabled: s.busy || !s.dirty },
+    { attr: 'data-save', label: s.busy ? '儲存中…' : s.dirty ? '儲存' : '沒有更動', disabled: s.busy || !s.dirty, primary: true },
     { attr: 'data-reset-all', label: s.confirmReset ? '再按一次：全部還原預設' : '還原預設', danger: s.confirmReset, disabled: s.busy },
     { attr: 'data-undo', label: '取消更動', disabled: s.busy || !s.dirty },
   ];
