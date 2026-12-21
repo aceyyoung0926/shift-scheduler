@@ -48,6 +48,19 @@ export interface Period {
 export type RosterSource = 'auto' | 'manual' | 'import' | 'makeup';
 
 /** A regular roster slot (anything but 補班). */
+/**
+ * One person-week whose regular days differ from the week's target, with the reason the last 自動排班 gave
+ * (RosterNotes tab; owner 2026-12-21). `weekStart` = the Monday.
+ */
+export interface RosterWeekNote {
+  periodId: string;
+  staffId: string;
+  weekStart: IsoDate;
+  days: number;
+  target: number;
+  reason: string;
+}
+
 export const isRegular = (e: { source: RosterSource }): boolean => e.source !== 'makeup';
 
 export interface RosterEntry {

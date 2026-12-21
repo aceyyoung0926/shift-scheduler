@@ -108,7 +108,7 @@ describe('overtime day (加班日)', () => {
     expect(checkRoster(input({ days: 3, staff, history: workedBefore('p1', 5) }), res.assignments)).toEqual([]);
   });
 
-  it('does not count toward the 5-day week target, but does toward the 6-day limit', () => {
+  it('lowers the week target by one per overtime day (5 − 2 = 3 regular days) and sign-ups come on top', () => {
     // Saturday and Sunday are overtime days; p1 signed up for both.
     const res = schedule(
       input({
@@ -121,8 +121,9 @@ describe('overtime day (加班日)', () => {
       }),
     );
     const p1 = res.assignments.filter((a) => a.staffId === 'p1');
-    // Target 4 regular days (6-day limit less 2 overtime days) + 2 overtime days.
-    expect(p1).toHaveLength(6);
+    // Owner 2026-12-21: a week with 2 overtime days (國定假日) has 5 − 2 = 3 regular days, + 2 overtime days = 5.
+    expect(p1).toHaveLength(5);
+    expect(p1.filter((a) => a.date < day(5))).toHaveLength(3);
     expect(res.flags.filter((f) => f.kind === 'weekDays' && f.staffId === 'p1')).toEqual([]);
     // Nobody else is put on the overtime days.
     expect(on(res.assignments, day(5)).concat(on(res.assignments, day(6))).map((a) => a.staffId)).toEqual(['p1', 'p1']);

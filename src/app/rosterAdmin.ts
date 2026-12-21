@@ -1,5 +1,6 @@
 import { addDays, isIsoDate } from '../domain/dates';
-import { isRegular, isRostered, type IsoDate, type Period, type PeriodStatus, type Role, type RosterEntry, type ShiftCode, type Staff } from '../domain/types';
+import { currentWeekNotes, explainWeekDeviations, type WeekNote } from '../scheduler/weekNotes';
+import { isRegular, isRostered, type IsoDate, type Period, type PeriodStatus, type Role, type RosterEntry, type RosterWeekNote, type ShiftCode, type Staff } from '../domain/types';
 import type { ImproveOptions } from '../scheduler/improve';
 import { reviewRoster } from '../scheduler/review';
 import { checkRoster, newViolations, violationKey } from '../scheduler/checker';
@@ -59,6 +60,13 @@ export interface DraftView {
    * headcounts on its own staged (not yet saved) changes without asking the server.
    */
   checkInput: SchedulerInput;
+  /**
+   * 每人每週天數偏離目標的說明 (主管／店長 only, like the whole draft): one line per person-week off its target, the
+   * reason the last 自動排班 stored (RosterNotes tab), or 「手動調整」 for a deviation a hand change made later.
+   */
+  weekNotes: (WeekNote & { name: string })[];
+  /** The RosterNotes rows as stored (the page recomputes `weekNotes` from them on staged changes). */
+  savedWeekNotes: RosterWeekNote[];
   /** 自動排班 only: 年假 that could not be placed in full, or manual 年假 over the person's remaining days. */
 }
 
@@ -170,12 +178,16 @@ const hiddenRoster = (deps: Deps, p: Period): RosterEntry[] => {
   return periodRows(deps, p).filter((e) => out.has(e.staffId));
 };
 
+/** A regular cell the 主管／店長 set by hand (換人 / 排上 / drag-and-drop): a re-run of 自動排班 keeps it. */
+const isManual = (e: RosterEntry): boolean => isRegular(e) && e.source === 'manual';
+
 /** The slots the rules apply to: 補班 days are extra and never checked or counted. */
 const regularRoster = (deps: Deps, p: Period): RosterEntry[] => periodRoster(deps, p).filter(isRegular);
 
 function draftOf(deps: Deps, viewer: Viewer, t: Target): DraftView {
   const input = buildSchedulerInput(deps, t.period);
   const review = reviewRoster(input, regularRoster(deps, t.period));
+  const saved = deps.repo.listRosterNotes(t.period.id);
   const periods = windowsAround(deps, loadRules(deps.repo)).map((w) => ({ id: w.periodId, startDate: w.startDate, endDate: w.endDate }));
   return {
     period: t.period,
@@ -187,6 +199,8 @@ function draftOf(deps: Deps, viewer: Viewer, t: Target): DraftView {
     pendingLeaves: input.leaves.filter((l) => l.status === 'pending').length,
     staff: input.staff.map((s) => ({ id: s.id, name: s.name, role: s.role, allowedShifts: s.allowedShifts, timeBank: !!s.timeBank })),
     checkInput: { ...input, staff: input.staff.map((s) => ({ ...s, email: '' })) },
+    weekNotes: currentWeekNotes(input, regularRoster(deps, t.period), saved),
+    savedWeekNotes: saved,
   };
 }
 
@@ -197,7 +211,8 @@ export function getDraft(deps: Deps, viewer: Viewer, periodId?: string): DraftVi
 
 /**
  * Runs the scheduler and saves the result as the period's draft, replacing
- * any earlier draft (manual edits included). Refused once published. Each run
+ * the system's own cells of any earlier draft; hand-set cells (來源 = 手動) and 補班 are kept as they are
+ * (owner 2026-12-21). Refused once published. Each run
  * uses a fresh seed, so running again can give a different roster.
  */
 export function autoSchedule(deps: Deps, viewer: Viewer, periodId?: string, options: Partial<ImproveOptions> = {}): DraftView {
@@ -213,19 +228,34 @@ export function autoSchedule(deps: Deps, viewer: Viewer, periodId?: string, opti
   for (const e of periodRoster(deps, t.period).filter((x) => !isRegular(x))) {
     for (const shift of ['early', 'late'] as const) input.unavailability.push({ periodId: t.period.id, staffId: e.staffId, date: e.date, shift });
   }
+  // Hand-set cells (來源 = 手動: 換人 / 排上 / drag-and-drop) stay; only the system's own cells are planned again.
+  const fixed = periodRoster(deps, t.period).filter(isManual).map((e) => ({ date: e.date, shift: e.shift, staffId: e.staffId }));
+  input.fixed = fixed;
   const result = schedule(input, { timeLimitMs: AUTO_TIME_LIMIT_MS, ...options });
+  const notes = explainWeekDeviations(input, result.assignments);
 
   deps.repo.runExclusive(() => {
     const fresh = deps.repo.listPeriods().find((p) => p.id === t.period.id);
     if (fresh?.status === 'published') throw new AppError('ALREADY', '這一期剛剛已發佈');
     if (!fresh) deps.repo.savePeriod(t.period);
-    // 補班 days are the 店長's own additions for 預存時數: a re-run keeps them.
-    const makeup = periodRoster(deps, t.period).filter((e) => !isRegular(e));
+    // 補班 days are the 店長's own additions for 預存時數, and hand-set cells are the 主管／店長's choices: a re-run
+    // keeps both as they are (with their 修改時間 / 原人員); only the rest is written as 自動.
+    const current = periodRoster(deps, t.period);
+    const makeup = current.filter((e) => !isRegular(e));
+    const manual = current.filter(isManual);
+    const kept = new Set(manual.map((e) => `${e.date}/${e.shift}/${e.staffId}`));
     deps.repo.replacePeriodRoster(t.period.id, [
       ...hiddenRoster(deps, t.period),
-      ...result.assignments.map((a) => ({ periodId: t.period.id, ...a, source: 'auto' as const })),
+      ...result.assignments
+        .filter((a) => !kept.has(`${a.date}/${a.shift}/${a.staffId}`))
+        .map((a) => ({ periodId: t.period.id, ...a, source: 'auto' as const })),
+      ...manual,
       ...makeup,
     ]);
+    deps.repo.replaceRosterNotes(
+      t.period.id,
+      notes.map((n) => ({ periodId: t.period.id, staffId: n.staffId, weekStart: n.weekStart, days: n.days, target: n.target, reason: n.reason })),
+    );
     const missing = result.gaps.reduce((n, g) => n + g.missing, 0);
     deps.repo.appendAudits([
       {
@@ -233,7 +263,7 @@ export function autoSchedule(deps: Deps, viewer: Viewer, periodId?: string, opti
         actor: viewer.email,
         action: '自動排班',
         target: t.period.id,
-        detail: `${result.assignments.length} 班，缺 ${missing} 人次，seed ${seed}，${Math.round((deps.clock.now() - startedAt) / 100) / 10} 秒`,
+        detail: `${result.assignments.length} 班（保留手動 ${fixed.length} 格），缺 ${missing} 人次，seed ${seed}，${Math.round((deps.clock.now() - startedAt) / 100) / 10} 秒`,
       },
     ]);
   });

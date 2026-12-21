@@ -114,7 +114,9 @@ describe('full-size run: 12 people × 42 days', () => {
 
     expect(checkRoster(inp, res.assignments)).toEqual([]);
     expect(res.gaps).toEqual([]);
-    expect(res.score.lateThenEarly).toBe(0);
+    // Exact weeks outrank 晚接早 (owner 2026-12-21).
+    expect(res.score.weekDeviation).toBe(0);
+    expect(res.score.lateThenEarly).toBeLessThanOrEqual(2);
     for (const role of ['pharmacist', 'assistant'] as const) {
       const counts = TEAM.filter((s) => s.role === role).map(
         (s) => res.assignments.filter((a) => a.staffId === s.id && weekdayIndex(a.date) >= 5).length,

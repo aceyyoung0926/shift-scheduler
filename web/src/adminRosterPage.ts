@@ -1,3 +1,4 @@
+import { weekNoteLine } from '../../src/scheduler/weekNotes';
 import type { AnnualFillPlan, AnnualFillResult } from '../../src/app/annualLeave';
 import type { ChangeOp, ChangesResult, DraftView, EditResult, LiteEditResult, PublishResult } from '../../src/app/rosterAdmin';
 import { weekdayIndex } from '../../src/domain/dates';
@@ -225,6 +226,11 @@ export function showAdminRosterPage(
         ${gridTableHtml(view.grid, { editable: true, selected })}
         <p class="legend">點格子可排上、移除或換人。${canDrag ? '拖曳（手機：長按再拖）上班的格子到同一個人的空白日可以換班；可以連拖好幾個，確認沒問題再按「儲存」才會送出。' : ''}</p>
         ${legendHtml(legendItems(view.grid, { showManual: true }))}
+        <section class="panel week-notes"><h2>每人每週天數偏離目標的說明（${view.weekNotes.length}）</h2>${
+          view.weekNotes.length
+            ? `<ul class="issues soft">${view.weekNotes.map((n) => `<li>${esc(weekNoteLine(n))}</li>`).join('')}</ul>`
+            : '<p class="fine">每個人每週都剛好排到目標天數。</p>'
+        }<p class="fine">目標＝每週 5 天，扣掉特休、年假與國定假日（初一、初二）。自動排班時寫下原因；之後手動調整造成的偏離寫「手動調整」。只有主管、店長看得到；列印與下載圖片也會附上。</p></section>
         <section class="panel"><h2>缺口（${view.gaps.length}）</h2>${gaps}
           <h2>違反規則（${view.violations.length}）</h2>${violations}
           <h2>軟規則標記（${view.flags.length}）</h2>${flags}</section>
@@ -398,7 +404,7 @@ export function showAdminRosterPage(
     }
     const t = target.closest<HTMLElement>('button');
     if (!t) return;
-    const tool = view ? rosterToolClick(t, gridSource(view.grid)) : null;
+    const tool = view ? rosterToolClick(t, gridSource(view.grid, 'all', Date.now, view.weekNotes.map(weekNoteLine))) : null;
     if (tool) {
       // Print: the roster only. Images: the roster and 本期統計 as two files.
       void tool.then((note) => {
@@ -565,7 +571,7 @@ export function showAdminRosterPage(
   });
 
   document.body.classList.add('roster'); // the grid needs the full width
-  setPageCtrlPrint(() => (view && view.grid.shifts.some((x) => x.rows.length) ? gridSource(view.grid) : null)); // Ctrl+P prints the roster
+  setPageCtrlPrint(() => (view && view.grid.shifts.some((x) => x.rows.length) ? gridSource(view.grid, 'all', Date.now, view.weekNotes.map(weekNoteLine)) : null)); // Ctrl+P prints the roster
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';
   reload(true).catch((err) => {
     app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;

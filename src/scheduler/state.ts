@@ -1,6 +1,5 @@
 import { addDays, datesFrom, mondayOf } from '../domain/dates';
 import type { IsoDate, LeaveStatus, LeaveType, Role, ShiftCode, SpecialDay, Staff } from '../domain/types';
-import { isChuer, isChuyi } from '../domain/annualSeason';
 import { needOn, totalCapOn, type SlotNeed } from './days';
 import type { Assignment, HardRule, SchedulerInput } from './types';
 
@@ -10,12 +9,21 @@ export { dayTypeOf } from './days';
 const EFFECTIVE_LEAVE: readonly LeaveStatus[] = ['active', 'approved'];
 
 /**
- * The default holiday days (初一 / 初二) inside the period: 2 normally. The rule deducts them from every
- * person's 每期上班天數 once, whatever else the person has on those days (owner decision 2026-12-14: nobody gets
- * another leave type on 初一 / 初二, so there is no overlap to untangle).
+ * The holiday days inside the period that come off every person's 每期上班天數: the SpecialDays of kind 加班日
+ * (`overtime`; 初一 / 初二 in practice, so 2 normally). Owner decision 2026-12-21: these are the 國定假日 of the
+ * rule; 除夕 (只開早班) and kind 國定假日 (`holiday`, 只排最少人數) are ordinary regular days here. Deducted once,
+ * whatever else the person has on those days (nobody gets another leave type on an overtime day).
  */
 export function chuyiHolidayDays(specials: readonly SpecialDay[], dates: ReadonlySet<IsoDate>): number {
-  return specials.filter((d) => dates.has(d.date) && (isChuyi(d) || isChuer(d))).length;
+  return new Set(specials.filter((d) => dates.has(d.date) && d.kind === 'overtime').map((d) => d.date)).size;
+}
+
+/** Overtime days (加班日) in the Monday–Sunday week containing `date`: each one lowers that week's regular days by one. */
+export function holidaysInWeek(specials: ReadonlyMap<IsoDate, SpecialDay>, date: IsoDate): number {
+  const monday = mondayOf(date);
+  let n = 0;
+  for (let i = 0; i < 7; i++) if (specials.get(addDays(monday, i))?.kind === 'overtime') n++;
+  return n;
 }
 
 /**
@@ -36,6 +44,7 @@ export class RosterState {
   /** staffId -> regular (non-overtime-day) days worked in the period. */
   private readonly regular = new Map<string, number>();
   private readonly targets = new Map<string, number | null>();
+  private readonly fixedSet = new Set<string>(); // date/staffId/shift
 
   constructor(readonly input: SchedulerInput) {
     this.dates = datesFrom(input.startDate, input.days);
@@ -47,6 +56,7 @@ export class RosterState {
     for (const u of input.unavailability) this.unavailable.add(`${u.date}/${u.staffId}/${u.shift}`);
     this.specialByDate = new Map((input.specialDays ?? []).map((d) => [d.date, d]));
     for (const o of input.overtime ?? []) this.signedUp.add(`${o.date}/${o.staffId}/${o.shift}`);
+    for (const f of input.fixed ?? []) this.fixedSet.add(`${f.date}/${f.staffId}/${f.shift}`);
     for (const h of input.history) {
       if (h.date < input.startDate) this.mark(h.staffId, h.date, h.shift);
     }
@@ -91,6 +101,11 @@ export class RosterState {
     return this.signedUp.has(`${date}/${staffId}/early`) || this.signedUp.has(`${date}/${staffId}/late`);
   }
 
+  /** A hand-set cell kept from the previous draft: the search never moves or removes it. */
+  isFixed(a: Assignment): boolean {
+    return this.fixedSet.has(`${a.date}/${a.staffId}/${a.shift}`);
+  }
+
   isOvertimeDay(date: IsoDate): boolean {
     return this.specialByDate.get(date)?.kind === 'overtime';
   }
@@ -132,7 +147,7 @@ export class RosterState {
 
   /**
    * The person's 每期上班天數 target: the rule less ALL their leave days of the period (指定休假, 特休, 年假 on
-   * regular days) less the two default holiday days when the period contains 初一 / 初二, never more than the
+   * regular days) less one per overtime day (加班日: 初一 / 初二) in the period, never more than the
    * regular days they could work at all. 加班 (also on 初一 / 初二) never changes it. Null when the input sets
    * no per-period rule. Example: 特休 2 + 年假 1 in a period with 初一 / 初二 → 30 − 2 − 1 − 2 = 25.
    */
@@ -158,6 +173,29 @@ export class RosterState {
   belowPeriodTarget(staffId: string): boolean {
     const t = this.periodTarget(staffId);
     return t !== null && this.regularDays(staffId) < t;
+  }
+
+  /**
+   * Most regular days in the week of `date` when that week holds overtime days (國定假日 per the owner,
+   * 2026-12-21): 每週上班目標 less one per overtime day, e.g. 5 − 2 = 3 in the week of 初一 / 初二. Infinity in an
+   * ordinary week (only the week limit applies). Overtime sign-ups are on top and never count.
+   */
+  holidayWeekCap(date: IsoDate): number {
+    const n = holidaysInWeek(this.specialByDate, date);
+    return n ? Math.max(0, this.input.rules.targetDaysPerWeek - n) : Infinity;
+  }
+
+  /** Regular (non-overtime) days worked in the Monday–Sunday week containing `date`. */
+  regularDaysInWeek(staffId: string, date: IsoDate): number {
+    const days = this.worked.get(staffId);
+    if (!days) return 0;
+    const monday = mondayOf(date);
+    let n = 0;
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(monday, i);
+      if (days.has(d) && !this.isOvertimeDay(d)) n++;
+    }
+    return n;
   }
 
   /** Days worked in the Monday–Sunday week containing `date`. */
@@ -208,6 +246,9 @@ export class RosterState {
     if (already && !bothSignedUp) out.push('twoShiftsInADay');
     const weekAfter = this.daysInWeek(staffId, date) + (already ? 0 : 1);
     if (weekAfter > this.input.rules.maxDaysPerWeek) out.push('tooManyDaysInWeek');
+    if (!already && special !== 'overtime' && this.regularDaysInWeek(staffId, date) + 1 > this.holidayWeekCap(date)) {
+      out.push('holidayWeekOver');
+    }
     const target = this.periodTarget(staffId);
     if (target !== null && !already && this.countsTowardPeriod(date) && this.regularDays(staffId) + 1 > target) {
       out.push('periodDaysOver');

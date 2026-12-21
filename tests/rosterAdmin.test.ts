@@ -165,7 +165,7 @@ describe('auto-schedule → preview', () => {
     expect(loadRequirements(empty).weekday.early.assistant).toEqual({ min: 3, ideal: 4 });
   });
 
-  it('can run again before publishing, replacing the draft', () => {
+  it('can run again before publishing: only the system\'s own cells are planned again (a removal is not remembered)', () => {
     const { deps, repo, clock } = setup();
     autoSchedule(deps, manager, undefined, FAST);
     const d = slotOf(getDraft(deps, manager), 'assistant');
@@ -173,6 +173,26 @@ describe('auto-schedule → preview', () => {
     clock.advanceDays(0.01);
     autoSchedule(deps, manager, undefined, FAST);
     expect(repo.listRoster(NEXT, '2027-02-21').every((e) => e.source === 'auto')).toBe(true);
+  });
+
+  it('a re-run keeps every hand-set cell as it is (time, original person) and plans the rest around it', () => {
+    const { deps, repo, clock } = setup();
+    autoSchedule(deps, manager, undefined, FAST);
+    const { slot, sub } = swapOf(repo, 'assistant');
+    editRoster(deps, manager, { date: slot.date, shift: slot.shift, from: slot.staffId, to: sub });
+    const before = repo.listRoster(NEXT, '2027-02-21').filter((e) => e.source === 'manual');
+    expect(before).toHaveLength(1);
+    for (const seed of [0.01, 0.02]) {
+      clock.advanceDays(seed);
+      const draft = autoSchedule(deps, manager, undefined, FAST);
+      const after = repo.listRoster(NEXT, '2027-02-21');
+      expect(after.filter((e) => e.source === 'manual')).toEqual(before);
+      // Counted like any other day: the person gets no second shift that day, and no duplicate row exists.
+      expect(after.filter((e) => e.date === slot.date && e.staffId === sub)).toHaveLength(1);
+      expect(new Set(after.map((e) => `${e.date}/${e.shift}/${e.staffId}`)).size).toBe(after.length);
+      expect(draft.violations.filter((v) => v.staffId === sub && v.date === slot.date)).toEqual([]);
+    }
+    expect(repo.listAudit().filter((a) => a.action === '自動排班').at(-1)?.detail).toContain('保留手動 1 格');
   });
 });
 
@@ -615,5 +635,21 @@ describe('applyRosterChanges (staged drag-and-drop batch)', () => {
     const res = data(call(manager.email, 'adminEditRoster', { lite: 'yes', date: m.from.date, shift: m.from.shift, to: 'p1' }));
     expect(res).toHaveProperty('cells');
     expect(res).not.toHaveProperty('draft');
+  });
+});
+
+describe('week notes are stored with 自動排班 and shown to the 主管／店長', () => {
+  it('writes RosterNotes for every off-target person-week and lists them on the draft', () => {
+    const { deps, repo } = setup({ leaves: [leave('a1', '2027-01-12'), leave('a1', '2027-01-13'), leave('a1', '2027-01-14')] });
+    const d = autoSchedule(deps, manager, undefined, FAST);
+    const stored = repo.listRosterNotes(NEXT);
+    expect(d.savedWeekNotes).toEqual(stored);
+    expect(d.weekNotes.length).toBe(stored.length);
+    for (const n of d.weekNotes) {
+      expect(n.days).not.toBe(n.target);
+      expect(n.reason).not.toBe('');
+      expect(n.reason).not.toBe('手動調整');
+    }
+    expect(getDraft(deps, manager).weekNotes).toEqual(d.weekNotes); // reopened: same reasons
   });
 });
