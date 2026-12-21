@@ -33,9 +33,16 @@ export interface AnnualFillInput {
   wanted: ReadonlyMap<string, number>;
 }
 
+/**
+ * Why a person got fewer days than asked: `noWorkday` = no day of the season ∩ period left on which they work and are
+ * not already off; `minHeadcount` = such days exist, but taking them off any of them drops that shift / role below
+ * its minimum (Requirements).
+ */
+export type AnnualShortfallReason = 'noWorkday' | 'minHeadcount';
+
 export interface AnnualFillResult {
   placements: { staffId: string; date: IsoDate }[];
-  shortfalls: { staffId: string; wanted: number; placed: number }[];
+  shortfalls: { staffId: string; wanted: number; placed: number; reason: AnnualShortfallReason }[];
 }
 
 export function planAnnualFill(input: AnnualFillInput): AnnualFillResult {
@@ -55,19 +62,19 @@ export function planAnnualFill(input: AnnualFillInput): AnnualFillResult {
   const left = new Map([...input.wanted].filter(([, n]) => n > 0));
   const placed = new Map<string, number>();
   const placements: AnnualFillResult['placements'] = [];
-  const stuck = new Set<string>();
+  const stuck = new Map<string, AnnualShortfallReason>();
 
   for (;;) {
     let progress = false;
     for (const s of input.staff) {
       if ((left.get(s.id) ?? 0) <= 0 || stuck.has(s.id)) continue;
-      const valid = input.dates.filter((d) => {
-        const e = works.get(`${d}/${s.id}`);
-        if (!e || input.off.has(`${s.id}/${d}`) || special.get(d)?.kind === 'overtime') return false;
+      const free = input.dates.filter((d) => works.has(`${d}/${s.id}`) && !input.off.has(`${s.id}/${d}`) && special.get(d)?.kind !== 'overtime');
+      const valid = free.filter((d) => {
+        const e = works.get(`${d}/${s.id}`)!;
         return shiftCount(d, e.shift, s.role) - 1 >= needOn(input.requirements, special.get(d), d, e.shift, s.role).min;
       });
       if (!valid.length) {
-        stuck.add(s.id);
+        stuck.set(s.id, free.length ? 'minHeadcount' : 'noWorkday');
         continue;
       }
       const own = mine.get(s.id) ?? [];
@@ -89,6 +96,6 @@ export function planAnnualFill(input: AnnualFillInput): AnnualFillResult {
     placements: placements.sort((a, b) => a.date.localeCompare(b.date) || a.staffId.localeCompare(b.staffId)),
     shortfalls: [...input.wanted]
       .filter(([id, n]) => n > 0 && (placed.get(id) ?? 0) < n)
-      .map(([staffId, wanted]) => ({ staffId, wanted, placed: placed.get(staffId) ?? 0 })),
+      .map(([staffId, wanted]) => ({ staffId, wanted, placed: placed.get(staffId) ?? 0, reason: stuck.get(staffId) ?? 'noWorkday' })),
   };
 }

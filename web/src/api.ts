@@ -300,7 +300,7 @@ export const adminRosterApi = (session: Session) => ({
 });
 
 export const annualApi = (session: Session) => ({
-  set: (p: { periodId: string; staffId: string; days?: string; reserve?: 'yes' | 'no' }) =>
+  set: (p: { periodId: string; staffId: string; adjust?: string; reserve?: 'yes' | 'no' }) =>
     call<AnnualRow>({ action: 'adminSetAnnual', token: session.token, ...p }),
 });
 

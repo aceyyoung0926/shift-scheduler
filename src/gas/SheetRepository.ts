@@ -245,6 +245,12 @@ export class SheetRepository implements Repository {
     });
   }
 
+  listAnnualQuotaKeys(): string[] {
+    return this.rows(SHEETS.annualQuota.name)
+      .filter((r) => this.text(r['人員']) || this.text(r['期別']))
+      .map((r) => this.text(r['期別']));
+  }
+
   replaceSeasonAnnualQuota(season: string, items: AnnualQuota[]): void {
     this.replaceWhere(
       SHEETS.annualQuota,

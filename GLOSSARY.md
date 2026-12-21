@@ -40,5 +40,5 @@ The pharmacy owner: gives the final approval and runs payroll. There is no separ
 _Avoid_: 老闆, 人資, 負責人
 
 **剩餘年假天數** (remaining 年假):
-Per person and period, how many 年假 days the person still has (default 2, lowered by the 主管). 自動排班 places only the days not yet entered by hand, on the days with the most spare people; those rows are marked 來源 = 自動分配年假.
+Per person, seen from one period: 2 per 年假季 minus the 年假 the system already holds in the season outside that period (自動), plus the 主管's signed adjustment (調整 ＋／−, AnnualQuota 天數, 期別 = `年假季:<初一>`). 補排年假 places up to 剩餘 − 已預排 (待補) on the days with the most people working; those rows are marked 來源 = 自動分配年假.
 _Avoid_: 年假配額

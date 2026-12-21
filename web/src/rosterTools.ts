@@ -138,8 +138,8 @@ export function annualFillButtonHtml(a: Pick<ScheduleActions, 'busy' | 'hasRoste
   return `<button type="button" class="tool tool-act" data-fill-annual title="${a.hasRoster ? '補排年假：把每人還沒排的年假寫進這份草稿（不重新自動排班、不動別人）' : '還沒有草稿，沒有東西可以補'}"${off ? ' disabled' : ''}>補排年假</button>`;
 }
 
-/** The popup's default 「這期補幾天」: 1 when 待補 >= 1, never above 待補, 0 for 本季保留. */
-export const defaultFillDays = (r: { toFill: number; reserve: boolean }): number => (r.reserve ? 0 : Math.min(r.toFill, r.toFill >= 1 ? 1 : 0));
+/** The popup's default 「這期補幾天」 (owner 2026-12-21): the whole 待補, 0 for 本季保留. */
+export const defaultFillDays = (r: { toFill: number; reserve: boolean }): number => (r.reserve ? 0 : Math.max(0, r.toFill));
 
 /** An input value clamped to 0 … 待補 (whole numbers; anything else = 0). */
 export function clampFillDays(raw: string | number, toFill: number): number {
@@ -149,8 +149,12 @@ export function clampFillDays(raw: string | number, toFill: number): number {
 
 const escHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+/** The red line for AnnualQuota rows the system ignores (`annualQuotaWarning`); '' when there are none. */
+export const annualQuotaWarningHtml = (text: string | null | undefined): string =>
+  text ? `<p class="over-note annual-quota-warn" role="alert">⚠ ${escHtml(text)}</p>` : '';
+
 /** The 補排年假 popup: everyone with 待補天數 and a number input for 這期補幾天. */
-export function annualFillDialogHtml(rows: { staffId: string; name: string; toFill: number; reserve: boolean; remaining: number; scheduled: number }[], busy: boolean): string {
+export function annualFillDialogHtml(rows: { staffId: string; name: string; toFill: number; reserve: boolean; remaining: number; scheduled: number }[], busy: boolean, quotaWarning: string | null = null): string {
   const body = rows
     .map((r) => {
       const max = r.reserve ? 0 : r.toFill;
@@ -160,8 +164,9 @@ export function annualFillDialogHtml(rows: { staffId: string; name: string; toFi
     .join('');
   return `<div class="pl-overlay" data-fill-close><div class="pl-menu fill-dialog" role="dialog" aria-label="補排年假">
       <h3>補排年假<small>只動這份草稿，不重新自動排班</small></h3>
+      ${annualQuotaWarningHtml(quotaWarning)}
       <div class="grid-wrap"><table class="grid stats"><tr><th class="name"></th><th>剩餘</th><th>已預排</th><th>待補</th><th>這期補幾天</th></tr>${body}</table></div>
-      <p class="fine">每人挑這一期、年假季內「上班人數最多」的日子（避開週一、不會讓當天低於最少人數）。補完後該員工當天改成年假、其他人不動。</p>
+      <p class="fine">「這期補幾天」預設＝待補天數（補滿），可以改小。每人挑這一期、年假季內「上班人數最多」的日子（避開週一、不會讓當天低於最少人數）。補完後該員工當天改成年假、其他人不動。</p>
       <div class="pl-menu-actions"><button type="button" class="link" data-fill-close${busy ? ' disabled' : ''}>取消</button><button type="button" class="primary small" data-fill-confirm${busy ? ' disabled' : ''}>確定補排</button></div>
     </div></div>`;
 }

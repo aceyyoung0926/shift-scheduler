@@ -93,5 +93,6 @@ export function samplePreLeave(): PreLeaveView {
     lateCap: 4,
     weekendEarlyCap: 4,
     weekendLateCap: 3,
+    annualQuotaWarning: null,
   };
 }

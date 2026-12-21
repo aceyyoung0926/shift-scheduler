@@ -170,7 +170,7 @@ describe('剩餘年假天數: automatic value and the 主管\'s override', () =>
     expect(code(set('s13', { days: '1' }))).toBe('FORBIDDEN');
     set('a2', { days: '1' });
     const audits = (repo as unknown as { data: { audit: { actor: string; action: string; detail: string }[] } }).data.audit.filter((a) => a.action === '年假：設定');
-    expect(audits.at(-1)).toMatchObject({ actor: 'owner@example.com', detail: '剩餘 2 → 1' });
+    expect(audits.at(-1)).toMatchObject({ actor: 'owner@example.com', detail: '剩餘 2 → 1（調整 0 → -1）' });
     void deps; void call;
   });
 
@@ -254,7 +254,7 @@ describe('補排年假: day choice (pure)', () => {
     const four = [...everyDay(['a1', 'a2', 'a3']), entry('p1', '2027-01-15'), entry('a2', '2027-01-15')];
     const none = plan(everyDay(['a1', 'a2', 'a3']), [['a1', 1]], { min: 3 });
     expect(none.placements).toEqual([]);
-    expect(none.shortfalls).toEqual([{ staffId: 'a1', wanted: 1, placed: 0 }]);
+    expect(none.shortfalls).toEqual([{ staffId: 'a1', wanted: 1, placed: 0, reason: 'minHeadcount' }]);
     const staff4 = [...staff, person('a4', 'assistant')];
     const withSpare = planAnnualFill({ dates, staff: staff4, roster: [...four, entry('a4', '2027-01-15')], off: new Set(), annualDays: new Map(), specialDays: [], requirements: reqs(3), wanted: new Map([['a1', 1]]) });
     expect(withSpare.placements).toEqual([{ staffId: 'a1', date: '2027-01-15' }]);
@@ -273,7 +273,7 @@ describe('補排年假: day choice (pure)', () => {
   it('only days the person works and is not already off', () => {
     const roster = [entry('a1', '2027-01-12'), entry('a1', '2027-01-13'), entry('a1', '2027-01-14')];
     expect(plan(roster, [['a1', 1]], { off: ['a1/2027-01-12'] }).placements).toEqual([{ staffId: 'a1', date: '2027-01-13' }]);
-    expect(plan(roster, [['a1', 5]]).shortfalls).toEqual([{ staffId: 'a1', wanted: 5, placed: 3 }]);
+    expect(plan(roster, [['a1', 5]]).shortfalls).toEqual([{ staffId: 'a1', wanted: 5, placed: 3, reason: 'noWorkday' }]);
   });
 });
 
@@ -284,13 +284,13 @@ describe('補排年假 (the 主管\'s button): the draft, the popup and the writ
     ['a3/2027-01-12', 'a3/2027-01-19'], // 1/12 and 1/19 have one person less than 1/13 and 1/18
   );
 
-  it('preview lists everyone with 待補 and the default 1 (0 for 本季保留), draft only', () => {
+  it('preview lists everyone with 待補 and the default = the whole 待補 (0 for 本季保留), draft only', () => {
     const { preview, set } = setup({ roster: ROSTER });
     set('a2', { reserve: 'yes' });
     set('a3', { days: '0' });
     const plan = data<{ rows: { staffId: string; toFill: number; suggested: number; reserve: boolean }[] }>(preview());
     const by = Object.fromEntries(plan.rows.map((r) => [r.staffId, r]));
-    expect(by.a1).toMatchObject({ toFill: 2, suggested: 1 });
+    expect(by.a1).toMatchObject({ toFill: 2, suggested: 2 });
     expect(by.a2).toMatchObject({ toFill: 0, suggested: 0, reserve: true });
     expect(by.a3).toMatchObject({ toFill: 0, suggested: 0 });
     expect(code(setup({ roster: ROSTER, status: 'published' }).preview())).toBe('ALREADY');
@@ -357,8 +357,72 @@ describe('補排年假 (the 主管\'s button): the draft, the popup and the writ
     const { fill, annualOn } = setup({ roster: draft(), requirements: strict });
     const res = data<AnnualFillResult>(fill({ a1: 1 }));
     expect(res.placed).toEqual([]);
-    expect(res.shortfalls).toEqual([{ staffId: 'a1', name: 'A1', wanted: 1, placed: 0 }]);
+    expect(res.shortfalls).toEqual([{ staffId: 'a1', name: 'A1', wanted: 1, placed: 0, reason: 'minHeadcount', reasonText: '剩下的上班日拿掉這個人都會低於最少人數（需求表）' }]);
     expect(annualOn()).toEqual([]);
+  });
+});
+
+describe('剩餘年假 adjustment (＋／−) and ignored AnnualQuota rows (owner 2026-12-21)', () => {
+  const audits = (repo: unknown) => (repo as { data: { audit: { action: string; target: string; detail: string }[] } }).data.audit;
+
+  it('the 主管 types the signed adjustment; rows show 自動 / 調整 / 剩餘; blank or 0 removes it', () => {
+    const { set, row, repo } = setup({ leaves: [manualAnnual('a1', '2026-12-05', '2026-11-30'), manualAnnual('a1', '2027-01-20')] });
+    expect(row('a1')).toMatchObject({ auto: 1, adjust: 0, remaining: 1, scheduled: 1, toFill: 0, overridden: false });
+    expect(code(set('a1', { adjust: '+1' }))).toBe('OK'); // the 洪婉瀞 case: 2 days this season despite the 12/5 年假
+    expect(row('a1')).toMatchObject({ auto: 1, adjust: 1, remaining: 2, scheduled: 1, toFill: 1, overridden: true });
+    expect(repo.listAnnualQuota(SEASON_KEY)).toEqual([{ season: SEASON_KEY, staffId: 'a1', days: 1, reserve: false }]);
+    expect(code(set('a1', { adjust: '-3' }))).toBe('OK');
+    expect(row('a1')).toMatchObject({ adjust: -3, remaining: 0, toFill: 0 }); // never below 0
+    expect(code(set('a1', { adjust: '0' }))).toBe('OK');
+    expect(repo.listAnnualQuota(SEASON_KEY)).toEqual([]);
+    set('a1', { adjust: '2' });
+    expect(code(set('a1', { adjust: '' }))).toBe('OK');
+    expect(row('a1')).toMatchObject({ adjust: 0, overridden: false });
+    for (const bad of ['1.5', 'abc', '32', '-32', '１', '+-1']) expect(code(set('a1', { adjust: bad })), bad).toBe('INVALID_INPUT');
+    expect(audits(repo).filter((a) => a.action === '年假：設定').at(-1)).toMatchObject({ detail: '剩餘 3 → 1（調整 +2 → 0）' });
+  });
+
+  it('warns (主管／店長 only) about AnnualQuota rows whose 期別 is not a season key, on the 統計 section, the 預排休 page and the 補排 popup', () => {
+    const { repo, section, preview, call } = setup();
+    const quota = (repo as unknown as { data: { annualQuota?: { season: string; staffId: string; days: number; reserve: boolean }[] } }).data;
+    quota.annualQuota = [{ season: SEASON_KEY, staffId: 'a1', days: 1, reserve: false }];
+    expect(section().quotaWarning).toBeNull();
+    expect(data<{ quotaWarning: string | null }>(preview()).quotaWarning).toBeNull();
+    expect(data<{ annualQuotaWarning: string | null }>(call('boss', 'adminPreLeave', { periodId: NEXT })).annualQuotaWarning).toBeNull();
+    quota.annualQuota.push({ season: NEXT, staffId: 'a2', days: 1, reserve: false }, { season: NEXT, staffId: 'a3', days: 0, reserve: false }, { season: '', staffId: 'a4', days: 1, reserve: false });
+    const w = section().quotaWarning!;
+    expect(w).toContain('3 列');
+    expect(w).toContain('2027-01-11、（空白）');
+    expect(w).toContain('系統不會讀這些列');
+    expect(section('boss').quotaWarning).toBe(w);
+    expect(section('a1').quotaWarning).toBeNull(); // colleagues do not see it
+    expect(data<{ quotaWarning: string | null }>(preview()).quotaWarning).toBe(w);
+    expect(data<{ annualQuotaWarning: string | null }>(call('boss', 'adminPreLeave', { periodId: NEXT })).annualQuotaWarning).toBe(w);
+    // the ignored rows still change nothing
+    expect(section().rows.find((r) => r.staffId === 'a2')).toMatchObject({ adjust: 0, remaining: 2 });
+  });
+
+  it('補排年假 logs what was asked per person, how many were placed and who fell short with the reason', () => {
+    // early assistants a1 / a2 / a3 every day, minimum 3; a 4th (a4) only on 1/12 → exactly one of them can go, once
+    const strict = SMALL.map((r) => (r.role === 'assistant' && r.shift === 'early' ? { ...r, min: 3, ideal: 3 } : r));
+    const { fill, repo } = setup({ roster: draft([entry('a4', '2027-01-12')]), requirements: strict });
+    const res = data<AnnualFillResult>(fill({ a1: 1, a3: 2 }));
+    expect(res.placed.map((x) => [x.staffId, x.date])).toEqual([['a1', '2027-01-12']]);
+    expect(res.shortfalls.map((x) => [x.staffId, x.reason])).toEqual([['a3', 'minHeadcount']]);
+    const log = audits(repo).filter((a) => a.action.startsWith('補排年假'));
+    expect(log[0]).toMatchObject({
+      action: '補排年假：要求',
+      target: NEXT,
+      detail: '要求：A1 1、A3 2；補到 1 天；補不到：A3 要 2 補 0（剩下的上班日拿掉這個人都會低於最少人數（需求表））',
+    });
+    expect(log.slice(1).map((a) => [a.action, a.target])).toEqual([['補排年假', 'a1 2027-01-12']]);
+    // a4 has no shift at all in this draft
+    const idle = setup({ roster: draft() });
+    expect(data<AnnualFillResult>(idle.fill({ a4: 1 })).shortfalls[0]).toMatchObject({ reason: 'noWorkday' });
+    expect(audits(idle.repo).find((a) => a.action === '補排年假：要求')!.detail).toBe('要求：A4 1；補到 0 天；補不到：A4 要 1 補 0（這一期年假季內沒有剩下可改成年假的上班日（沒排班、已休假或是加班日））');
+    const ok = setup({ roster: draft() });
+    data<AnnualFillResult>(ok.fill({ a1: 1 }));
+    expect(audits(ok.repo).find((a) => a.action === '補排年假：要求')!.detail).toBe('要求：A1 1；補到 1 天；全部補滿');
   });
 });
 

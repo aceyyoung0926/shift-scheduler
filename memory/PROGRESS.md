@@ -401,3 +401,5 @@
 
 ## 2026-12-15 (還原 reachable while acting)
 - Owner report: could not find 還原 while impersonating. Cause: the bottom #acting-bar only said "press the top-right 還原", but since #110/#111 that button lives inside the ☰ menu and pages without a title bar had none. Fix: the fixed bar (every page, every acted role, mobile) now has its own 還原 button (`data-morph`, same handler, 44px target) + "目前以 <name> 身分檢視"; hidden in print. Bar only exists while the real 主管 is acting; server checks unchanged. Web only; Pages deploy after merge. Tests: tests/morphButton.test.ts.
+## 2026-12-21 (剩餘年假調整量 UI + 補排年假補滿 + 稽核)
+- Branch `aceyyoung0926/annual-adjust-ui` (PR open, NOT deployed). 年假 section edits the ＋／− adjustment and shows 自動 / 調整 / 剩餘; red warning for AnnualQuota rows the system ignores (年假 section, 預排休, 補排 popup); 補排 popup default = 待補; AuditLog 「補排年假：要求」 row with requests and shortfall reasons. See DECISIONS. To go live: `npm run deploy:gas` + Pages deploy (no setupSheets). Sheet checked read-only 2026-12-21: AnnualQuota = one row 年假季:2027-02-06 / s01 / 1 → 1/11 期 s01 剩2已排2, s02/s03 剩0, s04~s12 剩1已排1, 待補 all 0.

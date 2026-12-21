@@ -128,6 +128,10 @@ export class InMemoryRepository implements Repository {
     return (this.data.annualQuota ?? []).filter((q) => q.season === season).map((q) => ({ ...q }));
   }
 
+  listAnnualQuotaKeys(): string[] {
+    return (this.data.annualQuota ?? []).map((q) => q.season);
+  }
+
   replaceSeasonAnnualQuota(season: string, items: AnnualQuota[]): void {
     this.data.annualQuota = [...(this.data.annualQuota ?? []).filter((q) => q.season !== season), ...items.map((q) => ({ ...q }))];
   }

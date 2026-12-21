@@ -3,7 +3,7 @@ import { monthParity } from '../../src/domain/appearance';
 import type { ShiftCode } from '../../src/domain/types';
 import { cellFace, clearOvertimeMark, closedReason, markOf, markRefusal, optimistic, optimisticOvertime, overtimeMark, overtimeRefusal, overtimeTaken, parseGridMode, SHIFT_NAME, specialLabel, colLit, rowLit, toggleHighlight, highlightAfterCellUse, type GridMode, type Highlight } from './preLeaveFace';
 import { LEAVE_NAME, LEAVE_SHORT } from './leavePalette';
-import { preLeaveSource, rosterToolClick, rosterToolsHtml, setPageCtrlPrint } from './rosterTools';
+import { annualQuotaWarningHtml, preLeaveSource, rosterToolClick, rosterToolsHtml, setPageCtrlPrint } from './rosterTools';
 import { toTop, userBadge } from './ui';
 
 export { cellFace, markOf } from './preLeaveFace';
@@ -248,6 +248,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
       </section>
       ${v.published ? '<section class="panel"><p class="notice">這一期已發佈，預排休只能檢視。</p></section>' : ''}
       ${readOnly ? '<section class="panel"><p class="fine">主管檢視模式：只能查看，不能修改。</p></section>' : ''}
+      ${v.annualQuotaWarning ? `<section class="panel pl-warn">${annualQuotaWarningHtml(v.annualQuotaWarning)}</section>` : ''}
       <section class="panel pl-help">
         <p class="fine">${
           readOnly || v.published
