@@ -13,26 +13,16 @@ import { LEAVE_NAME, LEAVE_SHORT } from './leavePalette';
 export const SHIFT_NAME: Record<ShiftCode, string> = { early: '早班', late: '晚班' };
 const other = (s: ShiftCode): ShiftCode => (s === 'early' ? 'late' : 'early');
 
-/**
- * Is this the person's free 國定假日? An overtime day (加班日 初一 / 初二; owner 2026-12-21: part of 年假) on which
- * they signed up for neither shift and hold no leave: the cell then wears the 年假 background (both grids).
- */
-export function holidayFree(day: { special: { kind: string } | null } | undefined, c: PreLeaveCell | null, overtime: PreLeaveOvertime | null): boolean {
-  return day?.special?.kind === 'overtime' && !overtime?.early && !overtime?.late && c?.kind !== 'leave';
-}
-
-/** Text, class and tooltip of a cell as seen in the grid of `grid`. `holiday`: see `holidayFree`. */
+/** Text, class and tooltip of a cell as seen in the grid of `grid`. */
 export function cellFace(
   c: PreLeaveCell | null,
   grid: ShiftCode,
   overtime: PreLeaveOvertime | null = null,
-  holiday = false,
 ): { text: string; cls: string; title: string } {
   if (overtime?.[grid]) {
     const under = c && c.kind !== 'leave' ? `（另標：${cellFace(c, grid).title}）` : '';
     return { text: '加', cls: 'pl-overtime', title: `加班（${SHIFT_NAME[grid]}）${under}` };
   }
-  if (holiday) return { text: '', cls: 'pl-annual pl-holiday', title: '國定假日（沒有加班）：年假底色' };
   return mainFace(c, grid);
 }
 

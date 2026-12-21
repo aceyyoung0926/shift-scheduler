@@ -56,25 +56,8 @@ export type CellLook =
   | { kind: 'unavailable' }
   | { kind: 'off' };
 
-/**
- * 國定假日 = the 加班日 (初一 / 初二; owner 2026-12-21: they count as part of 年假). A person who does not work
- * that day (no 加班 on either shift) shows the 年假 background there, so the colour follows the 年假 colour of the
- * 顏色與格線設定 page (screen, dark theme, print and images alike). A person on 加班 shows as working.
- */
-export function holidayOffDay(grid: Pick<PeriodGrid, 'dates' | 'shifts'>, staffId: string, i: number): boolean {
-  if (grid.dates[i]?.special?.kind !== 'overtime') return false;
-  return !grid.shifts.some((s) => s.rows.some((r) => r.staffId === staffId && r.cells[i]?.kind === 'on'));
-}
-
-/** Legend note for the 國定假日 cells (only when the grid has an overtime day). */
-export const HOLIDAY_LEGEND = '初一、初二（國定假日，沒有加班）＝年假底色';
-
-/**
- * What one cell looks like. `showManual`: the 手動調整 ring (only the manager's own grid). `holiday`: the
- * person's free 國定假日 (see `holidayOffDay`), drawn like 年假 unless the cell already holds leave.
- */
-export function cellLook(cell: GridCell, alias: string, opts: { showManual: boolean; holiday?: boolean }): CellLook {
-  if (opts.holiday && (cell.kind === 'off' || cell.kind === 'unavailable')) return { kind: 'leave', leave: 'annual' };
+/** What one cell looks like. `showManual`: the 手動調整 ring (only the manager's own grid). */
+export function cellLook(cell: GridCell, alias: string, opts: { showManual: boolean }): CellLook {
   if (cell.kind === 'on') {
     const ring = cell.makeup ? 'makeup' : cell.manual && opts.showManual ? 'manual' : null;
     return { kind: 'on', text: alias, ring };
@@ -111,7 +94,6 @@ export function legendItems(grid: PeriodGrid, opts: { showManual: boolean }): Le
     items.push({ label: '人數異常（低於最少、超過上限、無藥師）', swatch: { fill: COUNT_ALERT.fill, char: '1+3', charColor: COUNT_ALERT.color, cls: 'sw-alert' } });
   }
   const kinds = new Set(grid.dates.flatMap((d) => (d.special ? [d.special.kind] : [])));
-  if (kinds.has('overtime')) items.push({ label: HOLIDAY_LEGEND, swatch: { fill: LEAVE_FILL.annual, hatch: LEAVE_HATCH.annual, cls: 'lv-annual' } });
   for (const k of ['holiday', 'earlyOnly', 'overtime'] as const) {
     if (kinds.has(k)) items.push({ label: `${SPECIAL_TAG[k]}＝${SPECIAL_TITLE[k]}` });
   }
