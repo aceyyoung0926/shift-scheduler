@@ -55,13 +55,14 @@ export function adminLeaveTools(s: { readOnly: boolean; hasPreLeave: boolean; pe
   if (s.readOnly) return out;
   if (s.pending) {
     out.push({ attr: 'data-pick-all', label: '全選待核准' });
-    out.push({ attr: 'data-approve', label: `核准${s.picked ? ` ${s.picked}` : ''}`, disabled: !s.picked || s.busy });
+    // Main action (left of the name) unless 代登記 is in progress, which then is.
+    out.push({ attr: 'data-approve', label: `核准${s.picked ? ` ${s.picked}` : ''}`, disabled: !s.picked || s.busy, primary: !s.proxyDays });
     out.push({ attr: 'data-reject', label: `退回${s.picked ? ` ${s.picked}` : ''}`, danger: true, disabled: !s.picked || s.busy });
   }
   if (s.cancelPicked) out.push({ attr: 'data-cancel-for', label: `代取消 ${s.cancelPicked} 筆`, danger: true, disabled: s.busy });
   if (s.proxyDays) {
     out.push({ attr: 'data-proxy-clear', label: '清除代登記' });
-    out.push({ attr: 'data-proxy-submit', label: `代登記 ${s.proxyDays} 天`, disabled: s.busy });
+    out.push({ attr: 'data-proxy-submit', label: `代登記 ${s.proxyDays} 天`, disabled: s.busy, primary: true });
   }
   return out;
 }

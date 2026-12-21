@@ -85,7 +85,7 @@ export function scheduleActionsHtml(a: ScheduleActions): string {
   const autoTitle = a.confirming === 'auto' ? '再按一次：重新自動排班會覆蓋目前的草稿，包含手動調整' : a.hasRoster ? '重新自動排班會覆蓋目前的草稿，包含手動調整' : '自動排班';
   const publish = a.confirming === 'publish' ? '確定發佈？' : '發佈';
   const publishTitle = a.hasRoster ? scheduleConfirmNote({ ...a, confirming: 'publish' }).replace(/^確定發佈？/, '發佈：') : '還沒有班表，沒有東西可以發佈';
-  return `<button type="button" class="tool tool-act${a.confirming === 'auto' ? ' danger' : ''}" data-auto title="${autoTitle}"${off}>${auto}</button>${annualFillButtonHtml(a)}<button type="button" class="tool tool-act${a.confirming === 'publish' ? ' danger' : ''}" data-publish title="${publishTitle}"${a.busy || !a.hasRoster ? ' disabled' : ''}>${publish}</button>`;
+  return `<button type="button" class="tool tool-act${a.confirming === 'auto' ? ' danger' : ''}" data-auto data-primary title="${autoTitle}"${off}>${auto}</button>${annualFillButtonHtml(a)}<button type="button" class="tool tool-act${a.confirming === 'publish' ? ' danger' : ''}" data-publish title="${publishTitle}"${a.busy || !a.hasRoster ? ' disabled' : ''}>${publish}</button>`;
 }
 
 /** The 補排年假 button (主管 only, draft only), right of 自動排班; it opens the popup of `annualFillDialogHtml`. */
@@ -144,6 +144,11 @@ export interface ToolButton {
   /** Red (a destructive or confirming second tap). */
   danger?: boolean;
   disabled?: boolean;
+  /**
+   * The page's main action: the ☰ menu leaves it out and shows it in the title bar, left of the name
+   * (`collapseHeaderTools`). At most one per page; the first marked one wins.
+   */
+  primary?: boolean;
 }
 
 /** A page's own action buttons in the sticky title bar (same look as 列印 / 自動排班). '' when there are none. */
@@ -151,7 +156,7 @@ export function pageToolsHtml(label: string, buttons: (ToolButton | null | false
   const list = buttons.filter((b): b is ToolButton => !!b);
   if (!list.length) return '';
   const html = list
-    .map((b) => `<button type="button" class="tool tool-act${b.danger ? ' danger' : ''}" ${b.attr}${b.title ? ` title="${escHtml(b.title)}"` : ''}${b.disabled ? ' disabled' : ''}>${escHtml(b.label)}</button>`)
+    .map((b) => `<button type="button" class="tool tool-act${b.danger ? ' danger' : ''}" ${b.attr}${b.primary ? ' data-primary' : ''}${b.title ? ` title="${escHtml(b.title)}"` : ''}${b.disabled ? ' disabled' : ''}>${escHtml(b.label)}</button>`)
     .join('');
   return `<div class="roster-tools" role="group" aria-label="${escHtml(label)}">${html}</div>`;
 }

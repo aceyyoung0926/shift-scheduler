@@ -20,7 +20,7 @@ export function showImportPage(app: HTMLElement, callImport: ImportCall, onDone:
 
   /** 確認匯入 lives in the title bar; it is only drawn once a file has been previewed. */
   const header = () => `<header><button class="nav" data-back aria-label="返回">✕</button>
-      <div class="title"><h1>匯入班表</h1><small>店長手排的 Excel（.xlsx / .xlsm）</small></div>${pageToolsHtml('匯入', pending ? [{ attr: 'data-confirm', label: '確認匯入' }] : [])}${userBadge()}</header>`;
+      <div class="title"><h1>匯入班表</h1><small>店長手排的 Excel（.xlsx / .xlsm）</small></div>${pageToolsHtml('匯入', pending ? [{ attr: 'data-confirm', label: '確認匯入', primary: true }] : [])}${userBadge()}</header>`;
   const drawHeader = () => {
     const h = app.querySelector('header');
     if (h) h.outerHTML = header();

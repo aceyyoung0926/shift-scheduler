@@ -94,7 +94,7 @@ export function showTimeBankPage(
           </div>
         </section>`
         : '';
-    app.innerHTML = `${header(adjust ? pageToolsHtml('預存時數', [{ attr: 'data-adjust', label: busy ? '儲存中…' : '送出調整', disabled: busy }]) : '')}
+    app.innerHTML = `${header(adjust ? pageToolsHtml('預存時數', [{ attr: 'data-adjust', label: busy ? '儲存中…' : '送出調整', disabled: busy, primary: true }]) : '')}
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       <section class="panel">
         ${v.accounts.length

@@ -294,7 +294,7 @@ export function showAttendancePage(
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <div class="title"><h1>出勤異常申請</h1><small>遲到・早退・補時數</small></div>
-        ${pageToolsHtml('申請', [fixing && { attr: 'data-fix-cancel', label: '不改了' }, { attr: 'data-submit', label: fixing ? '重送' : '送出', disabled: busy }])}
+        ${pageToolsHtml('申請', [fixing && { attr: 'data-fix-cancel', label: '不改了' }, { attr: 'data-submit', label: fixing ? '重送' : '送出', disabled: busy, primary: true }])}
         ${userBadge()}</header>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       <section class="panel"><h2>${fixing ? '修改後重送' : '新的申請'}</h2>
@@ -512,7 +512,7 @@ export function showAdminAttendancePage(
         ${pageToolsHtml('代填與批次列印', [
           !editing && { attr: 'data-proxy', label: '代填申請' },
           editing && { attr: 'data-edit-cancel', label: '取消' },
-          !!editing?.staffId && { attr: 'data-submit', label: editing.mode === 'proxy' ? '代填送出' : '儲存修改', disabled: busy },
+          !!editing?.staffId && { attr: 'data-submit', label: editing.mode === 'proxy' ? '代填送出' : '儲存修改', disabled: busy, primary: true },
           isOwner && batchTool(approvedInMonth(v).length),
         ])}
         ${userBadge()}</header>
