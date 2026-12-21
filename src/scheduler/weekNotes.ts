@@ -59,7 +59,12 @@ export function explainWeekDeviations(input: SchedulerInput, assignments: Assign
           .map((shift) => {
             if (!board.hasRoom(d, shift) || board.count(d, shift, person.role) >= state.need(d, shift, person.role).cap) return `${SHIFT_NAME[shift]}已達人數上限`;
             const b = state.blockers(t.staffId, d, shift).find((x) => WHY[x]);
-            return b ? WHY[b]! : null;
+            if (b) return WHY[b]!;
+            // 晚接早 is soft but outranks the exact week (owner 2026-12-21), so it explains a short week too.
+            const lateThenEarly =
+              (shift === 'early' && state.shiftOn(t.staffId, addDays(d, -1)) === 'late') ||
+              (shift === 'late' && state.shiftOn(t.staffId, addDays(d, 1)) === 'early');
+            return lateThenEarly ? '避開晚班隔天接早班' : null;
           })
           .find(Boolean);
         if (why) byWhy.set(why, [...(byWhy.get(why) ?? []), d]);

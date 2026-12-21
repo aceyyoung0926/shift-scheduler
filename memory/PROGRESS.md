@@ -18,6 +18,9 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-21 (晚接早排在每週剛好 5 天之前)
+- Branch `aceyyoung0926/late-early-before-week5`: SCORE_ORDER lateThenEarly above weekDeviation; weekNotes names 「避開晚班隔天接早班」; plan §3.5/§3.6 updated. See DECISIONS 「晚接早 before the exact week」. Owner authorised merge + Pages + `npm run deploy:gas` (scheduler runs in GAS). No setupSheets.
+
 ## 2026-12-21 (藥師排班 / 助理排班)
 - Branch `aceyyoung0926/split-role-schedule`: two title-bar buttons replace 重新自動排班; each re-plans one role only; checks split 藥師 / 助理 / 共同; 退回 undoes one side. See DECISIONS. Live needs `npm run deploy:gas` (role param) + Pages. No setupSheets, no new tab / column.
 - Simulation 1/11 period (read-only, 12 seeds): whole run pharmacist gaps avg 0.67; 藥師排班 / 助理排班 on an existing roster 0.33 each, other role unchanged 36/36; empty → 藥師 → 助理 0.33, 助理 → 藥師 0.42; no assistant gaps anywhere.

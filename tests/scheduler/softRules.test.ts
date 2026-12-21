@@ -45,6 +45,24 @@ describe('soft rule 2: avoid late-then-early', () => {
     expect(res.gaps).toEqual([]);
     expect(res.flags).toContainEqual({ kind: 'lateThenEarly', date: day(0), staffId: 'p1' });
   });
+
+  it('gives up the exact 5-day week to avoid it (owner 2026-12-21: 晚接早 before 每週剛好 5 天)', () => {
+    // p1 works early only and was on late the evening before the period. Days 5 and 6 are leave, so the only
+    // exact week (5 of 5 free days) starts with a late-then-early on day 0; a 4-day week (inside the band) avoids it.
+    const inp = input({
+      days: 7,
+      staff: [person('p1', 'pharmacist', ['early'])],
+      requirements: every([0, 0, 0, 0], [0, 0, 0, 0]),
+      leaves: [leave('p1', day(5)), leave('p1', day(6))],
+      rules: { maxDaysPerWeek: 6, maxConsecutiveDays: 6, targetDaysPerWeek: 5, minDaysPerWeek: 4 },
+      history: [{ date: day(-1), shift: 'late', staffId: 'p1' }],
+    });
+    const res = schedule(inp, QUICK);
+    expect(res.score.lateThenEarly).toBe(0);
+    expect(res.score.weekOutOfBand).toBe(0);
+    expect(res.score.weekDeviation).toBe(1);
+    expect(res.assignments.map((a) => a.date).sort()).toEqual([day(1), day(2), day(3), day(4)]);
+  });
 });
 
 describe('soft rule 3: five days a week, less 特休/年假', () => {
@@ -114,9 +132,10 @@ describe('full-size run: 12 people × 42 days', () => {
 
     expect(checkRoster(inp, res.assignments)).toEqual([]);
     expect(res.gaps).toEqual([]);
-    // Exact weeks outrank 晚接早 (owner 2026-12-21).
-    expect(res.score.weekDeviation).toBe(0);
-    expect(res.score.lateThenEarly).toBeLessThanOrEqual(2);
+    // 晚接早 outranks the exact week (owner 2026-12-21): none left, at the price of a few 4- or 6-day weeks.
+    expect(res.score.lateThenEarly).toBe(0);
+    expect(res.score.weekOutOfBand).toBe(0);
+    expect(res.score.weekDeviation).toBeLessThanOrEqual(6);
     for (const role of ['pharmacist', 'assistant'] as const) {
       const counts = TEAM.filter((s) => s.role === role).map(
         (s) => res.assignments.filter((a) => a.staffId === s.id && weekdayIndex(a.date) >= 5).length,
