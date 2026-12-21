@@ -11,13 +11,28 @@ import type {
 
 export type DayType = 'weekday' | 'saturday' | 'sunday';
 
+/** Monday–Friday, each of which may have its own rows (週一…週五) that replace the 平日 ones (owner 2026-12-21). */
+export type WeekdayName = 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday';
+
+/** 日別 of one Requirements row: the old three day types, or one Monday–Friday name (週六 / 週日 are the day types). */
+export type RequirementDay = DayType | WeekdayName;
+
 export interface Headcount {
   min: number;
   ideal: number;
 }
 
-/** Required headcount by day type × shift × role (Requirements tab). */
-export type Requirements = Record<DayType, Record<ShiftCode, Record<Role, Headcount>>>;
+/** Headcount of one day by shift × role. */
+export type DayRequirement = Record<ShiftCode, Record<Role, Headcount>>;
+
+/**
+ * Required headcount by day × shift × role (Requirements tab). `weekday` covers Monday–Friday; `days` holds a
+ * slot of one Monday–Friday that has its own row and wins over `weekday` (absent = all five days alike).
+ * Read a date's headcount with `baseNeedOn` (days.ts), never by indexing.
+ */
+export type Requirements = Record<DayType, DayRequirement> & {
+  days?: Partial<Record<WeekdayName, Partial<Record<ShiftCode, Partial<Record<Role, Headcount>>>>>>;
+};
 
 export interface SchedulerRules {
   /** Max working days per Monday–Sunday week (hard). */

@@ -1,4 +1,4 @@
-import type { DayType } from '../scheduler/types';
+import type { RequirementDay } from '../scheduler/types';
 import { DEFAULT_SHIFT_TIMES } from '../app/attendance';
 import type {
   AttendanceReason,
@@ -112,7 +112,16 @@ export const PERIOD_STATUS = codec<PeriodStatus>({
   scheduling: '排班中',
   published: '已發佈',
 });
-export const DAY_TYPE = codec<DayType>({ weekday: '平日', saturday: '週六', sunday: '週日' });
+export const DAY_TYPE = codec<RequirementDay>({
+  weekday: '平日',
+  monday: '週一',
+  tuesday: '週二',
+  wednesday: '週三',
+  thursday: '週四',
+  friday: '週五',
+  saturday: '週六',
+  sunday: '週日',
+});
 export const ROSTER_SOURCE = codec<RosterSource>({ auto: '自動', manual: '手動', import: '匯入', makeup: '補班' });
 export const LEAVE_TYPE = codec<LeaveType>({ designated: '指定休假', special: '特休', annual: '年假' });
 export const LEAVE_STATUS = codec<LeaveStatus>({

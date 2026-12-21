@@ -18,6 +18,10 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-21 (每班人數：一週七天各自設定)
+- Branch `aceyyoung0926/requirements-per-weekday` (PR open, NOT deployed, sheet NOT written). Requirements 日別 now 週一…週日 (平日 still read as fallback). See DECISIONS. To go live after owner OK: `npm run deploy:gas` (GAS reads the new 日別) → run setupSheets (appends 週一…週日 rows with current values; no change) → put the owner's numbers in the Requirements rows (Tue–Fri ideal early 藥師助理 3, late 2). Order matters: a 週X row written BEFORE the deploy is ignored by the old GAS (old codec skips unknown 日別), so writing first is harmless but does nothing until deploy. Pages: no change.
+- Backup of the live Requirements tab (2026-12-21, before any change): 平日 早 1/1 + 3/4, 晚 1/1 + 2/3; 週六 早 1/1 + 2/3, 晚 1/1 + 2/2; 週日 早 1/1 + 2/2, 晚 1/1 + 2/2 (藥師 + 藥師助理, min/ideal).
+
 ## 2026-12-21 (國定假日那週正規班減少 + 每週剛好 5 天 + 初一初二年假底色 + 重排保留手動格子)
 - Branch `aceyyoung0926/holiday-week-reduce-regular` (PR open, NOT deployed). See DECISIONS 2026-12-21. To go live: `npm run deploy:gas` (scheduler, stats, autoSchedule run in GAS) THEN Pages deploy (legends, colours, confirm text). No setupSheets, no new Rules row. This machine has no .env / .clasp.json: run `bash scripts/setup-wizard.sh` once (or deploy from the machine that has them).
 - Also in the PR: re-run keeps 手動 cells; RosterNotes tab + 偏離說明 under the 排班 grid (print/images include it). Running setupSheets is optional (the tab is created on first write).

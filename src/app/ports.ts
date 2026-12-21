@@ -23,7 +23,7 @@ import type {
   Staff,
   TimeBankAdjustment,
 } from '../domain/types';
-import type { DayType } from '../scheduler/types';
+import type { RequirementDay } from '../scheduler/types';
 
 /** The only way the application touches stored data. */
 export interface Repository {
@@ -127,7 +127,8 @@ export interface ShiftTime {
 
 /** One row of the Requirements tab. */
 export interface RequirementRow {
-  dayType: DayType;
+  /** 平日 / 週六 / 週日, or 週一…週五 (wins over 平日 for that day). */
+  dayType: RequirementDay;
   shift: ShiftCode;
   role: Role;
   min: number;
