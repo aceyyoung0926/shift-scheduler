@@ -12,6 +12,7 @@ import type { PeriodGrid } from '../src/app/getPeriodGrid';
 import type { WeekRoster } from '../src/app/getWeekRoster';
 import type { Deps, RequirementRow } from '../src/app/ports';
 import { defaultRequirementRows, loadRequirements } from '../src/app/requirements';
+import { baseNeedOn } from '../src/scheduler/days';
 import {
   autoSchedule,
   buildSchedulerInput,
@@ -160,9 +161,10 @@ describe('auto-schedule → preview', () => {
   it('reads headcounts from the Requirements tab, defaults for missing rows', () => {
     const { repo } = setup();
     const req = loadRequirements(repo);
-    expect(req.weekday.early.assistant).toEqual({ min: 1, ideal: 2 });
+    expect(baseNeedOn(req, '2027-01-13', 'early', 'assistant')).toEqual({ min: 1, ideal: 2 });
     const empty = new InMemoryRepository({ staff: [], periods: [], roster: [] });
-    expect(loadRequirements(empty).weekday.early.assistant).toEqual({ min: 3, ideal: 4 });
+    expect(baseNeedOn(loadRequirements(empty), '2027-01-11', 'early', 'assistant')).toEqual({ min: 3, ideal: 4 });
+    expect(baseNeedOn(loadRequirements(empty), '2027-01-13', 'early', 'assistant')).toEqual({ min: 3, ideal: 3 });
   });
 
   it('can run again before publishing: only the system\'s own cells are planned again (a removal is not remembered)', () => {

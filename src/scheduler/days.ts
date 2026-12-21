@@ -1,10 +1,23 @@
 import { weekdayIndex } from '../domain/dates';
 import type { IsoDate, Role, ShiftCode, SpecialDay } from '../domain/types';
-import type { DayType, Headcount, Requirements } from './types';
+import type { DayType, Headcount, Requirements, WeekdayName } from './types';
 
 export function dayTypeOf(date: IsoDate): DayType {
   const wd = weekdayIndex(date);
   return wd === 5 ? 'saturday' : wd === 6 ? 'sunday' : 'weekday';
+}
+
+/** Monday … Friday in weekdayIndex order (0 = Monday). */
+export const WEEKDAY_NAMES: readonly WeekdayName[] = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
+
+/**
+ * The plain (no special day) headcount of one shift and role on a date: a Monday–Friday's own row when
+ * the Requirements tab has one (週一…週五), else its day type (平日 / 週六 / 週日).
+ */
+export function baseNeedOn(requirements: Requirements, date: IsoDate, shift: ShiftCode, role: Role): Headcount {
+  const name = WEEKDAY_NAMES[weekdayIndex(date)];
+  const own = name ? requirements.days?.[name]?.[shift]?.[role] : undefined;
+  return own ?? requirements[dayTypeOf(date)][shift][role];
 }
 
 export interface SlotNeed extends Headcount {
@@ -25,7 +38,7 @@ export function needOn(
   shift: ShiftCode,
   role: Role,
 ): SlotNeed {
-  const base = requirements[dayTypeOf(date)][shift][role];
+  const base = baseNeedOn(requirements, date, shift, role);
   switch (special?.kind) {
     case 'holiday':
       return { min: base.min, ideal: base.min, cap: base.min };

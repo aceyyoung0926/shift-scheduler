@@ -4,7 +4,7 @@ import { MANAGER_EMAIL_RULE, OWNER_EMAIL_RULE } from '../app/auth';
 import { RULE_DEFAULTS, RULE_NOTES, type RuleName } from '../app/rules';
 import type { Clock, Deps, Mailer } from '../app/ports';
 import { buildDemoData } from '../demo/seed';
-import { defaultRequirementRows } from '../app/requirements';
+import { defaultRequirementRows, loadRequirements, missingWeekRows } from '../app/requirements';
 import {
   DAY_TYPE,
   PERIOD_STATUS,
@@ -276,6 +276,22 @@ export function setupSheets(): string {
       defaultRequirementRows().map((r) => [DAY_TYPE.label(r.dayType), SHIFT.label(r.shift), ROLE.label(r.role), String(r.min), String(r.ideal)]),
     );
     log.push('seeded Requirements');
+  } else {
+    // An older tab (平日 / 週六 / 週日): add the 週一…週日 rows it lacks, each with the value that slot has
+    // today, so nothing changes until the manager edits them. Existing rows are never touched.
+    const raw = requirementsSheet.getRange(2, 1, requirementsSheet.getLastRow() - 1, 3).getValues();
+    const present = raw.flatMap((r) => {
+      const dayType = DAY_TYPE.parse(String(r[0]));
+      const shift = SHIFT.parse(String(r[1]));
+      const role = ROLE.parse(String(r[2]));
+      return dayType && shift && role ? [{ dayType, shift, role }] : [];
+    });
+    const current = loadRequirements(new SheetRepository(ss, timeZone()));
+    const rows = missingWeekRows(current, present);
+    if (rows.length) {
+      append(requirementsSheet, rows.map((r) => [DAY_TYPE.label(r.dayType), SHIFT.label(r.shift), ROLE.label(r.role), String(r.min), String(r.ideal)]));
+      log.push(`added ${rows.length} Requirements rows (週一…週日, current values)`);
+    }
   }
 
   if (staffSheet.getLastRow() === 1) {
