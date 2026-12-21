@@ -804,7 +804,6 @@ body.acting::before { content: ''; position: fixed; inset: 0; border: 4px solid 
 #acting-bar .acting-restore:focus-visible { outline: 3px solid #ffd54a; outline-offset: 2px; }
 @media print { #acting-bar { display: none !important; } body.acting { padding-bottom: 0; } body.acting::before { display: none; } }
 
-<<<<<<< HEAD
 /* ---- light / dark toggle (theme.ts): right of the name in every title bar; corner button on pages without one ---- */
 .theme-toggle { flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: rgb(255 255 255 / 0.15); color: inherit; font-size: 1rem; line-height: 1; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .theme-toggle:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
@@ -822,7 +821,7 @@ body:has(#app header) .theme-fab { display: none; }
   header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)):has(> .theme-toggle) .who { flex-shrink: 1; min-width: 3em; }
 }
 @media print { .theme-toggle { display: none !important; } }
-=======
+
 /* 測試排班 result panel (排班 page) */
 .roster-test .rt-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .roster-test .rt-head h2 { margin: 0; }
