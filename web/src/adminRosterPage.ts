@@ -2,7 +2,7 @@ import { weekNoteLine } from '../../src/scheduler/weekNotes';
 import type { AnnualFillPlan, AnnualFillResult } from '../../src/app/annualLeave';
 import type { ChangeOp, ChangesResult, DraftView, EditResult, LiteEditResult, PublishResult } from '../../src/app/rosterAdmin';
 import { weekdayIndex } from '../../src/domain/dates';
-import type { PeriodStatus, ShiftCode } from '../../src/domain/types';
+import type { PeriodStatus, Role, ShiftCode } from '../../src/domain/types';
 import type { Flag, Violation } from '../../src/scheduler/types';
 
 import { gridTableHtml, legendHtml } from './grid';
@@ -12,9 +12,9 @@ import { moveText, type MoveSpec } from './rosterMove';
 import { createPendingStack } from './pendingStack';
 import { assignmentsOf, pendingWarnings, settle, withPending } from './rosterPending';
 import { testRoster, type RosterTest } from '../../src/scheduler/testRoster';
-import { findingAt, findingWhere, rosterTestHtml, testToolHtml } from './rosterTest';
+import { GROUP_NAME, findingAt, findingWhere, rosterTestHtml, testToolHtml } from './rosterTest';
 import { fitRosterGrid, onViewportChange } from './fitGrid';
-import { annualFillDialogHtml, clampFillDays, gridSource, undoPointText, pendingToolHtml, rosterToolClick, preLeaveToolHtml, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, setPageCtrlPrint } from './rosterTools';
+import { AUTO_CONFIRM, annualFillDialogHtml, clampFillDays, type ScheduleActions, gridSource, undoPointText, pendingToolHtml, rosterToolClick, preLeaveToolHtml, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, setPageCtrlPrint } from './rosterTools';
 import { statsTableHtml } from './stats';
 import { toTop, userBadge } from './ui';
 
@@ -25,7 +25,7 @@ const STATUS_NAME: Record<PeriodStatus, string> = { notOpen: '未開放', regist
 
 export interface AdminRosterApi {
   draft(periodId?: string): Promise<DraftView>;
-  autoSchedule(periodId: string): Promise<DraftView>;
+  autoSchedule(periodId: string, role: Role): Promise<DraftView>;
   edit(p: { periodId: string; date: string; shift: ShiftCode; from?: string; to?: string; makeup?: 'yes' }): Promise<EditResult | LiteEditResult>;
   /** The staged drag-and-drop moves, saved together (all or nothing). */
   applyChanges(periodId: string, ops: ChangeOp[]): Promise<ChangesResult>;
@@ -68,7 +68,7 @@ export function showAdminRosterPage(
   let busy = '';
   let selected: Selected | null = null;
   /** Two-step buttons: which one is waiting for the second tap. */
-  let confirming: 'auto' | 'publish' | 'publishAgain' | 'restore' | null = null;
+  let confirming: ScheduleActions['confirming'] = null;
   /** 測試排班: when the result panel was opened (null = closed). The list itself follows every change on screen. */
   let testedAt: string | null = null;
   /** The findings of the last render (what a `data-jump` index refers to). */
@@ -216,19 +216,28 @@ export function showAdminRosterPage(
     lastTest = test;
     // 違反規則（必須改）= the hard rules of 測試排班 (the weekly band is a 提醒), for the publish confirmation too.
     const hardViolations = test ? test.violations.length : view.violations.length;
-    const actionState = {
+    const roleOfId = new Map(view.staff.map((x) => [x.id, x.role]));
+    const roleHas = { pharmacist: false, assistant: false };
+    for (const sh of view.grid.shifts) for (const r of sh.rows) if (r.cells.some((c) => c.kind === 'on' && !c.makeup)) { const role = roleOfId.get(r.staffId); if (role) roleHas[role] = true; }
+    const actionState: ScheduleActions = {
       canSchedule, published, hasRoster, busy: !!busy, confirming, gaps: view.gaps.length, violations: hardViolations,
-      undo: view.undo ?? null, pending: pendingCount(),
+      undo: view.undo ?? null, pending: pendingCount(), roleHas,
     };
     const confirmNote = scheduleConfirmNote(actionState);
 
-    const gaps = view.gaps.length
-      ? `<ul class="issues">${view.gaps.map((g) => `<li>${mdw(g.date)} ${SHIFT_NAME[g.shift]} ${ROLE_NAME[g.role]} 差 ${g.missing} 人</li>`).join('')}</ul>`
-      : '<p class="fine">沒有缺口。</p>';
-    const violations = view.violations.length
-      ? `<ul class="issues bad">${violationLines(view.violations)}</ul>`
-      : '<p class="fine">沒有違反硬規則。</p>';
-    const flags = view.flags.length ? `<ul class="issues soft">${flagLines(view.flags)}</ul>` : '<p class="fine">沒有。</p>';
+    // 藥師 / 助理 / 共同 (owner 2026-12-21): each block lists its own 缺口, 違反規則 and 軟規則標記.
+    const groupOfStaff = (id: string, role?: Role): 'pharmacist' | 'assistant' | 'common' => (id ? roleOfId.get(id) : role) ?? 'common';
+    const reviewBlock = (g: 'pharmacist' | 'assistant' | 'common') => {
+      const gs = view!.gaps.filter((x) => x.role === g);
+      const vs = view!.violations.filter((v) => groupOfStaff(v.staffId, v.role) === g);
+      const fs = view!.flags.filter((f) => groupOfStaff(f.staffId) === g);
+      if (g === 'common' && !gs.length && !vs.length && !fs.length) return '';
+      const ok = !gs.length && !vs.length;
+      return `<section class="rt-group" data-group="${g}"><h3 class="rt-g">${GROUP_NAME[g]}<small>${ok ? '<span class="rt-ok">✓ 沒有缺口、沒有違規</span>' : `<span class="warn">缺口 ${gs.length}</span>・<span class="bad">違規 ${vs.length}</span>`}${fs.length ? `・軟規則 ${fs.length}` : ''}</small></h3>
+        <h4 class="rt-h warn">缺口（${gs.length}）</h4>${gs.length ? `<ul class="issues">${gs.map((x) => `<li>${mdw(x.date)} ${SHIFT_NAME[x.shift]} ${ROLE_NAME[x.role]} 差 ${x.missing} 人</li>`).join('')}</ul>` : '<p class="fine">沒有缺口。</p>'}
+        <h4 class="rt-h bad">違反規則（${vs.length}）</h4>${vs.length ? `<ul class="issues bad">${violationLines(vs)}</ul>` : '<p class="fine">沒有違反硬規則。</p>'}
+        <h4 class="rt-h">軟規則標記（${fs.length}）</h4>${fs.length ? `<ul class="issues soft">${flagLines(fs)}</ul>` : '<p class="fine">沒有。</p>'}</section>`;
+    };
 
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
@@ -256,11 +265,9 @@ export function showAdminRosterPage(
         }<p class="fine">目標＝每週 5 天，扣掉特休、年假與國定假日（初一、初二）。自動排班時寫下原因；之後手動調整造成的偏離寫「手動調整」。只有主管、店長看得到；列印與下載圖片也會附上。</p></section>` : ''}
         ${testedAt && test
           ? rosterTestHtml(test, pendingCount(), testedAt)
-          : `<section class="panel"><h2>缺口（${view.gaps.length}）</h2>${gaps}
-          <h2>違反規則（${view.violations.length}）</h2>${violations}
-          <h2>軟規則標記（${view.flags.length}）</h2>${flags}</section>`}
+          : `<section class="panel review-groups"><h2>規則檢查（缺口 ${view.gaps.length}・違規 ${view.violations.length}）</h2>${reviewBlock('pharmacist')}${reviewBlock('assistant')}${reviewBlock('common')}</section>`}
         ${statsTableHtml(view.grid)}`
-        : `<section class="panel"><p class="fine">這一期還沒有班表。主管按「自動排班」產生草稿。</p></section>`}
+        : `<section class="panel"><p class="fine">這一期還沒有班表。主管先按「藥師排班」，再按「助理排班」產生草稿。</p></section>`}
       ${fillRows ? annualFillDialogHtml(fillRows, !!busy, fillWarning) : ''}
       ${pending.asking ? guardBarHtml() : editBar() || (toast ? `<div class="pick-bar edit-bar"><div>${toast}</div><div class="edit-actions">${backToTest()}<button class="link" data-toast-close>關閉</button></div></div>` : '')}`;
     const wrap = app.querySelector('.grid-wrap');
@@ -538,7 +545,8 @@ export function showAdminRosterPage(
     const GUARDED = ['data-back', 'data-open-pre-leave', 'data-goto', 'data-auto', 'data-fill-annual', 'data-publish'];
     const gated = GUARDED.find((a) => t.hasAttribute(a));
     if (gated && !busy && pendingCount() && !pending.asking) {
-      const sel = `button[${gated}${t.dataset.goto ? `="${t.dataset.goto}"` : ''}]`;
+      const value = t.dataset.goto ?? t.dataset.auto;
+      const sel = `button[${gated}${value ? `="${value}"` : ''}]`;
       afterPending(() => app.querySelector<HTMLElement>(sel)?.click());
       return;
     }
@@ -575,17 +583,23 @@ export function showAdminRosterPage(
         render(true);
       });
     } else if (t.hasAttribute('data-auto')) {
-      const hasRoster = view.grid.shifts.some((s) => s.rows.some((r) => r.cells.some((c) => c.kind === 'on')));
-      if (hasRoster && confirming !== 'auto') {
-        confirming = 'auto';
+      // 藥師排班 / 助理排班: only that role is planned again; two taps when the role already has cells.
+      const role: Role = t.dataset.auto === 'assistant' ? 'assistant' : 'pharmacist';
+      const name = ROLE_NAME[role];
+      const roleIds = new Set(view.staff.filter((x) => x.role === role).map((x) => x.id));
+      const has = view.grid.shifts.some((s) => s.rows.some((r) => roleIds.has(r.staffId) && r.cells.some((c) => c.kind === 'on' && !c.makeup)));
+      if (has && confirming !== AUTO_CONFIRM[role]) {
+        confirming = AUTO_CONFIRM[role];
         render();
         return;
       }
       const pid = view.period.id;
       selected = null;
-      void run('自動排班中…（最多約 1 分鐘）', async () => {
-        setBase(await api.autoSchedule(pid));
-        return `<p class="ok">已產生草稿：缺口 ${view!.gaps.length} 個、違規 ${view!.violations.length} 個。</p>`;
+      void run(`${name}排班中…（最多約 1 分鐘）`, async () => {
+        setBase(await api.autoSchedule(pid, role));
+        const gaps = view!.gaps.filter((g) => g.role === role).length;
+        const bad = view!.violations.filter((v) => (v.staffId ? view!.staff.find((x) => x.id === v.staffId)?.role : v.role) === role).length;
+        return `<p class="ok">已重排${name}（${role === 'pharmacist' ? '助理' : '藥師'}的格子沒有動）：${name}缺口 ${gaps} 個、${name}違規 ${bad} 個。</p>`;
       });
     } else if (t.hasAttribute('data-restore')) {
       const undo = view.undo;

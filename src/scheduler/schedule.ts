@@ -2,7 +2,7 @@ import { addDays } from '../domain/dates';
 import type { IsoDate, ShiftCode } from '../domain/types';
 import { Board, ROLES, SHIFTS, type Slot } from './board';
 import { DEFAULT_IMPROVE, improve, type ImproveOptions } from './improve';
-import { evaluate, scoringContext, softFlags } from './score';
+import { compareScores, evaluate, scoringContext, softFlags } from './score';
 import { RosterState } from './state';
 import { gapsOf } from './review';
 import type { Assignment, ScheduleResult, SchedulerInput } from './types';
@@ -29,11 +29,12 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
   const state = new RosterState(input);
   const board = new Board(state);
   const random = seededRandom(input.seed ?? 1);
-  const staff = input.staff;
+  const staff = state.scopedStaff;
+  const roles = ROLES.filter((r) => !input.scope || r === input.scope);
 
   const slotsOf = (date: IsoDate): Slot[] =>
     SHIFTS.flatMap((shift) =>
-      ROLES.map((role) => ({ date, shift, role, min: state.need(date, shift, role).min })),
+      roles.map((role) => ({ date, shift, role, min: state.need(date, shift, role).min })),
     ).filter((s) => s.min > 0);
 
   // The late-shift ceiling is hard: a slot with no room has no candidates, so it stays a gap.
@@ -56,8 +57,9 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
   // 0. Overtime sign-ups go in first and stay fixed, so regular days are
   //    planned around them (they count toward the week and streak limits).
   //    A sign-up that would break a hard rule is left out.
+  //    With a scope, the other role's sign-ups are already among the kept cells (or were taken off by hand).
   for (const o of [...(input.overtime ?? [])].sort((a, b) => a.date.localeCompare(b.date))) {
-    if (state.canAssign(o.staffId, o.date, o.shift)) board.add({ date: o.date, shift: o.shift, staffId: o.staffId });
+    if (state.inScope(o.staffId) && state.canAssign(o.staffId, o.date, o.shift)) board.add({ date: o.date, shift: o.shift, staffId: o.staffId });
   }
   // 0b. Hand-set cells of the previous draft are kept as they are, even one that breaks a rule (the preview
   //     reports it, as for any manual edit); everything else is planned around them.
@@ -146,12 +148,31 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
 }
 
 /**
+ * Runs `schedule` with `tries` consecutive seeds (from `input.seed`) and keeps the best score in rule order, sharing
+ * the time budget. 藥師排班 / 助理排班 search a much smaller roster, so a few restarts fit where one whole run did
+ * and keep a one-role run from coming out worse than the whole period by bad luck of the seed.
+ */
+export function scheduleBestOf(input: SchedulerInput, tries: number, options: Partial<ImproveOptions> = {}): ScheduleResult & { seed: number } {
+  const budget = options.timeLimitMs ?? DEFAULT_IMPROVE.timeLimitMs;
+  const started = Date.now();
+  let best: (ScheduleResult & { seed: number }) | null = null;
+  for (let i = 0; i < Math.max(1, tries); i++) {
+    const left = budget - (Date.now() - started);
+    if (best && left < budget / (2 * tries)) break;
+    const seed = (input.seed ?? 1) + i;
+    const res = schedule({ ...input, seed }, { ...options, timeLimitMs: Math.max(1, Math.floor(left / (tries - i))) });
+    if (!best || compareScores(res.score, best.score) < 0) best = { ...res, seed };
+  }
+  return best!;
+}
+
+/**
  * Brings every person who is below their 每期上班天數 target up to it, one day per person per round, each day on
  * the slot furthest below its ideal headcount (past the ideal only when nothing else is open). Only hard-rule
  * legal slots are used; someone with no legal slot left stays short and shows up as a violation.
  */
 export function topUpPeriodDays(state: RosterState, board: Board, random: () => number): void {
-  const staff = state.input.staff.filter((s) => state.periodTarget(s.id) !== null);
+  const staff = state.scopedStaff.filter((s) => state.periodTarget(s.id) !== null);
   for (let progress = true; progress; ) {
     progress = false;
     for (const s of staff) {

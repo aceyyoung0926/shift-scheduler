@@ -18,6 +18,10 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-21 (藥師排班 / 助理排班)
+- Branch `aceyyoung0926/split-role-schedule`: two title-bar buttons replace 重新自動排班; each re-plans one role only; checks split 藥師 / 助理 / 共同; 退回 undoes one side. See DECISIONS. Live needs `npm run deploy:gas` (role param) + Pages. No setupSheets, no new tab / column.
+- Simulation 1/11 period (read-only, 12 seeds): whole run pharmacist gaps avg 0.67; 藥師排班 / 助理排班 on an existing roster 0.33 each, other role unchanged 36/36; empty → 藥師 → 助理 0.33, 助理 → 藥師 0.42; no assistant gaps anywhere.
+
 ## 2026-12-21 (初一初二不要年假底色)
 - Branch `aceyyoung0926/remove-holiday-annual-tint`: owner corrected #120 — 初一／初二 (加班日) cells must NOT show the 年假 colour. Removed the display part of #120 (roster screen, 主管排班頁, print/images, 預排休 page + sheet, legends); scheduling unchanged. Web only: Pages deploy, no GAS deploy, no setupSheets. Owner authorised merge + Pages deploy.
 

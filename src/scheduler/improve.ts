@@ -30,7 +30,9 @@ export function improve(
   random: () => number,
   options: ImproveOptions = DEFAULT_IMPROVE,
 ): Score {
-  const staff = state.input.staff;
+  // 藥師排班 / 助理排班: only the planned role's people and cells are ever proposed (the rest is fixed).
+  const staff = state.scopedStaff;
+  const roles = ROLES.filter((r) => !state.input.scope || r === state.input.scope);
   const dates = state.dates;
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(random() * xs.length)];
   const weekendSet = new Set(ctx.weekendDates);
@@ -81,7 +83,7 @@ export function improve(
   const proposeFill = (): Op[] | null => {
     const date = pick(dates);
     const shift = pick(SHIFTS);
-    const short = ROLES.filter((role) => board.count(date, shift, role) < state.need(date, shift, role).ideal);
+    const short = roles.filter((role) => board.count(date, shift, role) < state.need(date, shift, role).ideal);
     if (!short.length) return null;
     const role = pick(short);
     const week = weekOf.get(date);
@@ -97,7 +99,7 @@ export function improve(
   };
 
   const proposeMove = (): Op[] | null => {
-    const all = board.assignments();
+    const all = board.assignments().filter((a) => state.inScope(a.staffId));
     const r = random();
     // With a 每期上班天數 target nobody can gain a day, so adds become relocations (the person's total is kept).
     if (state.input.rules.periodDays !== undefined && r < 0.34) return r < 0.17 ? proposeTopUp() : all.length ? proposeRelocate(all) : null;
@@ -182,7 +184,7 @@ export function improve(
    * furthest below.
    */
   function proposeWeekendBalance(): Op[] | null {
-    const role = pick(ROLES);
+    const role = pick(roles);
     const people = staff.filter((s) => s.role === role);
     const worked = new Map(people.map((s) => [s.id, ctx.weekendDates.filter((d) => state.shiftOn(s.id, d)).length]));
     const avail = people.map((s) => ctx.weekendAvailable.get(s.id) ?? 0);
@@ -194,7 +196,7 @@ export function improve(
     const hi = excess[0].s;
     const lo = excess[excess.length - 1].s;
     if (hi.id === lo.id) return null;
-    const all = board.assignments();
+    const all = board.assignments().filter((a) => state.inScope(a.staffId));
     const a = pick(all.filter((x) => x.staffId === hi.id && isWeekend(x.date) && lo.allowedShifts.includes(x.shift)));
     const b = a && pick(all.filter((x) => x.staffId === lo.id && !isWeekend(x.date) && hi.allowedShifts.includes(x.shift)));
     return a && b ? trade(a, b) : null;

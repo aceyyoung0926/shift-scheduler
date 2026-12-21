@@ -85,6 +85,12 @@ export interface SchedulerInput {
    * moved or removed; they count toward every per-person and per-shift number like any other day (owner 2026-12-21).
    */
   fixed?: Assignment[];
+  /**
+   * 藥師排班 / 助理排班 (owner 2026-12-21): only this role's people are planned; every cell of the other role is
+   * passed in `fixed` and stays exactly where it is (it still counts toward the shift's total-people caps and
+   * toward each person's week / streak / period numbers). Absent = both roles (the whole period at once).
+   */
+  scope?: Role;
 }
 
 export interface Assignment {
@@ -187,5 +193,7 @@ export interface Violation {
   date: IsoDate;
   staffId: string;
   shift?: ShiftCode;
+  /** The role a day-level finding is about (roleOverCap); person-level findings take the person's role. */
+  role?: Role;
   message: string;
 }

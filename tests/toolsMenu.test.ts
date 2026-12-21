@@ -27,14 +27,16 @@ describe('collapseHeaderTools', () => {
 
   it('keeps every action in the same order with its attributes, and leaves no stray button in the bar', () => {
     const out = collapseHeaderTools(header(rosterToolsHtml(true, preLeaveToolHtml(true) + scheduleActionsHtml(sched))));
-    // 重新自動排班 is the page's main action: in the bar, not in the menu
+    // 藥師排班 (main action) and 助理排班 (its pair): in the bar, not in the menu
     expect(items(out)).toEqual(['預排休', '補排年假', '發佈', '列印 A4', '列印 A3', '下載圖片']);
     for (const a of ['data-open-pre-leave', 'data-auto', 'data-fill-annual', 'data-publish', 'data-print="A4"', 'data-print="A3"', 'data-png']) expect(out).toContain(a);
     expect(out).not.toContain('roster-tools');
     const bar = out.replace(/<div class="tools-menu[\s\S]*?<\/div><\/div>/, '');
     // 退回上一個版本 stays beside it (disabled: nothing to go back to)
-    expect(bar.match(/tool-act/g)).toHaveLength(2);
-    expect(bar).toMatch(/class="head-primary tool tool-act" data-auto data-primary[^>]*>重新自動排班<\/button><button type="button" class="head-side tool tool-act" data-restore data-primary-side[^>]*disabled>/);
+    expect(bar.match(/tool-act/g)).toHaveLength(3);
+    expect(bar).toMatch(
+      /class="head-primary tool tool-act" data-auto="pharmacist" data-primary [^>]*>藥師<span class="pri-suffix">排班<\/span><\/button><button type="button" class="head-primary tool tool-act" data-auto="assistant" data-primary-pair [^>]*>助理<span class="pri-suffix">排班<\/span><\/button><button type="button" class="head-side tool tool-act" data-restore data-primary-side[^>]*disabled>/,
+    );
     expect(bar).toContain('data-back'); // navigation stays
   });
 
@@ -49,9 +51,9 @@ describe('collapseHeaderTools', () => {
     // 核准 3 is the main action (bar); the rest stay in the menu
     expect(items(out)).toEqual(tools.filter((t) => !t.primary).map((t) => t.label));
     expect(out).toMatch(/class="head-primary tool tool-act" data-approve data-primary>核准 3</);
-    const busy = collapseHeaderTools(header(scheduleActionsHtml({ ...sched, busy: true, confirming: 'auto' }).replace(/^/, '<div class="roster-tools" role="group" aria-label="x">') + '</div>'));
+    const busy = collapseHeaderTools(header(scheduleActionsHtml({ ...sched, busy: true, confirming: 'autoPharmacist' }).replace(/^/, '<div class="roster-tools" role="group" aria-label="x">') + '</div>'));
     // the second tap keeps its red confirm label and the busy lock outside the menu too
-    expect(busy).toMatch(/class="head-primary tool tool-act danger" data-auto data-primary[^>]*disabled>確定重排？/);
+    expect(busy).toMatch(/class="head-primary tool tool-act danger" data-auto="pharmacist" data-primary [^>]*disabled>確定<span class="pri-suffix">重排<\/span>？/);
     expect(busy).toMatch(/data-publish[^>]*disabled/);
   });
 
@@ -112,7 +114,7 @@ describe('collapseHeaderTools', () => {
       expect(items(out)).toEqual(['補排年假', '發佈', '列印 A4', '列印 A3', '下載圖片', '變身']);
       const bar = out.replace(/<div class="tools-menu[\s\S]*?<\/div><\/div>/, '');
       expect(bar.indexOf('data-auto')).toBeGreaterThan(bar.indexOf('class="title"'));
-      expect(bar).toMatch(/>自動排班<\/button><span class="who">秉中/);
+      expect(bar).toMatch(/>助理<span class="pri-suffix">排班<\/span><\/button><span class="who">秉中/);
       setMorphProvider(() => null);
       setUserName('');
     });

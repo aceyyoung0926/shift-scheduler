@@ -75,6 +75,28 @@ describe('測試排班 on the 排班 page', () => {
     expect(rosterTestHtml(t, 0, 'x')).toContain('用目前已儲存的班表檢查');
   });
 
+  it('splits the result into 藥師 / 助理 blocks (共同 only when it has something); jump keys index the whole list', () => {
+    const f = (role: 'pharmacist' | 'assistant' | undefined, level: Finding['level'], rule: string): Finding => ({
+      level, rule, ruleName: rule, date: dates[1], shift: 'early', role, message: `${role}-${rule}`, fix: '', at: { date: dates[1], shift: 'early' },
+    });
+    const t = {
+      violations: [f('assistant', 'violation', 'onLeave'), f('pharmacist', 'violation', 'tooManyDaysInWeek')],
+      gaps: [f('pharmacist', 'gap', 'gap')],
+      reminders: [f('assistant', 'reminder', 'idealShortfall')],
+    };
+    const html = rosterTestHtml(t, 0, 'x');
+    const block = (g: string) => new RegExp(`data-group="${g}"[\\s\\S]*?</section>`).exec(html)?.[0] ?? '';
+    expect(block('pharmacist')).toContain('pharmacist-tooManyDaysInWeek');
+    expect(block('pharmacist')).toContain('data-jump="violation:1"');
+    expect(block('pharmacist')).toContain('data-jump="gap:0"');
+    expect(block('pharmacist')).not.toContain('assistant-');
+    expect(block('assistant')).toContain('data-jump="violation:0"');
+    expect(block('assistant')).toContain('違反 1</span>・<span class="warn">缺口 0');
+    expect(html).not.toContain('data-group="common"');
+    const withCap = rosterTestHtml({ ...t, violations: [...t.violations, f(undefined, 'violation', 'lateOverCap')] }, 0, 'x');
+    expect(withCap).toMatch(/data-group="common"[\s\S]*lateOverCap/);
+  });
+
   it('shows 全部符合 when nothing is left', () => {
     expect(rosterTestHtml({ violations: [], gaps: [], reminders: [] }, 0, 'x')).toContain('✓ 全部符合');
     const r: Finding = { level: 'reminder', rule: 'lateThenEarly', ruleName: '晚班隔天接早班', date: dates[1], shift: 'early', staffId: 'p1', name: 'P1', message: 'm', fix: 'f', at: { date: dates[1], shift: 'early', staffId: 'p1' } };

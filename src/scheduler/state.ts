@@ -101,9 +101,20 @@ export class RosterState {
     return this.signedUp.has(`${date}/${staffId}/early`) || this.signedUp.has(`${date}/${staffId}/late`);
   }
 
-  /** A hand-set cell kept from the previous draft: the search never moves or removes it. */
+  /** Is this person planned by this run? Everyone without a `scope`; else only that role (藥師排班 / 助理排班). */
+  inScope(staffId: string): boolean {
+    const scope = this.input.scope;
+    return !scope || this.staffById.get(staffId)?.role === scope;
+  }
+
+  /** The people this run plans (`inScope`). */
+  get scopedStaff(): Staff[] {
+    return this.input.staff.filter((s) => this.inScope(s.id));
+  }
+
+  /** A hand-set cell kept from the previous draft, or any cell of the role this run does not plan: never moved or removed. */
   isFixed(a: Assignment): boolean {
-    return this.fixedSet.has(`${a.date}/${a.staffId}/${a.shift}`);
+    return !this.inScope(a.staffId) || this.fixedSet.has(`${a.date}/${a.staffId}/${a.shift}`);
   }
 
   isOvertimeDay(date: IsoDate): boolean {
