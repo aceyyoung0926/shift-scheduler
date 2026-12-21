@@ -240,9 +240,9 @@ describe('the 退回上一個版本 button', () => {
   const base: ScheduleActions = { canSchedule: true, published: false, hasRoster: true, busy: false, confirming: null, gaps: 0, violations: 0, undo };
   const btn = (a: Partial<ScheduleActions> = {}) => /<button[^>]*data-restore[\s\S]*?<\/button>/.exec(scheduleActionsHtml({ ...base, ...a }))?.[0] ?? '';
 
-  it('sits right after 重新自動排班 and tells where it goes back to', () => {
+  it('sits right after 藥師排班 · 助理排班 and tells where it goes back to', () => {
     const html = scheduleActionsHtml(base);
-    expect(html.indexOf('data-restore')).toBeGreaterThan(html.indexOf('data-auto'));
+    expect(html.indexOf('data-restore')).toBeGreaterThan(html.indexOf('data-auto="assistant"'));
     expect(html.indexOf('data-restore')).toBeLessThan(html.indexOf('data-fill-annual'));
     expect(undoPointText(undo)).toBe('12/21（一）10:05「重新自動排班」（秉中）之前');
     expect(btn()).toContain('退回上一個版本：回到 12/21（一）10:05「重新自動排班」（秉中）之前的版本');
@@ -273,7 +273,7 @@ describe('the 退回上一個版本 button', () => {
   it('stays in the title bar beside the main action, not in the ☰ menu', () => {
     const out = collapseHeaderTools(`<header><div class="title"><h1>T</h1></div>${rosterToolsHtml(true, scheduleActionsHtml(base))}<span class="who">秉中</span></header>`);
     const bar = out.replace(/<div class="tools-menu[\s\S]*?<\/div><\/div>/, '');
-    expect(bar).toMatch(/data-auto data-primary[^>]*>重新自動排班<\/button><button type="button" class="head-side tool tool-act" data-restore data-primary-side[\s\S]*?<\/button><span class="who">秉中/);
+    expect(bar).toMatch(/data-auto="assistant" data-primary-pair[^>]*>助理<span class="pri-suffix">排班<\/span><\/button><button type="button" class="head-side tool tool-act" data-restore data-primary-side[\s\S]*?<\/button><span class="who">秉中/);
     expect(out.match(/data-restore/g)).toHaveLength(1);
   });
 });

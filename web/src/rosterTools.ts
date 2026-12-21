@@ -64,8 +64,13 @@ export interface ScheduleActions {
   published: boolean;
   hasRoster: boolean;
   busy: boolean;
-  /** 'publishAgain': the extra tap when 違反規則 (hard rules) remain; it warns, never blocks. */
-  confirming: 'auto' | 'publish' | 'publishAgain' | 'restore' | null;
+  /**
+   * 'autoPharmacist' / 'autoAssistant': the second tap of 藥師排班 / 助理排班 (asked only when that role already has
+   * cells); 'publishAgain': the extra tap when 違反規則 (hard rules) remain; it warns, never blocks.
+   */
+  confirming: 'autoPharmacist' | 'autoAssistant' | 'publish' | 'publishAgain' | 'restore' | null;
+  /** Which roles already have cells (a role without any is planned at once, no confirmation); missing = like `hasRoster`. */
+  roleHas?: { pharmacist: boolean; assistant: boolean };
   gaps: number;
   /** 違反規則（必須改）: the hard rules `testRoster` lists. */
   violations: number;
@@ -107,7 +112,8 @@ export function restoreButtonHtml(a: ScheduleActions): string {
 
 /** The long wording of the second tap, shown beside the bar (the bar itself keeps compact labels). */
 export function scheduleConfirmNote(a: Pick<ScheduleActions, 'confirming' | 'gaps' | 'violations' | 'undo'>): string {
-  if (a.confirming === 'auto') return '確定重排？會重排自動排的格子，手動調整過的會保留。';
+  if (a.confirming === 'autoPharmacist') return '確定重排藥師？只重排藥師中自動排的格子（手動調整過的保留），助理的格子完全不動。';
+  if (a.confirming === 'autoAssistant') return '確定重排助理？只重排助理中自動排的格子（手動調整過的保留），藥師的格子完全不動。';
   if (a.confirming === 'restore' && a.undo) {
     const more = a.undo.count - 1;
     return `確定退回？會回到 ${undoPointText(a.undo)}的版本（班表與偏離說明一起退回），之後的變更會消失。${more ? `之後還可以再退 ${more} 次。` : '這是最後一個可以退回的版本。'}`;
@@ -121,21 +127,44 @@ export function scheduleConfirmNote(a: Pick<ScheduleActions, 'confirming' | 'gap
   return '';
 }
 
-/** 自動排班 / 重新自動排班 and 發佈, in the same states as the buttons that used to sit under the status panel. */
+/** The `confirming` state of each role's button. */
+export const AUTO_CONFIRM = { pharmacist: 'autoPharmacist', assistant: 'autoAssistant' } as const;
+
+/**
+ * 藥師排班 / 助理排班 (owner 2026-12-21, in place of 重新自動排班): each plans only its own role; the other role's
+ * cells stay as they are. 藥師排班 is the page's main action (`data-primary`), 助理排班 stands right after it
+ * (`data-primary-pair`); on a phone the word 排班 is dropped (藥師 / 助理). Two taps when the role already has cells.
+ */
+export function autoButtonsHtml(a: ScheduleActions): string {
+  const off = a.busy ? ' disabled' : '';
+  const has = a.roleHas ?? { pharmacist: a.hasRoster, assistant: a.hasRoster };
+  const one = (role: 'pharmacist' | 'assistant', mark: string) => {
+    const name = role === 'pharmacist' ? '藥師' : '助理';
+    const other = role === 'pharmacist' ? '助理' : '藥師';
+    const confirming = a.confirming === AUTO_CONFIRM[role];
+    const label = confirming ? '確定<span class="pri-suffix">重排</span>？' : `${name}<span class="pri-suffix">排班</span>`;
+    const title = confirming
+      ? `再按一次：重排${name}（手動調整過的保留），${other}的格子不動`
+      : has[role]
+        ? `${name}排班：只重排${name}中自動排的格子（手動調整過的保留），${other}的格子不動`
+        : `${name}排班：只排${name}，${other}的格子不動${a.hasRoster ? '' : '（新的一期建議先排藥師，再排助理）'}`;
+    return `<button type="button" class="tool tool-act${confirming ? ' danger' : ''}" data-auto="${role}" ${mark} title="${title}" aria-label="${title}"${off}>${label}</button>`;
+  };
+  return one('pharmacist', 'data-primary') + one('assistant', 'data-primary-pair');
+}
+
+/** 藥師排班 · 助理排班 · 退回上一個版本 · 補排年假 · 發佈, in the same states as the buttons that used to sit under the status panel. */
 export function scheduleActionsHtml(a: ScheduleActions): string {
   if (!a.canSchedule || a.published) return '';
-  const off = a.busy ? ' disabled' : '';
-  const auto = a.confirming === 'auto' ? '確定重排？' : a.hasRoster ? '重新自動排班' : '自動排班';
-  const autoTitle = a.confirming === 'auto' ? '再按一次：會重排自動排的格子，手動調整過的會保留' : a.hasRoster ? '重新自動排班：重排自動排的格子，手動調整過的會保留' : '自動排班';
   const publish = a.confirming === 'publishAgain' ? '仍要發佈？' : a.confirming === 'publish' ? '確定發佈？' : '發佈';
   const publishTitle = a.hasRoster ? scheduleConfirmNote({ ...a, confirming: 'publish' }).replace(/^確定發佈？/, '發佈：') : '還沒有班表，沒有東西可以發佈';
-  return `<button type="button" class="tool tool-act${a.confirming === 'auto' ? ' danger' : ''}" data-auto data-primary title="${autoTitle}"${off}>${auto}</button>${restoreButtonHtml(a)}${annualFillButtonHtml(a)}<button type="button" class="tool tool-act${a.confirming === 'publish' || a.confirming === 'publishAgain' ? ' danger' : ''}" data-publish title="${publishTitle}"${a.busy || !a.hasRoster ? ' disabled' : ''}>${publish}</button>`;
+  return `${autoButtonsHtml(a)}${restoreButtonHtml(a)}${annualFillButtonHtml(a)}<button type="button" class="tool tool-act${a.confirming === 'publish' || a.confirming === 'publishAgain' ? ' danger' : ''}" data-publish title="${publishTitle}"${a.busy || !a.hasRoster ? ' disabled' : ''}>${publish}</button>`;
 }
 
 /** The 補排年假 button (主管 only, draft only), right of 自動排班; it opens the popup of `annualFillDialogHtml`. */
 export function annualFillButtonHtml(a: Pick<ScheduleActions, 'busy' | 'hasRoster'>): string {
   const off = a.busy || !a.hasRoster;
-  return `<button type="button" class="tool tool-act" data-fill-annual title="${a.hasRoster ? '補排年假：把每人還沒排的年假寫進這份草稿（不重新自動排班、不動別人）' : '還沒有草稿，沒有東西可以補'}"${off ? ' disabled' : ''}>補排年假</button>`;
+  return `<button type="button" class="tool tool-act" data-fill-annual title="${a.hasRoster ? '補排年假：把每人還沒排的年假寫進這份草稿（不重排班表、不動別人）' : '還沒有草稿，沒有東西可以補'}"${off ? ' disabled' : ''}>補排年假</button>`;
 }
 
 /** The popup's default 「這期補幾天」 (owner 2026-12-21): the whole 待補, 0 for 本季保留. */
@@ -163,7 +192,7 @@ export function annualFillDialogHtml(rows: { staffId: string; name: string; toFi
     })
     .join('');
   return `<div class="pl-overlay" data-fill-close><div class="pl-menu fill-dialog" role="dialog" aria-label="補排年假">
-      <h3>補排年假<small>只動這份草稿，不重新自動排班</small></h3>
+      <h3>補排年假<small>只動這份草稿，不重排班表</small></h3>
       ${annualQuotaWarningHtml(quotaWarning)}
       <div class="grid-wrap"><table class="grid stats"><tr><th class="name"></th><th>剩餘</th><th>已預排</th><th>待補</th><th>這期補幾天</th></tr>${body}</table></div>
       <p class="fine">「這期補幾天」預設＝待補天數（補滿），可以改小。每人挑這一期、年假季內「上班人數最多」的日子（避開週一、不會讓當天低於最少人數）。補完後該員工當天改成年假、其他人不動。</p>

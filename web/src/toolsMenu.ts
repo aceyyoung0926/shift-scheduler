@@ -7,7 +7,8 @@
 //
 // Exception: the page's main action (a button marked `data-primary`, see `ToolButton.primary`) is not put in the
 // menu; it stays in the bar, immediately left of the signed-in name, so it is one tap away. A button marked
-// `data-primary-side` (退回上一個版本, next to 自動排班) stays in the bar too, right after the main action.
+// `data-primary-pair` (助理排班, the twin of 藥師排班) stays in the bar right after it, then a button marked
+// `data-primary-side` (退回上一個版本) right after those.
 //
 // The transform is a pure string function (unit tested under Node); `installToolsMenu` is the thin DOM glue.
 
@@ -26,12 +27,14 @@ const subGroupOf = (button: string): string => {
 
 /** Marks the page's main action (`ToolButton.primary`, 自動排班). */
 const PRIMARY_RE = /<button\b[^>]*\bdata-primary(?!-)\b/;
+/** Marks the main action's twin, placed right after it with the same look (助理排班 after 藥師排班). */
+const PAIR_RE = /<button\b[^>]*\bdata-primary-pair\b/;
 /** Marks a companion of the main action that stays in the bar beside it (退回上一個版本). */
 const SIDE_RE = /<button\b[^>]*\bdata-primary-side\b/;
 
 /** The main action as a bar button, placed immediately left of the name badge (or at the end of the bar). */
-function placePrimary(headerHtml: string, button: string, side = ''): string {
-  const el = button.replace(/\bclass="/, 'class="head-primary ') + side;
+function placePrimary(headerHtml: string, button: string, side = '', pair = ''): string {
+  const el = [button, pair].filter(Boolean).map((b) => b.replace(/\bclass="/, 'class="head-primary ')).join('') + side;
   for (const anchor of ['<span class="who"', '<span class="nav-space"']) {
     const at = headerHtml.indexOf(anchor);
     if (at >= 0) return headerHtml.slice(0, at) + el + headerHtml.slice(at);
@@ -51,6 +54,7 @@ export function collapseHeaderTools(headerHtml: string, open = false, nav = ''):
   const groups: { label: string; items: string[] }[] = [];
   let primary = '';
   let side = '';
+  let pair = '';
   let rest = headerHtml.replace(GROUP_RE, (whole, inner: string) => {
     let items: string[] = inner.match(BUTTON_RE) ?? [];
     // The page's main action stays in the bar (left of the name) instead of the menu: exactly once.
@@ -58,6 +62,13 @@ export function collapseHeaderTools(headerHtml: string, open = false, nav = ''):
       const at = items.findIndex((b) => PRIMARY_RE.test(b));
       if (at >= 0) {
         primary = items[at];
+        items = items.filter((_, i) => i !== at);
+      }
+    }
+    if (primary && !pair) {
+      const at = items.findIndex((b) => PAIR_RE.test(b));
+      if (at >= 0) {
+        pair = items[at];
         items = items.filter((_, i) => i !== at);
       }
     }
@@ -73,7 +84,7 @@ export function collapseHeaderTools(headerHtml: string, open = false, nav = ''):
     if (kept.length) groups.push({ label: labelOf(whole), items: kept });
     return '';
   });
-  if (primary) rest = placePrimary(rest, primary, side);
+  if (primary) rest = placePrimary(rest, primary, side, pair);
   const morph = MORPH_RE.exec(rest)?.[0];
   if (morph) {
     rest = rest.replace(morph, '');

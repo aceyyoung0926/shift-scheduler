@@ -285,7 +285,8 @@ export const preLeaveApi = (session: Session) => ({
 
 export const adminRosterApi = (session: Session) => ({
   draft: (periodId?: string) => call<DraftView>({ action: 'adminDraft', token: session.token, periodId }),
-  autoSchedule: (periodId: string) => call<DraftView>({ action: 'adminAutoSchedule', token: session.token, periodId }),
+  // role = 藥師排班 / 助理排班 (only that role is planned again).
+  autoSchedule: (periodId: string, role: 'pharmacist' | 'assistant') => call<DraftView>({ action: 'adminAutoSchedule', token: session.token, periodId, role }),
   // lite: only the touched cells come back (an older server ignores it and sends the whole draft).
   edit: (p: { periodId: string; date: string; shift: ShiftCode; from?: string; to?: string; makeup?: 'yes' }) =>
     call<EditResult | LiteEditResult>({ action: 'adminEditRoster', token: session.token, lite: 'yes', ...p }),

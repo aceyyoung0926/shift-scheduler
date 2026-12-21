@@ -185,14 +185,16 @@ describe('主管 scheduling buttons in the title bar', () => {
   const bar = (a: Partial<ScheduleActions> = {}) => rosterToolsHtml(true, scheduleActionsHtml({ ...base, ...a }));
   const order = (html: string) => [...html.matchAll(/data-(auto|fill-annual|publish|print="A4"|print="A3"|png)/g)].map((m) => m[1]);
 
-  it('sits left of 列印, in order 重新自動排班 · 補排年假 · 發佈 · A4 · A3 · 下載圖片', () => {
+  it('sits left of 列印, in order 藥師排班 · 助理排班 · 補排年假 · 發佈 · A4 · A3 · 下載圖片', () => {
     const html = bar();
-    expect(order(html)).toEqual(['auto', 'fill-annual', 'publish', 'print="A4"', 'print="A3"', 'png']);
-    expect(html).toContain('>重新自動排班<');
+    expect(order(html)).toEqual(['auto', 'auto', 'fill-annual', 'publish', 'print="A4"', 'print="A3"', 'png']);
+    expect(html).toMatch(/data-auto="pharmacist" data-primary [^>]*>藥師<span class="pri-suffix">排班<\/span><\/button>/);
+    expect(html).toMatch(/data-auto="assistant" data-primary-pair [^>]*>助理<span class="pri-suffix">排班<\/span><\/button>/);
+    expect(html).not.toContain('重新自動排班');
   });
-  it('says 自動排班 while there is no draft, and 發佈 is disabled', () => {
+  it('with no draft: the same two buttons (hint: 藥師 first), and 發佈 is disabled', () => {
     const html = bar({ hasRoster: false });
-    expect(html).toContain('>自動排班<');
+    expect(html).toContain('新的一期建議先排藥師，再排助理');
     expect(html).toMatch(/data-publish[^>]*disabled/);
   });
   it('店長 / 員工 / 模擬使用者 acting as a non-主管 (canSchedule false) get no scheduling buttons', () => {
@@ -203,14 +205,16 @@ describe('主管 scheduling buttons in the title bar', () => {
   it('a published period has nothing to re-run or publish', () => {
     expect(bar({ published: true })).not.toMatch(/data-auto|data-fill-annual|data-publish/);
   });
-  it('disables both while busy, and turns the confirming one red', () => {
-    expect(bar({ busy: true })).toMatch(/data-auto[^>]*disabled[\s\S]*data-publish[^>]*disabled/);
-    const html = bar({ confirming: 'auto' });
-    expect(html).toMatch(/danger" data-auto/);
-    expect(html).toContain('確定重排？');
+  it('disables them while busy, and turns only the confirming one red', () => {
+    expect(bar({ busy: true })).toMatch(/data-auto="pharmacist"[^>]*disabled[\s\S]*data-auto="assistant"[^>]*disabled[\s\S]*data-publish[^>]*disabled/);
+    const html = bar({ confirming: 'autoAssistant' });
+    expect(html).toMatch(/danger" data-auto="assistant"/);
+    expect(html).not.toMatch(/danger" data-auto="pharmacist"/);
+    expect(html).toContain('確定<span class="pri-suffix">重排</span>？');
   });
   it('keeps the overwrite warning and the publish requirements in words', () => {
-    expect(scheduleConfirmNote({ confirming: 'auto', gaps: 0, violations: 0 })).toContain('會重排自動排的格子，手動調整過的會保留');
+    expect(scheduleConfirmNote({ confirming: 'autoPharmacist', gaps: 0, violations: 0 })).toBe('確定重排藥師？只重排藥師中自動排的格子（手動調整過的保留），助理的格子完全不動。');
+    expect(scheduleConfirmNote({ confirming: 'autoAssistant', gaps: 0, violations: 0 })).toContain('藥師的格子完全不動');
     expect(scheduleConfirmNote({ confirming: 'publish', gaps: 2, violations: 1 })).toContain('仍有 2 個缺口、1 個違規');
     expect(scheduleConfirmNote({ confirming: 'publish', gaps: 0, violations: 0 })).toContain('會寄信給全體');
     expect(scheduleConfirmNote({ confirming: null, gaps: 0, violations: 0 })).toBe('');
