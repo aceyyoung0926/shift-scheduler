@@ -68,7 +68,7 @@ export interface ScheduleActions {
    * 'autoPharmacist' / 'autoAssistant': the second tap of 藥師排班 / 助理排班 (asked only when that role already has
    * cells); 'publishAgain': the extra tap when 違反規則 (hard rules) remain; it warns, never blocks.
    */
-  confirming: 'autoPharmacist' | 'autoAssistant' | 'publish' | 'publishAgain' | 'restore' | null;
+  confirming: 'autoPharmacist' | 'autoAssistant' | 'publish' | 'publishAgain' | 'restore' | 'clearManual' | null;
   /** Which roles already have cells (a role without any is planned at once, no confirmation); missing = like `hasRoster`. */
   roleHas?: { pharmacist: boolean; assistant: boolean };
   gaps: number;
@@ -78,6 +78,8 @@ export interface ScheduleActions {
   undo?: UndoInfo | null;
   /** Staged drag-and-drop changes not saved yet: 退回 waits until they are saved or discarded. */
   pending?: number;
+  /** Hand-set (紅框) cells on screen: what 移除手排 would unmark (missing = 0, button disabled). */
+  manualCells?: number;
 }
 
 /** "12/21（一）10:05" in Taipei time. */
@@ -111,7 +113,10 @@ export function restoreButtonHtml(a: ScheduleActions): string {
 }
 
 /** The long wording of the second tap, shown beside the bar (the bar itself keeps compact labels). */
-export function scheduleConfirmNote(a: Pick<ScheduleActions, 'confirming' | 'gaps' | 'violations' | 'undo'>): string {
+export function scheduleConfirmNote(a: Pick<ScheduleActions, 'confirming' | 'gaps' | 'violations' | 'undo' | 'manualCells'>): string {
+  if (a.confirming === 'clearManual') {
+    return `確定移除手排？會取消 ${a.manualCells ?? 0} 格的手排標記（紅框）：班和人都留著，改回一般（自動），下次按藥師排班／助理排班時可以重新安排這些格子。按「退回上一個版本」可以復原。`;
+  }
   if (a.confirming === 'autoPharmacist') return '確定重排藥師？只重排藥師中自動排的格子（手動調整過的保留），助理的格子完全不動。';
   if (a.confirming === 'autoAssistant') return '確定重排助理？只重排助理中自動排的格子（手動調整過的保留），藥師的格子完全不動。';
   if (a.confirming === 'restore' && a.undo) {
@@ -158,7 +163,27 @@ export function scheduleActionsHtml(a: ScheduleActions): string {
   if (!a.canSchedule || a.published) return '';
   const publish = a.confirming === 'publishAgain' ? '仍要發佈？' : a.confirming === 'publish' ? '確定發佈？' : '發佈';
   const publishTitle = a.hasRoster ? scheduleConfirmNote({ ...a, confirming: 'publish' }).replace(/^確定發佈？/, '發佈：') : '還沒有班表，沒有東西可以發佈';
-  return `${autoButtonsHtml(a)}${restoreButtonHtml(a)}${annualFillButtonHtml(a)}<button type="button" class="tool tool-act${a.confirming === 'publish' || a.confirming === 'publishAgain' ? ' danger' : ''}" data-publish title="${publishTitle}"${a.busy || !a.hasRoster ? ' disabled' : ''}>${publish}</button>`;
+  return `${autoButtonsHtml(a)}${restoreButtonHtml(a)}${annualFillButtonHtml(a)}${clearManualButtonHtml(a)}<button type="button" class="tool tool-act${a.confirming === 'publish' || a.confirming === 'publishAgain' ? ' danger' : ''}" data-publish title="${publishTitle}"${a.busy || !a.hasRoster ? ' disabled' : ''}>${publish}</button>`;
+}
+
+/**
+ * 移除手排 (owner 2026-12-21; 主管 only, drafts only, like 重排): takes the 手動 mark off every red-framed cell.
+ * Two taps; the second names how many cells (`scheduleConfirmNote`). Disabled with nothing to unmark or with
+ * unsaved drags (they would be marked 手動 again once saved).
+ */
+export function clearManualButtonHtml(a: ScheduleActions): string {
+  if (!a.hasRoster) return '';
+  const n = a.manualCells ?? 0;
+  const confirming = a.confirming === 'clearManual' && n > 0;
+  const off = a.busy || !n || !!a.pending;
+  const title = !n
+    ? '移除手排：這一期沒有手排（紅框）的格子'
+    : a.pending
+      ? '移除手排：請先儲存或放棄尚未儲存的變更'
+      : confirming
+        ? `再按一次：取消 ${n} 格的手排標記（班和人不變）`
+        : `移除手排：取消 ${n} 格的手排標記（班和人不變，下次排班可以重新安排）`;
+  return `<button type="button" class="tool tool-act${confirming ? ' danger' : ''}" data-clear-manual title="${escHtml(title)}" aria-label="${escHtml(title)}"${off ? ' disabled' : ''}>${confirming ? `確定移除 ${n} 格？` : '移除手排'}</button>`;
 }
 
 /** The 補排年假 button (主管 only, draft only), right of 自動排班; it opens the popup of `annualFillDialogHtml`. */

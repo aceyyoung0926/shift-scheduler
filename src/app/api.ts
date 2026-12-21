@@ -18,7 +18,7 @@ import {
 import { getPreLeave, setPreLeave } from './preLeave';
 import { cancelOvertime, getDayOvertime, signupOvertime } from './overtime';
 import { cancelFor, decideLeaves, getLeaveOverview, registerFor } from './leaveAdmin';
-import { applyRosterChanges, type ChangeOp, autoSchedule, editRoster, editRosterLite, getDraft, managedPeriod, publishRoster, restoreRosterSnapshot } from './rosterAdmin';
+import { applyRosterChanges, type ChangeOp, autoSchedule, editRoster, editRosterLite, getDraft, managedPeriod, publishRoster, restoreRosterSnapshot, clearManualMarks } from './rosterAdmin';
 import { fillAnnual, previewAnnualFill, setAnnual } from './annualLeave';
 import { getYearStats } from './yearStats';
 import {
@@ -221,6 +221,9 @@ const schedulerActions: Record<string, Handler> = {
   adminPublishRoster: (deps, viewer, req) => publishRoster(deps, viewer, req.periodId || undefined),
   // 退回上一個版本 of a draft (one step; at = the snapshot the page offered, refused when a newer one exists).
   adminRestoreRoster: (deps, viewer, req) => restoreRosterSnapshot(deps, viewer, { periodId: req.periodId, at: req.at }),
+  // 移除手排 (no date / shift / staffId: every hand-set cell) or 取消手排 of one cell: 手動 → 自動, shift and person kept.
+  adminClearManual: (deps, viewer, req) =>
+    clearManualMarks(deps, viewer, { periodId: req.periodId, date: req.date, shift: req.shift, staffId: req.staffId }),
 };
 
 /** Changes open to the 店長 and the 主管 (refused to colleagues). */

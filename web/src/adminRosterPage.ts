@@ -32,6 +32,8 @@ export interface AdminRosterApi {
   publish(periodId: string): Promise<PublishResult>;
   /** 退回上一個版本 (主管): `at` = the snapshot the page offered. */
   restore(periodId: string, at: string): Promise<DraftView>;
+  /** 移除手排 (no cell: every hand-set cell) / 取消手排 of one cell (主管): the 手動 mark only, shift and person stay. */
+  clearManual(periodId: string, cell?: Selected): Promise<DraftView>;
   /** 補排年假 (主管): the popup's rows, then the write. */
   annualPreview(periodId: string): Promise<AnnualFillPlan>;
   fillAnnual(periodId: string, fill: Record<string, number>): Promise<AnnualFillResult>;
@@ -93,6 +95,9 @@ export function showAdminRosterPage(
     view = base ? withPending(base, [...pending.moves], new Date().toISOString()) : null;
   };
   const nameOf = (id: string) => view?.staff.find((s) => s.id === id)?.name ?? id;
+  /** Red-framed (手動) cells on screen: what 移除手排 unmarks. */
+  const manualCount = (v: DraftView) =>
+    v.grid.shifts.reduce((n, sh) => n + sh.rows.reduce((m, r) => m + r.cells.filter((c) => c.kind === 'on' && !c.makeup && !!c.manual).length, 0), 0);
   /** The roster on screen (staged changes included) through the scheduler's own rules; null without a roster or an older server. */
   const runTest = (v: DraftView): RosterTest | null =>
     v.checkInput ? testRoster(v.checkInput, assignmentsOf(v.grid), v.savedWeekNotes ?? []) : null;
@@ -144,6 +149,10 @@ export function showAdminRosterPage(
       ? `<br><span class="fine">手動調整 ${taipei(cell.manual.at)}${cell.manual.originalName ? `，原本：${esc(cell.manual.originalName)}` : ''}</span>`
       : '';
     const dis = busy ? 'disabled' : '';
+    // 取消手排 of this one cell (主管, drafts): an item of the cell's own bar, so tapping a cell still only selects it.
+    const unmark = cell.kind === 'on' && cell.manual && !cell.makeup && canSchedule && view.period.status !== 'published'
+      ? `<button class="unmark" data-unmark ${dis} title="取消這一格的手排標記：班和人不變，下次排班可以重新安排">取消手排</button>`
+      : '';
 
     if (cell.kind === 'on' && cell.makeup) {
       return `<div class="pick-bar edit-bar"><div><strong>${title}</strong><br><span class="fine">補班（預存時數）：不算上班天數與人數</span>${toast ? `<br>${toast}` : ''}</div>
@@ -163,6 +172,7 @@ export function showAdminRosterPage(
           <select data-sub><option value="">換成…</option>${subs}</select>
           <button class="primary small" data-replace ${dis}>換人</button>
           <button class="primary small danger" data-remove ${dis}>移除</button>
+          ${unmark}
           <button class="link" data-unselect>取消</button>${backToTest()}
         </div></div>`;
     }
@@ -221,7 +231,7 @@ export function showAdminRosterPage(
     for (const sh of view.grid.shifts) for (const r of sh.rows) if (r.cells.some((c) => c.kind === 'on' && !c.makeup)) { const role = roleOfId.get(r.staffId); if (role) roleHas[role] = true; }
     const actionState: ScheduleActions = {
       canSchedule, published, hasRoster, busy: !!busy, confirming, gaps: view.gaps.length, violations: hardViolations,
-      undo: view.undo ?? null, pending: pendingCount(), roleHas,
+      undo: view.undo ?? null, pending: pendingCount(), roleHas, manualCells: manualCount(view),
     };
     const confirmNote = scheduleConfirmNote(actionState);
 
@@ -542,7 +552,7 @@ export function showAdminRosterPage(
       jump(t.dataset.jump);
       return;
     }
-    const GUARDED = ['data-back', 'data-open-pre-leave', 'data-goto', 'data-auto', 'data-fill-annual', 'data-publish'];
+    const GUARDED = ['data-back', 'data-open-pre-leave', 'data-goto', 'data-auto', 'data-fill-annual', 'data-publish', 'data-clear-manual'];
     const gated = GUARDED.find((a) => t.hasAttribute(a));
     if (gated && !busy && pendingCount() && !pending.asking) {
       const value = t.dataset.goto ?? t.dataset.auto;
@@ -616,6 +626,44 @@ export function showAdminRosterPage(
         const left = view!.undo ? `還可以再退 ${view!.undo.count} 次。` : '已經沒有更早的版本可以退回。';
         return `<p class="ok">已退回到 ${esc(undoPointText(undo))}的版本。${left}</p>`;
       });
+    } else if (t.hasAttribute('data-clear-manual')) {
+      // 移除手排: two taps, the second names how many cells; 退回上一個版本 undoes it.
+      const n = manualCount(view);
+      if (!canSchedule || busy || !n || pendingCount()) return;
+      if (confirming !== 'clearManual') {
+        confirming = 'clearManual';
+        render();
+        return;
+      }
+      const pid = view.period.id;
+      selected = null;
+      void run('移除手排中…', async () => {
+        setBase(await api.clearManual(pid));
+        return `<p class="ok">已移除 ${n} 格的手排標記：班和人都沒變，下次按藥師排班／助理排班時這些格子可以重新安排。要復原請按「退回上一個版本」。</p>`;
+      });
+    } else if (t.hasAttribute('data-unmark') && selected) {
+      if (!canSchedule || busy || pendingCount()) return;
+      const s = selected;
+      const pid = view.period.id;
+      selected = null;
+      busy = '取消手排中…';
+      toast = '<span class="ok">取消手排中…</span>';
+      confirming = null;
+      render();
+      void api
+        .clearManual(pid, s)
+        .then((d) => {
+          setBase(d);
+          toast = `<span class="ok">已取消手排：${mdw(s.date)} ${SHIFT_NAME[s.shift]} ${esc(nameOf(s.staffId))}（班和人不變，改回自動）</span>`;
+        })
+        .catch(async (err) => {
+          toast = `<span class="over-note">${esc((err as Error).message)}</span>`;
+          await api.draft(pid).then(setBase).catch(() => undefined);
+        })
+        .finally(() => {
+          busy = '';
+          render();
+        });
     } else if (t.hasAttribute('data-fill-annual')) {
       if (!canSchedule || busy) return;
       const pid = view.period.id;

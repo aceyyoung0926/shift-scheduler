@@ -295,6 +295,9 @@ export const adminRosterApi = (session: Session) => ({
     call<ChangesResult>({ action: 'adminApplyRosterChanges', token: session.token, periodId, ops: JSON.stringify(ops) }),
   publish: (periodId: string) => call<PublishResult>({ action: 'adminPublishRoster', token: session.token, periodId }),
   restore: (periodId: string, at: string) => call<DraftView>({ action: 'adminRestoreRoster', token: session.token, periodId, at }),
+  // 移除手排 (cell omitted: every hand-set cell) / 取消手排 of one cell: the mark only, shift and person stay.
+  clearManual: (periodId: string, cell?: { date: string; shift: ShiftCode; staffId: string }) =>
+    call<DraftView>({ action: 'adminClearManual', token: session.token, periodId, ...(cell ?? {}) }),
   annualPreview: (periodId: string) => call<AnnualFillPlan>({ action: 'adminAnnualFillPreview', token: session.token, periodId }),
   fillAnnual: (periodId: string, fill: Record<string, number>) =>
     call<AnnualFillResult>({ action: 'adminFillAnnual', token: session.token, periodId, fill: JSON.stringify(fill) }),

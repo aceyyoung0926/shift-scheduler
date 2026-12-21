@@ -18,6 +18,9 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-21 (移除手排 / 取消手排)
+- Branch `aceyyoung0926/remove-manual-shift`: title-bar 移除手排 (all red cells, two taps naming N) + 取消手排 in a red cell's edit bar; mark only (手動 -> 自動), shift and person kept; snapshot + AuditLog; 主管 only; drafts only. See DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas`. No setupSheets.
+
 ## 2026-12-21 (晚接早排在每週剛好 5 天之前)
 - Branch `aceyyoung0926/late-early-before-week5`: SCORE_ORDER lateThenEarly above weekDeviation; weekNotes names 「避開晚班隔天接早班」; plan §3.5/§3.6 updated. See DECISIONS 「晚接早 before the exact week」. Owner authorised merge + Pages + `npm run deploy:gas` (scheduler runs in GAS). No setupSheets.
 
