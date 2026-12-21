@@ -63,6 +63,7 @@ import { showBindingApprovalPage } from './bindingApprovalPage';
 import { showAdminLeaveFormPage, showLeaveFormPage } from './leaveFormPage';
 import { installPullToRefresh } from './pullRefresh';
 import { installToolsMenu, setNavProvider } from './toolsMenu';
+import { installThemeToggle } from './theme';
 import { bannersHtml as bannersHtmlFor } from './bannerHtml';
 import { navItems, navSectionHtml, type NavKey } from './navMenu';
 import { actingBarHtml, morphLabel, setMorphProvider, setUserName, toTop, userBadge } from './ui';
@@ -75,6 +76,7 @@ const SHIFT_LABEL = { early: '早', late: '晚' } as const;
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 installToolsMenu(app);
+installThemeToggle(app); // ☀︎ / ☾ next to the name (after the menu, which rewrites title bars)
 
 // A success line (form sent, approved, …) appears at the top of its page,
 // while the person is usually down at the 送出 button: jump up once so it is

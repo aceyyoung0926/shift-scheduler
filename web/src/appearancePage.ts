@@ -1,3 +1,4 @@
+import { currentTheme } from './theme';
 import type { AppearanceView } from '../../src/app/appearance';
 import {
   contrastRatio, compositeOver, deriveDark, inkOver, DARK_SURFACE, LIGHT_SURFACE, HATCHES, MONTH_KEYS,
@@ -64,7 +65,7 @@ export function appearanceTools(s: { busy: boolean; dirty: boolean; confirmReset
 export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: () => void): { refresh: () => Promise<void> } {
   let saved: Appearance = currentAppearance();
   let work: Appearance = clone(saved);
-  let theme: 'light' | 'dark' = typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  let theme: 'light' | 'dark' = currentTheme(); // preview starts in the mode the app is in
   let notice = '';
   let error = '';
   let busy = false;

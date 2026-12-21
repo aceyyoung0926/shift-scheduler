@@ -71,7 +71,9 @@ describe('leave palette', () => {
       expect(css).toContain(`--leave-${k}:${LEAVE_PALETTE[k].fill}`);
       expect(css).toContain(`.grid td.leave.lv-${k}`);
     }
-    expect(css).toContain('prefers-color-scheme: dark');
+    // dark = the app's own toggle (web/src/theme.ts), default dark, never in print; the system setting is not followed
+    expect(css).not.toContain('prefers-color-scheme');
+    expect(css).toContain('@media not print{:root:not([data-ui-theme="light"]){');
     for (const k of LEAVE_KEYS) expect(css).toContain(`--leave-ink-${k}:`);
     for (const v of ['--gl-color', '--gl-w', '--gl-vw', '--gl-wk-w', '--gl-gap']) expect(css).toContain(v);
     expect(css).toContain('.force-dark ');
