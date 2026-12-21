@@ -152,6 +152,24 @@ describe('退回上一個版本', () => {
     expect(() => restoreRosterSnapshot(deps, owner, {})).toThrow(/沒有可以退回的版本/);
   });
 
+  it('退回 undoes one 藥師排班 / 助理排班 at a time (the other role was never touched)', () => {
+    const { deps, repo, clock } = setup();
+    autoSchedule(deps, owner, undefined, FAST);
+    const whole = rows(repo);
+    clock.advanceDays(0.01);
+    autoSchedule(deps, owner, undefined, FAST, 'pharmacist');
+    const afterPharmacists = rows(repo);
+    clock.advanceDays(0.01);
+    let d = autoSchedule(deps, owner, undefined, FAST, 'assistant');
+    expect(d.undo).toMatchObject({ action: '助理排班', count: 3 });
+
+    d = restoreRosterSnapshot(deps, owner, { at: d.undo!.at });
+    expect(rows(repo)).toEqual(afterPharmacists);
+    expect(d.undo).toMatchObject({ action: '藥師排班', count: 2 });
+    d = restoreRosterSnapshot(deps, owner, { at: d.undo!.at });
+    expect(rows(repo)).toEqual(whole);
+  });
+
   it('refuses when a newer change came in after the page offered its snapshot (nothing written)', () => {
     const { deps, repo } = setup();
     const d = autoSchedule(deps, owner, undefined, FAST);

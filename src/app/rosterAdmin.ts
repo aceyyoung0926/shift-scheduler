@@ -317,7 +317,7 @@ export function autoSchedule(
   deps.repo.runExclusive(() => {
     const fresh = deps.repo.listPeriods().find((p) => p.id === t.period.id);
     if (fresh?.status === 'published') throw new AppError('ALREADY', '這一期剛剛已發佈');
-    snapshotDraft(deps, viewer, fresh ?? t.period, periodRoster(deps, t.period).length ? '重新自動排班' : '自動排班');
+    snapshotDraft(deps, viewer, fresh ?? t.period, scope ? SCOPE_ACTION[scope] : periodRoster(deps, t.period).length ? '重新自動排班' : '自動排班');
     if (!fresh) deps.repo.savePeriod(t.period);
     // 補班 days are the 店長's own additions for 預存時數, and hand-set cells are the 主管／店長's choices: a re-run
     // keeps both as they are (with their 修改時間 / 原人員); only the rest is written as 自動.
