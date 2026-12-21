@@ -1,5 +1,5 @@
 import { addDays } from '../domain/dates';
-import type { IsoDate } from '../domain/types';
+import type { IsoDate, Role } from '../domain/types';
 import { ROLES, SHIFTS, type Board } from './board';
 import { countsAsWeekend } from './days';
 import { holidaysInWeek, type RosterState } from './state';
@@ -125,31 +125,10 @@ export function evaluate(state: RosterState, board: Board, ctx: ScoringContext):
   // their share of the role's total, in proportion to weekend days they were
   // available (so leave does not count against anyone).
   let spread = 0;
-  for (const role of ROLES) {
-    const people = staff.filter((s) => s.role === role);
-    const worked = people.map((s) => ctx.weekendDates.filter((d) => state.shiftOn(s.id, d)).length);
-    const avail = people.map((s) => ctx.weekendAvailable.get(s.id) ?? 0);
-    const totalWorked = worked.reduce((a, b) => a + b, 0);
-    const totalAvail = avail.reduce((a, b) => a + b, 0);
-    if (!totalAvail) continue;
-    people.forEach((_, i) => {
-      const expected = (totalWorked * avail[i]) / totalAvail;
-      spread += (worked[i] - expected) ** 2;
-    });
-  }
+  for (const w of weekendShares(state, ctx)) spread += (w.worked - w.expected) ** 2;
 
   let shiftBalance = 0;
-  for (const s of staff) {
-    if (s.allowedShifts.length < 2) continue;
-    let early = 0;
-    let late = 0;
-    for (const d of dates) {
-      const sh = state.shiftOn(s.id, d);
-      if (sh === 'early') early++;
-      else if (sh === 'late') late++;
-    }
-    shiftBalance += (early - late) ** 2;
-  }
+  for (const b of shiftCounts(state)) shiftBalance += (b.early - b.late) ** 2;
 
   return {
     totalDeviation,
@@ -161,6 +140,40 @@ export function evaluate(state: RosterState, board: Board, ctx: ScoringContext):
     weekendSpread: Math.round(spread * 100),
     shiftBalance,
   };
+}
+
+/**
+ * Weekend fairness within a role (the score's `weekendSpread`): each person's weekend days next to their share of
+ * the role's total, in proportion to the weekend days they were available (leave does not count against anyone).
+ */
+export function weekendShares(state: RosterState, ctx: ScoringContext): { staffId: string; role: Role; worked: number; expected: number }[] {
+  const out: { staffId: string; role: Role; worked: number; expected: number }[] = [];
+  for (const role of ROLES) {
+    const people = state.input.staff.filter((s) => s.role === role);
+    const worked = people.map((s) => ctx.weekendDates.filter((d) => state.shiftOn(s.id, d)).length);
+    const avail = people.map((s) => ctx.weekendAvailable.get(s.id) ?? 0);
+    const totalWorked = worked.reduce((a, b) => a + b, 0);
+    const totalAvail = avail.reduce((a, b) => a + b, 0);
+    if (!totalAvail) continue;
+    people.forEach((s, i) => out.push({ staffId: s.id, role, worked: worked[i], expected: (totalWorked * avail[i]) / totalAvail }));
+  }
+  return out;
+}
+
+/** Early and late days of each person who may work both (the score's `shiftBalance`). */
+export function shiftCounts(state: RosterState): { staffId: string; early: number; late: number }[] {
+  return state.input.staff
+    .filter((s) => s.allowedShifts.length >= 2)
+    .map((s) => {
+      let early = 0;
+      let late = 0;
+      for (const d of state.dates) {
+        const sh = state.shiftOn(s.id, d);
+        if (sh === 'early') early++;
+        else if (sh === 'late') late++;
+      }
+      return { staffId: s.id, early, late };
+    });
 }
 
 /** Flags for the preview: late-then-early days and weeks off target. */

@@ -10,7 +10,9 @@ import { legendItems } from './rosterCell';
 import { attachRosterDrag } from './rosterDrag';
 import { moveText, type MoveSpec } from './rosterMove';
 import { createPendingStack } from './pendingStack';
-import { pendingWarnings, settle, withPending } from './rosterPending';
+import { assignmentsOf, pendingWarnings, settle, withPending } from './rosterPending';
+import { testRoster, type RosterTest } from '../../src/scheduler/testRoster';
+import { findingAt, findingWhere, rosterTestHtml, testToolHtml } from './rosterTest';
 import { fitRosterGrid, onViewportChange } from './fitGrid';
 import { annualFillDialogHtml, clampFillDays, gridSource, pendingToolHtml, rosterToolClick, preLeaveToolHtml, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, setPageCtrlPrint } from './rosterTools';
 import { statsTableHtml } from './stats';
@@ -64,7 +66,11 @@ export function showAdminRosterPage(
   let busy = '';
   let selected: Selected | null = null;
   /** Two-step buttons: which one is waiting for the second tap. */
-  let confirming: 'auto' | 'publish' | null = null;
+  let confirming: 'auto' | 'publish' | 'publishAgain' | null = null;
+  /** 測試排班: when the result panel was opened (null = closed). The list itself follows every change on screen. */
+  let testedAt: string | null = null;
+  /** The findings of the last render (what a `data-jump` index refers to). */
+  let lastTest: RosterTest | null = null;
   /** Result of the last cell edit, shown at the bottom so the grid stays where it is. */
   let toast = '';
   /** Server-confirmed draft; `view` is this with the staged drag moves applied. */
@@ -84,6 +90,11 @@ export function showAdminRosterPage(
     view = base ? withPending(base, [...pending.moves], new Date().toISOString()) : null;
   };
   const nameOf = (id: string) => view?.staff.find((s) => s.id === id)?.name ?? id;
+  /** The roster on screen (staged changes included) through the scheduler's own rules; null without a roster or an older server. */
+  const runTest = (v: DraftView): RosterTest | null =>
+    v.checkInput ? testRoster(v.checkInput, assignmentsOf(v.grid), v.savedWeekNotes ?? []) : null;
+  /** 「回到測試結果」 in the bottom bars while the panel is open. */
+  const backToTest = () => (testedAt ? '<button class="link" data-test-back>回到測試結果</button>' : '');
 
   const flagLines = (flags: Flag[]) => {
     const lte = flags.filter((f) => f.kind === 'lateThenEarly');
@@ -133,7 +144,7 @@ export function showAdminRosterPage(
       return `<div class="pick-bar edit-bar"><div><strong>${title}</strong><br><span class="fine">補班（預存時數）：不算上班天數與人數</span>${toast ? `<br>${toast}` : ''}</div>
         <div class="edit-actions">
           <button class="primary small danger" data-remove ${dis}>移除補班</button>
-          <button class="link" data-unselect>取消</button>
+          <button class="link" data-unselect>取消</button>${backToTest()}
         </div></div>`;
     }
     if (cell.kind === 'on') {
@@ -147,7 +158,7 @@ export function showAdminRosterPage(
           <select data-sub><option value="">換成…</option>${subs}</select>
           <button class="primary small" data-replace ${dis}>換人</button>
           <button class="primary small danger" data-remove ${dis}>移除</button>
-          <button class="link" data-unselect>取消</button>
+          <button class="link" data-unselect>取消</button>${backToTest()}
         </div></div>`;
     }
     const why = cell.kind === 'leave' ? '這天休假，排上會有警告。' : cell.kind === 'unavailable' ? '這天不排此班，排上會有警告。' : '';
@@ -156,7 +167,7 @@ export function showAdminRosterPage(
       <div class="edit-actions">
         <button class="primary small" data-add ${dis}>排上</button>
         ${bank ? `<button class="primary small" data-add-makeup ${dis}>排補班</button>` : ''}
-        <button class="link" data-unselect>取消</button>
+        <button class="link" data-unselect>取消</button>${backToTest()}
       </div></div>`;
   };
 
@@ -196,7 +207,11 @@ export function showAdminRosterPage(
       : `${view.exists ? STATUS_NAME[p.status] : '尚未排班'}・預定公佈 ${taipei(w.publishesAt)}。發佈前同事看到「班表確認中」。`;
     const hasRoster = view.grid.shifts.some((s) => s.rows.some((r) => r.cells.some((c) => c.kind === 'on')));
 
-    const actionState = { canSchedule, published, hasRoster, busy: !!busy, confirming, gaps: view.gaps.length, violations: view.violations.length };
+    const test = hasRoster ? runTest(view) : null;
+    lastTest = test;
+    // 違反規則（必須改）= the hard rules of 測試排班 (the weekly band is a 提醒), for the publish confirmation too.
+    const hardViolations = test ? test.violations.length : view.violations.length;
+    const actionState = { canSchedule, published, hasRoster, busy: !!busy, confirming, gaps: view.gaps.length, violations: hardViolations };
     const confirmNote = scheduleConfirmNote(actionState);
 
     const gaps = view.gaps.length
@@ -211,7 +226,7 @@ export function showAdminRosterPage(
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <button class="nav" ${prev ? `data-goto="${prev.id}"` : 'disabled'} aria-label="上一期">◀</button>
         <div class="title"><h1>排班 ${mmdd(p.startDate)} – ${mmdd(p.endDate)}</h1><small>${STATUS_NAME[p.status]}</small></div>
-        ${rosterToolsHtml(hasRoster, pendingToolHtml(pendingCount(), !!busy) + preLeaveToolHtml(!!onOpenPreLeave) + scheduleActionsHtml(actionState))}
+        ${rosterToolsHtml(hasRoster, pendingToolHtml(pendingCount(), !!busy) + preLeaveToolHtml(!!onOpenPreLeave) + testToolHtml(hasRoster, !!busy) + scheduleActionsHtml(actionState))}
         ${userBadge()}
         <button class="nav" ${next ? `data-goto="${next.id}"` : 'disabled'} aria-label="下一期">▶</button></header>
       <section class="panel"><p class="notice">${status}</p>
@@ -231,13 +246,15 @@ export function showAdminRosterPage(
             ? `<ul class="issues soft">${view.weekNotes.map((n) => `<li>${esc(weekNoteLine(n))}</li>`).join('')}</ul>`
             : '<p class="fine">每個人每週都剛好排到目標天數。</p>'
         }<p class="fine">目標＝每週 5 天，扣掉特休、年假與國定假日（初一、初二）。自動排班時寫下原因；之後手動調整造成的偏離寫「手動調整」。只有主管、店長看得到；列印與下載圖片也會附上。</p></section>
-        <section class="panel"><h2>缺口（${view.gaps.length}）</h2>${gaps}
+        ${testedAt && test
+          ? rosterTestHtml(test, pendingCount(), testedAt)
+          : `<section class="panel"><h2>缺口（${view.gaps.length}）</h2>${gaps}
           <h2>違反規則（${view.violations.length}）</h2>${violations}
-          <h2>軟規則標記（${view.flags.length}）</h2>${flags}</section>
+          <h2>軟規則標記（${view.flags.length}）</h2>${flags}</section>`}
         ${statsTableHtml(view.grid)}`
         : `<section class="panel"><p class="fine">這一期還沒有班表。主管按「自動排班」產生草稿。</p></section>`}
       ${fillRows ? annualFillDialogHtml(fillRows, !!busy) : ''}
-      ${pending.asking ? guardBarHtml() : editBar() || (toast ? `<div class="pick-bar edit-bar"><div>${toast}</div><button class="link" data-toast-close>關閉</button></div>` : '')}`;
+      ${pending.asking ? guardBarHtml() : editBar() || (toast ? `<div class="pick-bar edit-bar"><div>${toast}</div><div class="edit-actions">${backToTest()}<button class="link" data-toast-close>關閉</button></div></div>` : '')}`;
     const wrap = app.querySelector('.grid-wrap');
     fit();
     if (top) toTop();
@@ -371,6 +388,40 @@ export function showAdminRosterPage(
     render();
   };
 
+  /** Brings the result panel's heading just under the sticky title bar (and the 尚未儲存 pill when shown). */
+  const scrollToTest = () => {
+    const el = app.querySelector<HTMLElement>('#roster-test');
+    if (!el) return;
+    const cover = Math.max(0, ...[...app.querySelectorAll<HTMLElement>('header, .pending-pill')].map((x) => x.getBoundingClientRect().bottom));
+    window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - cover - 8), behavior: 'smooth' });
+  };
+
+  /** A finding tapped: select the person's cell (the edit bar opens on it), or point at the shift's 人數 cell. */
+  const jump = (key: string) => {
+    const f = lastTest ? findingAt(lastTest, key) : null;
+    if (!f) return;
+    const { at } = f;
+    const cellSel = (shift: ShiftCode) => `td[data-cell="${shift}|${CSS.escape(at.staffId ?? '')}|${at.date}"]`;
+    let el: HTMLElement | null = null;
+    const shift = at.staffId ? ([at.shift, at.shift === 'early' ? 'late' : 'early'] as ShiftCode[]).find((sh) => app.querySelector(cellSel(sh))) : undefined;
+    confirming = null;
+    if (at.staffId && shift) {
+      selected = { shift, staffId: at.staffId, date: at.date };
+      toast = '';
+      render();
+      el = app.querySelector<HTMLElement>(cellSel(shift));
+    } else {
+      selected = null;
+      toast = `<span class="ok">${esc(findingWhere(f))}：${esc(f.ruleName)}</span>`;
+      render();
+      el = app.querySelector<HTMLElement>(`td[data-count="${at.shift}|${at.date}"]`);
+    }
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+    el.classList.add('rt-flash');
+    setTimeout(() => el?.classList.remove('rt-flash'), 2400);
+  };
+
   const onKey = (e: KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && pending.moves.length && !(e.target as HTMLElement)?.closest('input, select, textarea')) {
       e.preventDefault();
@@ -444,6 +495,38 @@ export function showAdminRosterPage(
       });
       return;
     }
+    // 測試排班: never guarded (checking the unsaved roster is the point).
+    if (t.hasAttribute('data-test-roster')) {
+      if (!view || busy) return;
+      if (!view.checkInput) {
+        toast = '<span class="over-note">伺服器版本太舊，不能測試排班：請先更新 GAS（npm run deploy:gas）。</span>';
+        render();
+        return;
+      }
+      testedAt = taipei(Date.now());
+      selected = null;
+      confirming = null;
+      toast = '';
+      render();
+      scrollToTest();
+      return;
+    }
+    if (t.hasAttribute('data-test-close')) {
+      testedAt = null;
+      render();
+      return;
+    }
+    if (t.hasAttribute('data-test-back')) {
+      selected = null;
+      toast = '';
+      render();
+      scrollToTest();
+      return;
+    }
+    if (t.dataset.jump) {
+      jump(t.dataset.jump);
+      return;
+    }
     const GUARDED = ['data-back', 'data-open-pre-leave', 'data-goto', 'data-auto', 'data-fill-annual', 'data-publish'];
     const gated = GUARDED.find((a) => t.hasAttribute(a));
     if (gated && !busy && pendingCount() && !pending.asking) {
@@ -475,6 +558,7 @@ export function showAdminRosterPage(
     if (t.dataset.goto) {
       periodId = t.dataset.goto;
       selected = null;
+      testedAt = null;
       notice = '';
       confirming = null;
       toast = '';
@@ -530,8 +614,14 @@ export function showAdminRosterPage(
         return `<p class="ok">${res.placed.length ? `已補排 ${res.placed.length} 天年假。` : '沒有補排任何年假。'}</p>${lines ? `<ul class="issues">${lines}</ul>` : ''}${short ? `<p class="over-note">沒補滿：</p><ul class="issues">${short}</ul>` : ''}`;
       });
     } else if (t.hasAttribute('data-publish')) {
-      if (confirming !== 'publish') {
+      if (confirming !== 'publish' && confirming !== 'publishAgain') {
         confirming = 'publish';
+        render();
+        return;
+      }
+      // 違反規則 left: one more tap (a warning, never a block).
+      if (confirming === 'publish' && (lastTest ? lastTest.violations.length : view.violations.length) > 0) {
+        confirming = 'publishAgain';
         render();
         return;
       }

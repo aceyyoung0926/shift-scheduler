@@ -111,7 +111,8 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
           const { text, flag } = countLabel(s, i);
           const min = s.mins?.[i];
           const title = flag ? ` title="${c.pharmacist}+${c.assistant}${min ? `（最少 ${min.pharmacist}+${min.assistant}）` : ''}"` : '';
-          return `<td class="${colClass[i]}${flag ? ' short' : ''}"${title}>${text}</td>`;
+          const at = opts.editable ? ` data-count="${s.shift}|${grid.dates[i].date}"` : '';
+          return `<td class="${colClass[i]}${flag ? ' short' : ''}"${title}${at}>${text}</td>`;
         })
         .join('')}</tr>`;
       return `<tbody class="${s.shift}">

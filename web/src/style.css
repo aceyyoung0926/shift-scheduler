@@ -804,6 +804,7 @@ body.acting::before { content: ''; position: fixed; inset: 0; border: 4px solid 
 #acting-bar .acting-restore:focus-visible { outline: 3px solid #ffd54a; outline-offset: 2px; }
 @media print { #acting-bar { display: none !important; } body.acting { padding-bottom: 0; } body.acting::before { display: none; } }
 
+<<<<<<< HEAD
 /* ---- light / dark toggle (theme.ts): right of the name in every title bar; corner button on pages without one ---- */
 .theme-toggle { flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: rgb(255 255 255 / 0.15); color: inherit; font-size: 1rem; line-height: 1; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
 .theme-toggle:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
@@ -821,3 +822,36 @@ body:has(#app header) .theme-fab { display: none; }
   header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)):has(> .theme-toggle) .who { flex-shrink: 1; min-width: 3em; }
 }
 @media print { .theme-toggle { display: none !important; } }
+=======
+/* 測試排班 result panel (排班 page) */
+.roster-test .rt-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.roster-test .rt-head h2 { margin: 0; }
+.roster-test .rt-unsaved { margin: 8px 0; padding: 8px 10px; border-radius: 8px; background: #fff4d6; color: #6b4a00; font-size: 0.9rem; }
+.roster-test .rt-pass { margin: 10px 0; font-size: 1.15rem; font-weight: 700; color: var(--accent); }
+.roster-test .rt-pass small { display: block; margin-top: 2px; font-size: 0.8rem; font-weight: 400; color: var(--muted); }
+.roster-test .rt-sum { margin: 10px 0; }
+.roster-test .bad { color: #c0392b; }
+.roster-test .warn { color: #a35f00; }
+.roster-test .rt-h { margin: 14px 0 4px; font-size: 0.95rem; }
+.rt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rt-item {
+  display: block; width: 100%; text-align: left;
+  padding: 8px 10px; border: 1px solid rgb(128 128 128 / 0.25); border-left-width: 4px; border-radius: 8px;
+  background: var(--card); color: var(--text); font: inherit; font-size: 0.85rem; line-height: 1.45; cursor: pointer;
+}
+.rt-list.bad .rt-item { border-left-color: #c0392b; }
+.rt-list.warn .rt-item { border-left-color: #e9a23b; }
+.rt-list.soft .rt-item { border-left-color: var(--muted); }
+.rt-item:hover, .rt-item:focus-visible { background: rgb(128 128 128 / 0.08); }
+.rt-where { font-weight: 600; }
+.rt-rule { display: inline-block; margin-left: 6px; font-size: 0.75rem; padding: 0 6px; border-radius: 999px; background: rgb(128 128 128 / 0.15); }
+.rt-msg, .rt-fix { display: block; }
+.rt-fix { color: var(--muted); }
+td.rt-flash { outline: 3px solid #e74c3c; outline-offset: -2px; animation: rt-flash 0.6s ease-in-out 3; }
+@keyframes rt-flash { 50% { outline-color: transparent; } }
+@media not print {
+  :where(:root:not([data-ui-theme="light"])) .roster-test .rt-unsaved { background: #4a3a10; color: #ffe2a0; }
+  :where(:root:not([data-ui-theme="light"])) .roster-test .bad { color: #ff7b6b; }
+  :where(:root:not([data-ui-theme="light"])) .roster-test .warn { color: #f0b45a; }
+  :where(:root:not([data-ui-theme="light"])) .rt-list.bad .rt-item { border-left-color: #ff7b6b; }
+}
