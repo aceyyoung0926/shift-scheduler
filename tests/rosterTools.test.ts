@@ -233,8 +233,9 @@ describe('補排年假 button and popup', () => {
     expect(scheduleActionsHtml({ ...base, busy: true })).toMatch(/data-fill-annual[^>]*disabled/);
   });
 
-  it('defaults to 1 when 待補 >= 1, never above 待補, 0 for 本季保留 or nothing due', () => {
-    expect(defaultFillDays({ toFill: 2, reserve: false })).toBe(1);
+  it('defaults to the whole 待補 (補滿, owner 2026-12-21), 0 for 本季保留 or nothing due', () => {
+    expect(defaultFillDays({ toFill: 2, reserve: false })).toBe(2);
+    expect(defaultFillDays({ toFill: 3, reserve: false })).toBe(3);
     expect(defaultFillDays({ toFill: 1, reserve: false })).toBe(1);
     expect(defaultFillDays({ toFill: 0, reserve: false })).toBe(0);
     expect(defaultFillDays({ toFill: 2, reserve: true })).toBe(0);
@@ -253,9 +254,16 @@ describe('補排年假 button and popup', () => {
       false,
     );
     expect(html).toMatch(/data-fill-days="a1" data-fill-max="2"/);
-    expect(html).toMatch(/value="1"[^>]*data-fill-days="a1"/);
+    expect(html).toMatch(/value="2"[^>]*data-fill-days="a1"/);
+    expect(html).toContain('預設＝待補天數');
     expect(html).toMatch(/value="0"[^>]*data-fill-days="a2" data-fill-max="0" disabled/);
     expect(html).toContain('保留');
     expect(html).toContain('data-fill-confirm');
+    expect(html).not.toContain('annual-quota-warn');
+  });
+
+  it('shows the warning about AnnualQuota rows the system ignores, escaped', () => {
+    const html = annualFillDialogHtml([{ staffId: 'a1', name: 'Ada', toFill: 1, reserve: false, remaining: 1, scheduled: 0 }], false, '有 2 列 <舊>');
+    expect(html).toMatch(/class="over-note annual-quota-warn" role="alert">⚠ 有 2 列 &#60;舊&#62;/);
   });
 });

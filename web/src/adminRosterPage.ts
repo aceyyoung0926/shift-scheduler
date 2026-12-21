@@ -81,6 +81,7 @@ export function showAdminRosterPage(
   const pending = createPendingStack();
   /** The 補排年假 popup (null = closed). */
   let fillRows: AnnualFillPlan['rows'] | null = null;
+  let fillWarning: string | null = null;
 
   const pendingCount = () => pending.count();
   const setBase = (v: DraftView) => {
@@ -260,7 +261,7 @@ export function showAdminRosterPage(
           <h2>軟規則標記（${view.flags.length}）</h2>${flags}</section>`}
         ${statsTableHtml(view.grid)}`
         : `<section class="panel"><p class="fine">這一期還沒有班表。主管按「自動排班」產生草稿。</p></section>`}
-      ${fillRows ? annualFillDialogHtml(fillRows, !!busy) : ''}
+      ${fillRows ? annualFillDialogHtml(fillRows, !!busy, fillWarning) : ''}
       ${pending.asking ? guardBarHtml() : editBar() || (toast ? `<div class="pick-bar edit-bar"><div>${toast}</div><div class="edit-actions">${backToTest()}<button class="link" data-toast-close>關閉</button></div></div>` : '')}`;
     const wrap = app.querySelector('.grid-wrap');
     fit();
@@ -610,6 +611,7 @@ export function showAdminRosterPage(
         .annualPreview(pid)
         .then((plan) => {
           fillRows = plan.rows;
+          fillWarning = plan.quotaWarning ?? null; // an older server sends none
           render();
         })
         .catch((err) => {
@@ -632,7 +634,7 @@ export function showAdminRosterPage(
         const res = await api.fillAnnual(pid, fill);
         setBase(await api.draft(pid));
         const lines = res.placed.map((x) => `<li>${esc(x.name)}：${mdw(x.date)}</li>`).join('');
-        const short = res.shortfalls.map((x) => `<li>${esc(x.name)}：要補 ${x.wanted} 天，只找到 ${x.placed} 天可以補（其餘日子上班人數不夠）</li>`).join('');
+        const short = res.shortfalls.map((x) => `<li>${esc(x.name)}：要補 ${x.wanted} 天，只找到 ${x.placed} 天可以補（${esc(x.reasonText ?? '其餘日子上班人數不夠')}）</li>`).join('');
         return `<p class="ok">${res.placed.length ? `已補排 ${res.placed.length} 天年假。` : '沒有補排任何年假。'}</p>${lines ? `<ul class="issues">${lines}</ul>` : ''}${short ? `<p class="over-note">沒補滿：</p><ul class="issues">${short}</ul>` : ''}`;
       });
     } else if (t.hasAttribute('data-publish')) {

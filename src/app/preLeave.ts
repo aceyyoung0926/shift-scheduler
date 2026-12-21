@@ -12,6 +12,7 @@ import {
   type SpecialDayKind,
   type Staff,
 } from '../domain/types';
+import { annualQuotaWarning } from './annualLeave';
 import type { Viewer } from './auth';
 import { AppError } from './errors';
 import { countsTowardCap, currentWindow, dailyCap, LeaveTx, windowsAround, type RegistrationWindow } from './leave';
@@ -114,6 +115,8 @@ export interface PreLeaveView {
   /** 週末早／晚班人數上限 (Rules). */
   weekendEarlyCap: number;
   weekendLateCap: number;
+  /** AnnualQuota rows the system ignores (期別 not a 年假季 key), shown as a warning; null = none. */
+  annualQuotaWarning: string | null;
 }
 
 const ROLE_ORDER: Record<Role, number> = { pharmacist: 0, assistant: 1 };
@@ -196,6 +199,7 @@ export function getPreLeave(deps: Deps, periodId?: string): PreLeaveView {
       assistant: dates.map((d) => dailyCap(rules, 'assistant', d)),
     },
     designatedCap: rules.num('每期指定休假上限'),
+    annualQuotaWarning: annualQuotaWarning(deps),
     lateCap: lateShiftCap(rules),
     weekendEarlyCap: weekendShiftCaps(rules).early,
     weekendLateCap: weekendShiftCaps(rules).late,

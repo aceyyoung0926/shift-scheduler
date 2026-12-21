@@ -248,9 +248,10 @@ const ownerActions: Record<string, Handler> = {
   deleteOwnerAway: (deps, viewer, req) => deleteOwnerAway(deps, viewer, req.id),
   // settings: JSON of the colours / grid lines (validated: #rrggbb, allow-listed choices); blank = restore the defaults.
   saveAppearance: (deps, viewer, req) => saveAppearance(deps, viewer, req.settings),
-  // 年假 (休假統計 page): 剩餘年假天數 (days: whole number >= 0, blank = back to the automatic value) and / or 本季保留 (reserve: yes | no).
+  // 年假 (休假統計 page): the 主管's adjustment of 剩餘年假天數 (adjust: signed whole number, blank / 0 = none; older
+  // clients send days = the 剩餘 itself, blank = automatic) and / or 本季保留 (reserve: yes | no).
   adminSetAnnual: (deps, viewer, req) =>
-    setAnnual(deps, viewer, managedPeriod(deps, req.periodId || undefined), { staffId: req.staffId, days: req.days, reserve: req.reserve }),
+    setAnnual(deps, viewer, managedPeriod(deps, req.periodId || undefined), { staffId: req.staffId, adjust: req.adjust, days: req.days, reserve: req.reserve }),
   // 補排年假 (title-bar button on the 排班 page, draft only): the popup's list, then the write.
   adminAnnualFillPreview: (deps, _viewer, req) => previewAnnualFill(deps, managedPeriod(deps, req.periodId || undefined)),
   // fill: JSON {staffId: days}; each days 0 … that person's 待補.

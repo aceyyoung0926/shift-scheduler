@@ -9,7 +9,7 @@ import {
   type YearStats,
 } from '../../src/app/yearStats';
 import type { AnnualSection } from '../../src/app/annualLeave';
-import { pageToolsHtml, type ToolButton } from './rosterTools';
+import { annualQuotaWarningHtml, pageToolsHtml, type ToolButton } from './rosterTools';
 import { toTop, userBadge } from './ui';
 
 const mmdd = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
@@ -129,30 +129,43 @@ const LEAVE_LEGEND =
 
 const mdText = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 
+/** An adjustment as the 主管 reads it: +1, -1, 0. */
+const signedText = (n: number) => (n > 0 ? `+${n}` : String(n));
+
 /**
- * The 年假 section of the 請假 tab: one row per person (colleagues: their own), 姓名 | 剩餘年假天數 | 已預排年假 |
- * 本季保留 | 待補天數. The 主管 (`a.canEdit`) gets a number box for 剩餘 (blank = back to the automatic value) and a
- * checkbox for 本季保留; everyone else sees the numbers only.
+ * The 年假 section of the 請假 tab: one row per person (colleagues: their own), 姓名 | 自動 | 調整（＋／−） | 剩餘年假 |
+ * 已預排年假 | 本季保留 | 待補天數. 剩餘 = max(0, 自動 + 調整) (owner 2026-12-21: 每人每季 2 天, the 主管 only types the
+ * ＋／− adjustment). The 主管 (`a.canEdit`) gets a number box for the adjustment (0 / blank = none) and a checkbox for
+ * 本季保留; everyone else sees the numbers only. The 主管／店長 also see the warning about AnnualQuota rows the system
+ * ignores.
  */
 export function annualSectionHtml(a: AnnualSection): string {
   const title = '<h2 class="stats-title">年假</h2>';
+  const warning = annualQuotaWarningHtml(a.quotaWarning);
   if (!a.season) {
-    return `${title}<p class="legend">${mdText(a.startDate)}–${mdText(a.endDate)} 這一期不在年假季內（年假季＝初一前後各幾週，初一取自 SpecialDays）。</p>`;
+    return `${title}${warning}<p class="legend">${mdText(a.startDate)}–${mdText(a.endDate)} 這一期不在年假季內（年假季＝初一前後各幾週，初一取自 SpecialDays）。</p>`;
   }
   const edit = a.canEdit;
   const body = a.rows
-    .map(
-      (r) => `<tr><th class="name">${esc(r.name)}</th>
-        <td class="num">${edit ? `<input type="number" class="annual-days" min="0" max="31" step="1" value="${r.remaining}" data-annual-days="${esc(r.staffId)}" aria-label="${esc(r.name)}剩餘年假天數" title="${r.overridden ? '主管手動設定；清空＝恢復自動計算' : '自動計算；改數字＝手動設定'}">` : r.remaining}${r.overridden ? '<small title="主管手動設定">＊</small>' : ''}</td>
+    .map((r) => {
+      const adjust = r.adjust ?? 0; // an old offline copy has no auto / adjust
+      const auto = r.auto ?? r.remaining;
+      const adjustCell = edit
+        ? `<input type="number" class="annual-days" min="-31" max="31" step="1" value="${adjust}" data-annual-adjust="${esc(r.staffId)}" aria-label="${esc(r.name)}剩餘年假調整（加減天數）" title="調整量：正數＝多給幾天、負數＝少給幾天；0 或清空＝不調整">`
+        : signedText(adjust);
+      return `<tr><th class="name">${esc(r.name)}</th>
+        <td class="num">${auto}</td>
+        <td class="num">${adjustCell}</td>
+        <td class="num" title="自動 ${auto} ${adjust < 0 ? '−' : '＋'} 調整 ${Math.abs(adjust)}">${r.remaining}</td>
         <td class="num">${r.scheduled}</td>
         <td class="num">${edit ? `<input type="checkbox" data-annual-reserve="${esc(r.staffId)}"${r.reserve ? ' checked' : ''} aria-label="${esc(r.name)}本季保留">` : r.reserve ? '是' : ''}</td>
-        <td class="num sum">${r.toFill}</td></tr>`,
-    )
+        <td class="num sum">${r.toFill}</td></tr>`;
+    })
     .join('');
-  return `${title}<div class="grid-wrap"><table class="grid stats">
-      <tr><th class="name"></th><th>剩餘年假<br>天數</th><th>已預排<br>年假</th><th>本季<br>保留</th><th>待補<br>天數</th></tr>${body}
+  return `${title}${warning}<div class="grid-wrap"><table class="grid stats">
+      <tr><th class="name"></th><th>自動</th><th>調整<br>（＋／−）</th><th>剩餘<br>年假</th><th>已預排<br>年假</th><th>本季<br>保留</th><th>待補<br>天數</th></tr>${body}
     </table></div>
-    <p class="legend">年假季 ${mdText(a.season.startDate)}–${mdText(a.season.endDate)}（初一 ${mdText(a.season.chuyi)} 前後）；每人每季 ${a.perSeason} 天可分配。年假統計範圍 ${mdText(a.season.countStartDate)}–${mdText(a.season.endDate)}（含年假季前、同一期的日子）。本期 ${mdText(a.startDate)}–${mdText(a.endDate)}。剩餘＝${a.perSeason} − 本期以外已有的年假天數（可由主管手動改，＊＝手動）；待補＝剩餘 − 已預排，本季保留為 0。主管在排班頁按「補排年假」寫進草稿。</p>`;
+    <p class="legend">年假季 ${mdText(a.season.startDate)}–${mdText(a.season.endDate)}（初一 ${mdText(a.season.chuyi)} 前後）；每人每季 ${a.perSeason} 天可分配。年假統計範圍 ${mdText(a.season.countStartDate)}–${mdText(a.season.endDate)}（含年假季前、同一期的日子）。本期 ${mdText(a.startDate)}–${mdText(a.endDate)}。自動＝${a.perSeason} − 本期以外已有的年假天數；調整＝主管填的加減天數（＋多給、−少給，0＝不調整）；剩餘＝自動＋調整（最少 0）；待補＝剩餘 − 已預排，本季保留為 0。主管在排班頁按「補排年假」寫進草稿。</p>`;
 }
 
 // ---- 出勤異常 ----
@@ -208,8 +221,8 @@ export function showYearStatsPage(
   load: YearStatsLoader,
   isAdmin: boolean,
   done: () => void,
-  /** The 主管's edit of one person's 剩餘年假天數 / 本季保留 (absent = read only). */
-  setAnnual?: (p: { periodId: string; staffId: string; days?: string; reserve?: 'yes' | 'no' }) => Promise<unknown>,
+  /** The 主管's edit of one person's 剩餘年假 adjustment (＋／−) / 本季保留 (absent = read only). */
+  setAnnual?: (p: { periodId: string; staffId: string; adjust?: string; reserve?: 'yes' | 'no' }) => Promise<unknown>,
 ): { refresh: () => Promise<void> } {
   let year: number | undefined;
   let month: number | null = null;
@@ -292,11 +305,11 @@ export function showYearStatsPage(
   const onChange = (e: Event) => {
     const t = e.target as HTMLInputElement;
     if (!setAnnual || !shown?.annual?.canEdit) return;
-    const days = t.dataset.annualDays;
+    const adjust = t.dataset.annualAdjust;
     const reserve = t.dataset.annualReserve;
-    if (days === undefined && reserve === undefined) return;
+    if (adjust === undefined && reserve === undefined) return;
     const periodId = shown.annual.periodId;
-    const change = days !== undefined ? { staffId: days, days: t.value.trim() } : { staffId: reserve!, reserve: t.checked ? ('yes' as const) : ('no' as const) };
+    const change = adjust !== undefined ? { staffId: adjust, adjust: t.value.trim() } : { staffId: reserve!, reserve: t.checked ? ('yes' as const) : ('no' as const) };
     void setAnnual({ periodId, ...change })
       .then(() => reload(false))
       .catch((err) => {

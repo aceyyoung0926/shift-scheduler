@@ -40,6 +40,8 @@ export interface Repository {
   listRosterSnapshots(periodId: string): RosterSnapshot[];
   /** 年假 settings rows of one 年假季 (AnnualQuota tab). */
   listAnnualQuota(season: string): AnnualQuota[];
+  /** The 期別 text of every AnnualQuota row, one per row (blank rows skipped), to spot rows no season reads. */
+  listAnnualQuotaKeys(): string[];
   /** "Not this shift" constraints with from <= date <= to (inclusive). */
   listUnavailability(from: IsoDate, to: IsoDate): ShiftUnavailability[];
   /** Rules tab as name -> value (raw text). */
