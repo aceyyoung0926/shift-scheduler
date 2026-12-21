@@ -23,6 +23,7 @@ import type {
   OwnerAway,
   AnnualQuota,
   RosterWeekNote,
+  RosterSnapshot,
   BindingRequest,
   BindingDecision,
   BoundDevice,
@@ -56,6 +57,7 @@ export interface MemoryData {
   ownerAway?: OwnerAway[];
   annualQuota?: AnnualQuota[];
   rosterNotes?: RosterWeekNote[];
+  rosterSnapshots?: RosterSnapshot[];
   bindingRequests?: BindingRequest[];
   bindingDecisions?: BindingDecision[];
   boundDevices?: BoundDevice[];
@@ -71,6 +73,12 @@ const cloneLeaveForm = (f: LeaveForm): LeaveForm => ({
   ...f,
   days: f.days.map((d) => ({ ...d, shifts: [...d.shifts] })),
   rosterChanges: f.rosterChanges.map((c) => ({ ...c, entry: { ...c.entry } })),
+});
+
+const cloneSnapshot = (x: RosterSnapshot): RosterSnapshot => ({
+  ...x,
+  roster: x.roster.map((e) => ({ ...e })),
+  notes: x.notes.map((n) => ({ ...n })),
 });
 
 /** Repository backed by plain arrays: used by tests and the offline demo. */
@@ -99,6 +107,21 @@ export class InMemoryRepository implements Repository {
 
   replaceRosterNotes(periodId: string, notes: RosterWeekNote[]): void {
     this.data.rosterNotes = [...(this.data.rosterNotes ?? []).filter((n) => n.periodId !== periodId), ...notes.map((n) => ({ ...n }))];
+  }
+
+  listRosterSnapshots(periodId: string): RosterSnapshot[] {
+    return (this.data.rosterSnapshots ?? []).filter((x) => x.periodId === periodId).map(cloneSnapshot);
+  }
+
+  addRosterSnapshot(snapshot: RosterSnapshot, keep: number): void {
+    const all = [...(this.data.rosterSnapshots ?? []), cloneSnapshot(snapshot)];
+    const mine = all.filter((x) => x.periodId === snapshot.periodId);
+    const drop = new Set(mine.slice(0, Math.max(0, mine.length - keep)));
+    this.data.rosterSnapshots = all.filter((x) => !drop.has(x));
+  }
+
+  removeRosterSnapshots(periodId: string, at?: string): void {
+    this.data.rosterSnapshots = (this.data.rosterSnapshots ?? []).filter((x) => !(x.periodId === periodId && (at === undefined || x.at === at)));
   }
 
   listAnnualQuota(season: string): AnnualQuota[] {

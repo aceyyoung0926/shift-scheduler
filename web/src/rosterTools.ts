@@ -3,6 +3,7 @@
 // filter in effect) turns into; drawing, paper fitting, file names and sharing stay in printSheet.ts.
 
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
+import type { UndoInfo } from '../../src/app/rosterAdmin';
 import type { PreLeaveView } from '../../src/app/preLeave';
 import type { GridMode } from './preLeaveFace';
 import { buildPreLeaveSheet, preLeaveRows } from './preLeaveSheet';
@@ -64,15 +65,53 @@ export interface ScheduleActions {
   hasRoster: boolean;
   busy: boolean;
   /** 'publishAgain': the extra tap when 違反規則 (hard rules) remain; it warns, never blocks. */
-  confirming: 'auto' | 'publish' | 'publishAgain' | null;
+  confirming: 'auto' | 'publish' | 'publishAgain' | 'restore' | null;
   gaps: number;
   /** 違反規則（必須改）: the hard rules `testRoster` lists. */
   violations: number;
+  /** What 「退回上一個版本」 would go back to (null / missing: nothing, the button is disabled). */
+  undo?: UndoInfo | null;
+  /** Staged drag-and-drop changes not saved yet: 退回 waits until they are saved or discarded. */
+  pending?: number;
+}
+
+/** "12/21（一）10:05" in Taipei time. */
+function taipeiShort(iso: string): string {
+  const t = new Date(Date.parse(iso) + 8 * 3_600_000).toISOString();
+  const wd = '日一二三四五六'[new Date(`${t.slice(0, 10)}T00:00:00Z`).getUTCDay()];
+  return `${Number(t.slice(5, 7))}/${Number(t.slice(8, 10))}（${wd}）${t.slice(11, 16)}`;
+}
+
+/** 「12/21（一）10:05「重新自動排班」（王小明）之前」: the point 退回 goes back to. */
+export const undoPointText = (u: UndoInfo): string => `${taipeiShort(u.at)}「${u.action}」（${u.by}）之前`;
+
+/**
+ * 「退回上一個版本」 (主管, drafts only): sits in the bar right of 自動排班 (`data-primary-side`); on a phone only its
+ * icon ↶ shows (the label stays as the tooltip and the accessible name). Two taps, like 重排 / 發佈.
+ */
+export function restoreButtonHtml(a: ScheduleActions): string {
+  const u = a.undo ?? null;
+  if (!a.hasRoster && !u) return ''; // nothing scheduled yet: no button before the first 自動排班
+  const confirming = a.confirming === 'restore' && !!u;
+  const blocked = a.busy || !u || !!a.pending;
+  const title = !u
+    ? '退回上一個版本：沒有可以退回的版本'
+    : a.pending
+      ? '退回上一個版本：請先儲存或放棄尚未儲存的變更'
+      : confirming
+        ? `再按一次：退回到 ${undoPointText(u)}的版本`
+        : `退回上一個版本：回到 ${undoPointText(u)}的版本`;
+  const label = confirming ? '確定退回？' : '退回上一個版本';
+  return `<button type="button" class="tool tool-act${confirming ? ' danger' : ''}" data-restore data-primary-side title="${escHtml(title)}" aria-label="${escHtml(title)}"${blocked ? ' disabled' : ''}><span class="side-icon" aria-hidden="true">↶</span><span class="side-label${confirming ? ' confirm' : ''}">${label}</span></button>`;
 }
 
 /** The long wording of the second tap, shown beside the bar (the bar itself keeps compact labels). */
-export function scheduleConfirmNote(a: Pick<ScheduleActions, 'confirming' | 'gaps' | 'violations'>): string {
+export function scheduleConfirmNote(a: Pick<ScheduleActions, 'confirming' | 'gaps' | 'violations' | 'undo'>): string {
   if (a.confirming === 'auto') return '確定重排？會重排自動排的格子，手動調整過的會保留。';
+  if (a.confirming === 'restore' && a.undo) {
+    const more = a.undo.count - 1;
+    return `確定退回？會回到 ${undoPointText(a.undo)}的版本（班表與偏離說明一起退回），之後的變更會消失。${more ? `之後還可以再退 ${more} 次。` : '這是最後一個可以退回的版本。'}`;
+  }
   if (a.confirming === 'publish') {
     return `確定發佈？${a.gaps || a.violations ? `仍有 ${a.gaps} 個缺口、${a.violations} 個違規。` : '會寄信給全體。'}`;
   }
@@ -90,7 +129,7 @@ export function scheduleActionsHtml(a: ScheduleActions): string {
   const autoTitle = a.confirming === 'auto' ? '再按一次：會重排自動排的格子，手動調整過的會保留' : a.hasRoster ? '重新自動排班：重排自動排的格子，手動調整過的會保留' : '自動排班';
   const publish = a.confirming === 'publishAgain' ? '仍要發佈？' : a.confirming === 'publish' ? '確定發佈？' : '發佈';
   const publishTitle = a.hasRoster ? scheduleConfirmNote({ ...a, confirming: 'publish' }).replace(/^確定發佈？/, '發佈：') : '還沒有班表，沒有東西可以發佈';
-  return `<button type="button" class="tool tool-act${a.confirming === 'auto' ? ' danger' : ''}" data-auto data-primary title="${autoTitle}"${off}>${auto}</button>${annualFillButtonHtml(a)}<button type="button" class="tool tool-act${a.confirming === 'publish' || a.confirming === 'publishAgain' ? ' danger' : ''}" data-publish title="${publishTitle}"${a.busy || !a.hasRoster ? ' disabled' : ''}>${publish}</button>`;
+  return `<button type="button" class="tool tool-act${a.confirming === 'auto' ? ' danger' : ''}" data-auto data-primary title="${autoTitle}"${off}>${auto}</button>${restoreButtonHtml(a)}${annualFillButtonHtml(a)}<button type="button" class="tool tool-act${a.confirming === 'publish' || a.confirming === 'publishAgain' ? ' danger' : ''}" data-publish title="${publishTitle}"${a.busy || !a.hasRoster ? ' disabled' : ''}>${publish}</button>`;
 }
 
 /** The 補排年假 button (主管 only, draft only), right of 自動排班; it opens the popup of `annualFillDialogHtml`. */

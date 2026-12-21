@@ -1,6 +1,7 @@
 import type { AuditEntry, NoticeRecord, Repository, RequirementRow, ShiftTime } from '../app/ports';
 import { DEFAULT_OVERTIME_QUOTA } from '../app/overtime';
 import { AUTO_ANNUAL_SOURCE } from '../domain/types';
+import { decodeSnapshot, encodeSnapshot } from '../app/rosterSnapshot';
 import type {
   AttendanceForm,
   IsoDate,
@@ -10,6 +11,7 @@ import type {
   OwnerAway,
   AnnualQuota,
   RosterWeekNote,
+  RosterSnapshot,
   BindingRequest,
   BindingDecision,
   BoundDevice,
@@ -190,6 +192,47 @@ export class SheetRepository implements Repository {
       (r) => this.text(r['期別']) === periodId,
       notes.map((n) => ({ 期別: n.periodId, 人員: n.staffId, 週: n.weekStart, 天數: n.days, 目標: n.target, 原因: n.reason })),
     );
+  }
+
+  listRosterSnapshots(periodId: string): RosterSnapshot[] {
+    return this.rows(SHEETS.rosterSnapshots.name).flatMap((r) => {
+      if (this.text(r['期別']) !== periodId) return [];
+      const at = this.isoStamp(r['快照時間']);
+      const body = decodeSnapshot(periodId, this.text(r['內容']));
+      if (!at || !body) return [];
+      return [{ periodId, at, action: this.text(r['動作']), actor: this.text(r['操作人']), ...body }];
+    });
+  }
+
+  addRosterSnapshot(snapshot: RosterSnapshot, keep: number): void {
+    this.appendRows(SHEETS.rosterSnapshots, [
+      { 期別: snapshot.periodId, 快照時間: snapshot.at, 動作: snapshot.action, 操作人: snapshot.actor, 內容: encodeSnapshot(snapshot.roster, snapshot.notes) },
+    ]);
+    // Rows are appended in time order: the period's first rows are its oldest.
+    const mine = this.rows(SHEETS.rosterSnapshots.name)
+      .map((r, i) => ({ period: this.text(r['期別']), row: i + 2 }))
+      .filter((x) => x.period === snapshot.periodId);
+    this.deleteSheetRows(SHEETS.rosterSnapshots, mine.slice(0, Math.max(0, mine.length - keep)).map((x) => x.row));
+  }
+
+  removeRosterSnapshots(periodId: string, at?: string): void {
+    const rows = this.rows(SHEETS.rosterSnapshots.name)
+      .map((r, i) => ({ r, row: i + 2 }))
+      .filter((x) => this.text(x.r['期別']) === periodId && (at === undefined || this.isoStamp(x.r['快照時間']) === at))
+      .map((x) => x.row);
+    this.deleteSheetRows(SHEETS.rosterSnapshots, rows);
+  }
+
+  /** Deletes whole sheet rows (1-based numbers), bottom first so the others keep their numbers. */
+  private deleteSheetRows(def: SheetDef, rows: number[]): void {
+    if (!rows.length) return;
+    const sheet = this.ensureSheet(def);
+    for (const row of [...rows].sort((a, b) => b - a)) {
+      // A sheet must keep one row below the frozen header: the last one is emptied instead.
+      if (sheet.getMaxRows() > sheet.getFrozenRows() + 1) sheet.deleteRow(row);
+      else sheet.getRange(row, 1, 1, sheet.getLastColumn()).clearContent();
+    }
+    this.wrote(def.name);
   }
 
   listAnnualQuota(season: string): AnnualQuota[] {

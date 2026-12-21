@@ -230,6 +230,7 @@ export function setupSheets(): string {
   ensure(SHEETS.leaves);
   ensure(SHEETS.annualQuota);
   ensure(SHEETS.rosterNotes);
+  ensure(SHEETS.rosterSnapshots);
   ensure(SHEETS.unavailability);
   ensure(SHEETS.audit);
   ensure(SHEETS.notices);

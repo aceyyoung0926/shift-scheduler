@@ -6,7 +6,8 @@ import { reviewRoster } from '../scheduler/review';
 import { checkRoster, newViolations, violationKey } from '../scheduler/checker';
 import { schedule } from '../scheduler/schedule';
 import type { Flag, Gap, SchedulerInput, Score, Violation } from '../scheduler/types';
-import type { Viewer } from './auth';
+import { accountEmails, type Viewer } from './auth';
+import { titleNames } from './titleNames';
 import { AppError } from './errors';
 import { buildPeriodGrid, summary, type GridCell, type PeriodGrid } from './getPeriodGrid';
 import { managedWindow, windowsAround, type RegistrationWindow } from './leave';
@@ -14,7 +15,8 @@ import { deliver, isDryRun, publishNotices } from './notify';
 import { activeOvertime } from './overtime';
 import type { AuditEntry, Deps } from './ports';
 import { loadRequirements } from './requirements';
-import { lateShiftCap, loadRules, periodDeductsDesignated, periodWorkDays, weekendShiftCaps, weekMinDays } from './rules';
+import { SNAPSHOT_KEEP, SNAPSHOT_MAX_CHARS, encodeSnapshot } from './rosterSnapshot';
+import { lateShiftCap, loadRules, periodDeductsDesignated, showWeekNotes, periodWorkDays, weekendShiftCaps, weekMinDays } from './rules';
 
 // The manager's roster flow: auto-schedule → preview → manual edits → publish.
 // A period's draft is simply its Roster rows while the period is not
@@ -67,7 +69,23 @@ export interface DraftView {
   weekNotes: (WeekNote & { name: string })[];
   /** The RosterNotes rows as stored (the page recomputes `weekNotes` from them on staged changes). */
   savedWeekNotes: RosterWeekNote[];
+  /** Rules 顯示偏離說明 = 是: the page, print and images show `weekNotes` (default 否 = hidden; owner 2026-12-21). */
+  showWeekNotes: boolean;
+  /** What 「退回上一個版本」 would go back to (null: nothing to go back to, or the period is published). */
+  undo: UndoInfo | null;
   /** 自動排班 only: 年假 that could not be placed in full, or manual 年假 over the person's remaining days. */
+}
+
+/** The newest snapshot of a draft: 退回 puts back the draft as it was right before `action` at `at`. */
+export interface UndoInfo {
+  /** ISO 8601 (with milliseconds): also names the snapshot, so a 退回 never takes a newer one by surprise. */
+  at: string;
+  /** 自動排班 / 重新自動排班 / 手動調整 / 拖曳後儲存. */
+  action: string;
+  /** Name of who did it (their email when not on the staff list). */
+  by: string;
+  /** Snapshots left, this one included (how many times 退回 can be pressed in a row). */
+  count: number;
 }
 
 export interface EditInput {
@@ -201,7 +219,48 @@ function draftOf(deps: Deps, viewer: Viewer, t: Target): DraftView {
     checkInput: { ...input, staff: input.staff.map((s) => ({ ...s, email: '' })) },
     weekNotes: currentWeekNotes(input, regularRoster(deps, t.period), saved),
     savedWeekNotes: saved,
+    showWeekNotes: showWeekNotes(loadRules(deps.repo)),
+    undo: undoInfo(deps, t.period),
   };
+}
+
+/** The newest snapshot of the period as the page shows it; null once published or when there is none. */
+export function undoInfo(deps: Deps, period: Period): UndoInfo | null {
+  if (period.status === 'published') return null;
+  const list = deps.repo.listRosterSnapshots(period.id);
+  const last = list[list.length - 1];
+  if (!last) return null;
+  const email = last.actor.trim().toLowerCase();
+  const accounts = accountEmails(deps.repo.getRules());
+  const names = titleNames(deps.repo);
+  const by =
+    email && email === accounts.owner
+      ? names.owner || '主管'
+      : email && email === accounts.manager
+        ? names.manager || '店長'
+        : (deps.repo.listStaff().find((s) => s.email && s.email.toLowerCase() === email)?.name ?? last.actor);
+  return { at: last.at, action: last.action, by, count: list.length };
+}
+
+/**
+ * Before a change to an unpublished draft: keeps a copy of it (roster rows of rostered staff + RosterNotes) in
+ * RosterSnapshots, the newest SNAPSHOT_KEEP per period. Call inside the write lock. A published period gets none
+ * (退回 is for drafts only).
+ */
+function snapshotDraft(deps: Deps, viewer: Viewer, period: Period, action: string): void {
+  if (period.status === 'published') return;
+  const roster = periodRoster(deps, period);
+  const notes = deps.repo.listRosterNotes(period.id);
+  if (encodeSnapshot(roster, notes).length > SNAPSHOT_MAX_CHARS) {
+    // Never blocks the change itself; 退回 then skips this step (its confirm names the older time and action).
+    console.warn(`roster snapshot of ${period.id} too large, not kept`);
+    return;
+  }
+  let at = new Date(deps.clock.now()).toISOString();
+  // Two changes within the same millisecond would share a name: keep each one distinct and in order.
+  const prev = deps.repo.listRosterSnapshots(period.id).map((x) => x.at);
+  while (prev.some((p) => p >= at)) at = new Date(Date.parse(at) + 1).toISOString();
+  deps.repo.addRosterSnapshot({ periodId: period.id, at, action, actor: viewer.email, roster, notes }, SNAPSHOT_KEEP);
 }
 
 /** The manager's preview of a period (default: the one being registered for or scheduled). */
@@ -237,6 +296,7 @@ export function autoSchedule(deps: Deps, viewer: Viewer, periodId?: string, opti
   deps.repo.runExclusive(() => {
     const fresh = deps.repo.listPeriods().find((p) => p.id === t.period.id);
     if (fresh?.status === 'published') throw new AppError('ALREADY', '這一期剛剛已發佈');
+    snapshotDraft(deps, viewer, fresh ?? t.period, periodRoster(deps, t.period).length ? '重新自動排班' : '自動排班');
     if (!fresh) deps.repo.savePeriod(t.period);
     // 補班 days are the 店長's own additions for 預存時數, and hand-set cells are the 主管／店長's choices: a re-run
     // keeps both as they are (with their 修改時間 / 原人員); only the rest is written as 自動.
@@ -352,12 +412,14 @@ export interface LiteEditResult {
   warnings: Violation[];
   /** The touched cells; the client recomputes counts, statistics and the review itself. */
   cells: ChangedCell[];
+  /** 「退回上一個版本」 after this edit. */
+  undo: UndoInfo | null;
 }
 
 /** `editRoster` without rebuilding and sending the whole draft (the page patches its own copy). */
 export function editRosterLite(deps: Deps, viewer: Viewer, req: EditInput): LiteEditResult {
-  const { warnings, cells } = editCore(deps, viewer, req);
-  return { warnings, cells };
+  const { t, warnings, cells } = editCore(deps, viewer, req);
+  return { warnings, cells, undo: undoInfo(deps, t.period) };
 }
 
 function editCore(deps: Deps, viewer: Viewer, req: EditInput): { t: Target; warnings: Violation[]; cells: ChangedCell[] } {
@@ -383,6 +445,7 @@ function editCore(deps: Deps, viewer: Viewer, req: EditInput): { t: Target; warn
     const before = new Set(checkRoster(input, roster.filter(isRegular)).map(violationKey));
     const warnings = checkRoster(input, next.filter(isRegular)).filter((v) => !before.has(violationKey(v)));
 
+    snapshotDraft(deps, viewer, period, '手動調整');
     deps.repo.replacePeriodRoster(period.id, [...hiddenRoster(deps, period), ...next]);
     const audit: AuditEntry = {
       at,
@@ -420,6 +483,8 @@ export interface ChangesResult {
   /** Hard-rule violations the whole batch introduced compared with before it (saved anyway). */
   warnings: Violation[];
   cells: ChangedCell[];
+  /** 「退回上一個版本」 after this batch. */
+  undo: UndoInfo | null;
 }
 
 const MAX_OPS = 200;
@@ -474,6 +539,7 @@ export function applyRosterChanges(deps: Deps, viewer: Viewer, req: ChangesInput
     const input = buildSchedulerInput(deps, period);
     const warnings = newViolations(checkRoster(input, roster.filter(isRegular)), checkRoster(input, next.filter(isRegular)));
 
+    snapshotDraft(deps, viewer, period, '拖曳後儲存');
     deps.repo.replacePeriodRoster(period.id, [...hiddenRoster(deps, period), ...next]);
     const detail = `${ops.length} 項：${lines.join('；')}`;
     deps.repo.appendAudits([
@@ -492,8 +558,49 @@ export function applyRosterChanges(deps: Deps, viewer: Viewer, req: ChangesInput
       ...k,
       cell: cellOf(next.find((e) => e.staffId === k.staffId && e.date === k.date && e.shift === k.shift), nameOf, viewer),
     }));
-    return { warnings, cells };
+    return { warnings, cells, undo: undoInfo(deps, period) };
   });
+}
+
+export interface RestoreInput {
+  periodId?: string;
+  /** The snapshot the page offered (UndoInfo.at): refused when a newer change came in meanwhile. */
+  at?: string;
+}
+
+/**
+ * 「退回上一個版本」: puts the period's draft (roster rows of rostered staff and RosterNotes) back as it was in its
+ * newest snapshot, i.e. right before the last 自動排班 / 手動調整 / 拖曳後儲存, and removes that snapshot, so the next
+ * 退回 goes one step further back. Drafts only; nothing to go back to = refused.
+ */
+export function restoreRosterSnapshot(deps: Deps, viewer: Viewer, req: RestoreInput): DraftView {
+  const t = target(deps, req.periodId || undefined);
+  if (t.period.status === 'published') throw new AppError('ALREADY', '這一期已發佈，不能退回');
+  deps.repo.runExclusive(() => {
+    const fresh = deps.repo.listPeriods().find((p) => p.id === t.period.id);
+    if (fresh?.status === 'published') throw new AppError('ALREADY', '這一期剛剛已發佈，不能退回');
+    const list = deps.repo.listRosterSnapshots(t.period.id);
+    const last = list[list.length - 1];
+    if (!fresh || !last) throw new AppError('NOT_FOUND', '沒有可以退回的版本');
+    if (req.at && req.at !== last.at) throw new AppError('ALREADY', '班表剛剛又有變更，請重新整理後再退回');
+    const hidden = unrosteredIds(deps);
+    deps.repo.replacePeriodRoster(t.period.id, [
+      ...hiddenRoster(deps, t.period),
+      ...last.roster.filter((e) => !hidden.has(e.staffId)).map((e) => ({ ...e, periodId: t.period.id })),
+    ]);
+    deps.repo.replaceRosterNotes(t.period.id, last.notes.map((n) => ({ ...n, periodId: t.period.id })));
+    deps.repo.removeRosterSnapshots(t.period.id, last.at);
+    deps.repo.appendAudits([
+      {
+        at: isoSeconds(deps.clock.now()),
+        actor: viewer.email,
+        action: '退回上一個版本',
+        target: t.period.id,
+        detail: `退回到 ${last.at}「${last.action}」之前（${last.roster.length} 格）`,
+      },
+    ]);
+  });
+  return getDraft(deps, viewer, t.period.id);
 }
 
 /**
@@ -514,6 +621,8 @@ export function publishRoster(deps: Deps, viewer: Viewer, periodId?: string): Pu
     const publishedAt = isoSeconds(deps.clock.now());
     const published: Period = { ...period, status: 'published', publishedAt };
     deps.repo.savePeriod(published);
+    // 退回 is for drafts only: a published period's snapshots are of no use any more (keeps the tab small).
+    deps.repo.removeRosterSnapshots(period.id);
     const dryRun = isDryRun(deps);
     const mail = deliver(deps, mailer, publishNotices(deps, published, appUrl), dryRun);
     deps.repo.appendAudits([

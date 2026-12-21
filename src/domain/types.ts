@@ -61,6 +61,22 @@ export interface RosterWeekNote {
   reason: string;
 }
 
+/**
+ * A copy of one period's draft (its roster rows of rostered staff + RosterNotes) taken right BEFORE a change
+ * (自動排班 / 重新自動排班 / 手動調整 / 儲存拖曳), so 「退回上一個版本」 can put it back (RosterSnapshots tab;
+ * owner 2026-12-21). `at` = ISO 8601 with milliseconds; it also identifies the snapshot within the period.
+ */
+export interface RosterSnapshot {
+  periodId: string;
+  at: string;
+  /** What was about to happen: 自動排班 / 重新自動排班 / 手動調整 / 儲存拖曳. */
+  action: string;
+  /** Email of who did it. */
+  actor: string;
+  roster: RosterEntry[];
+  notes: RosterWeekNote[];
+}
+
 export const isRegular = (e: { source: RosterSource }): boolean => e.source !== 'makeup';
 
 export interface RosterEntry {

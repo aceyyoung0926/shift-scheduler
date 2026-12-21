@@ -32,8 +32,9 @@ describe('collapseHeaderTools', () => {
     for (const a of ['data-open-pre-leave', 'data-auto', 'data-fill-annual', 'data-publish', 'data-print="A4"', 'data-print="A3"', 'data-png']) expect(out).toContain(a);
     expect(out).not.toContain('roster-tools');
     const bar = out.replace(/<div class="tools-menu[\s\S]*?<\/div><\/div>/, '');
-    expect(bar.match(/tool-act/g)).toHaveLength(1);
-    expect(bar).toMatch(/class="head-primary tool tool-act" data-auto data-primary[^>]*>重新自動排班</);
+    // 退回上一個版本 stays beside it (disabled: nothing to go back to)
+    expect(bar.match(/tool-act/g)).toHaveLength(2);
+    expect(bar).toMatch(/class="head-primary tool tool-act" data-auto data-primary[^>]*>重新自動排班<\/button><button type="button" class="head-side tool tool-act" data-restore data-primary-side[^>]*disabled>/);
     expect(bar).toContain('data-back'); // navigation stays
   });
 
