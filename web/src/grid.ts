@@ -1,7 +1,7 @@
 import type { GridCell, GridRow, PeriodGrid } from '../../src/app/getPeriodGrid';
 import { monthParity } from '../../src/domain/appearance';
 import { shiftTitle } from './shiftTitle';
-import { aliasOf, cellLook, countLabel, holidayOffDay, legendItems, specialMark, LEAVE_HATCH, LEAVE_NAME, SPECIAL_TITLE, type LegendItem } from './rosterCell';
+import { aliasOf, cellLook, countLabel, legendItems, specialMark, LEAVE_HATCH, LEAVE_NAME, SPECIAL_TITLE, type LegendItem } from './rosterCell';
 
 import { userBadge } from './ui';
 
@@ -25,12 +25,9 @@ export interface GridOptions {
   selected?: { shift: string; staffId: string; date: string } | null;
 }
 
-function cellHtml(c: GridCell, row: GridRow, shift: 'early' | 'late', colClass: string, attrs: string, selected: boolean, showManual: boolean, holiday = false): string {
+function cellHtml(c: GridCell, row: GridRow, shift: 'early' | 'late', colClass: string, attrs: string, selected: boolean, showManual: boolean): string {
   const sel = (selected ? ' sel' : '') + (c.kind === 'on' || c.kind === 'off' ? (c.pending ? ` pend-${c.pending}` : '') : '');
-  const look = cellLook(c, aliasOf(row), { showManual, holiday });
-  if (holiday && look.kind === 'leave' && c.kind !== 'leave') {
-    return `<td class="${colClass} leave lv-annual hatch-${LEAVE_HATCH.annual} holiday${sel}" title="國定假日（${esc(row.name)}沒有加班）"${attrs}></td>`;
-  }
+  const look = cellLook(c, aliasOf(row), { showManual });
   if (look.kind === 'on') {
     const ring = look.ring ? ` ring-${look.ring}` : '';
     const notes: string[] = [row.name];
@@ -100,7 +97,7 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
                 const date = grid.dates[i].date;
                 const attrs = opts.editable ? ` data-cell="${s.shift}|${r.staffId}|${date}"` : '';
                 const sel = opts.selected?.shift === s.shift && opts.selected.staffId === r.staffId && opts.selected.date === date;
-                return cellHtml(c, r, s.shift, colClass[i], attrs, !!sel, !!opts.editable, holidayOffDay(grid, r.staffId, i));
+                return cellHtml(c, r, s.shift, colClass[i], attrs, !!sel, !!opts.editable);
               })
               .join('')}
           </tr>`,

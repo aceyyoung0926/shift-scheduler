@@ -10,7 +10,7 @@ import {
   dateHeaderRows, sectionTitleRows, fonts, sum, wrapLegend, ymd,
   type PrintSheet, type SheetCell, type SheetOptions, type SheetRow, type SheetTable,
 } from './printSheet';
-import { holidayFree, type GridMode } from './preLeaveFace';
+import type { GridMode } from './preLeaveFace';
 import { COUNT_ALERT, SHIFT_INK, SPECIAL_TAG, sanitizeFileName, type LegendItem } from './rosterCell';
 import { shiftTitle } from './shiftTitle';
 
@@ -19,10 +19,8 @@ const SCOPE_LABEL: Record<GridMode, string> = { early: '早班', late: '晚班',
 const SPECIAL_TITLE = { holiday: '國定假日', earlyOnly: '只開早班', overtime: '加班日' } as const;
 
 /** How one cell of the 預排休 view looks in the sheet of `shift` (what the page's cellFace says, drawn with the palette). */
-function cellLook(c: PreLeaveCell | null, ot: PreLeaveOvertime | null, shift: ShiftCode, holiday = false): Pick<SheetCell, 'text' | 'fill' | 'hatch' | 'color' | 'bold'> {
+function cellLook(c: PreLeaveCell | null, ot: PreLeaveOvertime | null, shift: ShiftCode): Pick<SheetCell, 'text' | 'fill' | 'hatch' | 'color' | 'bold'> {
   if (ot?.[shift]) return { text: '加', color: SHIFT_INK[shift], bold: true };
-  // A free 國定假日 (初一／初二 without 加班): the 年假 background, no text (same as the page).
-  if (holiday) return { text: '', fill: LEAVE_FILL.annual, hatch: LEAVE_HATCH.annual };
   if (!c) return { text: '' };
   if (c.kind === 'leave') return { text: LEAVE_SHORT[c.type], fill: LEAVE_FILL[c.type], hatch: LEAVE_HATCH[c.type], color: leaveInk(c.type), bold: true };
   if (c.kind === 'only' && c.shift === shift) return { text: c.shift === 'early' ? '早' : '晚', color: SHIFT_INK[c.shift], bold: true };
@@ -52,7 +50,7 @@ export function buildPreLeaveSheet(view: PreLeaveView, mode: GridMode, opts: Pic
           ...dates.map((d, i): SheetCell => ({
             fill: d.weekday >= 5 ? WEEKEND_FILL : undefined,
             ruleLeft: i > 0 && d.weekday === 0,
-            ...cellLook(p.cells[i], p.overtime[i], shift, holidayFree(d, p.cells[i], p.overtime[i])),
+            ...cellLook(p.cells[i], p.overtime[i], shift),
           })),
         ],
       });
@@ -84,7 +82,6 @@ export function buildPreLeaveSheet(view: PreLeaveView, mode: GridMode, opts: Pic
     { label: '早／晚＝這天只上該班' },
     { label: '不排此班', swatch: { fill: UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch } },
     { label: '加＝加班報名' },
-    ...(dates.some((d) => d.special?.kind === 'overtime') ? [{ label: '初一、初二（國定假日，沒有加班）＝年假底色', swatch: { fill: LEAVE_FILL.annual, hatch: LEAVE_HATCH.annual } } as LegendItem] : []),
     { label: '休假人數：正常顯示總數，超過每日上限時顯示 藥師+助理' },
     ...(dates.some((_, i) => leaveCountOn(view, i).over) ? [{ label: '休假人數異常', swatch: { fill: COUNT_ALERT.fill, char: '1+3', charColor: COUNT_ALERT.color, cls: 'sw-alert' } } as LegendItem] : []),
     ...(['holiday', 'earlyOnly', 'overtime'] as const)

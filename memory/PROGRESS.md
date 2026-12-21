@@ -18,6 +18,9 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-21 (初一初二不要年假底色)
+- Branch `aceyyoung0926/remove-holiday-annual-tint`: owner corrected #120 — 初一／初二 (加班日) cells must NOT show the 年假 colour. Removed the display part of #120 (roster screen, 主管排班頁, print/images, 預排休 page + sheet, legends); scheduling unchanged. Web only: Pages deploy, no GAS deploy, no setupSheets. Owner authorised merge + Pages deploy.
+
 ## 2026-12-21 (每班人數：一週七天各自設定)
 - Branch `aceyyoung0926/requirements-per-weekday` (PR open, NOT deployed, sheet NOT written). Requirements 日別 now 週一…週日 (平日 still read as fallback). See DECISIONS. To go live after owner OK: `npm run deploy:gas` (GAS reads the new 日別) → run setupSheets (appends 週一…週日 rows with current values; no change) → put the owner's numbers in the Requirements rows (Tue–Fri ideal early 藥師助理 3, late 2). Order matters: a 週X row written BEFORE the deploy is ignored by the old GAS (old codec skips unknown 日別), so writing first is harmless but does nothing until deploy. Pages: no change.
 - Backup of the live Requirements tab (2026-12-21, before any change): 平日 早 1/1 + 3/4, 晚 1/1 + 2/3; 週六 早 1/1 + 2/3, 晚 1/1 + 2/2; 週日 早 1/1 + 2/2, 晚 1/1 + 2/2 (藥師 + 藥師助理, min/ideal).

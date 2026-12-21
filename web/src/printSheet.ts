@@ -10,7 +10,7 @@ import { monthParity } from '../../src/domain/appearance';
 import { monthHead, preLeaveOver, preLeaveOverLook } from './leavePalette';
 import { shiftTitle } from './shiftTitle';
 import {
-  aliasOf, cellLook, countLabel, holidayOffDay, COUNT_ALERT, exportBaseName, legendItems, specialMark,
+  aliasOf, cellLook, countLabel, COUNT_ALERT, exportBaseName, legendItems, specialMark,
   LEAVE_FILL, LEAVE_HATCH, MAKEUP_RING, SHIFT_INK, UNAVAILABLE,
   type Hatch, type LegendItem,
 } from './rosterCell';
@@ -210,9 +210,9 @@ export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintShe
   const weekStart = (i: number) => i > 0 && dates[i].weekday === 0;
   const weekend = (i: number) => dates[i].weekday >= 5;
 
-  const workCell = (c: GridCell, alias: string, shift: 'early' | 'late', i: number, staffId: string): SheetCell => {
+  const workCell = (c: GridCell, alias: string, shift: 'early' | 'late', i: number): SheetCell => {
     const base: SheetCell = { text: '', fill: weekend(i) ? WEEKEND_FILL : undefined, ruleLeft: weekStart(i) };
-    const look = cellLook(c, alias, { showManual: false, holiday: holidayOffDay(grid, staffId, i) });
+    const look = cellLook(c, alias, { showManual: false });
     if (look.kind === 'on') return { ...base, text: look.text, color: SHIFT_INK[shift], bold: true, ring: look.ring === 'makeup' ? MAKEUP_RING : undefined };
     if (look.kind === 'leave') return { ...base, fill: LEAVE_FILL[look.leave], hatch: LEAVE_HATCH[look.leave] };
     if (look.kind === 'unavailable') return { ...base, fill: UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch };
@@ -234,7 +234,7 @@ export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintShe
         ruleAbove: k > 0 && r.role !== s.rows[k - 1].role,
         cells: [
           { text: r.name, align: 'left', bold: r.role === 'pharmacist', color: INK },
-          ...r.cells.map((c, i) => workCell(c, alias, s.shift, i, r.staffId)),
+          ...r.cells.map((c, i) => workCell(c, alias, s.shift, i)),
         ],
       });
     });
