@@ -257,10 +257,11 @@ function themeCss(a: Appearance, theme: 'light' | 'dark', scope: string, rootSel
 /** The CSS that carries the palette: variables, cell fills + hatches, disabled look, grid lines — light, dark, and forced previews. */
 export function leavePaletteCss(a: Appearance = current): string {
   const light = themeCss(a, 'light', '', ':root');
-  const dark = themeCss(a, 'dark', '', ':root');
+  // Dark = default (theme.ts); :where() keeps the old specificity so the forced previews below still win.
+  const dark = themeCss(a, 'dark', ':where(:root:not([data-ui-theme="light"])) ', ':root:not([data-ui-theme="light"])');
   const forceDark = themeCss(a, 'dark', '.force-dark ', '.force-dark');
   const forceLight = themeCss(a, 'light', '.force-light ', '.force-light');
-  return `${light}@media (prefers-color-scheme: dark){${dark}}\n${forceDark}${forceLight}`;
+  return `${light}@media not print{${dark}}\n${forceDark}${forceLight}`;
 }
 
 /** Puts the palette into the page (replaces the previous one). Call before the first render. */

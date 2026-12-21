@@ -10,6 +10,16 @@
     <link rel="icon" href="./icons/icon-192.png" />
     <link rel="apple-touch-icon" href="./icons/icon-180.png" />
     <title>藥局排班</title>
+    <script>
+      // Light / dark mode before the first paint (no white flash). Default dark; the choice is per device. Same rule as themeFromStored in src/theme.ts.
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem('ui-theme'); } catch (e) {}
+        t = t === 'light' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-ui-theme', t);
+        document.documentElement.style.colorScheme = t;
+      })();
+    </script>
   </head>
   <body>
     <div id="app"><p style="text-align: center; margin-top: 40vh">載入中…</p></div>
