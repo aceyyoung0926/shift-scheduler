@@ -84,7 +84,7 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
     const role = state.staffById.get(a.staffId)!.role;
     return board.count(a.date, a.shift, role) > state.need(a.date, a.shift, role).min;
   };
-  const RELIEVABLE = new Set(['tooManyDaysInWeek', 'tooManyConsecutiveDays', 'twoShiftsInADay', 'periodDaysOver']);
+  const RELIEVABLE = new Set(['tooManyDaysInWeek', 'tooManyConsecutiveDays', 'twoShiftsInADay', 'periodDaysOver', 'holidayWeekOver']);
   for (let round = 0; round < 3; round++) {
     let progress = false;
     for (const date of state.dates) {

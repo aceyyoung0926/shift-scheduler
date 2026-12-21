@@ -47,6 +47,6 @@ export function statsTableHtml(grid: PeriodGrid): string {
   return `<section class="stats-block">
       <h2 class="stats-title">本期統計</h2>
       <div class="grid-wrap"><table class="grid stats">${head}${body}</table></div>
-      <p class="legend">每週 4–6 天可彈性調整、以每期總天數為準（每週天數含加班日）。<span class="low-key">紅</span> 低於彈性下限（目標＝每週目標扣掉特休、年假）　<span class="high-key">橘</span> 達每週上限　正規／目標：本期正規班天數（不含加班）對每期上班天數扣本期休假（指定休假、特休、年假）、有初一初二再扣 2，紅＝少、橘＝多　預排休＝指定休假天數（特休、年假另列，三欄不重複；預排休＋特休超過 6 天，兩格標紅；事假、病假等請假單不在此表）　週末不含國定假日與加班日</p>
+      <p class="legend">每週 4–6 天可彈性調整、以每期總天數為準（每週天數含加班日）。<span class="low-key">紅</span> 低於彈性下限（目標＝每週目標扣掉特休、年假，國定假日（初一、初二）那週再扣掉那幾天）　<span class="high-key">橘</span> 達每週上限，或國定假日那週正規班超過目標　正規／目標：本期正規班天數（不含加班）對每期上班天數扣本期休假（指定休假、特休、年假）與國定假日（初一、初二）天數，紅＝少、橘＝多　預排休＝指定休假天數（特休、年假另列，三欄不重複；預排休＋特休超過 6 天，兩格標紅；事假、病假等請假單不在此表）　週末不含國定假日與加班日</p>
     </section>`;
 }

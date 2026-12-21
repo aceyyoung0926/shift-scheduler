@@ -114,8 +114,9 @@ describe('weekly counts are flexible, the period total is not', () => {
     expect(res.gaps).toEqual([]);
     expect(checkRoster(inp, res.assignments)).toEqual([]);
     const weeks = TEAM12.map((s) => weekDays(res.assignments, s.id, NONE));
-    for (const w of weeks) for (const n of w) { expect(n).toBeGreaterThanOrEqual(4); expect(n).toBeLessThanOrEqual(6); }
-    for (const id of thin) expect(weekDays(res.assignments, id, NONE)[2]).toBe(4);
+    // A thin person can work only 4 that week (target 4, band 3–4); everyone else stays within 4–6.
+    for (const [i, w] of weeks.entries()) for (const n of w) { expect(n).toBeGreaterThanOrEqual(thin.includes(TEAM12[i].id) ? 3 : 4); expect(n).toBeLessThanOrEqual(6); }
+    for (const id of thin) expect(weekDays(res.assignments, id, NONE)[2]).toBeLessThanOrEqual(4);
     // Someone covers the thin week with a 6-day week.
     expect(weeks.some((w) => w[2] === 6)).toBe(true);
   });

@@ -1,7 +1,7 @@
 import { weekdayIndex } from '../domain/dates';
 import type { IsoDate, LeaveRequest, Role, RosterEntry, SpecialDay } from '../domain/types';
 import { countsAsWeekend } from '../scheduler/days';
-import { chuyiHolidayDays } from '../scheduler/state';
+import { chuyiHolidayDays, holidaysInWeek } from '../scheduler/state';
 
 /** Colour of one week's day count: red = below target, orange = at the week limit. */
 export type WeekMark = 'low' | 'high' | null;
@@ -10,7 +10,7 @@ export interface WeekStat {
   weekStart: IsoDate;
   /** Days worked that week, overtime days included. */
   days: number;
-  /** The week's target: the rule's target less 特休／年假 days that week. */
+  /** The week's target: the rule's target less 特休／年假 days and less the overtime days (國定假日: 初一／初二) that week. */
   target: number;
   mark: WeekMark;
 }
@@ -90,7 +90,7 @@ export function computePeriodStats(input: StatsInput): PeriodStats {
     weekOf.set(d, weeks.length - 1);
   });
   const isOvertime = (d: IsoDate) => specials.get(d)?.kind === 'overtime';
-  // 初一 / 初二 inside the period: the two default holiday days come off everybody's 每期上班天數 once.
+  // Overtime days (初一 / 初二) inside the period come off everybody's 每期上班天數 once (same rule as the scheduler).
   const holidayDeduction = chuyiHolidayDays([...specials.values()], new Set(dates));
 
   const rows = input.people.map((p): StaffStats => {
@@ -108,9 +108,12 @@ export function computePeriodStats(input: StatsInput): PeriodStats {
       const inWeek = dates.filter((d) => weekOf.get(d) === w);
       const days = inWeek.filter((d) => workDays.has(d)).length;
       const regular = inWeek.filter((d) => workDays.has(d) && !isOvertime(d)).length;
-      const target = Math.max(0, input.targetDaysPerWeek - inWeek.filter((d) => paidLeave.has(d)).length);
+      const holidays = holidaysInWeek(specials, weekStart);
+      const target = Math.max(0, input.targetDaysPerWeek - holidays - inWeek.filter((d) => paidLeave.has(d)).length);
       const slack = input.minDaysPerWeek === undefined ? 0 : Math.max(0, input.targetDaysPerWeek - input.minDaysPerWeek);
-      const mark: WeekMark = days >= input.maxDaysPerWeek ? 'high' : regular < Math.max(0, target - slack) ? 'low' : null;
+      // A week with overtime days has a hard ceiling of 每週上班目標 − those days on regular days (orange above it).
+      const overHoliday = holidays > 0 && regular > Math.max(0, input.targetDaysPerWeek - holidays);
+      const mark: WeekMark = days >= input.maxDaysPerWeek || overHoliday ? 'high' : regular < Math.max(0, target - slack) ? 'low' : null;
       return { weekStart, days, target, mark };
     });
 

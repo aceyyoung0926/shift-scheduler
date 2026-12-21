@@ -93,3 +93,56 @@ describe('Rules 每期上班天數：扣指定休假', () => {
     expect(periodDeductsDesignated(rules('是'))).toBe(true);
   });
 });
+
+describe('the week of 國定假日 (加班日 初一／初二, owner 2026-12-21)', () => {
+  const WEEK = datesFrom('2027-02-01', 7);
+  const team = [
+    person('p1', 'pharmacist'), person('p2', 'pharmacist'), person('p3', 'pharmacist'),
+    person('a1', 'assistant'), person('a2', 'assistant'), person('a3', 'assistant'), person('a4', 'assistant'), person('a5', 'assistant'),
+  ];
+  // 加班 sign-ups on both days (quota 3 a shift): they come on top of the 3 regular days.
+  const overtime: Assignment[] = [
+    { date: '2027-02-06', shift: 'early', staffId: 'a1' },
+    { date: '2027-02-06', shift: 'early', staffId: 'p1' },
+    { date: '2027-02-06', shift: 'late', staffId: 'a2' },
+    { date: '2027-02-07', shift: 'early', staffId: 'a1' },
+    { date: '2027-02-07', shift: 'early', staffId: 'p2' },
+    { date: '2027-02-07', shift: 'late', staffId: 'a3' },
+  ];
+  const leaves = [typed('a1', 3, 'special'), typed('a1', 4, 'special'), typed('a2', 10, 'annual')];
+
+  it('blocks a 4th regular day that week (5 − 2 = 3); 除夕 is an ordinary regular day', () => {
+    const s = new RosterState(input({ startDate: START, staff: team, specialDays: CNY, rules: RULES }));
+    for (const d of WEEK.slice(0, 3)) s.assign({ date: d, shift: 'early', staffId: 'a4' });
+    expect(s.holidayWeekCap('2027-02-05')).toBe(3);
+    expect(s.blockers('a4', '2027-02-04', 'early')).toContain('holidayWeekOver');
+    expect(s.blockers('a5', '2027-02-05', 'early')).toEqual([]); // 除夕 counts like any day
+    expect(s.holidayWeekCap('2027-01-25')).toBe(Infinity); // other weeks: only the 6-day limit
+  });
+
+  it('solved roster: every person ≤ 3 regular days in 2/1–2/7, 加班 on top (≤ 5), period total 28 − 特休／年假', () => {
+    const inp = input({ startDate: START, staff: team, leaves, specialDays: CNY, rules: RULES, overtime });
+    const res = schedule(inp, { maxIterations: 40_000, patience: 12_000 });
+    const ot = new Set(['2027-02-06', '2027-02-07']);
+    for (const s of team) {
+      const mine = res.assignments.filter((a) => a.staffId === s.id);
+      const inWeek = mine.filter((a) => WEEK.includes(a.date));
+      expect(inWeek.filter((a) => !ot.has(a.date)).length, s.id).toBeLessThanOrEqual(3);
+      expect(new Set(inWeek.map((a) => a.date)).size, s.id).toBeLessThanOrEqual(5);
+    }
+    const regular = (id: string) => res.assignments.filter((a) => a.staffId === id && !ot.has(a.date)).length;
+    expect(regular('a1')).toBe(26); // 28 − 特休 2
+    expect(regular('a2')).toBe(27); // 28 − 年假 1
+    expect(regular('p3')).toBe(28);
+    // a1 signed up for both days: 3 regular + 2 加班 that week.
+    expect(res.assignments.filter((a) => a.staffId === 'a1' && WEEK.includes(a.date))).toHaveLength(5);
+    expect(checkRoster(inp, res.assignments).filter((v) => ['holidayWeekOver', 'periodDaysOver', 'periodDaysUnder'].includes(v.rule))).toEqual([]);
+  });
+
+  it('the checker reports a manual 4th regular day that week', () => {
+    const inp = input({ startDate: START, staff: team, specialDays: CNY, rules: RULES });
+    const four = WEEK.slice(0, 4).map((date) => ({ date, shift: 'early' as const, staffId: 'p3' }));
+    const v = checkRoster(inp, four).filter((x) => x.rule === 'holidayWeekOver');
+    expect(v.map((x) => [x.date, x.message])).toEqual([['2027-02-04', '2027-02-04 P3：國定假日那週正規班超過 3 天']]);
+  });
+});

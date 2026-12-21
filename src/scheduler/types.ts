@@ -96,12 +96,12 @@ export interface Score {
   totalDeviation: number;
   /** 1. People missing below each shift's minimum. */
   missingTotal: number;
-  /** 2. Late shift followed by an early shift the next day. */
-  lateThenEarly: number;
-  /** 2b. Person-weeks below the flexible weekly band (target − slack), in days short. */
+  /** 2. Person-weeks below the flexible weekly band (target − slack), in days short. */
   weekOutOfBand: number;
-  /** 3. Sum over people and weeks of |days worked − target|. */
+  /** 3. Sum over people and weeks of |days worked − target| (high cost: right after the headcount, owner 2026-12-21). */
   weekDeviation: number;
+  /** 4. Late shift followed by an early shift the next day. */
+  lateThenEarly: number;
   /** 4. People missing below each shift's ideal headcount. */
   idealShortfall: number;
   /** 5. Weekend-day spread within each role (sum of squared deviations ×100, rounded). */
@@ -114,8 +114,10 @@ export const SCORE_ORDER: readonly (keyof Score)[] = [
   'totalDeviation',
   'missingTotal',
   'weekOutOfBand',
-  'lateThenEarly',
+  // Owner 2026-12-21: every person works exactly the week's target (5, lowered by 特休／年假／國定假日) unless the
+  // minimum headcount or a hard rule needs a 4- or 6-day week; so this outranks every comfort rule below.
   'weekDeviation',
+  'lateThenEarly',
   'idealShortfall',
   'weekendSpread',
   'shiftBalance',
@@ -145,6 +147,8 @@ export type HardRule =
   | 'lateOverCap'
   /** More people on a Saturday / Sunday shift than the 週末早／晚班人數上限 (day-level, staffId is empty). */
   | 'weekendOverCap'
+  /** More regular days in a week with overtime days (國定假日) than 每週上班目標 less those days (reported on the day that goes over). */
+  | 'holidayWeekOver'
   /** More regular days than the person's 每期上班天數 target (reported on the day that goes over). */
   | 'periodDaysOver'
   /** Fewer regular days than the target (a person-level finding: dated the last day of the period). */

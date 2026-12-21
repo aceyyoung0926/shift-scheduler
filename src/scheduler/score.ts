@@ -2,7 +2,7 @@ import { addDays } from '../domain/dates';
 import type { IsoDate } from '../domain/types';
 import { ROLES, SHIFTS, type Board } from './board';
 import { countsAsWeekend } from './days';
-import type { RosterState } from './state';
+import { holidaysInWeek, type RosterState } from './state';
 import { SCORE_ORDER, type Flag, type Score } from './types';
 
 /** -1 if a is better (lower), 1 if worse, 0 if equal, comparing rule by rule. */
@@ -12,7 +12,8 @@ export function compareScores(a: Score, b: Score): number {
 }
 
 /**
- * Per-week day targets: the rule's target minus 特休/年假 days that week,
+ * Per-week day targets: the rule's target minus 特休/年假 days that week and minus one per overtime day (國定假日:
+ * 初一 / 初二) in that week (owner 2026-12-21: the week of 初一 + 初二 has 5 − 2 = 3 regular days),
  * capped by the days the person could work at all and by the week limit less
  * any overtime days they signed up for. Overtime days themselves do not count
  * toward the target (plan §3.6). Only whole weeks count.
@@ -30,9 +31,10 @@ export function weekTargets(state: RosterState): { weekStart: IsoDate; staffId: 
       }).length;
       const available = regular.filter((d) => state.isAvailableDay(s.id, d)).length;
       const overtime = week.filter((d) => state.isOvertimeDay(d) && state.signedUpOn(s.id, d)).length;
+      const holidays = holidaysInWeek(state.specialByDate, week[0]);
       const target = Math.max(
         0,
-        Math.min(input.rules.targetDaysPerWeek - paidLeave, available, input.rules.maxDaysPerWeek - overtime),
+        Math.min(input.rules.targetDaysPerWeek - holidays - paidLeave, available, input.rules.maxDaysPerWeek - overtime),
       );
       out.push({ weekStart: week[0], staffId: s.id, target, min: weekMin(state, target) });
     }

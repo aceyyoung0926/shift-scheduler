@@ -16,6 +16,7 @@ const MESSAGES: Record<HardRule, string> = {
   notSignedUp: '加班日沒有報名這一班',
   lateOverCap: '晚班人數超過上限',
   weekendOverCap: '週末人數超過上限',
+  holidayWeekOver: '國定假日那週正規班超過上限',
   periodDaysOver: '超過每期上班天數',
   periodDaysUnder: '少於每期上班天數',
   weekDaysUnder: '這週上班少於下限',
@@ -35,7 +36,12 @@ export function checkRoster(input: SchedulerInput, assignments: Assignment[]): V
     const rules = state.blockers(a.staffId, a.date, a.shift);
     for (const rule of rules) {
       const name = state.staffById.get(a.staffId)?.name ?? a.staffId;
-      const what = rule === 'periodDaysOver' ? `超過每期 ${state.periodTarget(a.staffId)} 天` : MESSAGES[rule];
+      const what =
+        rule === 'periodDaysOver'
+          ? `超過每期 ${state.periodTarget(a.staffId)} 天`
+          : rule === 'holidayWeekOver'
+            ? `國定假日那週正規班超過 ${state.holidayWeekCap(a.date)} 天`
+            : MESSAGES[rule];
       violations.push({ rule, date: a.date, staffId: a.staffId, shift: a.shift, message: `${a.date} ${name}：${what}` });
     }
     // Keep the first shift of a day; a second one was already reported.

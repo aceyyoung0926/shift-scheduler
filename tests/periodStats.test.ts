@@ -121,8 +121,12 @@ describe('computePeriodStats', () => {
     expect(row.totalDays).toBe(6);
     expect(row.weeks[4]).toMatchObject({ days: 6, mark: 'high' });
 
+    // Two overtime days lower that week's target to 5 − 2 = 3 regular days.
+    expect(row.weeks[4].target).toBe(3);
     const threePlusOne = [...weekDays(4, 3), '2027-02-13'].map((d) => on('a1', d));
-    expect(stats(threePlusOne, { specials }).weeks[4]).toMatchObject({ days: 4, mark: 'low' });
+    expect(stats(threePlusOne, { specials }).weeks[4]).toMatchObject({ days: 4, mark: null });
+    const twoPlusOne = [...weekDays(4, 2), '2027-02-13'].map((d) => on('a1', d));
+    expect(stats(twoPlusOne, { specials }).weeks[4]).toMatchObject({ days: 3, mark: 'low' });
   });
 
   it('counts a day once even if someone was put on both shifts', () => {
@@ -135,22 +139,40 @@ describe('computePeriodStats', () => {
 
 describe('regular days against 每期上班天數 (加班 on top) and the 請假 column', () => {
   const OT = new Map([['2027-02-06', special('2027-02-06', 'overtime')], ['2027-02-07', special('2027-02-07', 'overtime')]]);
-  // 30 regular days: Mon–Fri of weeks 0–5 (skipping none), plus one 加班 day = 31 in total.
-  const regular30 = Array.from({ length: 6 }, (_, w) => weekDays(w, 5)).flat().filter((d) => !OT.has(d));
+  // 28 regular days (30 less the two 加班日 初一／初二): Mon–Fri of weeks 0–5 except week 3 (02-01..), which has
+  // 5 − 2 = 3 regular days (owner 2026-12-21).
+  const regular28 = Array.from({ length: 6 }, (_, w) => weekDays(w, w === 3 ? 3 : 5)).flat();
 
-  it('30 regular + 1 加班 = 31 total is on target; the 加班 day never counts toward the target', () => {
-    const roster = [...regular30, '2027-02-06'].map((d) => on('a1', d));
+  it('28 regular + 2 加班 = 30 total is on target; 加班 days never count, and each 加班日 lowers the target by one', () => {
+    const roster = [...regular28, '2027-02-06', '2027-02-07'].map((d) => on('a1', d));
     const row = stats(roster, { specials: OT, periodDays: 30 });
-    expect(row).toMatchObject({ totalDays: 31, regularDays: 30, targetDays: 30, totalMark: null, overtimeDays: 1 });
+    expect(row).toMatchObject({ totalDays: 30, regularDays: 28, targetDays: 28, totalMark: null, overtimeDays: 2 });
+    // The week of 初一／初二: target 3, at most 3 regular days; 3 + 2 加班 = 5 is fine.
+    expect(row.weeks[3]).toMatchObject({ days: 5, target: 3, mark: null });
+  });
+
+  it('a 4th regular day in the week of 初一／初二 is orange (above 5 − 2 = 3)', () => {
+    const roster = [...regular28, '2027-02-04'].map((d) => on('a1', d));
+    expect(stats(roster, { specials: OT, periodDays: 30 }).weeks[3]).toMatchObject({ days: 4, mark: 'high' });
+  });
+
+  it('除夕 (只開早班) and kind 國定假日 do not lower the targets', () => {
+    const specials = new Map([
+      ['2027-02-05', special('2027-02-05', 'earlyOnly')],
+      ['2027-01-15', special('2027-01-15', 'holiday')],
+    ]);
+    const row = stats([], { specials, periodDays: 30 });
+    expect(row.targetDays).toBe(30);
+    expect(row.weeks.map((w) => w.target)).toEqual([5, 5, 5, 5, 5, 5]);
   });
 
   it('marks fewer regular days red (low) and more orange (high); every leave kind lowers the target', () => {
-    const base = regular30.map((d) => on('a1', d));
-    expect(stats(base.slice(1), { specials: OT, periodDays: 30 })).toMatchObject({ regularDays: 29, targetDays: 30, totalMark: 'low' });
-    expect(stats([...base, on('a1', '2027-02-13')], { specials: OT, periodDays: 30 })).toMatchObject({ regularDays: 31, totalMark: 'high' });
+    const base = regular28.map((d) => on('a1', d));
+    expect(stats(base.slice(1), { specials: OT, periodDays: 30 })).toMatchObject({ regularDays: 27, targetDays: 28, totalMark: 'low' });
+    expect(stats([...base, on('a1', '2027-02-13')], { specials: OT, periodDays: 30 })).toMatchObject({ regularDays: 29, totalMark: 'high' });
     const leaves = [leave('a1', '2027-03-01', 'annual'), leave('a1', '2027-03-02', 'special'), leave('a1', '2027-03-03', 'designated')];
-    expect(stats(base, { specials: OT, periodDays: 30, leaves }).targetDays).toBe(27); // 年假 + 特休 + 指定休假
-    expect(stats(base, { specials: OT, periodDays: 30, leaves, periodDeductDesignated: false }).targetDays).toBe(28); // the Rules switch back to 特休／年假 only
+    expect(stats(base, { specials: OT, periodDays: 30, leaves }).targetDays).toBe(25); // 年假 + 特休 + 指定休假 + 初一／初二
+    expect(stats(base, { specials: OT, periodDays: 30, leaves, periodDeductDesignated: false }).targetDays).toBe(26); // the Rules switch back to 特休／年假 only
     expect(stats(base, { specials: OT }).targetDays).toBeNull(); // no per-period rule given
     expect(stats(base, { specials: OT }).totalMark).toBeNull();
   });

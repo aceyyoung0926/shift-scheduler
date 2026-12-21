@@ -10,7 +10,7 @@ import { monthParity } from '../../src/domain/appearance';
 import { monthHead, preLeaveOver, preLeaveOverLook } from './leavePalette';
 import { shiftTitle } from './shiftTitle';
 import {
-  aliasOf, cellLook, countLabel, COUNT_ALERT, exportBaseName, legendItems, specialMark,
+  aliasOf, cellLook, countLabel, holidayOffDay, COUNT_ALERT, exportBaseName, legendItems, specialMark,
   LEAVE_FILL, LEAVE_HATCH, MAKEUP_RING, SHIFT_INK, UNAVAILABLE,
   type Hatch, type LegendItem,
 } from './rosterCell';
@@ -208,9 +208,9 @@ export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintShe
   const weekStart = (i: number) => i > 0 && dates[i].weekday === 0;
   const weekend = (i: number) => dates[i].weekday >= 5;
 
-  const workCell = (c: GridCell, alias: string, shift: 'early' | 'late', i: number): SheetCell => {
+  const workCell = (c: GridCell, alias: string, shift: 'early' | 'late', i: number, staffId: string): SheetCell => {
     const base: SheetCell = { text: '', fill: weekend(i) ? WEEKEND_FILL : undefined, ruleLeft: weekStart(i) };
-    const look = cellLook(c, alias, { showManual: false });
+    const look = cellLook(c, alias, { showManual: false, holiday: holidayOffDay(grid, staffId, i) });
     if (look.kind === 'on') return { ...base, text: look.text, color: SHIFT_INK[shift], bold: true, ring: look.ring === 'makeup' ? MAKEUP_RING : undefined };
     if (look.kind === 'leave') return { ...base, fill: LEAVE_FILL[look.leave], hatch: LEAVE_HATCH[look.leave] };
     if (look.kind === 'unavailable') return { ...base, fill: UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch };
@@ -232,7 +232,7 @@ export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintShe
         ruleAbove: k > 0 && r.role !== s.rows[k - 1].role,
         cells: [
           { text: r.name, align: 'left', bold: r.role === 'pharmacist', color: INK },
-          ...r.cells.map((c, i) => workCell(c, alias, s.shift, i)),
+          ...r.cells.map((c, i) => workCell(c, alias, s.shift, i, r.staffId)),
         ],
       });
     });
@@ -343,7 +343,7 @@ export function buildStatsSheet(grid: PeriodGrid, opts: Pick<SheetOptions, 'draf
     [
       { label: '低於每週彈性下限（每週 4–6 天可彈性調整、以每期總天數為準）', swatch: { fill: LOW.fill } },
       { label: '達每週上限', swatch: { fill: HIGH.fill } },
-      { label: '正規／目標：本期正規班天數對每期上班天數扣本期休假與初一初二的 2 天（紅＝少、橘＝多）' },
+      { label: '正規／目標：本期正規班天數對每期上班天數扣本期休假與國定假日（初一、初二）天數（紅＝少、橘＝多）' },
       { label: '預排休＝指定休假天數（特休、年假另列，三欄不重複；預排休＋特休超過 6 天，兩格標紅；事假、病假等請假單不在此表）' },
       { label: '每週天數含加班日' },
       { label: '週末不含國定假日與加班日' },
