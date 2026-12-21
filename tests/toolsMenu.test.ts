@@ -28,7 +28,7 @@ describe('collapseHeaderTools', () => {
   it('keeps every action in the same order with its attributes, and leaves no stray button in the bar', () => {
     const out = collapseHeaderTools(header(rosterToolsHtml(true, preLeaveToolHtml(true) + scheduleActionsHtml(sched))));
     // 藥師排班 (main action) and 助理排班 (its pair): in the bar, not in the menu
-    expect(items(out)).toEqual(['預排休', '補排年假', '發佈', '列印 A4', '列印 A3', '下載圖片']);
+    expect(items(out)).toEqual(['預排休', '補排年假', '移除手排', '發佈', '列印 A4', '列印 A3', '下載圖片']);
     for (const a of ['data-open-pre-leave', 'data-auto', 'data-fill-annual', 'data-publish', 'data-print="A4"', 'data-print="A3"', 'data-png']) expect(out).toContain(a);
     expect(out).not.toContain('roster-tools');
     const bar = out.replace(/<div class="tools-menu[\s\S]*?<\/div><\/div>/, '');

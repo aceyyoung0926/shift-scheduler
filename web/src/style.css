@@ -408,6 +408,9 @@ body.dnd-active .grid td.dnd-over.dnd-ok { outline-style: solid; background-imag
 .edit-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .edit-actions select { padding: 6px 8px; border-radius: 8px; font: inherit; max-width: 60vw; }
 .edit-actions .primary.small { min-width: 0; }
+/* 取消手排 (one cell): a pill framed like the red 手動 cell it acts on; white text per the button rule. */
+.edit-actions .unmark { color: #fff; background: #6b7580; border: 2px solid #c0392b; border-radius: 999px; padding: 3px 12px; font-size: 0.85rem; }
+.edit-actions .unmark:disabled { opacity: 0.5; cursor: default; }
 body.subpage.roster #app { max-width: none; }
 
 /*

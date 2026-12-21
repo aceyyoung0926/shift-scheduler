@@ -585,6 +585,58 @@ export function applyRosterChanges(deps: Deps, viewer: Viewer, req: ChangesInput
   });
 }
 
+export interface ClearManualInput {
+  periodId?: string;
+  /** One cell (all three given) = 取消手排 of that cell; none = 移除手排 of every hand-set cell of the period. */
+  date?: string;
+  shift?: string;
+  staffId?: string;
+}
+
+/**
+ * 移除手排 / 取消手排 (owner 2026-12-21): takes the 手動 mark off hand-set cells of a draft. The shift and the person
+ * stay; 來源 goes back to 自動 (修改時間 / 原人員 cleared), so the next 藥師排班 / 助理排班 may plan those cells again.
+ * Nothing is removed and nobody is put back. 主管 only (like 重排); drafts only, because a published period can no
+ * longer be re-planned and 退回 is for drafts. Snapshot first (退回上一個版本 undoes it), one audit line.
+ */
+export function clearManualMarks(deps: Deps, viewer: Viewer, req: ClearManualInput): DraftView {
+  const t = target(deps, req.periodId || undefined);
+  requireExisting(t);
+  const one = !!(req.date || req.shift || req.staffId);
+  const cell = one
+    ? { date: checkDay(t.period, req.date ?? ''), shift: checkShift(req.shift), staffId: req.staffId ?? '' }
+    : null;
+  if (cell && !cell.staffId) throw new AppError('INVALID_INPUT', '請指定要取消手排的格子');
+  deps.repo.runExclusive(() => {
+    const fresh = deps.repo.listPeriods().find((p) => p.id === t.period.id) ?? t.period;
+    if (fresh.status === 'published') throw new AppError('ALREADY', '這一期已發佈，不能再重排，手排標記也不用移除');
+    const roster = periodRoster(deps, fresh);
+    const hit = (e: RosterEntry) =>
+      isManual(e) && (!cell || (e.date === cell.date && e.shift === cell.shift && e.staffId === cell.staffId));
+    const targets = roster.filter(hit);
+    if (!targets.length) throw new AppError('NOT_FOUND', cell ? '這一格不是手排的格子（可能剛剛已取消），請重新整理' : '這一期沒有手排的格子');
+    const action = cell ? '取消手排' : '移除手排';
+    snapshotDraft(deps, viewer, fresh, action);
+    deps.repo.replacePeriodRoster(fresh.id, [
+      ...hiddenRoster(deps, fresh),
+      ...roster.map((e) => (hit(e) ? { ...e, source: 'auto' as const, modifiedAt: null, originalStaffId: null } : e)),
+    ]);
+    const staff = deps.repo.listStaff();
+    const nameOf = (id: string) => staff.find((s) => s.id === id)?.name ?? id;
+    const list = targets.map((e) => `${e.date} ${SHIFT_NAME[e.shift]} ${nameOf(e.staffId)}`);
+    deps.repo.appendAudits([
+      {
+        at: isoSeconds(deps.clock.now()),
+        actor: viewer.email,
+        action,
+        target: cell ? `${fresh.id} ${cell.date} ${SHIFT_NAME[cell.shift]}` : fresh.id,
+        detail: cell ? `${nameOf(cell.staffId)}：手動 → 自動（班和人不變）` : `${targets.length} 格：手動 → 自動（班和人不變）：${list.join('；')}`,
+      },
+    ]);
+  });
+  return getDraft(deps, viewer, t.period.id);
+}
+
 export interface RestoreInput {
   periodId?: string;
   /** The snapshot the page offered (UndoInfo.at): refused when a newer change came in meanwhile. */
