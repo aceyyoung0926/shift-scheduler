@@ -2,7 +2,7 @@ import { addDays } from '../domain/dates';
 import type { IsoDate, ShiftCode } from '../domain/types';
 import { Board, ROLES, SHIFTS, type Slot } from './board';
 import { DEFAULT_IMPROVE, improve, type ImproveOptions } from './improve';
-import { evaluate, scoringContext, softFlags } from './score';
+import { compareScores, evaluate, scoringContext, softFlags } from './score';
 import { RosterState } from './state';
 import { gapsOf } from './review';
 import type { Assignment, ScheduleResult, SchedulerInput } from './types';
@@ -145,6 +145,25 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
 
   // 4. Report.
   return { assignments: board.assignments(), gaps: gapsOf(board), flags: softFlags(state, ctx), score: evaluate(state, board, ctx) };
+}
+
+/**
+ * Runs `schedule` with `tries` consecutive seeds (from `input.seed`) and keeps the best score in rule order, sharing
+ * the time budget. 藥師排班 / 助理排班 search a much smaller roster, so a few restarts fit where one whole run did
+ * and keep a one-role run from coming out worse than the whole period by bad luck of the seed.
+ */
+export function scheduleBestOf(input: SchedulerInput, tries: number, options: Partial<ImproveOptions> = {}): ScheduleResult & { seed: number } {
+  const budget = options.timeLimitMs ?? DEFAULT_IMPROVE.timeLimitMs;
+  const started = Date.now();
+  let best: (ScheduleResult & { seed: number }) | null = null;
+  for (let i = 0; i < Math.max(1, tries); i++) {
+    const left = budget - (Date.now() - started);
+    if (best && left < budget / (2 * tries)) break;
+    const seed = (input.seed ?? 1) + i;
+    const res = schedule({ ...input, seed }, { ...options, timeLimitMs: Math.max(1, Math.floor(left / (tries - i))) });
+    if (!best || compareScores(res.score, best.score) < 0) best = { ...res, seed };
+  }
+  return best!;
 }
 
 /**

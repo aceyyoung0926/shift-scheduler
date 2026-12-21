@@ -4,7 +4,7 @@ import { isRegular, isRostered, type IsoDate, type Period, type PeriodStatus, ty
 import type { ImproveOptions } from '../scheduler/improve';
 import { reviewRoster } from '../scheduler/review';
 import { checkRoster, newViolations, violationKey } from '../scheduler/checker';
-import { schedule } from '../scheduler/schedule';
+import { scheduleBestOf } from '../scheduler/schedule';
 import type { Flag, Gap, SchedulerInput, Score, Violation } from '../scheduler/types';
 import { accountEmails, type Viewer } from './auth';
 import { titleNames } from './titleNames';
@@ -25,6 +25,8 @@ import { lateShiftCap, loadRules, periodDeductsDesignated, showWeekNotes, period
 
 /** Scheduler budget per run: well inside Apps Script's 6-minute limit, short enough to wait for on a phone. */
 export const AUTO_TIME_LIMIT_MS = 60_000;
+/** Seeds a 藥師排班 / 助理排班 run tries (best score kept). */
+const SCOPE_TRIES = 4;
 /** Days of the previous roster fed to the scheduler (week and streak limits look back up to 6). */
 const HISTORY_DAYS = 14;
 
@@ -308,7 +310,8 @@ export function autoSchedule(
   const other = periodRoster(deps, t.period).filter((e) => isRegular(e) && outOfScope(e.staffId)).map((e) => ({ date: e.date, shift: e.shift, staffId: e.staffId }));
   input.fixed = [...fixed, ...other];
   input.scope = scope;
-  const result = schedule(input, { timeLimitMs: AUTO_TIME_LIMIT_MS, ...options });
+  // A one-role run is small: keep the best of a few seeds within the same time budget.
+  const result = scheduleBestOf(input, scope ? SCOPE_TRIES : 1, { timeLimitMs: AUTO_TIME_LIMIT_MS, ...options });
   const notes = explainWeekDeviations(input, result.assignments);
 
   deps.repo.runExclusive(() => {
@@ -343,7 +346,7 @@ export function autoSchedule(
         actor: viewer.email,
         action: scope ? SCOPE_ACTION[scope] : '自動排班',
         target: t.period.id,
-        detail: `${result.assignments.length} 班（保留手動 ${fixed.length} 格${scope ? `、${SCOPE_LABEL[scope === 'pharmacist' ? 'assistant' : 'pharmacist']} ${other.length} 格不動` : ''}），缺 ${missing} 人次，seed ${seed}，${Math.round((deps.clock.now() - startedAt) / 100) / 10} 秒`,
+        detail: `${result.assignments.length} 班（保留手動 ${fixed.length} 格${scope ? `、${SCOPE_LABEL[scope === 'pharmacist' ? 'assistant' : 'pharmacist']} ${other.length} 格不動` : ''}），缺 ${missing} 人次，seed ${result.seed}，${Math.round((deps.clock.now() - startedAt) / 100) / 10} 秒`,
       },
     ]);
   });
