@@ -140,10 +140,12 @@ export const SCORE_ORDER: readonly (keyof Score)[] = [
   'totalDeviation',
   'missingTotal',
   'weekOutOfBand',
-  // Owner 2026-12-21: every person works exactly the week's target (5, lowered by 特休／年假／國定假日) unless the
-  // minimum headcount or a hard rule needs a 4- or 6-day week; so this outranks every comfort rule below.
-  'weekDeviation',
+  // Owner 2026-12-21 (second call): 晚接早 stays soft but comes before the exact week, so a 4- or 6-day week
+  // (inside the band, period total unchanged) is the price of avoiding a late shift followed by an early one.
   'lateThenEarly',
+  // Every person works exactly the week's target (5, lowered by 特休／年假／國定假日) unless the minimum headcount,
+  // a hard rule or 晚接早 needs a 4- or 6-day week; it outranks every comfort rule below.
+  'weekDeviation',
   'idealShortfall',
   'weekendSpread',
   'shiftBalance',

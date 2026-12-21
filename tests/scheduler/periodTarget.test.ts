@@ -186,4 +186,22 @@ describe('每人每週天數偏離目標的說明 (week notes)', () => {
     const edited = roster.filter((a) => !(a.staffId === 'p1' && a.date === addDays(START, 7)));
     expect(currentWeekNotes(inp, edited, notes).find((n) => n.staffId === 'p1')).toMatchObject({ days: 4, target: 5, reason: '手動調整' });
   });
+
+  it('names 晚接早 as the reason a week was left short (晚接早 outranks the exact week, owner 2026-12-21)', async () => {
+    const { explainWeekDeviations } = await import('../../src/scheduler/weekNotes');
+    // p1 (early only) worked late the evening before; the 4-day week leaves day 0 free to avoid late-then-early.
+    const inp = input({
+      startDate: START,
+      days: 7,
+      staff: [person('p1', 'pharmacist', ['early'])],
+      specialDays: [],
+      leaves: [leave('p1', addDays(START, 5)), leave('p1', addDays(START, 6))],
+      rules: { maxDaysPerWeek: 6, maxConsecutiveDays: 6, targetDaysPerWeek: 5, minDaysPerWeek: 4 },
+      history: [{ date: addDays(START, -1), shift: 'late', staffId: 'p1' }],
+    });
+    const roster = datesFrom(addDays(START, 1), 4).map((date) => ({ date, shift: 'early' as const, staffId: 'p1' }));
+    const [note] = explainWeekDeviations(inp, roster);
+    expect(note).toMatchObject({ staffId: 'p1', days: 4, target: 5 });
+    expect(note.reason).toContain('1/11 避開晚班隔天接早班');
+  });
 });

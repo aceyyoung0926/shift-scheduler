@@ -13,9 +13,9 @@ describe('schedule: hard rules', () => {
 
     expect(res.gaps).toEqual([]);
     expect(checkRoster(inp, res.assignments)).toEqual([]);
-    // Exact weeks outrank 晚接早 (owner 2026-12-21): every week on target, at most a couple of late-then-early days left.
-    expect(res.score.weekDeviation).toBe(0);
-    expect(res.flags.filter((f) => f.kind === 'lateThenEarly').length).toBeLessThanOrEqual(2);
+    // 晚接早 outranks the exact week (owner 2026-12-21): no late-then-early, at most a few weeks off target.
+    expect(res.flags.filter((f) => f.kind === 'lateThenEarly')).toEqual([]);
+    expect(res.score.weekDeviation).toBeLessThanOrEqual(6);
   });
 
   it('only gives people shifts they can work', () => {
