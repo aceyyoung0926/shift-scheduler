@@ -50,18 +50,21 @@ export function explainWeekDeviations(input: SchedulerInput, assignments: Assign
     const parts: string[] = [];
     if (week.some((d) => fixed.has(`${d}/${t.staffId}`))) parts.push('手動調整（保留的手動格子）');
     if (t.days < t.target) {
-      // Why no more days here: each free regular day that week, first reason found.
+      // Why no more days here: each free regular day that week, first reason found; days with the same reason grouped.
+      const person = state.staffById.get(t.staffId)!;
       const free = week.filter((d) => !state.isOvertimeDay(d) && !state.shiftOn(t.staffId, d) && state.isAvailableDay(t.staffId, d));
+      const byWhy = new Map<string, IsoDate[]>();
       for (const d of free) {
-        const why = SHIFTS.map((shift) => {
-          if (!board.hasRoom(d, shift)) return `${md(d)} ${SHIFT_NAME[shift]}已達人數上限`;
-          const role = state.staffById.get(t.staffId)!.role;
-          if (board.count(d, shift, role) >= state.need(d, shift, role).cap) return `${md(d)} ${SHIFT_NAME[shift]}已達人數上限`;
-          const b = state.blockers(t.staffId, d, shift).find((x) => WHY[x]);
-          return b ? `${md(d)} ${WHY[b]}` : null;
-        }).find(Boolean);
-        if (why && !parts.includes(why)) parts.push(why);
+        const why = SHIFTS.filter((sh) => person.allowedShifts.includes(sh))
+          .map((shift) => {
+            if (!board.hasRoom(d, shift) || board.count(d, shift, person.role) >= state.need(d, shift, person.role).cap) return `${SHIFT_NAME[shift]}已達人數上限`;
+            const b = state.blockers(t.staffId, d, shift).find((x) => WHY[x]);
+            return b ? WHY[b]! : null;
+          })
+          .find(Boolean);
+        if (why) byWhy.set(why, [...(byWhy.get(why) ?? []), d]);
       }
+      for (const [why, days] of byWhy) parts.push(`${days.map(md).join('、')} ${why}`);
       const over = others.filter((o) => o.days > o.target).map((o) => `第 ${weekNo.get(o.weekStart)} 週`);
       parts.push(over.length ? `整期天數固定，挪到${over.join('、')}補` : '人手已足，整期天數固定');
     } else {
