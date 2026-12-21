@@ -215,6 +215,11 @@ describe('主管 scheduling buttons in the title bar', () => {
     expect(scheduleConfirmNote({ confirming: 'publish', gaps: 0, violations: 0 })).toContain('會寄信給全體');
     expect(scheduleConfirmNote({ confirming: null, gaps: 0, violations: 0 })).toBe('');
   });
+  it('publishing with 違反規則 left takes one more tap (warns, never blocks)', () => {
+    const html = bar({ confirming: 'publishAgain', violations: 3 });
+    expect(html).toMatch(/danger" data-publish[^>]*>仍要發佈？</);
+    expect(scheduleConfirmNote({ confirming: 'publishAgain', gaps: 0, violations: 3 })).toContain('還有 3 項「違反規則（必須改）」沒修好');
+  });
 });
 
 describe('補排年假 button and popup', () => {

@@ -174,7 +174,13 @@ export type HardRule =
   /** Fewer regular days than the target (a person-level finding: dated the last day of the period). */
   | 'periodDaysUnder'
   /** Fewer regular days in a week than the flexible lower bound (dated the last day of that week). */
-  | 'weekDaysUnder';
+  | 'weekDaysUnder'
+  /**
+   * More people of a role on a shift than a special day allows (國定假日 / 只開早班: the minimum and no more, the
+   * scheduler's `need().cap`); a day-level finding (staffId empty). The late shift of an early-only day is
+   * `shiftClosed` per person instead, and overtime days are sign-up only (`notSignedUp`).
+   */
+  | 'roleOverCap';
 
 export interface Violation {
   rule: HardRule;

@@ -20,6 +20,7 @@ const MESSAGES: Record<HardRule, string> = {
   periodDaysOver: '超過每期上班天數',
   periodDaysUnder: '少於每期上班天數',
   weekDaysUnder: '這週上班少於下限',
+  roleOverCap: '特殊日人數超過上限',
 };
 
 /**
@@ -48,7 +49,7 @@ export function checkRoster(input: SchedulerInput, assignments: Assignment[]): V
     if (!rules.includes('twoShiftsInADay') && !rules.includes('unknownStaff')) state.assign(a);
   }
 
-  violations.push(...periodDaysUnder(state, sorted), ...weekDaysUnder(state, sorted));
+  violations.push(...periodDaysUnder(state, sorted), ...weekDaysUnder(state, sorted), ...roleOverCap(state, sorted));
 
   // 晚班人數上限 / 週末早／晚班人數上限: one finding per over-full shift (not per person), so a manual edit only warns when it makes a day newly over.
   const r = state.input.rules;
@@ -76,6 +77,39 @@ export function checkRoster(input: SchedulerInput, assignments: Assignment[]): V
     violations.sort((x, y) => x.date.localeCompare(y.date));
   }
   return violations;
+}
+
+const ROLE_NAME = { pharmacist: '藥師', assistant: '助理' } as const;
+
+/**
+ * The scheduler's per-role ceiling of a special day (`need().cap`: a 國定假日 or an 只開早班 day takes its minimum
+ * and no more): one day-level finding per shift and role over it. Ordinary days have no such ceiling; the late
+ * shift of an early-only day and overtime days are reported per person (`shiftClosed`, `notSignedUp`).
+ */
+function roleOverCap(state: RosterState, sorted: Assignment[]): Violation[] {
+  const counts = new Map<string, number>();
+  for (const a of sorted) {
+    const s = state.staffById.get(a.staffId);
+    const kind = state.specialByDate.get(a.date)?.kind;
+    if (!s || !kind || kind === 'overtime' || (kind === 'earlyOnly' && a.shift === 'late')) continue;
+    const k = `${a.date}|${a.shift}|${s.role}`;
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  const out: Violation[] = [];
+  for (const [k, n] of counts) {
+    const [date, shift, role] = k.split('|') as [string, 'early' | 'late', 'pharmacist' | 'assistant'];
+    const cap = state.need(date, shift, role).cap;
+    if (n <= cap) continue;
+    const day = state.specialByDate.get(date)!.kind === 'holiday' ? '國定假日' : '只開早班的日子';
+    out.push({
+      rule: 'roleOverCap',
+      date,
+      staffId: '',
+      shift,
+      message: `${date} ${day}${shift === 'late' ? '晚班' : '早班'}${ROLE_NAME[role]}只排 ${cap} 人（現在 ${n} 人）`,
+    });
+  }
+  return out;
 }
 
 /**
@@ -112,9 +146,9 @@ function weekDaysUnder(state: RosterState, sorted: Assignment[]): Violation[] {
   return out;
 }
 
-/** A per-period count finding is told apart by its message (it carries the counts), so a further change warns again. */
+/** A count finding is told apart by its message (it carries the counts and the role), so a further change warns again. */
 export const violationKey = (v: Violation): string =>
-  `${v.rule}/${v.date}/${v.staffId}/${v.shift ?? ''}${v.rule === 'periodDaysUnder' || v.rule === 'weekDaysUnder' ? `/${v.message}` : ''}`;
+  `${v.rule}/${v.date}/${v.staffId}/${v.shift ?? ''}${v.rule === 'periodDaysUnder' || v.rule === 'weekDaysUnder' || v.rule === 'roleOverCap' ? `/${v.message}` : ''}`;
 
 /** The violations in `after` that `before` did not already have (what a change introduced). */
 export function newViolations(before: Violation[], after: Violation[]): Violation[] {

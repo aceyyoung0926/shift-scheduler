@@ -63,8 +63,10 @@ export interface ScheduleActions {
   published: boolean;
   hasRoster: boolean;
   busy: boolean;
-  confirming: 'auto' | 'publish' | null;
+  /** 'publishAgain': the extra tap when 違反規則 (hard rules) remain; it warns, never blocks. */
+  confirming: 'auto' | 'publish' | 'publishAgain' | null;
   gaps: number;
+  /** 違反規則（必須改）: the hard rules `testRoster` lists. */
   violations: number;
 }
 
@@ -73,6 +75,9 @@ export function scheduleConfirmNote(a: Pick<ScheduleActions, 'confirming' | 'gap
   if (a.confirming === 'auto') return '確定重排？會重排自動排的格子，手動調整過的會保留。';
   if (a.confirming === 'publish') {
     return `確定發佈？${a.gaps || a.violations ? `仍有 ${a.gaps} 個缺口、${a.violations} 個違規。` : '會寄信給全體。'}`;
+  }
+  if (a.confirming === 'publishAgain') {
+    return `仍要發佈？還有 ${a.violations} 項「違反規則（必須改）」沒修好（可以先按「測試排班」看清單）。再按一次就發佈並寄信給全體。`;
   }
   return '';
 }
@@ -83,9 +88,9 @@ export function scheduleActionsHtml(a: ScheduleActions): string {
   const off = a.busy ? ' disabled' : '';
   const auto = a.confirming === 'auto' ? '確定重排？' : a.hasRoster ? '重新自動排班' : '自動排班';
   const autoTitle = a.confirming === 'auto' ? '再按一次：會重排自動排的格子，手動調整過的會保留' : a.hasRoster ? '重新自動排班：重排自動排的格子，手動調整過的會保留' : '自動排班';
-  const publish = a.confirming === 'publish' ? '確定發佈？' : '發佈';
+  const publish = a.confirming === 'publishAgain' ? '仍要發佈？' : a.confirming === 'publish' ? '確定發佈？' : '發佈';
   const publishTitle = a.hasRoster ? scheduleConfirmNote({ ...a, confirming: 'publish' }).replace(/^確定發佈？/, '發佈：') : '還沒有班表，沒有東西可以發佈';
-  return `<button type="button" class="tool tool-act${a.confirming === 'auto' ? ' danger' : ''}" data-auto data-primary title="${autoTitle}"${off}>${auto}</button>${annualFillButtonHtml(a)}<button type="button" class="tool tool-act${a.confirming === 'publish' ? ' danger' : ''}" data-publish title="${publishTitle}"${a.busy || !a.hasRoster ? ' disabled' : ''}>${publish}</button>`;
+  return `<button type="button" class="tool tool-act${a.confirming === 'auto' ? ' danger' : ''}" data-auto data-primary title="${autoTitle}"${off}>${auto}</button>${annualFillButtonHtml(a)}<button type="button" class="tool tool-act${a.confirming === 'publish' || a.confirming === 'publishAgain' ? ' danger' : ''}" data-publish title="${publishTitle}"${a.busy || !a.hasRoster ? ' disabled' : ''}>${publish}</button>`;
 }
 
 /** The 補排年假 button (主管 only, draft only), right of 自動排班; it opens the popup of `annualFillDialogHtml`. */
