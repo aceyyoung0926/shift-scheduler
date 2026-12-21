@@ -29,11 +29,12 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
   const state = new RosterState(input);
   const board = new Board(state);
   const random = seededRandom(input.seed ?? 1);
-  const staff = input.staff;
+  const staff = state.scopedStaff;
+  const roles = ROLES.filter((r) => !input.scope || r === input.scope);
 
   const slotsOf = (date: IsoDate): Slot[] =>
     SHIFTS.flatMap((shift) =>
-      ROLES.map((role) => ({ date, shift, role, min: state.need(date, shift, role).min })),
+      roles.map((role) => ({ date, shift, role, min: state.need(date, shift, role).min })),
     ).filter((s) => s.min > 0);
 
   // The late-shift ceiling is hard: a slot with no room has no candidates, so it stays a gap.
@@ -56,8 +57,9 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
   // 0. Overtime sign-ups go in first and stay fixed, so regular days are
   //    planned around them (they count toward the week and streak limits).
   //    A sign-up that would break a hard rule is left out.
+  //    With a scope, the other role's sign-ups are already among the kept cells (or were taken off by hand).
   for (const o of [...(input.overtime ?? [])].sort((a, b) => a.date.localeCompare(b.date))) {
-    if (state.canAssign(o.staffId, o.date, o.shift)) board.add({ date: o.date, shift: o.shift, staffId: o.staffId });
+    if (state.inScope(o.staffId) && state.canAssign(o.staffId, o.date, o.shift)) board.add({ date: o.date, shift: o.shift, staffId: o.staffId });
   }
   // 0b. Hand-set cells of the previous draft are kept as they are, even one that breaks a rule (the preview
   //     reports it, as for any manual edit); everything else is planned around them.
@@ -151,7 +153,7 @@ export function schedule(input: SchedulerInput, options: Partial<ImproveOptions>
  * legal slots are used; someone with no legal slot left stays short and shows up as a violation.
  */
 export function topUpPeriodDays(state: RosterState, board: Board, random: () => number): void {
-  const staff = state.input.staff.filter((s) => state.periodTarget(s.id) !== null);
+  const staff = state.scopedStaff.filter((s) => state.periodTarget(s.id) !== null);
   for (let progress = true; progress; ) {
     progress = false;
     for (const s of staff) {

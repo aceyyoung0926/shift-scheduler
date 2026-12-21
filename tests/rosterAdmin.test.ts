@@ -655,3 +655,45 @@ describe('week notes are stored with 自動排班 and shown to the 主管／店�
     expect(getDraft(deps, manager).weekNotes).toEqual(d.weekNotes); // reopened: same reasons
   });
 });
+
+describe('藥師排班 / 助理排班 (one role at a time)', () => {
+  const rows = (repo: InMemoryRepository, role: Staff['role']) =>
+    repo
+      .listRoster(NEXT, '2027-02-21')
+      .filter((e) => STAFF.find((s) => s.id === e.staffId)?.role === role)
+      .sort((a, b) => `${a.date}${a.shift}${a.staffId}`.localeCompare(`${b.date}${b.shift}${b.staffId}`));
+
+  it('藥師排班 re-plans pharmacists only; every assistant row (manual ones too) stays as it was', () => {
+    const { deps, repo, clock } = setup();
+    autoSchedule(deps, owner, undefined, FAST);
+    const { slot, sub } = swapOf(repo, 'assistant');
+    editRoster(deps, manager, { date: slot.date, shift: slot.shift, from: slot.staffId, to: sub });
+    const assistants = rows(repo, 'assistant');
+    for (const step of [0.01, 0.02, 0.03]) {
+      clock.advanceDays(step);
+      const draft = autoSchedule(deps, owner, undefined, FAST, 'pharmacist');
+      expect(rows(repo, 'assistant')).toEqual(assistants);
+      expect(draft.gaps.filter((g) => g.role === 'pharmacist')).toEqual([]);
+    }
+    expect(repo.listAudit().at(-1)).toMatchObject({ action: '藥師排班', detail: expect.stringContaining('助理') });
+  });
+
+  it('助理排班 re-plans assistants only; pharmacist rows stay', () => {
+    const { deps, repo, clock } = setup();
+    autoSchedule(deps, owner, undefined, FAST);
+    const pharmacists = rows(repo, 'pharmacist');
+    clock.advanceDays(0.01);
+    autoSchedule(deps, owner, undefined, FAST, 'assistant');
+    expect(rows(repo, 'pharmacist')).toEqual(pharmacists);
+    expect(repo.listAudit().at(-1)?.action).toBe('助理排班');
+  });
+
+  it('the API takes role (pharmacist / assistant) and refuses anything else; the 店長 may not run it', () => {
+    const { call, repo } = setup();
+    expect(call(owner.email, 'adminAutoSchedule', { role: 'boss' })).toMatchObject({ ok: false, error: { code: 'INVALID_INPUT' } });
+    expect(call(manager.email, 'adminAutoSchedule', { role: 'assistant' })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN' } });
+    data(call<DraftView>(owner.email, 'adminAutoSchedule', { role: 'pharmacist' }));
+    expect(rows(repo, 'assistant')).toEqual([]);
+    expect(rows(repo, 'pharmacist').length).toBeGreaterThan(0);
+  });
+});

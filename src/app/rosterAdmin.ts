@@ -196,6 +196,10 @@ const hiddenRoster = (deps: Deps, p: Period): RosterEntry[] => {
   return periodRows(deps, p).filter((e) => out.has(e.staffId));
 };
 
+/** Audit action of a one-role run, and the role names it uses. */
+const SCOPE_ACTION: Record<Role, string> = { pharmacist: '藥師排班', assistant: '助理排班' };
+const SCOPE_LABEL: Record<Role, string> = { pharmacist: '藥師', assistant: '助理' };
+
 /** A regular cell the 主管／店長 set by hand (換人 / 排上 / drag-and-drop): a re-run of 自動排班 keeps it. */
 const isManual = (e: RosterEntry): boolean => isRegular(e) && e.source === 'manual';
 
@@ -273,8 +277,17 @@ export function getDraft(deps: Deps, viewer: Viewer, periodId?: string): DraftVi
  * the system's own cells of any earlier draft; hand-set cells (來源 = 手動) and 補班 are kept as they are
  * (owner 2026-12-21). Refused once published. Each run
  * uses a fresh seed, so running again can give a different roster.
+ *
+ * `scope` = 藥師排班 / 助理排班 (owner 2026-12-21): only that role's cells are planned again; every cell of the other
+ * role (any 來源) and its 偏離說明 stay exactly as they are and count toward the shift caps and each person's limits.
  */
-export function autoSchedule(deps: Deps, viewer: Viewer, periodId?: string, options: Partial<ImproveOptions> = {}): DraftView {
+export function autoSchedule(
+  deps: Deps,
+  viewer: Viewer,
+  periodId?: string,
+  options: Partial<ImproveOptions> = {},
+  scope?: Role,
+): DraftView {
   const t = target(deps, periodId);
   if (t.period.status === 'published') throw new AppError('ALREADY', '這一期已發佈，不能重新自動排班；請直接手動調整');
 
@@ -288,8 +301,13 @@ export function autoSchedule(deps: Deps, viewer: Viewer, periodId?: string, opti
     for (const shift of ['early', 'late'] as const) input.unavailability.push({ periodId: t.period.id, staffId: e.staffId, date: e.date, shift });
   }
   // Hand-set cells (來源 = 手動: 換人 / 排上 / drag-and-drop) stay; only the system's own cells are planned again.
-  const fixed = periodRoster(deps, t.period).filter(isManual).map((e) => ({ date: e.date, shift: e.shift, staffId: e.staffId }));
-  input.fixed = fixed;
+  const roleOf = new Map(input.staff.map((x) => [x.id, x.role]));
+  const outOfScope = (staffId: string) => !!scope && roleOf.get(staffId) !== scope;
+  const fixed = periodRoster(deps, t.period).filter(isManual).filter((e) => !outOfScope(e.staffId)).map((e) => ({ date: e.date, shift: e.shift, staffId: e.staffId }));
+  // The other role's regular cells, whatever their 來源, are kept in place for a one-role run.
+  const other = periodRoster(deps, t.period).filter((e) => isRegular(e) && outOfScope(e.staffId)).map((e) => ({ date: e.date, shift: e.shift, staffId: e.staffId }));
+  input.fixed = [...fixed, ...other];
+  input.scope = scope;
   const result = schedule(input, { timeLimitMs: AUTO_TIME_LIMIT_MS, ...options });
   const notes = explainWeekDeviations(input, result.assignments);
 
@@ -302,7 +320,8 @@ export function autoSchedule(deps: Deps, viewer: Viewer, periodId?: string, opti
     // keeps both as they are (with their 修改時間 / 原人員); only the rest is written as 自動.
     const current = periodRoster(deps, t.period);
     const makeup = current.filter((e) => !isRegular(e));
-    const manual = current.filter(isManual);
+    // A one-role run keeps every regular row of the other role as it is (來源, 修改時間, 原人員).
+    const manual = current.filter((e) => isManual(e) || (isRegular(e) && outOfScope(e.staffId)));
     const kept = new Set(manual.map((e) => `${e.date}/${e.shift}/${e.staffId}`));
     deps.repo.replacePeriodRoster(t.period.id, [
       ...hiddenRoster(deps, t.period),
@@ -312,18 +331,19 @@ export function autoSchedule(deps: Deps, viewer: Viewer, periodId?: string, opti
       ...manual,
       ...makeup,
     ]);
-    deps.repo.replaceRosterNotes(
-      t.period.id,
-      notes.map((n) => ({ periodId: t.period.id, staffId: n.staffId, weekStart: n.weekStart, days: n.days, target: n.target, reason: n.reason })),
-    );
+    const keptNotes = scope ? deps.repo.listRosterNotes(t.period.id).filter((n) => outOfScope(n.staffId)) : [];
+    deps.repo.replaceRosterNotes(t.period.id, [
+      ...keptNotes,
+      ...notes.filter((n) => !outOfScope(n.staffId)).map((n) => ({ periodId: t.period.id, staffId: n.staffId, weekStart: n.weekStart, days: n.days, target: n.target, reason: n.reason })),
+    ]);
     const missing = result.gaps.reduce((n, g) => n + g.missing, 0);
     deps.repo.appendAudits([
       {
         at: isoSeconds(deps.clock.now()),
         actor: viewer.email,
-        action: '自動排班',
+        action: scope ? SCOPE_ACTION[scope] : '自動排班',
         target: t.period.id,
-        detail: `${result.assignments.length} 班（保留手動 ${fixed.length} 格），缺 ${missing} 人次，seed ${seed}，${Math.round((deps.clock.now() - startedAt) / 100) / 10} 秒`,
+        detail: `${result.assignments.length} 班（保留手動 ${fixed.length} 格${scope ? `、${SCOPE_LABEL[scope === 'pharmacist' ? 'assistant' : 'pharmacist']} ${other.length} 格不動` : ''}），缺 ${missing} 人次，seed ${seed}，${Math.round((deps.clock.now() - startedAt) / 100) / 10} 秒`,
       },
     ]);
   });

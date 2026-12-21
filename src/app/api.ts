@@ -2,6 +2,7 @@ import { cutoffsFor } from './visibility';
 import { authenticate, login, requireAdmin, requireManager, requireOwner, requireScheduler, type Viewer } from './auth';
 import { getBanners } from './banners';
 import { AppError, type ErrorCode } from './errors';
+import type { Role } from '../domain/types';
 import { getPeriodGrid } from './getPeriodGrid';
 import { getWeekRoster } from './getWeekRoster';
 import { importPeriod, type ImportPayload } from './importPeriod';
@@ -63,6 +64,13 @@ import { decideBindingApproval, getBindingApprovals, getBoundDevices, revokeBoun
 import { BLOCKED_WHILE_ACTING, actingActor, actingDeps, listTargets, resolveTarget } from './impersonation';
 
 const list = (raw: string | undefined) => (raw ?? '').split(',').map((d) => d.trim()).filter(Boolean);
+
+/** 藥師排班 / 助理排班: the role a re-run is limited to (blank = the whole period). */
+function scheduleScope(raw: string | undefined): Role | undefined {
+  if (!raw) return undefined;
+  if (raw === 'pharmacist' || raw === 'assistant') return raw;
+  throw new AppError('INVALID_INPUT', 'role 要是 pharmacist 或 assistant');
+}
 import type { Deps } from './ports';
 
 export type ApiResponse<T = unknown> =
@@ -208,7 +216,8 @@ const reviewActions: Record<string, Handler> = {
 
 /** Auto-schedule (also re-running it over a draft) and publishing: the 主管 only (refused to the 店長 and colleagues). */
 const schedulerActions: Record<string, Handler> = {
-  adminAutoSchedule: (deps, viewer, req) => autoSchedule(deps, viewer, req.periodId || undefined),
+  // role: pharmacist | assistant = 藥師排班 / 助理排班 (only that role is planned again); empty = the whole period.
+  adminAutoSchedule: (deps, viewer, req) => autoSchedule(deps, viewer, req.periodId || undefined, {}, scheduleScope(req.role)),
   adminPublishRoster: (deps, viewer, req) => publishRoster(deps, viewer, req.periodId || undefined),
   // 退回上一個版本 of a draft (one step; at = the snapshot the page offered, refused when a newer one exists).
   adminRestoreRoster: (deps, viewer, req) => restoreRosterSnapshot(deps, viewer, { periodId: req.periodId, at: req.at }),
