@@ -1,6 +1,6 @@
 import './style.css';
 import './paletteBoot'; // the leave palette's CSS (web/src/leavePalette.ts)
-import { addDays } from '../../src/domain/dates';
+import { addDays, mondayOf } from '../../src/domain/dates';
 import type { Banner } from '../../src/app/banners';
 import type { RosterPerson, WeekRoster } from '../../src/app/getWeekRoster';
 import {
@@ -62,6 +62,8 @@ import { syncAppearance } from './appearanceStore';
 import { showBindingApprovalPage } from './bindingApprovalPage';
 import { showAdminLeaveFormPage, showLeaveFormPage } from './leaveFormPage';
 import { installPullToRefresh } from './pullRefresh';
+import { askBeforeRefresh, clearRefreshUi, refreshToast, setRefreshBusy, type PageHandle } from './refreshPage';
+import { NO_MEMORY, ROUTE_KEY, canOpen, isComingBack, ownerKey, parseRoute, routeToRestore, type PageKey, type PageMemory, type ViewState } from './routeMemory';
 import { installToolsMenu, setNavProvider } from './toolsMenu';
 import { installThemeToggle } from './theme';
 import { bannersHtml as bannersHtmlFor } from './bannerHtml';
@@ -93,11 +95,11 @@ let requested: string | undefined; // undefined = "this week" (server decides)
 let gridPeriod: string | undefined; // undefined = current period
 let importing = false; // a sub-page is open: don't re-render views under it
 /** Which page the 前往 menu marks as current ('home' = the roster view). */
-let pageKey: NavKey | null = 'home';
+let pageKey: PageKey = 'home';
 /** Reminder banners for the top of the home page (fetched alongside each view). */
 let banners: Banner[] = [];
-/** Refresh hook of the open sub-page, if it has one. */
-let subPageRefresh: (() => Promise<void>) | null = null;
+/** The open sub-page: how to refresh it and what it has not saved (null = the home screen). */
+let subPage: PageHandle | null = null;
 /** When the roster on screen came from the server (epoch ms). */
 let shownSavedAt: number | null = null;
 /** The last server call failed for lack of network (or the device says offline). */
@@ -161,6 +163,7 @@ function showMessage(html: string): void {
 }
 
 function showLogin(notice = ''): void {
+  forgetRoute(); // whoever signs in next starts at home
   current = null;
   showMessage(`
     <h1 class="brand">藥局排班</h1>
@@ -171,6 +174,7 @@ function showLogin(notice = ''): void {
 }
 
 function showNotOnList(email: string): void {
+  forgetRoute();
   current = null;
   showMessage(`
     <h1 class="brand">藥局排班</h1>
@@ -243,29 +247,78 @@ function renderRoster(week: WeekRoster, keepScroll = false): void {
 }
 
 /** The 預排休 grid (店長 and 主管 both edit it); also reachable from the 排班 and 休假管理 pages. */
-function openPreLeave(s: Session): void {
-  openSubPage((done) => showPreLeavePage(app, preLeaveApi(s), done).refresh, 'pre-leave');
+function openPreLeave(s: Session, view: ViewState = {}): void {
+  openSubPage((el, done, mem) => showPreLeavePage(el, preLeaveApi(s), done, false, mem), 'pre-leave', view);
+}
+
+// ---- where this tab is (routeMemory.ts): a browser reload comes back here ----
+
+const routeOwner = (): string => ownerKey(loadSession()?.viewer.email ?? '', getActing()?.id);
+
+function saveRoute(page: PageKey, view: ViewState): void {
+  try {
+    sessionStorage.setItem(ROUTE_KEY, JSON.stringify({ owner: routeOwner(), page, view }));
+  } catch {
+    // storage blocked: a reload then starts at home, as before
+  }
+}
+
+function forgetRoute(): void {
+  try {
+    sessionStorage.removeItem(ROUTE_KEY);
+  } catch {
+    // nothing stored then
+  }
+}
+
+/** The home screen's place: the week (phones) and the period (wide), nothing for the current ones. */
+function saveHomeRoute(): void {
+  if (importing || !session) return;
+  const week = requested && requested !== mondayOf(taipeiToday()) ? requested : undefined;
+  saveRoute('home', { week, period: gridPeriod });
+}
+
+/** Back to the home screen's state (the caller draws it). */
+function leaveSubPage(): void {
+  importing = false;
+  pageKey = 'home';
+  subPage = null;
+  stopRefresh();
+  document.body.classList.remove('subpage');
 }
 
 /**
  * Opens a full-screen sub-page (leave registration, import) at the top. The
  * roster view leaves the window scrolled down (today pinned to the top), so
  * without this the new page would open on blank space.
+ *
+ * Every page draws into an element of its own: an answer that arrives after the page was left can no longer
+ * draw over the page that is open by then. `view` = the period / tab to come back to after a browser reload.
  */
-function openSubPage(show: (done: () => void) => (() => Promise<void>) | null, key: NavKey | null = null): void {
+function openSubPage(show: (el: HTMLElement, done: () => void, mem: PageMemory) => PageHandle, key: PageKey, view: ViewState = {}): void {
   importing = true;
   pageKey = key;
+  stopRefresh();
   document.body.classList.add('subpage');
   setPageCtrlPrint(null); // the page below sets its own Ctrl+P sheet if it shows a roster
+  const el = document.createElement('div');
+  el.className = 'page';
+  app.classList.remove('loading');
+  app.replaceChildren(el);
   toTop();
-  subPageRefresh = show(() => {
-    importing = false;
-    pageKey = 'home';
-    subPageRefresh = null;
-    document.body.classList.remove('subpage');
-    toTop();
-    void loadView();
-  });
+  const isOpen = () => importing && app.contains(el);
+  saveRoute(key, view);
+  const mem: PageMemory = { ...NO_MEMORY, initial: view, save: (v) => isOpen() && saveRoute(key, v) };
+  subPage = show(
+    el,
+    () => {
+      leaveSubPage();
+      saveHomeRoute();
+      toTop();
+      void loadView();
+    },
+    mem,
+  );
 }
 
 /** Stats page data: the period grid from the server, or this device's copy when offline. */
@@ -323,9 +376,94 @@ function handleAuthError(err: unknown, email = ''): boolean {
 /** Shows whichever view fits the screen. */
 function loadView(): Promise<void> {
   document.body.classList.toggle('wide', isWide());
-  const view = isWide() ? loadGrid(gridPeriod) : loadWeek(current?.weekStart);
+  const view = isWide() ? loadGrid(gridPeriod) : loadWeek(current?.weekStart ?? requested);
   return Promise.all([view, loadBanners()]).then(() => undefined);
 }
+
+/** Reads the home screen's data again: same week / period, same scroll position. Rejects when it could not. */
+async function refreshHome(): Promise<void> {
+  if (!session) return;
+  const s = session;
+  const cache = rosterCache(s);
+  resyncAppearance(true);
+  try {
+    if (isWide()) {
+      const asked = gridPeriod;
+      const [grid] = await Promise.all([fetchPeriodGrid(s, asked), loadBanners()]);
+      for (const k of gridKeysFor(asked, grid)) cache.save(k, grid, Date.now());
+      setOffline(false);
+      if (gridPeriod !== asked || !isWide() || importing) return;
+      shownSavedAt = Date.now();
+      renderGrid(grid, true);
+    } else {
+      const asked = current?.weekStart ?? requested;
+      const chosen = requested;
+      const [week] = await Promise.all([fetchWeekRoster(s, asked), loadBanners()]);
+      cache.save(weekKey(week.weekStart, taipeiToday()), week, Date.now());
+      setOffline(false);
+      if (requested !== chosen || isWide() || importing) return;
+      current = week;
+      shownSavedAt = Date.now();
+      renderRoster(week, true);
+    }
+  } catch (err) {
+    if (!importing && handleAuthError(err)) return;
+    if (isNetworkError(err)) {
+      setOffline(true);
+      patchSync();
+    }
+    throw err;
+  }
+}
+
+// ---- 重新整理 (title bar button, and pulling the page down) ----
+
+/** The running refresh; another page opening, or leaving, makes its result irrelevant. */
+let refreshRun: object | null = null;
+
+function stopRefresh(): void {
+  refreshRun = null;
+  setRefreshBusy(false);
+  clearRefreshUi();
+}
+
+/** Reads only the page on screen again and stays on it. Unsaved changes it would lose are asked about first. */
+async function refreshPage(force = false): Promise<void> {
+  if (!session || refreshRun) return;
+  const page = subPage;
+  const loses = force ? '' : page?.refreshLoses?.();
+  if (loses) return askBeforeRefresh(loses, () => void refreshPage(true));
+  const run = {};
+  refreshRun = run;
+  const focused = document.activeElement?.hasAttribute('data-refresh');
+  clearRefreshUi();
+  setRefreshBusy(true);
+  let text: string | null | void = null;
+  let failed = '';
+  try {
+    text = await (page ? page.refresh() : refreshHome());
+  } catch (err) {
+    failed = (err as Error).message || '不明原因';
+  }
+  if (refreshRun !== run) return; // another page is open by now
+  refreshRun = null;
+  setRefreshBusy(false);
+  if (focused) document.querySelector<HTMLElement>('[data-refresh]')?.focus({ preventScroll: true });
+  if (!session) return; // signed out meanwhile
+  if (failed) refreshToast(`重新整理失敗：${failed}（畫面還是之前的內容）`, 'error');
+  else if (text !== null) refreshToast(text ?? '已更新');
+}
+
+document.addEventListener('click', (e) => {
+  if ((e.target as HTMLElement).closest('[data-refresh]')) void refreshPage();
+});
+
+// F5 / closing the tab with something not sent yet: the browser asks (the 排班 page has its own check).
+window.addEventListener('beforeunload', (e) => {
+  if (!session || !subPage?.unsaved?.()) return;
+  e.preventDefault();
+  e.returnValue = '';
+});
 
 /** Sizes the six-week grid to the window (no scrolling at a normal desktop size). */
 function fitMainGrid(): void {
@@ -362,6 +500,7 @@ async function loadGrid(periodId: string | undefined): Promise<void> {
   setUserName(session.viewer.name);
   setTitleNames(session.viewer.titles);
   gridPeriod = periodId;
+  saveHomeRoute();
   offlineNote = '';
   const cache = rosterCache(session);
   // Show the copy on this device at once, then refresh it in the background.
@@ -389,6 +528,7 @@ async function loadGrid(periodId: string | undefined): Promise<void> {
       return;
     }
     if (err instanceof ApiError && err.code === 'NOT_FOUND') {
+      if (periodId) return loadGrid(undefined); // that period is gone (e.g. remembered from before a reload)
       // No published period yet: the title-bar menu (no bottom row any more) still offers 匯入班表.
       app.innerHTML = `${bannersHtml()}<div class="center"><p>目前還沒有公佈的班表。</p></div>`;
       return;
@@ -399,6 +539,7 @@ async function loadGrid(periodId: string | undefined): Promise<void> {
         // Offline and this period was never loaded here: stay on the shown one.
         offlineNote = '離線中：這一期沒有存在這台裝置上，連上網路後再看。';
         gridPeriod = shownGrid.period.id;
+        saveHomeRoute();
         patchSync();
         return;
       }
@@ -414,6 +555,7 @@ async function loadWeek(week: string | undefined): Promise<void> {
   setUserName(session.viewer.name);
   setTitleNames(session.viewer.titles);
   requested = week;
+  saveHomeRoute();
   offlineNote = '';
   const cache = rosterCache(session);
   const today = taipeiToday();
@@ -450,6 +592,7 @@ async function loadWeek(week: string | undefined): Promise<void> {
         // Offline and this week was never loaded here: stay on the shown week.
         offlineNote = '離線中：這一週沒有存在這台裝置上，連上網路後再看。';
         requested = current.weekStart;
+        saveHomeRoute();
         patchSync();
         return;
       }
@@ -467,7 +610,7 @@ async function boot(): Promise<void> {
   if (isDemo) {
     // No Google in the demo: "sign in" as the fictional colleague from ?me=.
     session = await login(demoEmail());
-    return loadView();
+    return start();
   }
 
   const redirect = consumeRedirect();
@@ -482,14 +625,17 @@ async function boot(): Promise<void> {
     }
   } else {
     session = loadSession();
-    if (session) {
+    if (session && !getActing()) {
       // A stored session may predate a change of name or rights (e.g. 主管 → 店長).
       const before = JSON.stringify(session.viewer);
       void refreshViewer(session).then(
         (s) => {
           if (!session || s.token !== session.token) return;
           session = s;
-          if (JSON.stringify(s.viewer) !== before && !importing) void loadView();
+          if (JSON.stringify(s.viewer) === before) return;
+          if (!importing) void loadView();
+          // The rights changed and the page that is open (e.g. restored after a reload) is no longer theirs.
+          else if (!mayOpen(pageKey, s)) closeSubPage();
         },
         () => undefined, // offline or signed out: the stored copy stays
       );
@@ -507,7 +653,45 @@ async function boot(): Promise<void> {
     }
     updateActingBar();
   }
-  return loadView();
+  return start();
+}
+
+const mayOpen = (page: PageKey, s: Session): boolean =>
+  canOpen(page, s.viewer, isWide(), !!loadSession()?.viewer.isOwner && !getActing());
+
+/** The first screen: where this tab was before a reload when that still applies, else home. */
+async function start(): Promise<void> {
+  if (!session) return;
+  const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+  let raw: string | null = null;
+  try {
+    raw = sessionStorage.getItem(ROUTE_KEY);
+  } catch {
+    // storage blocked: home
+  }
+  const back = routeToRestore(parseRoute(raw), {
+    owner: routeOwner(),
+    comingBack: isComingBack(nav?.type, (document as { wasDiscarded?: boolean }).wasDiscarded),
+    viewer: session.viewer,
+    wide: isWide(),
+    canActAs: mayOpen('act-as', session),
+  });
+  if (!back) return loadView();
+  if (back.page === 'home') {
+    requested = back.view.week;
+    gridPeriod = back.view.period;
+    return loadView();
+  }
+  document.body.classList.toggle('wide', isWide());
+  setUserName(session.viewer.name);
+  setTitleNames(session.viewer.titles);
+  if (needsNetwork(back.page) && isOffline()) {
+    await loadView();
+    offlineNote = OFFLINE_PAGE_NOTE;
+    return patchSync();
+  }
+  void loadBanners();
+  openPage(back.page, session, back.view);
 }
 
 // ---- 模擬使用者 ----
@@ -530,12 +714,10 @@ function updateActingBar(): void {
 /** Leaves the picker and shows the app as `target` sees it (the home screen). */
 async function beginActing(s: Session, target: { id: string; name: string }): Promise<void> {
   session = await startActing(s, target);
-  importing = false;
-  pageKey = 'home';
-  subPageRefresh = null;
-  document.body.classList.remove('subpage');
+  leaveSubPage();
   banners = [];
   current = null;
+  requested = undefined;
   shownGrid = null;
   updateActingBar();
   toTop();
@@ -545,12 +727,10 @@ async function beginActing(s: Session, target: { id: string; name: string }): Pr
 async function endActing(): Promise<void> {
   if (!session) return;
   session = await stopActing(session);
-  importing = false;
-  pageKey = 'home';
-  subPageRefresh = null;
-  document.body.classList.remove('subpage');
+  leaveSubPage();
   banners = [];
   current = null;
+  requested = undefined;
   shownGrid = null;
   updateActingBar();
   toTop();
@@ -562,7 +742,7 @@ async function endActing(): Promise<void> {
 function openActAs(): void {
   const real = loadSession();
   if (!real || offline || isOffline()) return;
-  openSubPage((done) => showActAsPage(app, actAsApi(real), done, (target) => beginActing(real, target)).refresh);
+  openSubPage((el, done) => showActAsPage(el, actAsApi(real), done, (target) => beginActing(real, target)), 'act-as');
 }
 
 // The real (stored) session decides, not the one on screen, which is the target's while acting.
@@ -580,15 +760,17 @@ document.addEventListener('click', (e) => {
 
 const OFFLINE_PAGE_NOTE = '離線中：休假登記、加班報名、請假單、出勤異常申請與排班都需要網路，連上後再試。';
 /** Pages that need the network to open (the same set the old bottom row refused while offline). */
-const ONLINE_ONLY: ReadonlySet<NavKey> = new Set<NavKey>([
+const ONLINE_ONLY: ReadonlySet<PageKey> = new Set<PageKey>([
   'leave', 'admin-leave', 'pre-leave', 'admin-roster', 'import', 'attendance', 'admin-attendance', 'time-bank',
-  'leave-forms', 'admin-leave-forms', 'owner-away', 'binding-approval',
+  'leave-forms', 'admin-leave-forms', 'owner-away', 'binding-approval', 'act-as',
 ]);
+const needsNetwork = (page: PageKey): boolean => ONLINE_ONLY.has(page);
 
-setNavProvider(() => (session ? navSectionHtml(navItems(session.viewer, isWide()), importing ? pageKey : 'home') : ''));
+setNavProvider(() => (session ? navSectionHtml(navItems(session.viewer, isWide()), pageKey === 'act-as' ? null : importing ? pageKey : 'home') : ''));
 
 function logout(): void {
   clearSession();
+  forgetRoute();
   session = null;
   updateActingBar();
   // A sub-page keeps its own listeners on #app: start clean instead of leaving them behind.
@@ -596,37 +778,38 @@ function logout(): void {
   else showLogin();
 }
 
-/** Opens the page a 前往 entry points to (the page already open is closed first). */
-function openPage(key: NavKey, s: Session): void {
+/** Opens the page a 前往 entry points to (the page already open is closed first); `view` = its remembered place. */
+function openPage(key: PageKey, s: Session, view: ViewState = {}): void {
   switch (key) {
-    case 'leave': return openSubPage((done) => showLeavePage(app, leaveApi(s), done).refresh, key);
-    case 'admin-leave':
-      return openSubPage((done) => showAdminLeavePage(app, adminLeaveApi(s), done, false, () => openPreLeave(s)).refresh, key);
-    case 'pre-leave': return openPreLeave(s);
+    case 'leave': return openSubPage((el, done) => showLeavePage(el, leaveApi(s), done), key);
+    case 'admin-leave': return openSubPage((el, done) => showAdminLeavePage(el, adminLeaveApi(s), done, false, () => openPreLeave(s)), key);
+    case 'pre-leave': return openPreLeave(s, view);
     case 'admin-roster':
-      return openSubPage((done) => showAdminRosterPage(app, adminRosterApi(s), done, s.viewer.isOwner, () => openPreLeave(s), canDragRoster(s.viewer)).refresh, key);
-    case 'attendance': return openSubPage((done) => showAttendancePage(app, attendanceApi(s), proofApi(s), done, s.viewer.isAdmin).refresh, key);
+      return openSubPage(
+        (el, done, mem) => showAdminRosterPage(el, adminRosterApi(s), done, s.viewer.isOwner, () => openPreLeave(s), canDragRoster(s.viewer), mem),
+        key,
+        view,
+      );
+    case 'attendance': return openSubPage((el, done) => showAttendancePage(el, attendanceApi(s), proofApi(s), done, s.viewer.isAdmin), key);
     case 'admin-attendance':
-      return openSubPage((done) => showAdminAttendancePage(app, adminAttendanceApi(s), proofApi(s), done, s.viewer.isOwner).refresh, key);
-    case 'leave-forms': return openSubPage((done) => showLeaveFormPage(app, leaveFormApi(s), proofApi(s), done, s.viewer.isAdmin).refresh, key);
+      return openSubPage((el, done, mem) => showAdminAttendancePage(el, adminAttendanceApi(s), proofApi(s), done, s.viewer.isOwner, mem), key, view);
+    case 'leave-forms': return openSubPage((el, done) => showLeaveFormPage(el, leaveFormApi(s), proofApi(s), done, s.viewer.isAdmin), key);
     case 'admin-leave-forms':
-      return openSubPage((done) => showAdminLeaveFormPage(app, adminLeaveFormApi(s), proofApi(s), done, s.viewer.isOwner).refresh, key);
+      return openSubPage((el, done, mem) => showAdminLeaveFormPage(el, adminLeaveFormApi(s), proofApi(s), done, s.viewer.isOwner, mem), key, view);
     case 'time-bank':
-      return openSubPage((done) => showTimeBankPage(app, timeBankApi(s), s.viewer.isAdmin ? 'manager' : 'mine', done).refresh, key);
-    case 'owner-away': return openSubPage((done) => showOwnerAwayPage(app, ownerAwayApi(s), done).refresh, key);
-    case 'appearance': return openSubPage((done) => showAppearancePage(app, appearanceApi(s), done).refresh, key);
-    case 'binding-approval': return openSubPage((done) => showBindingApprovalPage(app, bindingApprovalApi(s), done).refresh, key);
-    case 'stats': return openSubPage((done) => showStatsPage(app, statsLoader(s), done).refresh, key);
+      return openSubPage((el, done, mem) => showTimeBankPage(el, timeBankApi(s), s.viewer.isAdmin ? 'manager' : 'mine', done, mem), key, view);
+    case 'owner-away': return openSubPage((el, done) => showOwnerAwayPage(el, ownerAwayApi(s), done), key);
+    case 'appearance': return openSubPage((el, done) => showAppearancePage(el, appearanceApi(s), done), key);
+    case 'binding-approval': return openSubPage((el, done, mem) => showBindingApprovalPage(el, bindingApprovalApi(s), done, mem), key, view);
+    case 'stats': return openSubPage((el, done, mem) => showStatsPage(el, statsLoader(s), done, mem), key, view);
     case 'year-stats':
       return openSubPage(
-        (done) => showYearStatsPage(app, yearStatsLoader(s), s.viewer.isAdmin, done, s.viewer.isOwner ? annualApi(s).set : undefined).refresh,
+        (el, done, mem) => showYearStatsPage(el, yearStatsLoader(s), s.viewer.isAdmin, done, s.viewer.isOwner ? annualApi(s).set : undefined, mem),
         key,
+        view,
       );
-    case 'import':
-      return openSubPage((done) => {
-        showImportPage(app, (payload, dryRun) => importPeriod(s, payload, dryRun), done);
-        return null;
-      }, key);
+    case 'import': return openSubPage((el, done) => showImportPage(el, (payload, dryRun) => importPeriod(s, payload, dryRun), done), key);
+    case 'act-as': return openActAs();
     default:
   }
 }
@@ -640,7 +823,7 @@ function closeSubPage(): boolean {
   const back = document.createElement('button');
   back.setAttribute('data-back', '');
   back.hidden = true;
-  app.append(back);
+  (app.querySelector(':scope > .page') ?? app).append(back);
   back.click();
   back.remove();
   return !importing;
@@ -652,7 +835,7 @@ document.addEventListener('click', (e) => {
   if (!item || !key || !session) return;
   if (item.getAttribute('aria-current') === 'page') return; // already here
   if (key === 'logout') return logout();
-  if (ONLINE_ONLY.has(key) && (offline || isOffline())) {
+  if (needsNetwork(key) && (offline || isOffline())) {
     setOffline(true);
     offlineNote = OFFLINE_PAGE_NOTE;
     if (importing) return; // the page on screen shows its own offline bar
@@ -740,12 +923,8 @@ window.addEventListener('offline', () => {
 });
 if (isOffline()) setOffline(true);
 
-installPullToRefresh(async () => {
-  if (!session) return;
-  if (subPageRefresh) return subPageRefresh();
-  resyncAppearance(true);
-  if (!importing) return loadView();
-});
+// Pulling the page down does exactly what the title bar's button does.
+installPullToRefresh(() => refreshPage());
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);

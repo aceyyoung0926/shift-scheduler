@@ -15,6 +15,8 @@ import { testRoster, type RosterTest } from '../../src/scheduler/testRoster';
 import { GROUP_NAME, findingAt, findingWhere, rosterTestHtml, testToolHtml } from './rosterTest';
 import { fitRosterGrid, onViewportChange } from './fitGrid';
 import { AUTO_CONFIRM, annualFillDialogHtml, clampFillDays, type ScheduleActions, gridSource, undoPointText, pendingToolHtml, rosterToolClick, preLeaveToolHtml, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, setPageCtrlPrint } from './rosterTools';
+import { type PageHandle } from './refreshPage';
+import { NO_MEMORY, firstLoad, type PageMemory } from './routeMemory';
 import { statsTableHtml } from './stats';
 import { toTop, userBadge } from './ui';
 
@@ -63,9 +65,10 @@ export function showAdminRosterPage(
   onOpenPreLeave?: () => void,
   /** Drag-and-drop moves (店長 / 主管 only; the caller decides with `canDragRoster`). */
   canDrag = false,
-): { refresh: () => Promise<void> } {
+  mem: PageMemory = NO_MEMORY,
+): PageHandle {
   let view: DraftView | null = null;
-  let periodId: string | undefined;
+  let periodId: string | undefined = mem.initial.period;
   let notice = '';
   let busy = '';
   let selected: Selected | null = null;
@@ -86,7 +89,10 @@ export function showAdminRosterPage(
   let fillWarning: string | null = null;
 
   const pendingCount = () => pending.count();
+  /** Goes up with every roster shown: a slow refresh must not put an older copy over a newer one. */
+  let shownRev = 0;
   const setBase = (v: DraftView) => {
+    shownRev++;
     base = v;
     pending.clear();
     view = v;
@@ -289,6 +295,7 @@ export function showAdminRosterPage(
   const reload = async (top = false) => {
     setBase(await api.draft(periodId));
     periodId = view!.period.id;
+    mem.save({ period: periodId });
     render(top);
   };
 
@@ -749,17 +756,28 @@ export function showAdminRosterPage(
   document.body.classList.add('roster'); // the grid needs the full width
   setPageCtrlPrint(() => (view && view.grid.shifts.some((x) => x.rows.length) ? gridSource(view.grid, 'all', Date.now, noteLines(view)) : null)); // Ctrl+P prints the roster
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';
-  reload(true).catch((err) => {
+  firstLoad(() => reload(true), !!periodId, () => (periodId = undefined)).catch((err) => {
     app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;
   });
-  // A background refresh must not silently drop staged changes: ask first.
   return {
     refresh: async () => {
+      if (busy) return '還在處理中，完成後再重新整理。';
+      // Staged changes: save, discard or cancel first (the bar at the bottom), then the refresh goes on.
       if (pendingCount()) {
-        afterPending(() => void reload().catch(() => render()));
-        return;
+        afterPending(() => document.querySelector<HTMLElement>('[data-refresh]')?.click());
+        return null;
       }
-      await reload();
+      const rev = shownRev;
+      const asked = periodId;
+      const fresh = await api.draft(asked);
+      // Something was changed, dragged or opened meanwhile: that is newer than what just arrived.
+      if (busy || pendingCount() || rev !== shownRev || asked !== periodId) return '讀取時班表有新的變更，畫面保留目前的內容。';
+      confirming = null; // a second tap must never confirm something the person has not seen
+      toast = ''; // e.g. 「已把…移到…（尚未儲存）」 after 放棄並繼續
+      setBase(fresh);
+      periodId = fresh.period.id;
+      render();
+      return;
     },
   };
 }

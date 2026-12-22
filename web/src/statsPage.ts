@@ -1,5 +1,7 @@
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
 import { statsTableHtml } from './stats';
+import { type PageHandle } from './refreshPage';
+import { NO_MEMORY, type PageMemory } from './routeMemory';
 import { toTop, userBadge } from './ui';
 
 const mmdd = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
@@ -12,8 +14,8 @@ function esc(s: string): string {
 export type StatsLoader = (periodId: string | undefined) => Promise<{ grid: PeriodGrid; note: string }>;
 
 /** Portrait phones: the per-period stats on a page of their own. */
-export function showStatsPage(app: HTMLElement, load: StatsLoader, done: () => void): { refresh: () => Promise<void> } {
-  let periodId: string | undefined;
+export function showStatsPage(app: HTMLElement, load: StatsLoader, done: () => void, mem: PageMemory = NO_MEMORY): PageHandle {
+  let periodId: string | undefined = mem.initial.period;
   let shown: PeriodGrid | null = null;
 
   function render(grid: PeriodGrid, note: string): void {
@@ -31,12 +33,25 @@ export function showStatsPage(app: HTMLElement, load: StatsLoader, done: () => v
       ${statsTableHtml(grid)}`;
   }
 
+  /** Draws what `load` gives; the returned note says when it is this device's copy. */
+  async function show(asked: string | undefined): Promise<string> {
+    const { grid, note } = await load(asked);
+    if (asked !== periodId) return ''; // another period was chosen meanwhile
+    periodId = asked && grid.period.id;
+    mem.save({ period: periodId });
+    render(grid, note);
+    return note;
+  }
+
   async function reload(top: boolean): Promise<void> {
     try {
-      const { grid, note } = await load(periodId);
-      render(grid, note);
+      await show(periodId);
       if (top) toTop();
     } catch (err) {
+      if (!shown && periodId) {
+        periodId = undefined; // the remembered period is gone: the current one instead
+        return reload(top);
+      }
       const message = esc((err as Error).message);
       if (shown) {
         // Keep the period on screen; say why the other one did not open.
@@ -63,5 +78,10 @@ export function showStatsPage(app: HTMLElement, load: StatsLoader, done: () => v
 
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';
   void reload(true);
-  return { refresh: () => reload(false) };
+  return {
+    refresh: async () => {
+      const note = await show(periodId);
+      return note ? `讀不到新資料，先顯示這台裝置上存的（${note}）` : undefined;
+    },
+  };
 }

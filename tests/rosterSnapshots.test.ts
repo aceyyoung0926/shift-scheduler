@@ -273,7 +273,7 @@ describe('the 退回上一個版本 button', () => {
   it('stays in the title bar beside the main action, not in the ☰ menu', () => {
     const out = collapseHeaderTools(`<header><div class="title"><h1>T</h1></div>${rosterToolsHtml(true, scheduleActionsHtml(base))}<span class="who">秉中</span></header>`);
     const bar = out.replace(/<div class="tools-menu[\s\S]*?<\/div><\/div>/, '');
-    expect(bar).toMatch(/data-auto="assistant" data-primary-pair[^>]*>助理<span class="pri-suffix">排班<\/span><\/button><button type="button" class="head-side tool tool-act" data-restore data-primary-side[\s\S]*?<\/button><span class="who">秉中/);
+    expect(bar).toMatch(/data-auto="assistant" data-primary-pair[^>]*>助理排班<\/button><button type="button" class="head-side tool tool-act" data-restore data-primary-side[\s\S]*?<\/button><\/span><\/div><span class="who">秉中/);
     expect(out.match(/data-restore/g)).toHaveLength(1);
   });
 });

@@ -73,18 +73,15 @@ describe('前往 section markup', () => {
   });
 });
 
-describe('menu = 前往 section, separator, then the page actions', () => {
+describe('☰ = 前往 section only; page actions stay in the bar', () => {
   const actions = rosterToolsHtml(true, preLeaveToolHtml(true));
 
-  it('has two sections in that order', () => {
+  it('lists the pages top-left and none of the page actions', () => {
     const out = collapseHeaderTools(header(actions), false, navOf(manager));
-    const nav = out.indexOf('aria-label="前往"');
-    const sep = out.indexOf('class="menu-sep"', nav);
-    const act = out.indexOf('data-print="A4"');
-    expect(nav).toBeGreaterThan(-1);
-    expect(sep).toBeGreaterThan(nav);
-    expect(act).toBeGreaterThan(sep);
     expect(out.startsWith('<header><div class="tools-menu">')).toBe(true); // top-left
+    expect(menuItems(out)).toEqual(labels(manager));
+    expect(out).not.toContain('class="menu-sep"');
+    expect(out.indexOf('data-print="A4"')).toBeGreaterThan(out.indexOf('class="title"'));
   });
 
   it('is present on a page with no actions at all, with no separator', () => {
@@ -106,7 +103,7 @@ describe('menu = 前往 section, separator, then the page actions', () => {
     expect(menuItems(out).filter((l) => l === '預排休')).toHaveLength(1);
     expect(out).not.toContain('data-open-pre-leave');
     // other actions are untouched
-    expect(menuItems(out)).toContain('列印 A4');
+    expect(out).toContain('data-print="A4"');
   });
 
   it('keeps the page action 預排休 when the viewer has no 預排休 entry', () => {

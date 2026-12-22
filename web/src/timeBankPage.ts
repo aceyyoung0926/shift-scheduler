@@ -1,6 +1,8 @@
 import { pageToolsHtml } from './rosterTools';
 import { weekdayIndex } from '../../src/domain/dates';
 import type { LedgerKind, LedgerLine, TimeBankAccount, TimeBankAdminView, TimeBankView } from '../../src/app/timeBank';
+import { type PageHandle } from './refreshPage';
+import { NO_MEMORY, type PageMemory } from './routeMemory';
 import { toTop, userBadge } from './ui';
 
 export interface TimeBankApi {
@@ -48,9 +50,10 @@ export function showTimeBankPage(
   api: TimeBankApi,
   mode: 'mine' | 'manager',
   done: () => void,
-): { refresh: () => Promise<void> } {
+  mem: PageMemory = NO_MEMORY,
+): PageHandle {
   let view: TimeBankAdminView | null = null;
-  let open: string | null = null;
+  let open: string | null = mem.initial.open ?? null;
   let notice = '';
   let busy = false;
   const form = { staffId: '', minutes: '', reason: '', date: today() };
@@ -106,13 +109,15 @@ export function showTimeBankPage(
       ${adjust}`;
   }
 
+  async function show(): Promise<void> {
+    if (mode === 'mine') return renderMine(await api.mine());
+    view = await api.all();
+    renderAll();
+  }
+
   async function reload(top: boolean): Promise<void> {
     try {
-      if (mode === 'mine') renderMine(await api.mine());
-      else {
-        view = await api.all();
-        renderAll();
-      }
+      await show();
       if (top) toTop();
     } catch (err) {
       app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;
@@ -159,6 +164,7 @@ export function showTimeBankPage(
         done();
       } else if (t.dataset.open) {
         open = open === t.dataset.open ? null : t.dataset.open;
+        mem.save({ open: open ?? undefined });
         renderAll();
       } else if (t.hasAttribute('data-adjust')) {
         void submit();
@@ -169,5 +175,5 @@ export function showTimeBankPage(
 
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';
   void reload(true);
-  return { refresh: () => reload(false) };
+  return { refresh: show, unsaved: () => !!(form.minutes || form.reason) };
 }

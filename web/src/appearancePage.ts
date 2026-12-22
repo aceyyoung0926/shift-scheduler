@@ -4,6 +4,7 @@ import {
   contrastRatio, compositeOver, deriveDark, inkOver, DARK_SURFACE, LIGHT_SURFACE, HATCHES, MONTH_KEYS,
   type Appearance, type AppearancePatch, type Hatch, type KindKey, type MonthKey,
 } from '../../src/domain/appearance';
+import { type PageHandle } from './refreshPage';
 import { pageToolsHtml, type ToolButton } from './rosterTools';
 import { sampleGrid, samplePreLeave } from './appearanceSample';
 import { rememberAppearance } from './appearanceStore';
@@ -62,7 +63,7 @@ export function appearanceTools(s: { busy: boolean; dirty: boolean; confirmReset
   ];
 }
 
-export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: () => void): { refresh: () => Promise<void> } {
+export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: () => void): PageHandle {
   let saved: Appearance = currentAppearance();
   let work: Appearance = clone(saved);
   let theme: 'light' | 'dark' = currentTheme(); // preview starts in the mode the app is in
@@ -254,16 +255,13 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
     app.querySelectorAll<HTMLButtonElement>('[data-undo]').forEach((b) => (b.disabled = busy || !dirty()));
   }
 
+  /** The saved settings from the server; unsaved edits are dropped (main.ts asks first, see `refreshLoses`). */
   async function refresh(): Promise<void> {
-    try {
-      const { settings } = await api.get();
-      saved = applyAppearance(settings);
-      work = clone(saved);
-      live();
-      error = '';
-    } catch (err) {
-      error = (err as Error).message;
-    }
+    const { settings } = await api.get();
+    saved = applyAppearance(settings);
+    work = clone(saved);
+    live();
+    error = '';
     draw();
   }
 
@@ -404,5 +402,5 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
   );
 
   draw();
-  return { refresh };
+  return { refresh, refreshLoses: () => (dirty() ? '有尚未儲存的顏色與格線設定' : ''), unsaved: dirty };
 }

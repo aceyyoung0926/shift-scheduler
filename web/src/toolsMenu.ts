@@ -1,112 +1,91 @@
-// One 「選單」 button at the top-left of the sticky title bar instead of a row of action buttons.
+// The sticky title bar of every page.
 //
-// Pages keep building their buttons exactly as before (`rosterToolsHtml`, `pageToolsHtml`, `userBadge()` with
-// 變身 / 還原): same labels, order, gating, disabled states, attributes (their delegated click handlers keep
-// working). Every title bar is passed through `collapseHeaderTools`, which moves those buttons into a dropdown panel
-// behind the menu button. The panel is closed by default; a click on an action, a click outside or Esc closes it.
+// Pages write their bar as `✕ ◀ title [.roster-tools groups] 變身 name ▶` (`rosterToolsHtml`, `pageToolsHtml`,
+// `userBadge()`); `collapseHeaderTools` turns it into the final one:
 //
-// Exception: the page's main action (a button marked `data-primary`, see `ToolButton.primary`) is not put in the
-// menu; it stays in the bar, immediately left of the signed-in name, so it is one tap away. A button marked
-// `data-primary-pair` (助理排班, the twin of 藥師排班) stays in the bar right after it, then a button marked
-// `data-primary-side` (退回上一個版本) right after those.
+// - ☰ (top-left): ONLY what changes the page or belongs to the whole app: the 「前往」 entries and 變身 / 還原.
+// - `.head-tools`: every action of the page itself (owner 2026-12-22: 「在單頁使用的功能不能放在功能選單中，要放在標題列
+//   上面」), on every screen width, all visible at once: beside the name on a wide window, on rows of their own under
+//   the title on a narrow one (they wrap; no sideways scrolling, nothing hidden). Style: style.css `.head-tools`.
+// - 重新整理, right of the name (refreshPage.ts).
+//
+// The page's main action (`data-primary`, see `ToolButton.primary`), its twin (`data-primary-pair`, 助理排班) and its
+// companion (`data-primary-side`, 退回上一個版本) come last in `.head-tools`, i.e. immediately left of the name.
 //
 // The transform is a pure string function (unit tested under Node); `installToolsMenu` is the thin DOM glue.
+
+import { refreshButtonHtml } from './refreshPage';
 
 const GROUP_RE = /<div class="roster-tools"[^>]*>([\s\S]*?)<\/div>/g;
 const BUTTON_RE = /<button\b[\s\S]*?<\/button>/g;
 const MORPH_RE = /<button\b[^>]*\bdata-morph\b[\s\S]*?<\/button>/;
 const labelOf = (group: string): string => /aria-label="([^"]*)"/.exec(group)?.[1] ?? '';
 
-/** Buttons that start a new sub-group (列印 / 下載, 排班操作) when something precedes them in the same group. */
-const SUB_GROUP_START = /\bdata-(print|auto|fill-annual|publish)\b/;
-/** 自動排班 / 補排年假 / 發佈 are one sub-group (自動排班 may have moved out of the menu as the main action). */
-const subGroupOf = (button: string): string => {
-  const k = SUB_GROUP_START.exec(button)?.[1] ?? '';
-  return k && k !== 'print' ? 'schedule' : k;
-};
-
-/** Marks the page's main action (`ToolButton.primary`, 自動排班). */
+/** Marks the page's main action (`ToolButton.primary`, 藥師排班). */
 const PRIMARY_RE = /<button\b[^>]*\bdata-primary(?!-)\b/;
 /** Marks the main action's twin, placed right after it with the same look (助理排班 after 藥師排班). */
 const PAIR_RE = /<button\b[^>]*\bdata-primary-pair\b/;
-/** Marks a companion of the main action that stays in the bar beside it (退回上一個版本). */
+/** Marks a companion of the main action, right after those two (退回上一個版本). */
 const SIDE_RE = /<button\b[^>]*\bdata-primary-side\b/;
 
-/** The main action as a bar button, placed immediately left of the name badge (or at the end of the bar). */
-function placePrimary(headerHtml: string, button: string, side = '', pair = ''): string {
-  const el = [button, pair].filter(Boolean).map((b) => b.replace(/\bclass="/, 'class="head-primary ')).join('') + side;
+const addClass = (button: string, cls: string): string => button.replace(/\bclass="/, `class="${cls} `);
+const asItem = (button: string): string => addClass(button.replace(/^<button\b/, '<button role="menuitem"'), 'menu-item');
+
+/** `html` put right before the name badge (or the empty spacer, or at the end of the bar). */
+function beforeName(headerHtml: string, html: string): string {
+  if (!html) return headerHtml;
   for (const anchor of ['<span class="who"', '<span class="nav-space"']) {
     const at = headerHtml.indexOf(anchor);
-    if (at >= 0) return headerHtml.slice(0, at) + el + headerHtml.slice(at);
+    if (at >= 0) return headerHtml.slice(0, at) + html + headerHtml.slice(at);
   }
-  return headerHtml.replace(/<\/header>\s*$/, `${el}</header>`);
+  return headerHtml.replace(/<\/header>\s*$/, `${html}</header>`);
 }
 
-const asItem = (button: string): string => button.replace(/^<button\b/, '<button role="menuitem"').replace(/\bclass="/, 'class="menu-item ');
+/** The refresh button right after the name badge (else like `beforeName`). */
+function withRefresh(headerHtml: string): string {
+  const who = /<span class="who"[^>]*>[\s\S]*?<\/span>/.exec(headerHtml);
+  if (!who) return beforeName(headerHtml, refreshButtonHtml());
+  const at = who.index + who[0].length;
+  return headerHtml.slice(0, at) + refreshButtonHtml() + headerHtml.slice(at);
+}
 
 /**
- * `headerHtml` (one `<header>…</header>`) with its action buttons (every `.roster-tools` group, then 變身 / 還原)
- * moved into the menu, except the first `data-primary` button, which moves next to the name. A header with no actions, or one that already has a menu, comes back unchanged
- * (no menu button on a page without actions).
+ * `headerHtml` (one `<header>…</header>`) in its final form: page actions in `.head-tools`, page changes (`nav`) and
+ * 變身 / 還原 in ☰, and 重新整理 when someone is signed in (`nav` given). A bar already done, or one with nothing to
+ * place, comes back unchanged.
  */
 export function collapseHeaderTools(headerHtml: string, open = false, nav = ''): string {
-  if (headerHtml.includes('tools-menu')) return headerHtml;
-  const groups: { label: string; items: string[] }[] = [];
-  let primary = '';
-  let side = '';
-  let pair = '';
+  if (/class="(?:tools-menu|head-tools)\b/.test(headerHtml)) return headerHtml;
+  const labels: string[] = [];
+  let tools: string[] = [];
   let rest = headerHtml.replace(GROUP_RE, (whole, inner: string) => {
-    let items: string[] = inner.match(BUTTON_RE) ?? [];
-    // The page's main action stays in the bar (left of the name) instead of the menu: exactly once.
-    if (!primary) {
-      const at = items.findIndex((b) => PRIMARY_RE.test(b));
-      if (at >= 0) {
-        primary = items[at];
-        items = items.filter((_, i) => i !== at);
-      }
-    }
-    if (primary && !pair) {
-      const at = items.findIndex((b) => PAIR_RE.test(b));
-      if (at >= 0) {
-        pair = items[at];
-        items = items.filter((_, i) => i !== at);
-      }
-    }
-    if (primary && !side) {
-      const at = items.findIndex((b) => SIDE_RE.test(b));
-      if (at >= 0) {
-        side = items[at].replace(/\bclass="/, 'class="head-side ');
-        items = items.filter((_, i) => i !== at);
-      }
-    }
-    // 預排休 is a 前往 entry of the menu's first section: not listed twice.
-    const kept = nav.includes('data-nav="pre-leave"') ? items.filter((b) => !/\bdata-open-pre-leave\b/.test(b)) : items;
-    if (kept.length) groups.push({ label: labelOf(whole), items: kept });
+    const label = labelOf(whole);
+    if (label) labels.push(label);
+    tools.push(...(inner.match(BUTTON_RE) ?? []));
     return '';
   });
-  if (primary) rest = placePrimary(rest, primary, side, pair);
-  const morph = MORPH_RE.exec(rest)?.[0];
-  if (morph) {
-    rest = rest.replace(morph, '');
-    groups.push({ label: '身分', items: [morph] });
-  }
-  if (!groups.length && !nav) return primary ? rest : headerHtml;
+  // 預排休 changes the page: with a 前往 entry of that name it is not repeated in the bar.
+  if (nav.includes('data-nav="pre-leave"')) tools = tools.filter((b) => !/\bdata-open-pre-leave\b/.test(b));
 
-  const body = groups
-    .map((g) => {
-      const parts: string[] = [];
-      let kind = '';
-      g.items.forEach((b, i) => {
-        const k = subGroupOf(b);
-        if (i > 0 && k && k !== kind) parts.push('<hr class="menu-sep" role="separator">');
-        if (k) kind = k;
-        parts.push(asItem(b));
-      });
-      return `<div class="menu-group" role="group" aria-label="${g.label}">${parts.join('')}</div>`;
-    })
-    .join('<hr class="menu-sep" role="separator">');
-  const panelBody = nav && body ? `${nav}<hr class="menu-sep" role="separator">${body}` : nav || body;
-  const menu = `<div class="tools-menu${open ? ' open' : ''}"><button type="button" class="menu-btn" data-menu-toggle aria-haspopup="true" aria-expanded="${open}" aria-controls="tools-menu-panel" aria-label="選單"><span class="menu-icon" aria-hidden="true">☰</span><span class="menu-label">選單</span></button><div class="menu-panel" id="tools-menu-panel" role="menu" aria-label="選單"${open ? '' : ' hidden'}>${panelBody}</div></div>`;
+  // Main action, its twin, its companion: last, next to the name; each at most once.
+  const take = (re: RegExp, cls: string): string => {
+    const at = tools.findIndex((b) => re.test(b));
+    return at < 0 ? '' : addClass(tools.splice(at, 1)[0], cls);
+  };
+  const primary = take(PRIMARY_RE, 'head-primary');
+  const main = primary ? [primary, take(PAIR_RE, 'head-primary'), take(SIDE_RE, 'head-side')].filter(Boolean) : [];
+  if (tools.length || main.length) {
+    const lead = main.length ? `<span class="head-main">${main.join('')}</span>` : '';
+    rest = beforeName(rest, `<div class="head-tools" role="group" aria-label="${labels.join('、') || '這一頁的功能'}">${tools.join('')}${lead}</div>`);
+  }
+
+  if (nav) rest = withRefresh(rest);
+  const morph = MORPH_RE.exec(rest)?.[0] ?? '';
+  if (!nav && !morph) return rest;
+  if (morph) rest = rest.replace(morph, '');
+  const site = morph ? `<div class="menu-group" role="group" aria-label="身分">${asItem(morph)}</div>` : '';
+  const panel = [nav, site].filter(Boolean).join('<hr class="menu-sep" role="separator">');
+  const menu = `<div class="tools-menu${open ? ' open' : ''}"><button type="button" class="menu-btn" data-menu-toggle aria-haspopup="true" aria-expanded="${open}" aria-controls="tools-menu-panel" aria-label="選單"><span class="menu-icon" aria-hidden="true">☰</span><span class="menu-label">選單</span></button><div class="menu-panel" id="tools-menu-panel" role="menu" aria-label="選單"${open ? '' : ' hidden'}>${panel}</div></div>`;
   return rest.replace(/^(<header\b[^>]*>)/, `$1${menu}`);
 }
 
@@ -142,11 +121,25 @@ function setOpen(open: boolean, focus: 'first' | 'toggle' | null = null): void {
 /** Closes the menu (e.g. when another page replaces the current one). */
 export const closeToolsMenu = (): void => setOpen(false);
 
+/** `--head-h` = the bar's height: what floats or scrolls under it (messages, 尚未儲存 pill, today's card) starts there. */
+let barSize: ResizeObserver | null = null;
+function trackBar(root: HTMLElement): void {
+  const bar = root.querySelector<HTMLElement>('header');
+  const set = () => document.documentElement.style.setProperty('--head-h', `${bar?.offsetHeight ?? 0}px`);
+  barSize?.disconnect();
+  if (bar && typeof ResizeObserver !== 'undefined') {
+    barSize = new ResizeObserver(set);
+    barSize.observe(bar);
+  }
+  set();
+}
+
 function enhance(root: HTMLElement): void {
   let changed = false;
   const nav = navProvider();
   if (nav && !root.querySelector('header')) {
-    root.insertAdjacentHTML('afterbegin', MIN_BAR_HTML);
+    // Inside an open sub-page's own container, so the page's next drawing replaces it.
+    (root.querySelector(':scope > .page') ?? root).insertAdjacentHTML('afterbegin', MIN_BAR_HTML);
     changed = true;
   }
   for (const h of root.querySelectorAll<HTMLElement>('header')) {
@@ -157,11 +150,12 @@ function enhance(root: HTMLElement): void {
   }
   if (!changed) return;
   if (!root.querySelector('.tools-menu')) isOpen = false;
+  trackBar(root);
   // The title bar got shorter / taller: let the grid fit run again.
   window.dispatchEvent(new Event('resize'));
 }
 
-/** Watches `root` (the #app container) and collapses every title bar's actions into the menu. */
+/** Watches `root` (the #app container) and gives every title bar its final form. */
 export function installToolsMenu(root: HTMLElement): void {
   new MutationObserver(() => enhance(root)).observe(root, { childList: true, subtree: true });
   enhance(root);

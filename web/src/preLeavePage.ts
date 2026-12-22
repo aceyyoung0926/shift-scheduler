@@ -4,6 +4,8 @@ import type { ShiftCode } from '../../src/domain/types';
 import { cellFace, clearOvertimeMark, closedReason, markOf, markRefusal, optimistic, optimisticOvertime, overtimeMark, overtimeRefusal, overtimeTaken, parseGridMode, SHIFT_NAME, specialLabel, colLit, rowLit, toggleHighlight, highlightAfterCellUse, type GridMode, type Highlight } from './preLeaveFace';
 import { LEAVE_NAME, LEAVE_SHORT } from './leavePalette';
 import { annualQuotaWarningHtml, preLeaveSource, rosterToolClick, rosterToolsHtml, setPageCtrlPrint } from './rosterTools';
+import { type PageHandle } from './refreshPage';
+import { NO_MEMORY, firstLoad, type PageMemory } from './routeMemory';
 import { toTop, userBadge } from './ui';
 
 export { cellFace, markOf } from './preLeaveFace';
@@ -137,7 +139,7 @@ export function preLeaveGridHtml(v: PreLeaveView, grid: ShiftCode, hl: Highlight
  * click, or Shift+Enter opens the menu (休假 / 早班 / 晚班 / 特休 / 年假 / 加班 / 清除).
  * `readOnly`: the same grid without any way to change it (no longer used for the 主管, who edits too).
  */
-export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () => void, readOnly = false): { refresh: () => Promise<void> } {
+export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () => void, readOnly = false, mem: PageMemory = NO_MEMORY): PageHandle {
   let view: PreLeaveView | null = null;
   let notice = '';
   /** Which grid(s) to show: both stacked, or one filling the window's height. */
@@ -148,6 +150,8 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
   /** Cell changes go to the server one after another, in the order they were made. */
   let queue: Promise<void> = Promise.resolve();
   let pendingWrites = 0;
+  /** Every change made on this page so far. */
+  let changes = 0;
 
   const cellAt = (staffId: string, date: string) => {
     if (!view) return null;
@@ -308,10 +312,11 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
 
   // ---- loading and saving ----
 
-  let periodId: string | undefined;
+  let periodId: string | undefined = mem.initial.period;
   const reload = async () => {
     view = await api.view(periodId);
     periodId = view.window.periodId;
+    mem.save({ period: periodId });
     render();
   };
 
@@ -341,6 +346,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
     else person.overtime[i] = ot;
     render();
     pendingWrites++;
+    changes++;
     queue = queue.then(async () => {
       try {
         const res = await api.set({ periodId: v.window.periodId, staffId, date, mark });
@@ -549,8 +555,25 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
   document.body.classList.add('roster'); // the grid needs the full width
   setPageCtrlPrint(() => (view ? preLeaveSource(view, mode) : null)); // Ctrl+P prints the grids on screen
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';
-  reload().then(toTop, (err) => {
+  firstLoad(reload, !!periodId, () => (periodId = undefined)).then(toTop, (err) => {
     app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;
   });
-  return { refresh: reload };
+  return {
+    // Taps are sent one by one: read only once they are all in, and again if more were made while reading.
+    refresh: async () => {
+      for (;;) {
+        await queue;
+        const at = changes;
+        const asked = periodId;
+        const fresh = await api.view(asked);
+        if (asked !== periodId) return; // ◀ ▶ meanwhile: that period loads by itself
+        if (at !== changes) continue;
+        view = fresh;
+        menu = null;
+        render();
+        return;
+      }
+    },
+    unsaved: () => pendingWrites > 0,
+  };
 }

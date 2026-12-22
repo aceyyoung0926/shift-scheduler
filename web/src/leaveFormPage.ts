@@ -4,6 +4,8 @@ import { NO_DEDUCT_KINDS, type LeaveForm, type LeaveKind, type LeavePay } from '
 import { pageToolsHtml } from './rosterTools';
 import { batchTool, bindFormPrint, byDateThenName, leavePrint, printButton } from './formPrint';
 import { MAX_PROOFS, bindProofs, pickerHtml, proofsHtml, uploadAll, type PendingPhoto, type ProofApi } from './proofPhotos';
+import { keepTyped, type PageHandle } from './refreshPage';
+import { NO_MEMORY, firstLoad, monthOf, type PageMemory } from './routeMemory';
 import { toTop, userBadge } from './ui';
 
 // 請假單 pages: the colleague's (fill in, own list, fix returned forms,
@@ -107,6 +109,12 @@ const draftOf = (f: LeaveForm): Draft => ({
   reason: f.reason,
   photos: [],
 });
+
+/** Something was filled in compared with `base` (the date picker's own value does not count). */
+const filledIn = (d: Draft, base: Draft): boolean => {
+  const key = (x: Draft) => JSON.stringify([x.kind, x.partial, x.dates, x.from, x.to, x.subs, x.reason, x.photos.length]);
+  return key(d) !== key(base);
+};
 
 const fieldsOf = (d: Draft): LeaveFormFields => ({
   kind: d.kind,
@@ -267,7 +275,7 @@ export function showLeaveFormPage(
   onDone: () => void,
   /** The 店長 filing their own: forms go straight to the 主管. */
   selfIsManager = false,
-): { refresh: () => Promise<void> } {
+): PageHandle {
   const reviewer = selfIsManager ? '主管' : '店長';
   let forms: LeaveFormView[] = [];
   let draft = emptyDraft();
@@ -425,7 +433,14 @@ export function showLeaveFormPage(
   reload().then(toTop, (err) => {
     app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;
   });
-  return { refresh: reload };
+  return {
+    // The list and the roster of the days in the form; what was filled in stays.
+    refresh: async () => {
+      await reload();
+      await Promise.all(draft.dates.map(loadDay));
+    },
+    unsaved: () => filledIn(draft, fixing ? draftOf(fixing) : emptyDraft()),
+  };
 }
 
 // ---- the 店長 / 主管 page ----
@@ -445,9 +460,10 @@ export function showAdminLeaveFormPage(
   proofApi: ProofApi,
   onDone: () => void,
   isOwner: boolean,
-): { refresh: () => Promise<void> } {
+  mem: PageMemory = NO_MEMORY,
+): PageHandle {
   let view: LeaveFormAdminView | null = null;
-  let month: string | undefined;
+  let month: string | undefined = monthOf(mem.initial.month);
   let notice = '';
   let busy = false;
   let noting: { id: string; kind: 'return' | 'reject' | 'cancel'; dates?: string[] } | null = null;
@@ -581,7 +597,8 @@ export function showAdminLeaveFormPage(
   const reload = async () => {
     view = await api.list(month);
     month = view.month;
-    render();
+    mem.save({ month });
+    keepTyped(app, render);
   };
 
   const act = async (fn: () => Promise<string>) => {
@@ -742,8 +759,11 @@ export function showAdminLeaveFormPage(
   }, { signal });
 
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';
-  reload().then(toTop, (err) => {
+  firstLoad(reload, !!month, () => (month = undefined)).then(toTop, (err) => {
     app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;
   });
-  return { refresh: reload };
+  return {
+    refresh: reload,
+    unsaved: () => (!!proxy && filledIn(proxy.draft, emptyDraft())) || !!app.querySelector<HTMLTextAreaElement>('[data-note]')?.value,
+  };
 }

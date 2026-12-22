@@ -79,7 +79,7 @@ button { font: inherit; cursor: pointer; }
   border-radius: 12px;
   background: var(--card);
   box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
-  scroll-margin-top: calc(env(safe-area-inset-top) + 72px);
+  scroll-margin-top: calc(var(--head-h, 60px) + 12px);
 }
 .day.today { outline: 2px solid var(--accent); }
 .day h2 { margin: 0 0 6px; font-size: 1rem; }
@@ -197,7 +197,7 @@ body.wide #app { max-width: none; padding-bottom: 24px; }
 .nav:disabled { opacity: 0.3; }
 .legend { margin: 0 12px; font-size: 0.8rem; color: var(--muted); }
 .roster-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin-top: 6px; margin-bottom: 8px; }
-.roster-legend .lg { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.roster-legend .lg { display: inline-flex; align-items: center; gap: 5px; }
 .roster-legend .sw { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 16px; border: 1px solid rgb(127 127 127 / 0.45); border-radius: 3px; font-style: normal; font-size: 0.7rem; font-weight: 700; color: var(--text); }
 .roster-legend .sw.ring { outline: 2px solid; outline-offset: -3px; }
 
@@ -253,6 +253,8 @@ html, body { overscroll-behavior-y: contain; }
 
 /* Sub-pages (leave registration, import) don't need the roster's extra bottom space. */
 body.subpage #app { padding-bottom: 24px; }
+/* Pages redraw whole and put the scroll position back themselves: the browser must not correct it a second time. */
+body.subpage { overflow-anchor: none; }
 
 /* multi-day picking */
 .pick-bar {
@@ -304,6 +306,9 @@ body.subpage #app { padding-bottom: 24px; }
 .proxy { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 6px; }
 .proxy select { padding: 6px 8px; border-radius: 8px; font: inherit; }
 .cal-day .s { white-space: nowrap; }
+/* Long labels (休假管理's 「藥0/1 助0/2」, 「超過預排天數」) go on two lines instead of making the whole page wider than a phone. */
+.cal.admin { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal.admin .cal-day .s, .cal-day.over .s { white-space: normal; text-align: center; }
 
 
 /* signed-in name in the header, left of the right-hand button (buttons stay at the outer edges) */
@@ -386,7 +391,9 @@ button.banner:focus-visible { outline: 3px solid #fff; outline-offset: -5px; box
 .banner.pending { background: rgb(230 126 34 / 0.18); }
 /* 手機核准: pinned to the top of the screen while any phone waits for the viewer */
 .banners-slot { display: contents; }
-.banner.pinned { position: sticky; top: 8px; z-index: 5; display: block; width: calc(100% - 24px); margin: 8px 12px 0; text-align: left; font-weight: 700; box-shadow: 0 2px 8px rgb(0 0 0 / 0.25); }
+.banner.pinned { position: sticky; top: calc(var(--head-h, 60px) + 8px); z-index: 5; display: block; width: calc(100% - 24px); margin: 8px 12px 0; text-align: left; font-weight: 700; box-shadow: 0 2px 8px rgb(0 0 0 / 0.25); }
+/* It stays under the title bar (never over ☰ / 重新整理), so today's card starts below it. */
+.banners-slot:has(.pinned) ~ main .day { scroll-margin-top: calc(var(--head-h, 60px) + 68px); }
 
 /* manager roster page */
 .week-notice { margin: 8px 12px 0; padding: 8px 12px; border-radius: 10px; background: rgb(74 95 193 / 0.14); font-size: 0.9rem; }
@@ -475,7 +482,7 @@ body.offline.subpage #app::before {
 .year-actions { margin: 12px; text-align: center; }
 .year-tiles.three { grid-template-columns: repeat(3, 1fr); }
 
-/* ---- 選單: every title-bar action lives in one dropdown at the top-left (web/src/toolsMenu.ts) ---- */
+/* ---- 選單: page changes and app-wide entries, a dropdown at the top-left (web/src/toolsMenu.ts) ---- */
 header:has(.menu-panel:not([hidden])) { z-index: 60; }
 .tools-menu { position: relative; flex: none; }
 .menu-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 0 12px; border: 1px solid rgb(255 255 255 / 0.5); border-radius: 10px; background: rgb(255 255 255 / 0.2); color: #fff; font-size: 0.9rem; font-weight: 600; white-space: nowrap; justify-content: center; }
@@ -498,44 +505,65 @@ header:has(.menu-panel:not([hidden])) { z-index: 60; }
 header.min-bar { justify-content: flex-start; }
 header.min-bar .title { text-align: left; }
 @media print { .tools-menu { display: none !important; } }
-/* the page's main action, kept out of the menu and placed left of the name (toolsMenu.ts placePrimary) */
-.head-primary { flex: none; min-height: 40px; max-width: 9em; padding: 0 12px; border: 0; border-radius: 10px; background: #fff; color: #155e46; font-size: 0.9rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 1px 3px rgb(0 0 0 / 0.25); }
-.head-primary.danger { background: #c0392b; color: #fff; }
-.head-primary:disabled { opacity: 0.55; cursor: default; box-shadow: none; }
-@media not print { :where(:root:not([data-ui-theme="light"])) .head-primary:not(.danger) { background: #dfe7e3; color: #10402f; } }
-/* 退回上一個版本: beside the main action, quieter (outline); on a phone only the ↶ icon (the label is the tooltip). */
-.head-side { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 10px; border: 1.5px solid rgb(255 255 255 / 0.85); border-radius: 10px; background: transparent; color: #fff; font-size: 0.85rem; font-weight: 700; white-space: nowrap; }
-.head-side .side-icon { font-size: 1.15rem; line-height: 1; }
-.head-side.danger { background: #c0392b; border-color: #c0392b; color: #fff; }
-.head-side:disabled { opacity: 0.45; cursor: default; }
+/*
+ * The page's own actions (toolsMenu.ts): always in the title bar, never in ☰ (owner 2026-12-22).
+ * Wide window: one row, right of the title, the main action next to the name. Narrower than 1200px: rows of their own
+ * under the title, main action first; they wrap, so every button is on screen and the page never scrolls sideways.
+ */
+.head-tools, .head-main { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.head-tools { min-width: 0; justify-content: flex-end; }
+.head-tools .tool { flex: none; min-height: 36px; padding: 0 9px; border: 1px solid rgb(255 255 255 / 0.55); border-radius: 9px; background: rgb(255 255 255 / 0.14); color: #fff; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+.head-tools .tool:hover:not(:disabled) { background: rgb(255 255 255 / 0.28); }
+.head-tools .tool:focus-visible, .refresh-btn:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.head-tools .tool.head-primary { border-color: #fff; background: #fff; color: #155e46; font-weight: 700; }
+.head-tools .tool.pending-save { border-color: #ffd28a; background: #ffd28a; color: #5a3200; font-weight: 700; }
+.head-tools .tool.danger { border-color: #fff; background: #c0392b; color: #fff; }
+.head-tools .tool:disabled { opacity: 0.5; cursor: default; }
+@media not print { :where(:root:not([data-ui-theme="light"])) .head-tools .tool.head-primary:not(.danger) { border-color: #dfe7e3; background: #dfe7e3; color: #10402f; } }
 header .title { min-width: 0; }
-@media (max-width: 480px) {
-  .head-side { min-height: 36px; min-width: 36px; padding: 0 6px; justify-content: center; }
-  .head-side .side-label:not(.confirm) { display: none; }
-  .head-side .side-label.confirm { font-size: 0.8rem; }
-  header:has(.head-primary) { gap: 4px; padding-left: 6px; padding-right: 6px; }
-  header:has(.head-primary) .nav { width: 36px; height: 36px; flex: none; }
-  header:has(.head-primary) .title h1 { font-size: 1rem; }
-  header:has(.head-primary) .title small { font-size: 0.7rem; }
-  .head-primary { min-height: 36px; max-width: 8.5em; padding: 0 8px; font-size: 0.85rem; }
-  /* 藥師排班 / 助理排班 side by side: 「藥師」「助理」 (確定？) on a phone, the full words are the tooltip / aria-label */
-  .head-primary .pri-suffix { display: none; }
-  /* Period pages (◀ ▶) and 預排休 (早班 / 晚班 / 全部) have too many buttons for one row: buttons and the name on the first row,
-     the title on its own full-width row below, instead of a title squeezed into a narrow column. */
-  header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)) { flex-wrap: wrap; row-gap: 2px; gap: 4px; padding-left: 6px; padding-right: 6px; }
-  header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)) .nav { width: 36px; height: 36px; flex: none; }
-  header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)) > :is(.pl-modes, .head-primary, .who) { margin-left: auto; }
-  header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)) > :is(.pl-modes, .head-primary) ~ :is(.head-primary, .head-side, .who) { margin-left: 0; }
-  header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)) .title { order: 1; flex: 1 0 100%; }
-  header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)) .title h1 { font-size: 1.05rem; }
-  /* The first row (☰ ✕ ◀ 主按鈕 名字 ☾ ▶) is full on a 390px phone: 退回上一個版本 (↶) goes to the end of the title row. */
-  header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)):has(> .head-side) .title { flex: 1 1 40%; }
-  header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)) > .head-side { order: 2; }
-  /* 助理排班 (the twin of 藥師排班) joins ↶ on the title row: the first row only has room for one main button. */
-  header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)):has(> .head-primary + .head-primary) .title { flex: 1 1 30%; }
-  header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)) > .head-primary + .head-primary { order: 2; }
+@media (min-width: 1200px) { header .title { min-width: 9.5em; } }
+
+/* 重新整理 (refreshPage.ts): every title bar, right of the name */
+.refresh-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 40px; min-height: 40px; padding: 0 8px; border: 1px solid rgb(255 255 255 / 0.55); border-radius: 10px; background: rgb(255 255 255 / 0.14); color: #fff; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+.refresh-icon { flex: none; transform-origin: 50% 50%; }
+.refresh-btn.busy { cursor: progress; }
+.refresh-btn.busy .refresh-icon { animation: refresh-turn 0.9s linear infinite; }
+@keyframes refresh-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .refresh-btn.busy .refresh-icon { animation: none; opacity: 0.5; } }
+@media (max-width: 1699px) { .refresh-label { display: none; } }
+#refresh-toast { position: fixed; top: calc(var(--head-h, 60px) + 8px); left: 50%; z-index: 50; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 24px); padding: 8px 14px; border-radius: 10px; background: #22313a; color: #fff; font-size: 0.9rem; font-weight: 600; box-shadow: 0 2px 10px rgb(0 0 0 / 0.35); transform: translateX(-50%); }
+#refresh-toast.error { background: #b3261e; }
+#refresh-toast button { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; background: rgb(255 255 255 / 0.2); color: #fff; }
+#refresh-ask { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 12px); z-index: 1001; width: min(560px, calc(100vw - 24px)); padding: 14px; border: 2px solid #e67e22; border-radius: 14px; background: var(--card); color: var(--text); box-shadow: 0 6px 24px rgb(0 0 0 / 0.4); transform: translateX(-50%); }
+.refresh-ask-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 10px; }
+@media print { .head-tools, .refresh-btn, #refresh-toast, #refresh-ask { display: none !important; } }
+
+/* An open sub-page's own container (main.ts openSubPage): no box, so the sticky title bar works as before. */
+#app > .page { display: contents; }
+
+@media (max-width: 1199px) {
+  header { flex-wrap: wrap; row-gap: 6px; }
+  .head-tools { order: 2; flex: 1 0 100%; justify-content: flex-start; }
+  .head-main { order: -1; }
 }
-@media print { .head-primary, .head-side { display: none !important; } }
+@media (max-width: 480px) {
+  header { gap: 4px; row-gap: 4px; padding-left: 6px; padding-right: 6px; }
+  .head-tools, .head-main { gap: 4px; }
+  .head-tools .wide-only { display: none; }
+  .head-tools .tool { padding: 0 6px; font-size: 0.78rem; }
+  header .nav, header .menu-btn, header .refresh-btn { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; flex: none; }
+  header .title h1 { font-size: 1.05rem; }
+  header .title small { font-size: 0.72rem; }
+  /* Period pages (◀ ▶) and 預排休 (早班 / 晚班 / 全部): buttons and the name on the first row, the title on one line below. */
+  header:is(:has(> [data-back]):has(> :is([aria-label="上一期"], [aria-label="上一年"])), :has(> .pl-modes)) .title { order: 1; flex: 1 0 100%; display: flex; align-items: baseline; justify-content: center; gap: 8px; }
+  header:is(:has(> [data-back]):has(> :is([aria-label="上一期"], [aria-label="上一年"])), :has(> .pl-modes)) .title small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header:is(:has(> [data-back]):has(> :is([aria-label="上一期"], [aria-label="上一年"])), :has(> .pl-modes)) .title h1 { flex: none; }
+  header:is(:has(> [data-back]):has(> :is([aria-label="上一期"], [aria-label="上一年"])), :has(> .pl-modes)) > .who { margin-left: auto; }
+  /* 預排休: 早班 / 晚班 / 全部 share the row of 列印 / 下載. */
+  header > .pl-modes { order: 2; }
+  header:has(> .pl-modes) > .head-tools { flex: 1 0 auto; justify-content: flex-end; }
+  header .who { flex-shrink: 1; min-width: 3em; }
+}
 
 /* ---- print (T13): only the roster picture is printed ---- */
 #print-root { display: none; }
@@ -813,7 +841,7 @@ body.acting::before { content: ''; position: fixed; inset: 0; border: 4px solid 
 .grid td.pend-to { outline: 2px dashed #e67e22; outline-offset: -2px; background-image: linear-gradient(rgb(230 126 34 / 0.3), rgb(230 126 34 / 0.3)); }
 .grid td.pend-from { outline: 2px dotted #e67e22; outline-offset: -2px; position: relative; }
 .grid td.pend-from::after { content: "↗"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 0.7em; font-weight: 700; color: #e67e22; }
-.pending-pill { position: fixed; top: calc(env(safe-area-inset-top) + 60px); right: 10px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: calc(100vw - 20px); padding: 8px 12px; border-radius: 999px; background: #e67e22; color: #fff; font-weight: 700; box-shadow: 0 2px 8px rgb(0 0 0 / 0.3); }
+.pending-pill { position: fixed; top: calc(var(--head-h, 60px) + 6px); right: 10px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: calc(100vw - 20px); padding: 8px 12px; border-radius: 999px; background: #e67e22; color: #fff; font-weight: 700; box-shadow: 0 2px 8px rgb(0 0 0 / 0.3); }
 .pending-pill > span { flex: 1; }
 .pending-pill button { background: #fff; color: #b35a00; border: 0; border-radius: 999px; padding: 4px 12px; font-weight: 700; cursor: pointer; }
 .pending-pill button:disabled { opacity: 0.5; }
@@ -834,10 +862,6 @@ body:has(#app header) .theme-fab { display: none; }
   header:has(> .theme-toggle) { gap: 4px; padding-left: 6px; padding-right: 6px; }
   header .theme-toggle { width: 24px; height: 24px; margin-left: -2px; font-size: 0.8rem; }
   header:has(> .theme-toggle) .who { padding: 4px 8px; }
-  /* Two-row bars (◀ ▶ period pages, 預排休): the first row holds ☰ ✕ ◀ [main action] name ☀︎ ▶, so ☰ matches the 36px
-     round buttons there, and as a last resort the name (not ▶) gives way with an ellipsis. */
-  header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)) .menu-btn { min-width: 36px; min-height: 36px; }
-  header:is(:has(> [data-back]):has(> [aria-label="上一期"]), :has(> .pl-modes)):has(> .theme-toggle) .who { flex-shrink: 1; min-width: 3em; }
 }
 @media print { .theme-toggle { display: none !important; } }
 
