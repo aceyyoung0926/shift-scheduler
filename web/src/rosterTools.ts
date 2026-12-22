@@ -93,8 +93,8 @@ function taipeiShort(iso: string): string {
 export const undoPointText = (u: UndoInfo): string => `${taipeiShort(u.at)}「${u.action}」（${u.by}）之前`;
 
 /**
- * 「退回上一個版本」 (主管, drafts only): sits in the bar right of 自動排班 (`data-primary-side`); on a phone only its
- * icon ↶ shows (the label stays as the tooltip and the accessible name). Two taps, like 重排 / 發佈.
+ * 「退回上一個版本」 (主管, drafts only): sits in the bar right of 助理排班 (`data-primary-side`). Two taps, like
+ * 重排 / 發佈.
  */
 export function restoreButtonHtml(a: ScheduleActions): string {
   const u = a.undo ?? null;
@@ -108,8 +108,8 @@ export function restoreButtonHtml(a: ScheduleActions): string {
       : confirming
         ? `再按一次：退回到 ${undoPointText(u)}的版本`
         : `退回上一個版本：回到 ${undoPointText(u)}的版本`;
-  const label = confirming ? '確定退回？' : '退回上一個版本';
-  return `<button type="button" class="tool tool-act${confirming ? ' danger' : ''}" data-restore data-primary-side title="${escHtml(title)}" aria-label="${escHtml(title)}"${blocked ? ' disabled' : ''}><span class="side-icon" aria-hidden="true">↶</span><span class="side-label${confirming ? ' confirm' : ''}">${label}</span></button>`;
+  const label = confirming ? '確定退回？' : '退回<span class="wide-only">上一個版本</span>'; // a phone shows 「↶ 退回」
+  return `<button type="button" class="tool tool-act${confirming ? ' danger' : ''}" data-restore data-primary-side title="${escHtml(title)}" aria-label="${escHtml(title)}"${blocked ? ' disabled' : ''}><span aria-hidden="true">↶</span> ${label}</button>`;
 }
 
 /** The long wording of the second tap, shown beside the bar (the bar itself keeps compact labels). */
@@ -138,7 +138,7 @@ export const AUTO_CONFIRM = { pharmacist: 'autoPharmacist', assistant: 'autoAssi
 /**
  * 藥師排班 / 助理排班 (owner 2026-12-21, in place of 重新自動排班): each plans only its own role; the other role's
  * cells stay as they are. 藥師排班 is the page's main action (`data-primary`), 助理排班 stands right after it
- * (`data-primary-pair`); on a phone the word 排班 is dropped (藥師 / 助理). Two taps when the role already has cells.
+ * (`data-primary-pair`). Two taps when the role already has cells.
  */
 export function autoButtonsHtml(a: ScheduleActions): string {
   const off = a.busy ? ' disabled' : '';
@@ -147,7 +147,7 @@ export function autoButtonsHtml(a: ScheduleActions): string {
     const name = role === 'pharmacist' ? '藥師' : '助理';
     const other = role === 'pharmacist' ? '助理' : '藥師';
     const confirming = a.confirming === AUTO_CONFIRM[role];
-    const label = confirming ? '確定<span class="pri-suffix">重排</span>？' : `${name}<span class="pri-suffix">排班</span>`;
+    const label = confirming ? '確定重排？' : `${name}排班`;
     const title = confirming
       ? `再按一次：重排${name}（手動調整過的保留），${other}的格子不動`
       : has[role]
@@ -248,8 +248,7 @@ export interface ToolButton {
   danger?: boolean;
   disabled?: boolean;
   /**
-   * The page's main action: the ☰ menu leaves it out and shows it in the title bar, left of the name
-   * (`collapseHeaderTools`). At most one per page; the first marked one wins.
+   * The page's main action: filled, and the one next to the name in the title bar (`collapseHeaderTools`). At most one per page; the first marked one wins.
    */
   primary?: boolean;
 }

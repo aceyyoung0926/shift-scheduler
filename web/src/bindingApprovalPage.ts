@@ -1,4 +1,6 @@
 import { DECIDED_SHOWN, type ApprovalRow, type BindingApprovalView, type BoundDeviceRow, type BoundDevicesView } from '../../src/app/bindingApproval';
+import { type PageHandle } from './refreshPage';
+import { NO_MEMORY, type PageMemory } from './routeMemory';
 import { toTop, userBadge } from './ui';
 
 export interface BindingApprovalApi {
@@ -47,15 +49,16 @@ const RESULT = { approved: '已核准', rejected: '已退回' } as const;
  * no photo) with 核准 / 退回, which append to BindingDecisions. Only approvers
  * listed in Rules get here; the server checks who may decide each row.
  */
-export function showBindingApprovalPage(app: HTMLElement, api: BindingApprovalApi, done: () => void): { refresh: () => Promise<void> } {
+export function showBindingApprovalPage(app: HTMLElement, api: BindingApprovalApi, done: () => void, mem: PageMemory = NO_MEMORY): PageHandle {
   let view: BindingApprovalView | null = null;
   /** Row waiting for the second tap (id + decision). */
   let confirming: { id: string; decision: 'approve' | 'reject' } | null = null;
   let notice = '';
   let busy = false;
-  let tab: 'pending' | 'bound' = 'pending';
+  let tab: 'pending' | 'bound' = mem.initial.tab === 'bound' ? 'bound' : 'pending';
   let devices: BoundDevicesView | null = null;
-  let query = '';
+  let query = mem.initial.query ?? '';
+  const remember = () => mem.save({ tab, query: query || undefined });
   /** Phone waiting for the second tap (deviceId). */
   let removing: string | null = null;
   let reason = '';
@@ -187,13 +190,22 @@ export function showBindingApprovalPage(app: HTMLElement, api: BindingApprovalAp
     toTop();
   }
 
+  async function show(): Promise<void> {
+    const list = await api.list();
+    if (tab === 'bound') devices = await api.devices();
+    view = list;
+    confirming = null; // the row may have changed: the second tap starts over
+    // A removal being typed (its reason) stays open while the phone is still there.
+    if (!devices?.devices.some((d) => d.deviceId === removing && d.canRemove && !d.removing)) {
+      removing = null;
+      reason = '';
+    }
+    render();
+  }
+
   async function reload(top: boolean): Promise<void> {
     try {
-      view = await api.list();
-      confirming = null;
-      removing = null;
-      if (tab === 'bound') devices = await api.devices();
-      render();
+      await show();
       if (top) toTop();
     } catch (err) {
       app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;
@@ -234,6 +246,7 @@ export function showBindingApprovalPage(app: HTMLElement, api: BindingApprovalAp
       if (t.dataset.tab !== undefined) {
         tab = t.dataset.tab === 'bound' ? 'bound' : 'pending';
         notice = '';
+        remember();
         render();
         if (tab === 'bound') void loadDevices();
         return;
@@ -271,6 +284,7 @@ export function showBindingApprovalPage(app: HTMLElement, api: BindingApprovalAp
       const t = e.target as HTMLInputElement;
       if (t.hasAttribute('data-search')) {
         query = t.value;
+        remember();
         const list = app.querySelector('#bound-list');
         if (list) list.innerHTML = deviceListHtml();
       } else if (t.hasAttribute('data-reason')) reason = t.value;
@@ -280,5 +294,5 @@ export function showBindingApprovalPage(app: HTMLElement, api: BindingApprovalAp
 
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';
   void reload(true);
-  return { refresh: () => reload(false) };
+  return { refresh: show, unsaved: () => !!removing && !!reason.trim() };
 }

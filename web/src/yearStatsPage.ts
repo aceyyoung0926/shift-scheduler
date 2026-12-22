@@ -10,6 +10,8 @@ import {
 } from '../../src/app/yearStats';
 import type { AnnualSection } from '../../src/app/annualLeave';
 import { annualQuotaWarningHtml, pageToolsHtml, type ToolButton } from './rosterTools';
+import { type PageHandle } from './refreshPage';
+import { NO_MEMORY, type PageMemory } from './routeMemory';
 import { toTop, userBadge } from './ui';
 
 const mmdd = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
@@ -223,16 +225,19 @@ export function showYearStatsPage(
   done: () => void,
   /** The 主管's edit of one person's 剩餘年假 adjustment (＋／−) / 本季保留 (absent = read only). */
   setAnnual?: (p: { periodId: string; staffId: string; adjust?: string; reserve?: 'yes' | 'no' }) => Promise<unknown>,
-): { refresh: () => Promise<void> } {
-  let year: number | undefined;
-  let month: number | null = null;
-  let tab: Tab = 'work';
+  mem: PageMemory = NO_MEMORY,
+): PageHandle {
+  const was = mem.initial;
+  let year: number | undefined = /^\d{4}$/.test(was.year ?? '') ? Number(was.year) : undefined;
+  let month: number | null = /^([1-9]|1[0-2])$/.test(was.month ?? '') ? Number(was.month) : null;
+  let tab: Tab = TABS.find(([k]) => k === was.tab)?.[0] ?? 'work';
   let shown: YearStats | null = null;
   let shownNote = '';
 
   function render(stats: YearStats, note: string): void {
     shown = stats;
     shownNote = note;
+    mem.save({ year: year === undefined ? undefined : String(stats.year), month: stats.month ? String(stats.month) : undefined, tab });
     const i = stats.years.indexOf(stats.year);
     const prev = stats.years[i - 1];
     const next = stats.years[i + 1];
@@ -264,12 +269,25 @@ export function showYearStatsPage(
       </section>`;
   }
 
+  /** Draws what `load` gives; the returned note says when it is this device's copy. */
+  async function show(): Promise<string> {
+    const [y, m] = [year, month];
+    const { stats, note } = await load(y, m);
+    if (y !== year || m !== month) return ''; // another year / month was chosen meanwhile
+    render(stats, note);
+    return note;
+  }
+
   async function reload(top: boolean): Promise<void> {
     try {
-      const { stats, note } = await load(year, month);
-      render(stats, note);
+      await show();
       if (top) toTop();
     } catch (err) {
+      if (!shown && (year !== undefined || month !== null)) {
+        year = undefined; // the remembered year / month does not open: this year instead
+        month = null;
+        return reload(top);
+      }
       const message = esc((err as Error).message);
       if (shown) {
         year = shown.year;
@@ -321,5 +339,10 @@ export function showYearStatsPage(
 
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';
   void reload(true);
-  return { refresh: () => reload(false) };
+  return {
+    refresh: async () => {
+      const note = await show();
+      return note ? `讀不到新資料，先顯示這台裝置上存的（${note}）` : undefined;
+    },
+  };
 }

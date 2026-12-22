@@ -2,6 +2,7 @@ import type { ImportPayload, ImportResult } from '../../src/app/importPeriod';
 import { parseRosterSheet } from '../../src/import/rosterWorkbook';
 import { readFirstSheet } from '../../src/import/xlsx';
 import { pageToolsHtml } from './rosterTools';
+import { type PageHandle } from './refreshPage';
 import { userBadge } from './ui';
 
 function esc(s: string): string {
@@ -15,8 +16,9 @@ export type ImportCall = (payload: ImportPayload, dryRun: boolean) => Promise<Im
  * written (server-side dry run), then confirm. The file is read in the browser
  * and never uploaded anywhere but as the parsed roster.
  */
-export function showImportPage(app: HTMLElement, callImport: ImportCall, onDone: () => void): void {
+export function showImportPage(app: HTMLElement, callImport: ImportCall, onDone: () => void): PageHandle {
   let pending: ImportPayload | null = null;
+  let pendingNotes: string[] = [];
 
   /** 確認匯入 lives in the title bar; it is only drawn once a file has been previewed. */
   const header = () => `<header><button class="nav" data-back aria-label="返回">✕</button>
@@ -47,6 +49,16 @@ export function showImportPage(app: HTMLElement, callImport: ImportCall, onDone:
       const { payload, notes } = parseRosterSheet(await readFirstSheet(await file.arrayBuffer()));
       const preview = await callImport(payload, true);
       pending = payload;
+      pendingNotes = notes;
+      showPreview(preview, notes);
+      drawHeader();
+    } catch (err) {
+      drawHeader();
+      show(`<p class="error">${esc((err as Error).message).replace(/\n/g, '<br>')}</p>`);
+    }
+  });
+
+  const showPreview = (preview: ImportResult, notes: string[]) =>
       show(`
         <h2>預覽</h2>
         <ul>
@@ -57,12 +69,6 @@ export function showImportPage(app: HTMLElement, callImport: ImportCall, onDone:
         </ul>
         ${list('請確認', preview.warnings)}
         ${list('讀檔備註', notes)}`);
-      drawHeader();
-    } catch (err) {
-      drawHeader();
-      show(`<p class="error">${esc((err as Error).message).replace(/\n/g, '<br>')}</p>`);
-    }
-  });
 
   app.addEventListener('click', async function onClick(e) {
     const t = e.target as HTMLElement;
@@ -83,6 +89,18 @@ export function showImportPage(app: HTMLElement, callImport: ImportCall, onDone:
       }
     }
   });
+
+  return {
+    // The chosen file stays; its preview (a dry run) is checked against the server's data again.
+    refresh: async () => {
+      const payload = pending;
+      if (!payload) return '這一頁沒有要重新讀取的資料；選了檔案後可以重新檢查預覽。';
+      const preview = await callImport(payload, true);
+      if (pending === payload) showPreview(preview, pendingNotes);
+      return;
+    },
+    unsaved: () => !!pending,
+  };
 }
 
 function list(title: string, items: string[]): string {

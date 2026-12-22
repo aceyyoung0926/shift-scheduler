@@ -111,7 +111,8 @@ describe('測試排班 on the 排班 page', () => {
     const header = `<header>${rosterToolsHtml(true, testToolHtml(true, false) + scheduleActionsHtml(a))}<span class="who">主管</span></header>`;
     const collapsed = collapseHeaderTools(header);
     expect(collapsed).toMatch(/head-primary[^>]*data-auto[\s\S]*<span class="who"/);
-    expect(collapsed).toMatch(/menu-item[^>]*data-test-roster/);
+    expect(collapsed).toMatch(/class="tool tool-act" data-test-roster/);
+    expect(collapsed).not.toContain('menu-item');
     // 店長: no scheduling buttons, the test is still there.
     expect(rosterToolsHtml(true, testToolHtml(true, false) + scheduleActionsHtml({ ...a, canSchedule: false }))).toContain('data-test-roster');
     expect(testToolHtml(false, false)).toMatch(/disabled/);

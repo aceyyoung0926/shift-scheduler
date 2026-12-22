@@ -188,8 +188,8 @@ describe('主管 scheduling buttons in the title bar', () => {
   it('sits left of 列印, in order 藥師排班 · 助理排班 · 補排年假 · 發佈 · A4 · A3 · 下載圖片', () => {
     const html = bar();
     expect(order(html)).toEqual(['auto', 'auto', 'fill-annual', 'publish', 'print="A4"', 'print="A3"', 'png']);
-    expect(html).toMatch(/data-auto="pharmacist" data-primary [^>]*>藥師<span class="pri-suffix">排班<\/span><\/button>/);
-    expect(html).toMatch(/data-auto="assistant" data-primary-pair [^>]*>助理<span class="pri-suffix">排班<\/span><\/button>/);
+    expect(html).toMatch(/data-auto="pharmacist" data-primary [^>]*>藥師排班<\/button>/);
+    expect(html).toMatch(/data-auto="assistant" data-primary-pair [^>]*>助理排班<\/button>/);
     expect(html).not.toContain('重新自動排班');
   });
   it('with no draft: the same two buttons (hint: 藥師 first), and 發佈 is disabled', () => {
@@ -210,7 +210,7 @@ describe('主管 scheduling buttons in the title bar', () => {
     const html = bar({ confirming: 'autoAssistant' });
     expect(html).toMatch(/danger" data-auto="assistant"/);
     expect(html).not.toMatch(/danger" data-auto="pharmacist"/);
-    expect(html).toContain('確定<span class="pri-suffix">重排</span>？');
+    expect(html).toContain('確定重排？');
   });
   it('keeps the overwrite warning and the publish requirements in words', () => {
     expect(scheduleConfirmNote({ confirming: 'autoPharmacist', gaps: 0, violations: 0 })).toBe('確定重排藥師？只重排藥師中自動排的格子（手動調整過的保留），助理的格子完全不動。');

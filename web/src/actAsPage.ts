@@ -1,4 +1,5 @@
 import type { ActAsTarget } from '../../src/app/impersonation';
+import { type PageHandle } from './refreshPage';
 import { userBadge } from './ui';
 
 export interface ActAsApi {
@@ -16,7 +17,7 @@ export function showActAsPage(
   api: ActAsApi,
   done: () => void,
   onPick: (target: ActAsTarget) => Promise<void>,
-): { refresh: () => Promise<void> } {
+): PageHandle {
   let targets: ActAsTarget[] | null = null;
   let notice = '';
   let busy = false;
@@ -39,14 +40,19 @@ export function showActAsPage(
     </section></main>`;
   }
 
-  async function refresh(): Promise<void> {
+  async function show(): Promise<void> {
+    targets = await api.targets();
+    notice = '';
+    draw();
+  }
+
+  async function load(): Promise<void> {
     try {
-      targets = await api.targets();
-      notice = '';
+      await show();
     } catch (err) {
       notice = (err as Error).message;
+      draw();
     }
-    draw();
   }
 
   const ac = new AbortController();
@@ -75,6 +81,6 @@ export function showActAsPage(
     { signal: ac.signal },
   );
 
-  void refresh();
-  return { refresh };
+  void load();
+  return { refresh: show };
 }

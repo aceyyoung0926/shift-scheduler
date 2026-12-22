@@ -4,6 +4,8 @@ import type { AttendanceForm, AttendanceReason } from '../../src/domain/types';
 import { pageToolsHtml } from './rosterTools';
 import { attendancePrint, batchTool, bindFormPrint, byDateThenName, printButton } from './formPrint';
 import { MAX_PROOFS, bindProofs, pickerHtml, proofsHtml, uploadAll, type PendingPhoto, type ProofApi } from './proofPhotos';
+import { keepTyped, type PageHandle } from './refreshPage';
+import { NO_MEMORY, firstLoad, monthOf, type PageMemory } from './routeMemory';
 import { toTop, userBadge } from './ui';
 
 // 出勤異常申請 pages: the colleague's (fill in, own list, fix returned forms,
@@ -105,6 +107,12 @@ const draftOf = (f: AttendanceForm): Draft => ({
   reason: f.reason,
   photos: [],
 });
+
+/** Something was filled in compared with `base` (a changed date alone does not count). */
+const filledIn = (d: Draft, base: Draft): boolean => {
+  const key = (x: Draft) => JSON.stringify({ ...x, date: '', photos: x.photos.length });
+  return key(d) !== key(base);
+};
 
 const fieldsOf = (d: Draft): AttendanceFields => ({
   date: d.date,
@@ -247,7 +255,7 @@ export function showAttendancePage(
   onDone: () => void,
   /** The 店長 filing their own: forms go straight to the 主管. */
   selfIsManager = false,
-): { refresh: () => Promise<void> } {
+): PageHandle {
   const reviewer = selfIsManager ? '主管' : '店長';
   let forms: AttendanceView[] = [];
   let draft = emptyDraft();
@@ -413,7 +421,14 @@ export function showAttendancePage(
       app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;
     },
   );
-  return { refresh: reload };
+  return {
+    // The list and the roster of the chosen day; what was filled in stays.
+    refresh: async () => {
+      await reload();
+      await loadDay(draft.date);
+    },
+    unsaved: () => filledIn(draft, fixing ? draftOf(fixing) : emptyDraft()),
+  };
 }
 
 // ---- the 店長 / 主管 page ----
@@ -433,9 +448,10 @@ export function showAdminAttendancePage(
   proofApi: ProofApi,
   onDone: () => void,
   isOwner: boolean,
-): { refresh: () => Promise<void> } {
+  mem: PageMemory = NO_MEMORY,
+): PageHandle {
   let view: AttendanceAdminView | null = null;
-  let month: string | undefined;
+  let month: string | undefined = monthOf(mem.initial.month);
   let notice = '';
   let busy = false;
   /** Form whose return / reject / void reason box is open. */
@@ -528,7 +544,8 @@ export function showAdminAttendancePage(
   const reload = async () => {
     view = await api.list(month);
     month = view.month;
-    render();
+    mem.save({ month });
+    keepTyped(app, render);
   };
 
   const act = async (fn: () => Promise<unknown>, ok: string) => {
@@ -636,8 +653,15 @@ export function showAdminAttendancePage(
   }, { signal });
 
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';
-  reload().then(toTop, (err) => {
+  firstLoad(reload, !!month, () => (month = undefined)).then(toTop, (err) => {
     app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;
   });
-  return { refresh: reload };
+  return {
+    refresh: reload,
+    unsaved: () => {
+      const e = editing;
+      const base = e?.mode === 'edit' ? view?.forms.find((f) => f.id === e.formId) : undefined;
+      return (!!e && filledIn(e.draft, base ? draftOf(base) : emptyDraft())) || !!app.querySelector<HTMLTextAreaElement>('[data-note]')?.value;
+    },
+  };
 }

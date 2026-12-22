@@ -5,6 +5,7 @@ import type { LeaveStatus, LeaveType } from '../../src/domain/types';
 
 import { LEAVE_NAME } from './leavePalette';
 import { pageToolsHtml, type ToolButton } from './rosterTools';
+import { type PageHandle } from './refreshPage';
 import { toTop, userBadge } from './ui';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
@@ -73,7 +74,7 @@ export function showAdminLeavePage(
   onDone: () => void,
   readOnly = false,
   onOpenPreLeave?: () => void,
-): { refresh: () => Promise<void> } {
+): PageHandle {
   let view: LeaveOverview | null = null;
   let notice = '';
   let busy = false;
@@ -124,7 +125,7 @@ export function showAdminLeavePage(
       .join('')}</table>`;
 
     const pad = '<span></span>'.repeat(view.days[0]?.weekday ?? 0);
-    const calendar = `<div class="cal">${WEEKDAYS.map((x) => `<span class="cal-head">${x}</span>`).join('')}${pad}${view.days.map(dayCell).join('')}</div>`;
+    const calendar = `<div class="cal admin">${WEEKDAYS.map((x) => `<span class="cal-head">${x}</span>`).join('')}${pad}${view.days.map(dayCell).join('')}</div>`;
 
     let dayDetail = `<p class="fine">點一天看當天名單${readOnly ? '' : '，可勾選代取消'}。</p>`;
     const day = viewing ? view.days.find((d) => d.date === viewing) : undefined;
@@ -216,11 +217,15 @@ export function showAdminLeavePage(
 
   app.addEventListener('click', function onClick(e) {
     const t = (e.target as HTMLElement).closest<HTMLElement>('button');
-    if (!t || !view) return;
+    if (!t) return;
     if (t.hasAttribute('data-back')) {
+      // Also while loading and after a failed load: a reload comes back to this page, so it must be possible to leave.
       app.removeEventListener('click', onClick);
       onDone();
-    } else if (t.hasAttribute('data-open-pre-leave') && onOpenPreLeave) {
+      return;
+    }
+    if (!view) return;
+    if (t.hasAttribute('data-open-pre-leave') && onOpenPreLeave) {
       app.removeEventListener('click', onClick);
       onOpenPreLeave();
     } else if (t.dataset.day) {
@@ -260,5 +265,5 @@ export function showAdminLeavePage(
   reload().then(toTop, (err) => {
     app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;
   });
-  return { refresh: reload };
+  return { refresh: reload, unsaved: () => proxyDates.size > 0 };
 }

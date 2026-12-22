@@ -4,6 +4,7 @@ import type { LeaveStatus, LeaveType, ShiftCode, SpecialDayKind } from '../../sr
 
 import { pageToolsHtml, type ToolButton } from './rosterTools';
 import { LEAVE_NAME } from './leavePalette';
+import { type PageHandle } from './refreshPage';
 import { toTop, userBadge } from './ui';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
@@ -111,7 +112,7 @@ export function leaveTools(s: { picked: number; toCancel: number; busy: boolean 
   ];
 }
 
-export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => void): { refresh: () => Promise<void> } {
+export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => void): PageHandle {
   let view: RegistrationView | null = null;
   let viewing: string | null = null;
   const picked = new Set<string>();
@@ -257,8 +258,13 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
     render();
   };
 
+  /** Only the newest read counts: a slow 重新整理 must not put the calendar back to before a registration. */
+  let reads = 0;
   const reload = async () => {
-    view = await api.registration();
+    const mine = ++reads;
+    const fresh = await api.registration();
+    if (mine !== reads) return render();
+    view = fresh;
     for (const date of [...picked]) {
       const d = view.days.find((x) => x.date === date);
       if (!d || !pickable(d)) picked.delete(date);
@@ -318,11 +324,15 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
 
   app.addEventListener('click', function onClick(e) {
     const t = (e.target as HTMLElement).closest<HTMLElement>('button');
-    if (!t || !view) return;
+    if (!t) return;
     if (t.hasAttribute('data-back')) {
+      // Also while loading and after a failed load: a reload comes back to this page, so it must be possible to leave.
       app.removeEventListener('click', onClick);
       onDone();
-    } else if (t.dataset.day) {
+      return;
+    }
+    if (!view) return;
+    if (t.dataset.day) {
       const d = view.days.find((x) => x.date === t.dataset.day)!;
       if (pickable(d)) {
         if (picked.has(d.date)) picked.delete(d.date);
@@ -362,5 +372,14 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
   reload().then(toTop, (err) => {
     app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;
   });
-  return { refresh: reload };
+  return {
+    // Picked days stay picked; one that got full (or was handled) meanwhile is taken off, and said so.
+    refresh: async () => {
+      const before = [...picked, ...toCancel.keys()];
+      await reload();
+      const gone = before.filter((d) => !picked.has(d) && !toCancel.has(d)).sort();
+      return gone.length ? `已更新。${gone.map(mmdd).join('、')} 已不能選（可能剛額滿或已處理），已從你的選取拿掉。` : undefined;
+    },
+    unsaved: () => picked.size + toCancel.size > 0,
+  };
 }

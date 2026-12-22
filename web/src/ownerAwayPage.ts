@@ -2,6 +2,7 @@ import { pageToolsHtml, type ToolButton } from './rosterTools';
 import { weekdayIndex } from '../../src/domain/dates';
 import type { OwnerAway } from '../../src/domain/types';
 import { PAST_SHOWN, type OwnerAwayInput, type OwnerAwayView } from '../../src/app/ownerAway';
+import { type PageHandle } from './refreshPage';
 import { toTop, userBadge } from './ui';
 
 export interface OwnerAwayApi {
@@ -37,7 +38,7 @@ export function ownerAwayTools(formOpen: boolean, busy: boolean): ToolButton[] {
  * 主管不在: the 主管 logs the days or hours they are out of the pharmacy.
  * No approval; add, change and delete freely.
  */
-export function showOwnerAwayPage(app: HTMLElement, api: OwnerAwayApi, done: () => void): { refresh: () => Promise<void> } {
+export function showOwnerAwayPage(app: HTMLElement, api: OwnerAwayApi, done: () => void): PageHandle {
   let view: OwnerAwayView | null = null;
   let form: Form | null = null;
   let confirmDelete: string | null = null;
@@ -91,10 +92,14 @@ export function showOwnerAwayPage(app: HTMLElement, api: OwnerAwayApi, done: () 
       ${v.past.length ? `<section class="panel"><h2>已過去</h2>${tableHtml(v.past)}${v.past.length >= PAST_SHOWN ? `<p class="fine">只列最近 ${PAST_SHOWN} 筆。</p>` : ''}</section>` : ''}`;
   }
 
+  async function show(): Promise<void> {
+    view = await api.list();
+    render();
+  }
+
   async function reload(top: boolean): Promise<void> {
     try {
-      view = await api.list();
-      render();
+      await show();
       if (top) toTop();
     } catch (err) {
       app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;
@@ -189,5 +194,5 @@ export function showOwnerAwayPage(app: HTMLElement, api: OwnerAwayApi, done: () 
 
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';
   void reload(true);
-  return { refresh: () => reload(false) };
+  return { refresh: show, unsaved: () => !!form };
 }
