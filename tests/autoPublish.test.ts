@@ -12,6 +12,7 @@ import { BLOCKED_ACTION, SYSTEM_ACTOR, rolesNotPlannedSince } from '../src/app/r
 import { addDays } from '../src/domain/dates';
 import type { LeaveRequest, RosterEntry, Staff } from '../src/domain/types';
 import { AUTO_PUBLISH_EFFECT, NO_ROSTER, autoPublishCheck } from '../src/scheduler/autoPublishCheck';
+import { needsAction } from '../web/src/announcements';
 import { autoPublishNoticeHtml, publishStatusText } from '../web/src/autoPublishNote';
 
 // The live timetable: 登記 day 14–28, 預定公佈 day 29, 13:00.
@@ -326,6 +327,7 @@ describe('what people read', () => {
     expect(week()).toContain('預計 12/29（二）13:00 公佈');
     s.clock.at('2026-12-29T13:05:00+08:00');
     expect(text(owner)).toContain('沒有自動公佈：A1 1/16（六）早班：這天已登記指定休假');
+    expect(getBanners(s.deps, owner).filter(needsAction)).toHaveLength(1);
     expect(text(colleague)).toBe('下期（1/11 起）班表確認中，尚未公佈，請稍後再看');
     expect(week()).toContain('尚未公佈');
   });

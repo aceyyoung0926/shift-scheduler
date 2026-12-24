@@ -2,6 +2,7 @@
 // <button data-nav="…"> so the same click handler as the 前往 menu opens it; the whole message is the tap target.
 
 import type { Banner } from '../../src/app/banners';
+import { announcementOf } from './announcements';
 import type { NavKey } from './navMenu';
 
 const BANNER_NAV: Record<NonNullable<Banner['opens']>, NavKey> = {
@@ -23,18 +24,20 @@ export function bannerNavKey(opens: Banner['opens']): NavKey | null {
 
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+/** One reminder; `here` = the page on screen (its own entry is marked and leads nowhere). */
+export function bannerItemHtml(b: Banner, extra = '', here = '', attrs = ''): string {
+  const key = bannerNavKey(b.opens);
+  return key
+    ? `<button type="button" class="banner ${b.kind}${extra}" data-nav="${key}"${key === here ? ' aria-current="page"' : ''}${attrs}>${escape(b.text)} ›</button>`
+    : `<p class="banner ${b.kind}${extra}"${attrs}>${escape(b.text)}</p>`;
+}
+
 /**
- * The reminders. 手機核准 is pinned: it sits outside the list, sticks to the top of the
- * screen while the home page scrolls, and stays until the requests are decided. Tapping it opens 手機核准.
+ * The reminders shown in full at the top of the home page (first time only, see announcements.ts), 手機核准 first.
+ * They are part of the page: nothing floats over the roster.
  */
 export function bannersHtml(banners: Banner[]): string {
-  const one = (b: Banner, extra: string): string => {
-    const key = bannerNavKey(b.opens);
-    return key
-      ? `<button type="button" class="banner ${b.kind}${extra}" data-nav="${key}">${escape(b.text)} ›</button>`
-      : `<p class="banner ${b.kind}${extra}">${escape(b.text)}</p>`;
-  };
-  const pinned = banners.filter((b) => b.kind === 'approval').map((b) => one(b, ' pinned')).join('');
-  const items = banners.filter((b) => b.kind !== 'approval').map((b) => one(b, '')).join('');
-  return `<div class="banners-slot" data-banners>${pinned}<div class="banners">${items}</div></div>`;
+  const sorted = [...banners.filter((b) => b.kind === 'approval'), ...banners.filter((b) => b.kind !== 'approval')];
+  const items = sorted.map((b) => bannerItemHtml(b, '', '', ` data-ann="${escape(announcementOf(b).id)}"`)).join('');
+  return `<div class="banners-slot" data-banners><div class="banners">${items}</div></div>`;
 }

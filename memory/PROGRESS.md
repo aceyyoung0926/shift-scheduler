@@ -18,6 +18,9 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-24 (公告 button)
+- Branch `aceyyoung0926/announcement-button`: home banners are shown in full once, then fold into the 「公告」 button of every title bar. Web only, no GAS deploy, no setupSheets. NOT authorised to merge yet. See DECISIONS. Not tested: real phones, a real Google login.
+
 ## 2026-12-24 (除夕晚班變灰)
 - Branch `aceyyoung0926/closed-late-shift`: 晚班 of a 只開早班 day is grey on every roster picture and cannot be tapped / dropped on by the manager. Web only. NOT authorised to merge yet. See DECISIONS. Open: server-side refusal needs GAS.
 

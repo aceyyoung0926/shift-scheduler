@@ -449,3 +449,12 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - 補班 (預存時數) rows are not checked against leave, as in 測試排班.
 - Time-driven triggers run the script's HEAD code: `clasp push` alone already changes what they do; `update-deployment` only matters for the web app.
 - Pitfall: `.ap-*` CSS classes belong to the 顏色與格線設定 page; the notices here use `.pub-*`.
+
+## 2026-12-24 — 公告: in full once, then a button in the title bar (replaces the pinned 手機核准 banner)
+- Owner: 「公告如果在頁面上出現過了一次，請變成按鈕整合到最上方的標題列，不要蓋在一般的版面上面」. web/src/announcements.ts; nothing is sticky over the page any more.
+- An announcement = what the server's `banners` action returns. Not one: 截止時間, week notice, errors, offline line, 測試排班 results, notes on the 排班 page, the 變身 bar.
+- Seen = really visible for 1 s (hit test, so not under the title bar), tapped, or listed by the button. Folding waits for the next page change / refresh / opening. localStorage `announcements:<routeOwner>`; if storage fails the visit remembers.
+- Identity is the text without the countdown (「，剩 N 天截止」「，今天截止」); 「有 N 筆…」 is news only when N goes up; 預存時數 minutes are ignored. If src/app/banners.ts rewords these, check `announcementOf` and `needsAction` (tests tie them to the real text of the blocked 自動公佈).
+- Pitfall: the phone week view scrolls to today's card on arrival (rule of 2026-12-11), which hid the announcements above it, so nobody saw them and nothing was ever marked seen. With an unseen one the page starts at the top that one time.
+- Pitfall: on the wide home screen the banners are above the title bar, on phones below it: do not exclude a fixed strip at the top.
+- ≤480px with the button: the home dates get their own line (as on 排班), else 「12/28 – 1/3」 wraps in the middle.

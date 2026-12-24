@@ -1,7 +1,6 @@
 import './style.css';
 import './paletteBoot'; // the leave palette's CSS (web/src/leavePalette.ts)
 import { addDays, mondayOf } from '../../src/domain/dates';
-import type { Banner } from '../../src/app/banners';
 import type { RosterPerson, WeekRoster } from '../../src/app/getWeekRoster';
 import {
   ApiError,
@@ -66,6 +65,7 @@ import { askBeforeRefresh, clearRefreshUi, refreshToast, setRefreshBusy, type Pa
 import { NO_MEMORY, ROUTE_KEY, canOpen, isComingBack, ownerKey, parseRoute, routeToRestore, type PageKey, type PageMemory, type ViewState } from './routeMemory';
 import { installToolsMenu, setNavProvider } from './toolsMenu';
 import { installThemeToggle } from './theme';
+import { Announcements, installAnnouncements } from './announcements';
 import { bannersHtml as bannersHtmlFor } from './bannerHtml';
 import { navItems, navSectionHtml, type NavKey } from './navMenu';
 import { actingBarHtml, morphLabel, setMorphProvider, setUserName, toTop, userBadge } from './ui';
@@ -97,7 +97,8 @@ let importing = false; // a sub-page is open: don't re-render views under it
 /** Which page the 前往 menu marks as current ('home' = the roster view). */
 let pageKey: PageKey = 'home';
 /** Reminder banners for the top of the home page (fetched alongside each view). */
-let banners: Banner[] = [];
+const announcements = new Announcements(() => localStorage);
+const announcementUi = installAnnouncements(app, announcements, () => pageKey);
 /** The open sub-page: how to refresh it and what it has not saved (null = the home screen). */
 let subPage: PageHandle | null = null;
 /** When the roster on screen came from the server (epoch ms). */
@@ -121,18 +122,38 @@ function esc(s: string): string {
 
 // ---- screens ----
 
-const bannersHtml = (): string => bannersHtmlFor(banners);
+const bannersHtml = (): string => bannersHtmlFor(announcements.inFull());
+
+/** Signed out, or about to see the app as someone else. */
+function dropAnnouncements(): void {
+  announcements.setOwner('');
+  announcementUi.refresh();
+}
 
 /** Re-fetches the banners and patches them into the current view. */
 async function loadBanners(): Promise<void> {
   if (!session) return;
+  const owner = routeOwner();
+  announcements.setOwner(owner);
   try {
-    banners = await fetchBanners(session);
+    const list = await fetchBanners(session);
+    if (!session || routeOwner() !== owner) return; // 變身 / 還原 / 登出 meanwhile: these are someone else's
+    announcements.setList(list);
   } catch {
     return; // a reminder is not worth an error message
   }
+  announcementUi.refresh();
   const slot = app.querySelector('[data-banners]');
   if (slot) slot.outerHTML = bannersHtml();
+  // They came after the week jumped to today's card: back up, unless the reader has already moved.
+  if (slot && atToday && announcements.hasNews()) toTop();
+  atToday = false;
+}
+
+/** The week view has just put today's card at the top by itself, and nobody has touched the page since. */
+let atToday = false;
+for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown']) {
+  window.addEventListener(type, () => (atToday = false), { capture: true, passive: true });
 }
 
 // ---- freshness / offline status ----
@@ -235,12 +256,14 @@ function renderRoster(week: WeekRoster, keepScroll = false): void {
 
   if (keepScroll) {
     // Background refresh of what is already on screen: leave the scroll alone.
-  } else if (isThisWeek) {
+  } else if (isThisWeek && !announcements.hasNews()) {
     // User (2026-12-11): arriving on this week always puts today's card in view.
+    // (2026-12-24: except when an announcement above it has not been seen yet; that one time it starts at the top.)
     // Repeated on the next frame for the same iOS reason as toTop().
     const pin = () => app.querySelector('.day.today')?.scrollIntoView({ block: 'start' });
     pin();
     requestAnimationFrame(pin);
+    atToday = true;
   } else {
     toTop();
   }
@@ -298,6 +321,8 @@ function leaveSubPage(): void {
 function openSubPage(show: (el: HTMLElement, done: () => void, mem: PageMemory) => PageHandle, key: PageKey, view: ViewState = {}): void {
   importing = true;
   pageKey = key;
+  announcements.settle();
+  announcementUi.close();
   stopRefresh();
   document.body.classList.add('subpage');
   setPageCtrlPrint(null); // the page below sets its own Ctrl+P sheet if it shows a roster
@@ -370,6 +395,7 @@ function handleAuthError(err: unknown, email = ''): boolean {
   else if (err.code === 'INVALID_ID_TOKEN') showLogin(err.message);
   else return false;
   session = null;
+  dropAnnouncements();
   return true;
 }
 
@@ -435,6 +461,8 @@ async function refreshPage(force = false): Promise<void> {
   if (loses) return askBeforeRefresh(loses, () => void refreshPage(true));
   const run = {};
   refreshRun = run;
+  announcements.settle();
+  if (page) void loadBanners(); // the home screen reads them itself
   const focused = document.activeElement?.hasAttribute('data-refresh');
   clearRefreshUi();
   setRefreshBusy(true);
@@ -715,7 +743,7 @@ function updateActingBar(): void {
 async function beginActing(s: Session, target: { id: string; name: string }): Promise<void> {
   session = await startActing(s, target);
   leaveSubPage();
-  banners = [];
+  dropAnnouncements();
   current = null;
   requested = undefined;
   shownGrid = null;
@@ -728,7 +756,7 @@ async function endActing(): Promise<void> {
   if (!session) return;
   session = await stopActing(session);
   leaveSubPage();
-  banners = [];
+  dropAnnouncements();
   current = null;
   requested = undefined;
   shownGrid = null;
@@ -772,6 +800,7 @@ function logout(): void {
   clearSession();
   forgetRoute();
   session = null;
+  dropAnnouncements();
   updateActingBar();
   // A sub-page keeps its own listeners on #app: start clean instead of leaving them behind.
   if (importing) location.reload();
@@ -848,6 +877,7 @@ document.addEventListener('click', (e) => {
 });
 
 function step(days: number): void {
+  announcements.settle();
   if (current) void loadWeek(addDays(current.weekStart, days));
 }
 
@@ -866,8 +896,13 @@ app.addEventListener('click', (e) => {
     return;
   }
   if (t.dataset.step) step(Number(t.dataset.step));
-  else if (t.hasAttribute('data-today')) void loadWeek(undefined);
-  else if (t.dataset.period) void loadGrid(t.dataset.period);
+  else if (t.hasAttribute('data-today')) {
+    announcements.settle();
+    void loadWeek(undefined);
+  } else if (t.dataset.period) {
+    announcements.settle();
+    void loadGrid(t.dataset.period);
+  }
   else if (t.hasAttribute('data-retry')) void (isWide() ? loadGrid(gridPeriod) : loadWeek(requested));
   else if (t.hasAttribute('data-login')) startGoogleLogin();
   else if (t.hasAttribute('data-open-pre-leave') && session) openPreLeave(session);
