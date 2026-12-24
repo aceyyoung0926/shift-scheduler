@@ -4,8 +4,8 @@
 //
 //  - A working cell shows only the person's one-character short name.
 //  - A leave cell shows NO text: its background says which kind of leave it is
-//    (colours from leavePalette.ts, the one palette of every table), plus a hatch so
-//    the kinds still differ in grayscale print. Grey is only for 不排此班.
+//    (colours from leavePalette.ts, the one palette of every table), 特休 and 年假 always
+//    plain, no hatch: owner 2026-12-24). Grey is only for 不排此班.
 //  - Nothing else is drawn inside a cell except a ring (補班 / 手動調整).
 
 import type { GridCell, GridRow, PeriodGrid } from '../../src/app/getPeriodGrid';
@@ -108,7 +108,7 @@ export function legendItems(grid: PeriodGrid, opts: { showManual: boolean }): Le
     items.push({ label: '人數異常（低於最少、超過上限、無藥師）', swatch: { fill: COUNT_ALERT.fill, char: '1+3', charColor: COUNT_ALERT.color, cls: 'sw-alert' } });
   }
   const holidays = holidayNames(grid.dates);
-  if (holidays) items.push({ label: `${holidays}＝年假底色（有簡稱＝有加班）`, swatch: { fill: LEAVE_FILL.annual, hatch: LEAVE_HATCH.annual, cls: 'lv-annual' } });
+  if (holidays) items.push({ label: `${holidays}＝年假底色（有簡稱＝有加班）`, swatch: { fill: LEAVE_FILL.annual, cls: 'lv-annual' } });
   const kinds = new Set(grid.dates.flatMap((d) => (d.special ? [d.special.kind] : [])));
   for (const k of ['holiday', 'earlyOnly', 'overtime'] as const) {
     if (kinds.has(k)) items.push({ label: `${SPECIAL_TAG[k]}＝${SPECIAL_TITLE[k]}` });

@@ -27,9 +27,9 @@ function cellLook(c: PreLeaveCell | null, ot: PreLeaveOvertime | null, shift: Sh
   return { text: '', fill: UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch }; // 不排 this shift
 }
 
-/** `cellLook` on 初一 / 初二: the same text and marks on the 年假 colour (hatched only when there is no text to read). */
+/** `cellLook` on 初一 / 初二: the same text and marks on the 年假 colour. */
 function annualLook(look: ReturnType<typeof cellLook>): ReturnType<typeof cellLook> {
-  return { ...look, fill: LEAVE_FILL.annual, color: leaveInk('annual'), hatch: look.hatch ?? (look.text ? undefined : LEAVE_HATCH.annual) };
+  return { ...look, fill: LEAVE_FILL.annual, color: leaveInk('annual') };
 }
 
 /** The sheet of the shifts the page shows (`mode`), for the period of `view`. */
@@ -90,7 +90,7 @@ export function buildPreLeaveSheet(view: PreLeaveView, mode: GridMode, opts: Pic
     { label: '早／晚＝這天只上該班' },
     { label: '不排此班', swatch: { fill: UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch } },
     { label: '加＝加班報名' },
-    ...(holidayNames(dates) ? [{ label: `${holidayNames(dates)}＝年假底色（有「加」＝有加班）`, swatch: { fill: LEAVE_FILL.annual, hatch: LEAVE_HATCH.annual } } as LegendItem] : []),
+    ...(holidayNames(dates) ? [{ label: `${holidayNames(dates)}＝年假底色（有「加」＝有加班）`, swatch: { fill: LEAVE_FILL.annual } } as LegendItem] : []),
     { label: '休假人數：正常顯示總數，超過每日上限時顯示 藥師+助理' },
     ...(dates.some((_, i) => leaveCountOn(view, i).over) ? [{ label: '休假人數異常', swatch: { fill: COUNT_ALERT.fill, char: '1+3', charColor: COUNT_ALERT.color, cls: 'sw-alert' } } as LegendItem] : []),
     ...(['holiday', 'earlyOnly', 'overtime'] as const)

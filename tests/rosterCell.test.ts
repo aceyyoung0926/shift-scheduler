@@ -41,10 +41,10 @@ describe('cellLook', () => {
     expect(cellLook({ kind: 'leave', leaveType: null }, '明', { showManual: true })).toEqual({ kind: 'leave', leave: 'unknown' });
   });
 
-  it('gives each leave kind its own colour and its own hatch', () => {
+  it('gives each leave kind its own colour, without any hatch', () => {
     const kinds = ['designated', 'special', 'annual'] as const;
     expect(new Set(kinds.map((k) => LEAVE_FILL[k])).size).toBe(3);
-    expect(new Set(kinds.map((k) => LEAVE_HATCH[k])).size).toBe(3);
+    expect(kinds.map((k) => LEAVE_HATCH[k])).toEqual(['none', 'none', 'none']);
   });
 });
 

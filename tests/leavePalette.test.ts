@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  LEAVE_DEFAULTS, LEAVE_FILL, LEAVE_HATCH, LEAVE_KEYS, LEAVE_NAME, LEAVE_PALETTE, LEAVE_SHORT, UNAVAILABLE, leaveInk, leavePaletteCss,
+  applyAppearance, LEAVE_DEFAULTS, LEAVE_FILL, LEAVE_HATCH, LEAVE_KEYS, LEAVE_NAME, LEAVE_PALETTE, LEAVE_SHORT, UNAVAILABLE, leaveInk, leavePaletteCss,
 } from '../web/src/leavePalette';
 import { cellFace } from '../web/src/preLeaveFace';
 
@@ -29,7 +29,18 @@ describe('leave palette', () => {
   it('gives every kind of leave its own solid colour', () => {
     expect(new Set(LEAVE_KEYS.map((k) => LEAVE_FILL[k])).size).toBe(LEAVE_KEYS.length);
     expect(new Set(LEAVE_KEYS.map((k) => LEAVE_NAME[k])).size).toBe(LEAVE_KEYS.length);
-    expect(new Set(LEAVE_KEYS.map((k) => LEAVE_HATCH[k])).size).toBe(LEAVE_KEYS.length); // grayscale print still tells them apart
+  });
+
+  it('特休 and 年假 are plain colours everywhere (owner 2026-12-24), even when an old saved setting has a hatch', () => {
+    expect([LEAVE_HATCH.special, LEAVE_HATCH.annual]).toEqual(['none', 'none']);
+    applyAppearance({ kinds: { special: { hatch: 'diagonal' }, annual: { hatch: 'cross', fill: '#88cc88' } } });
+    expect([LEAVE_HATCH.special, LEAVE_HATCH.annual, LEAVE_FILL.annual]).toEqual(['none', 'none', '#88cc88']);
+    const css = leavePaletteCss();
+    for (const k of ['special', 'annual']) {
+      const images = [...css.matchAll(new RegExp(`td\\.leave\\.lv-${k},[^{]*\\{[^}]*background-image:([^}]*)\\}`, 'g'))].map((m) => m[1]);
+      expect(images).toEqual(['none', 'none', 'none', 'none']); // light, dark, both forced previews
+    }
+    applyAppearance(null);
   });
 
   it('makes 指定休假 a soft light grey (much lighter than the old #b3b8bd) and every other kind a saturated hue, 60° apart', () => {

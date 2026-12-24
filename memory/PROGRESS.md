@@ -19,7 +19,7 @@
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
 ## 2026-12-24 (初一初二一律年假底色)
-- Branch `aceyyoung0926/lunar-new-year-leave` (PR open, NOT merged, NOT deployed: waiting for the owner). Every 初一／初二 (加班日) cell wears the 年假 colour, with or without 加班; replaces #127. See DECISIONS 2026-12-24. Web only: Pages deploy on merge, no GAS deploy, no setupSheets. Open: phone home day cards are not coloured (would need a GAS field).
+- Branch `aceyyoung0926/lunar-new-year-leave` (PR #132; owner authorised merge + Pages). 特休 / 年假 lost their hatch everywhere (plain colour). Every 初一／初二 (加班日) cell wears the 年假 colour, with or without 加班; replaces #127. See DECISIONS 2026-12-24. Web only: Pages deploy on merge, no GAS deploy, no setupSheets. Open: phone home day cards are not coloured (would need a GAS field).
 
 ## 2026-12-22 (title-bar actions, 重新整理, F5 stays)
 - Branch `aceyyoung0926/ui-header-refresh-behavior`: page actions out of ☰ into the title bar at every width, per-page refresh button, browser reload restores page + period / tab. Web only: no GAS deploy, no setupSheets. Owner authorised squash merge + Pages. See DECISIONS. Not tested on real phones / with a real Google login.

@@ -215,11 +215,10 @@ export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintShe
     const look = cellLook(c, alias, { showManual: false });
     const annual = wearsAnnual(dates[i], c); // 初一 / 初二
     if (annual) base.fill = LEAVE_FILL.annual;
-    // No hatch behind a name: it has to stay readable. An empty cell looks exactly like 年假.
     if (look.kind === 'on') return { ...base, text: look.text, color: annual ? leaveInk('annual') : SHIFT_INK[shift], bold: true, ring: look.ring === 'makeup' ? MAKEUP_RING : undefined };
     if (look.kind === 'leave') return { ...base, fill: LEAVE_FILL[look.leave], hatch: LEAVE_HATCH[look.leave] };
     if (look.kind === 'unavailable') return { ...base, fill: annual ? base.fill : UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch };
-    return annual ? { ...base, hatch: LEAVE_HATCH.annual } : base;
+    return base;
   };
 
   const widths = [NAME_W, ...dates.map(() => DAY_W)];
