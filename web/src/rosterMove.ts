@@ -1,5 +1,6 @@
 import type { GridCell, PeriodGrid } from '../../src/app/getPeriodGrid';
 import type { ShiftCode } from '../../src/domain/types';
+import { CLOSED_NAME, isShiftClosed } from './rosterCell';
 
 /**
  * Drag-and-drop shift move on the manager's roster grid: pure logic.
@@ -33,6 +34,13 @@ const cellAt = (grid: PeriodGrid, shift: ShiftCode, staffId: string, date: strin
   return i < 0 ? undefined : grid.shifts.find((s) => s.shift === shift)?.rows.find((r) => r.staffId === staffId)?.cells[i];
 };
 
+/** Is the shift not open that day (除夕 晚班)? Nobody may be put on it by hand. */
+export const slotClosed = (grid: PeriodGrid, slot: Slot): boolean => isShiftClosed(grid.dates.find((d) => d.date === slot.date), slot.shift);
+
+/** A cell that does nothing when tapped: a closed shift without anybody on it (somebody already there can be removed). */
+export const cellLocked = (grid: PeriodGrid, staffId: string, slot: Slot): boolean =>
+  slotClosed(grid, slot) && cellAt(grid, slot.shift, staffId, slot.date)?.kind !== 'on';
+
 /** A cell may be picked up when it is an ordinary working shift (補班 is not moved by drag). */
 export function canPickUp(grid: PeriodGrid, staffId: string, from: Slot): boolean {
   const c = cellAt(grid, from.shift, staffId, from.date);
@@ -50,6 +58,8 @@ export function checkDrop(grid: PeriodGrid, staffId: string, from: Slot, drop: S
   const to: Slot = drop.date === from.date ? drop : { date: drop.date, shift: from.shift };
   if (to.date === from.date && to.shift === from.shift) return { ok: false, reason: '已經在這一天了' };
   if (!grid.dates.some((d) => d.date === to.date)) return { ok: false, reason: '只能移到這一期內' };
+  // The hit cell counts too: an early shift dropped on the closed 晚班 cell is refused, not quietly put on 早班.
+  if (slotClosed(grid, to) || slotClosed(grid, drop)) return { ok: false, reason: `那天${CLOSED_NAME}` };
   const here = cellAt(grid, to.shift, staffId, to.date);
   if (!here) return { ok: false, reason: '這個人不在這一班的名單上' };
   const other: ShiftCode = to.shift === 'early' ? 'late' : 'early';

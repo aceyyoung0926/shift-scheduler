@@ -7,10 +7,10 @@
 
 import type { GridCell, PeriodGrid } from '../../src/app/getPeriodGrid';
 import { monthParity } from '../../src/domain/appearance';
-import { leaveInk, monthHead, overtimeInk, preLeaveOver, preLeaveOverLook } from './leavePalette';
+import { CLOSED_SHIFT, closedInk, leaveInk, monthHead, overtimeInk, preLeaveOver, preLeaveOverLook } from './leavePalette';
 import { shiftTitle } from './shiftTitle';
 import {
-  aliasOf, cellLook, countLabel, COUNT_ALERT, exportBaseName, isOvertimeWork, legendItems, specialMark, wearsAnnual,
+  aliasOf, cellLook, countLabel, COUNT_ALERT, exportBaseName, isOvertimeWork, legendItems, specialMark, wearsAnnual, wearsClosed,
   LEAVE_FILL, LEAVE_HATCH, MAKEUP_RING, SHIFT_INK, UNAVAILABLE,
   type Hatch, type LegendItem,
 } from './rosterCell';
@@ -215,9 +215,11 @@ export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintShe
     const look = cellLook(c, alias, { showManual: false });
     const annual = wearsAnnual(dates[i], c); // 初一 / 初二
     if (annual) base.fill = LEAVE_FILL.annual;
-    if (look.kind === 'on') return { ...base, text: look.text, color: isOvertimeWork(dates[i], c) ? overtimeInk() : annual ? leaveInk('annual') : SHIFT_INK[shift], bold: true, ring: look.ring === 'makeup' ? MAKEUP_RING : undefined };
+    const closed = wearsClosed(dates[i], shift, c); // 除夕 晚班
+    if (closed) base.fill = CLOSED_SHIFT.fill;
+    if (look.kind === 'on') return { ...base, text: look.text, color: isOvertimeWork(dates[i], c) ? overtimeInk() : annual ? leaveInk('annual') : closed ? closedInk() : SHIFT_INK[shift], bold: true, ring: look.ring === 'makeup' ? MAKEUP_RING : undefined };
     if (look.kind === 'leave') return { ...base, fill: LEAVE_FILL[look.leave], hatch: LEAVE_HATCH[look.leave] };
-    if (look.kind === 'unavailable') return { ...base, fill: annual ? base.fill : UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch };
+    if (look.kind === 'unavailable') return { ...base, fill: annual || closed ? base.fill : UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch };
     return base;
   };
 

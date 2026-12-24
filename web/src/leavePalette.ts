@@ -97,6 +97,13 @@ export const UNAVAILABLE = {
   hatch: LEAVE_DEFAULTS.kinds.unavailable.hatch,
 };
 
+/**
+ * A shift that is not open that day (除夕 晚班), owner 2026-12-24: plain mid-grey, clearly darker than the 指定休假 grey
+ * (also on a grayscale print) and without the lines of 不排此班. Not one of the settings.
+ */
+export const CLOSED_SHIFT = { fill: '#949ba3', darkFill: '#565e67' } as const;
+export const closedInk = (theme: 'light' | 'dark' = 'light'): string => pickInk(theme === 'light' ? CLOSED_SHIFT.fill : CLOSED_SHIFT.darkFill);
+
 /** What is in effect now (defaults + saved). */
 export const currentAppearance = (): Appearance => clone(current);
 
@@ -256,6 +263,10 @@ function themeCss(a: Appearance, theme: 'light' | 'dark', scope: string, rootSel
   // 加班 = red text on that fill: roster names, 預排休 「加」 and both legends.
   vars.push(`--ot-ink:${overtimeInk(theme, a)};`);
   rules.push(`${scope}.grid td.on.ot-work,${scope}.pl-grid .pl-cell.pl-overtime.ot-day,${scope}.sw.lv-annual.sw-ot,${scope}.pl-key.pl-annual.key-ot{color:var(--ot-ink)}`);
+  // A closed shift (`shift-closed`, see isShiftClosed in rosterCell.ts); 不排此班 keeps its lines on it.
+  vars.push(`--closed:${theme === 'light' ? CLOSED_SHIFT.fill : CLOSED_SHIFT.darkFill};--closed-ink:${closedInk(theme)};`);
+  rules.push(`${scope}.grid td.shift-closed,${scope}.sw.sw-closed{background-color:var(--closed);color:var(--closed-ink)}`);
+  rules.push(`${scope}.grid td.unavailable.shift-closed{background-color:var(--closed);background-image:${hatchImage(a.kinds.unavailable.hatch, closedInk(theme))}}`);
 
   const al = alertLook(theme, a);
   vars.push(`--alert:${al.color};--alert-fill:${al.fill};`);

@@ -183,7 +183,7 @@ body.wide #app { max-width: none; padding-bottom: 24px; }
 .grid .today { box-shadow: inset 2px 0 var(--accent), inset -2px 0 var(--accent); }
 .grid td.on { font-weight: 700; }
 .grid td.on.early:not(.ot-day) { color: var(--ink-early); }
-.grid td.on.late:not(.ot-day) { color: var(--ink-late); }
+.grid td.on.late:not(.ot-day):not(.shift-closed) { color: var(--ink-late); }
 /*
  * One cell vocabulary (web/src/rosterCell.ts): work = the short name only; leave = a coloured
  * background, no text. Every leave colour / hatch / the 不排此班 look comes from the one palette
@@ -192,7 +192,7 @@ body.wide #app { max-width: none; padding-bottom: 24px; }
 .grid td.on.ring-makeup { outline: 2px solid #7b3fa0; outline-offset: -3px; }
 .grid td.on.ring-manual { outline: 2px solid #c0392b; outline-offset: -3px; }
 .grid tr.pharmacist .name { font-weight: 700; }
-.grid tr.me .name, .grid tr.me td.on:not(.ot-day), .grid tr.me td.off:not(.ot-day) { background-color: var(--me); }
+.grid tr.me .name, .grid tr.me td.on:not(.ot-day):not(.shift-closed), .grid tr.me td.off:not(.ot-day):not(.shift-closed) { background-color: var(--me); }
 .grid tr.count td { color: var(--muted); font-size: 0.72rem; }
 .nav:disabled { opacity: 0.3; }
 .legend { margin: 0 12px; font-size: 0.8rem; color: var(--muted); }
@@ -423,7 +423,10 @@ button.banner:focus-visible { outline: 3px solid #fff; outline-offset: -5px; box
 .grid.editable td[data-cell] { cursor: pointer; }
 .grid.editable td[data-cell]:hover { outline: 1px solid var(--accent); outline-offset: -1px; }
 .grid td.sel, .grid td.on.sel { outline: 2px solid var(--late); outline-offset: -2px; }
-.grid tr.me td.leave, .grid tr.me td.unavailable, .grid tr.me td.ot-day:not(.today) { box-shadow: inset 0 -2px var(--me); }
+.grid tr.me td.leave, .grid tr.me td.unavailable, .grid tr.me td.ot-day:not(.today), .grid tr.me td.shift-closed:not(.today) { box-shadow: inset 0 -2px var(--me); }
+/* 除夕 晚班: not open, nothing to tap */
+.grid.editable td[aria-disabled] { cursor: not-allowed; }
+.grid.editable td[aria-disabled]:hover { outline: none; }
 .grid.editable td.on[data-cell] { -webkit-touch-callout: none; user-select: none; }
 body.dnd-active { user-select: none; cursor: grabbing; }
 body.dnd-active .grid td.dnd-ok { outline: 2px dashed #2e9e5b; outline-offset: -2px; background-image: linear-gradient(rgb(46 158 91 / 0.28), rgb(46 158 91 / 0.28)); cursor: copy; }
@@ -867,6 +870,7 @@ body.acting::before { content: ''; position: fixed; inset: 0; border: 4px solid 
 .grid td.pend-from { outline: 2px dotted #e67e22; outline-offset: -2px; position: relative; }
 .grid td.pend-from::after { content: "↗"; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 0.7em; font-weight: 700; color: #e67e22; }
 .grid td.pend-from.ot-day::after { color: var(--leave-ink-annual); } /* orange is too weak on the 年假 colour */
+.grid td.pend-from.shift-closed::after { color: var(--closed-ink); }
 .pending-pill { position: fixed; top: calc(var(--head-h, 60px) + 6px); right: 10px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: calc(100vw - 20px); padding: 8px 12px; border-radius: 999px; background: #e67e22; color: #fff; font-weight: 700; box-shadow: 0 2px 8px rgb(0 0 0 / 0.3); }
 .pending-pill > span { flex: 1; }
 .pending-pill button { background: #fff; color: #b35a00; border: 0; border-radius: 999px; padding: 4px 12px; font-weight: 700; cursor: pointer; }
