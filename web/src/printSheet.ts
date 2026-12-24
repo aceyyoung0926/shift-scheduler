@@ -311,9 +311,9 @@ function preLeaveSheetCell(n: number | undefined, over: boolean): SheetCell {
   return { text: String(n ?? '–'), fill: look.fill, color: look.ink, bold: true };
 }
 
-/** The 本期統計 picture on its own (image 2). Null for a grid cached before the stats existed. */
+/** The 本期統計 picture on its own (image 2). Null for a grid cached before the stats existed, or whose roster is not published. */
 export function buildStatsSheet(grid: PeriodGrid, opts: Pick<SheetOptions, 'draft' | 'printedAt'>): PrintSheet | null {
-  if (!grid.stats) return null;
+  if (!grid.stats || grid.unpublished) return null;
   const { weeks, rows } = grid.stats;
   const rowH = 28;
   const bodyFont = 16;

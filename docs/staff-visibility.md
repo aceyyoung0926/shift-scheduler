@@ -42,3 +42,13 @@ The in-memory test repository defaults both rows to `2000-01-01` (no cutoff) so 
 Lower 員工可見班表起日 to `2027-01-01` to let colleagues see those ten roster days; keep 員工可見請假起日 at
 `2027-01-11` so the earlier test leave stays hidden. Phones that already downloaded older data keep it in the
 offline cache until they refresh (see PROGRESS).
+
+## Periods whose roster is not published (2026-12-24)
+
+With `upcoming=1` (sent by the PWA since 2026-12-24) `periodGrid` and `weekRoster` also answer colleagues for
+unpublished periods: the calendar, special days, registered leave (kind only to its owner) and 不排 marks. Without the
+parameter the answer is the old one, so an old cached app keeps working. The 店長 / 主管 get the old answer either way.
+
+The roster of such a period is never read (`src/app/upcoming.ts`): `counts` and `stats` are empty, people are listed from
+the Staff tab only, `status` comes from the timetable, and 年假 placed by 補排年假 (`auto`) is left out because its days are
+chosen from the draft. `tests/upcoming.test.ts` compares whole answers with and without a draft. Both cutoffs still apply.

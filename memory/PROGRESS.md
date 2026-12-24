@@ -434,3 +434,6 @@
 
 ## 2026-12-24 (預定公佈自動公佈)
 - Branch `aceyyoung0926/auto-publish`: rosters publish by themselves at 預定公佈 (1/11 期: 12/29 13:00). Owner authorised merge + deploy the same day. No setupSheets, no new trigger, no new scope. Tests: tests/autoPublish.test.ts. Check on 12/29 after 13:00: Periods status 已發佈 and the AuditLog row by 「系統自動公佈」.
+
+## 2026-12-24 (未公佈期別的日曆)
+- Branch `aceyyoung0926/unpublished-calendar` (PR open, NOT merged or deployed): colleagues can open unpublished and coming periods on the grid, the week view and 每期統計 (which says there are no statistics yet). Tests: tests/upcoming.test.ts. To go live: `npm run deploy:gas` + merge for Pages, in either order (the feature shows once both are done). No setupSheets, no Rules or Sheet change.

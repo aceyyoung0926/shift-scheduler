@@ -93,9 +93,18 @@ const staffActions: Record<string, Handler> = {
   banners: (deps, viewer) => getBanners(deps, viewer),
   // 顏色與格線設定 as saved by the 主管 (everyone's tables use it).
   appearance: (deps) => getAppearance(deps),
-  weekRoster: (deps, viewer, req) =>
-    getWeekRoster(deps, { week: req.week || undefined, me: viewer.staffId ?? undefined, visibleFrom: cutoffsFor(deps, viewer)?.roster }),
-  periodGrid: (deps, viewer, req) => getPeriodGrid(deps, viewer, { periodId: req.periodId || undefined }),
+  // upcoming = 1: colleagues also get periods whose roster is not published, as a calendar with the registered leave
+  // (upcoming.ts). An app from before 2026-12-24 does not send it and gets published periods only, as it expects.
+  weekRoster: (deps, viewer, req) => {
+    const cut = cutoffsFor(deps, viewer);
+    return getWeekRoster(deps, {
+      week: req.week || undefined,
+      me: viewer.staffId ?? undefined,
+      visibleFrom: cut?.roster,
+      leaveFrom: cut && req.upcoming === '1' ? cut.leave : undefined,
+    });
+  },
+  periodGrid: (deps, viewer, req) => getPeriodGrid(deps, viewer, { periodId: req.periodId || undefined, upcoming: req.upcoming === '1' }),
   // year: YYYY, default this year; month: 1–12, blank = whole year.
   // Colleagues get their own rows, the 店長 everyone without pay / 全勤, the 主管 everything.
   yearStats: (deps, viewer, req) => getYearStats(deps, viewer, { year: req.year || undefined, month: req.month || undefined }),

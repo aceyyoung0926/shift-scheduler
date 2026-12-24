@@ -33,6 +33,7 @@ const leaveOver = (r: PeriodGrid['stats']['rows'][number]): boolean => preLeaveO
 export function statsTableHtml(grid: PeriodGrid): string {
   // A copy cached on this device before the stats existed has none.
   if (!grid.stats) return '<p class="fine stats-block">統計要連上網路更新後才會出現。</p>';
+  if (grid.unpublished) return '<section class="stats-block"><h2 class="stats-title">本期統計</h2><p class="fine stats-later">班表公佈後才有統計。</p></section>';
   const { weeks, rows } = grid.stats;
   const head = `<tr><th class="name"></th>${weeks
     .map((w, i) => `<th>第${i + 1}週<br><small>${mmdd(w)}</small></th>`)

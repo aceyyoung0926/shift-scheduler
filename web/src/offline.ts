@@ -5,6 +5,7 @@
 
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
 import type { WeekRoster } from '../../src/app/getWeekRoster';
+import type { UnpublishedInfo } from '../../src/app/upcoming';
 import { mondayOf } from '../../src/domain/dates';
 
 /** The subset of the Web Storage API the cache needs (localStorage in the app). */
@@ -119,6 +120,29 @@ export function gridKeysFor(requested: string | undefined, grid: PeriodGrid): st
 /** A cached week shown on another day: "today" must follow the calendar. */
 export function freshenWeek(week: WeekRoster, today: string): WeekRoster {
   return { ...week, today, days: week.days.map((d) => ({ ...d, isToday: d.date === today })) };
+}
+
+// ---- a roster that was not published yet when it was read ----
+
+const RECHECK_MS = 5 * 60_000;
+const REOPEN_MS = 60_000;
+
+/**
+ * Should the screen look for the published roster by itself? `savedAt` = when what it shows was read, `triedAt` =
+ * the last time it looked. Coming back to the app: yes, unless it was read a moment ago. While it stays open: at
+ * the due time, then every 5 minutes until the roster is out.
+ */
+export function shouldRecheck(shown: UnpublishedInfo | undefined, savedAt: number, triedAt: number, now: number, reopened: boolean): boolean {
+  if (!shown) return false;
+  const last = Math.max(savedAt, triedAt);
+  if (reopened && now - last >= REOPEN_MS) return true;
+  const due = shown.publishesAt;
+  return due !== null && now >= due && (last < due || now - last >= RECHECK_MS);
+}
+
+/** Offline with a copy from before the due time: what it says about publishing may be over. '' otherwise. */
+export function oldUnpublishedNote(shown: UnpublishedInfo | undefined, now: number): string {
+  return shown?.publishesAt && now >= shown.publishesAt ? '這是公佈前存下來的內容，班表可能已經公佈；連上網路後會自動更新。' : '';
 }
 
 // ---- status text ----

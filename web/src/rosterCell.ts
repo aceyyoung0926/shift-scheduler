@@ -31,6 +31,7 @@ export { COUNT_ALERT };
  */
 export function countLabel(shift: PeriodGrid['shifts'][number], i: number): { text: string; flag: 'short' | 'over' | null } {
   const c = shift.counts[i];
+  if (!c) return { text: '', flag: null }; // roster not published: no head counts
   const flag = countFlag(c, shift.mins?.[i], shift.maxs?.[i]);
   return { text: flag ? `${c.pharmacist}+${c.assistant}` : String(c.pharmacist + c.assistant), flag };
 }
@@ -81,6 +82,9 @@ export function holidayNames(dates: { special: { kind: SpecialDayKind; note: str
   return [...new Set(names.map((n) => (n === SPECIAL_TAG.overtime ? SPECIAL_TITLE.overtime : n)))].join('、');
 }
 
+/** What an empty cell says while the roster is not published: not known yet (a blank cell would read as a day off). */
+export const TBD_MARK = '·';
+
 export type CellLook =
   | { kind: 'on'; text: string; ring: 'makeup' | 'manual' | null }
   | { kind: 'leave'; leave: LeaveKey }
@@ -107,7 +111,8 @@ export interface LegendItem {
 /** The legend under every roster picture, derived from what the grid actually contains. */
 export function legendItems(grid: PeriodGrid, opts: { showManual: boolean }): LegendItem[] {
   const cells = grid.shifts.flatMap((s) => s.rows.flatMap((r) => r.cells));
-  const items: LegendItem[] = [{ label: '單字＝上班（同事簡稱）', swatch: { char: '字' } }];
+  const open = !!grid.unpublished;
+  const items: LegendItem[] = [open ? { label: '班表未公佈（不是休假）', swatch: { char: TBD_MARK, cls: 'sw-tbd' } } : { label: '單字＝上班（同事簡稱）', swatch: { char: '字' } }];
   // cls = the palette's own class (colour, hatch and the theme twin come from the generated CSS).
   for (const t of LEAVE_ORDER) items.push({ label: LEAVE_NAME[t], swatch: { fill: LEAVE_FILL[t], hatch: LEAVE_HATCH[t], cls: `lv-${t}` } });
   if (cells.some((c) => c.kind === 'leave' && !c.leaveType)) {
@@ -120,7 +125,7 @@ export function legendItems(grid: PeriodGrid, opts: { showManual: boolean }): Le
   if (opts.showManual && cells.some((c) => c.kind === 'on' && !c.makeup && c.manual)) {
     items.push({ label: '手動調整', swatch: { ring: MANUAL_RING, char: '字' } });
   }
-  items.push({ label: '人數：正常顯示總數，異常顯示 藥師+助理（含晚班超過人數上限）' });
+  if (!open) items.push({ label: '人數：正常顯示總數，異常顯示 藥師+助理（含晚班超過人數上限）' });
   if (grid.shifts.some((s) => s.counts.some((_, i) => countLabel(s, i).flag))) {
     items.push({ label: '人數異常（低於最少、超過上限、無藥師）', swatch: { fill: COUNT_ALERT.fill, char: '1+3', charColor: COUNT_ALERT.color, cls: 'sw-alert' } });
   }
@@ -128,7 +133,7 @@ export function legendItems(grid: PeriodGrid, opts: { showManual: boolean }): Le
     items.push({ label: `${CLOSED_NAME}（只開早班的日子）`, swatch: { fill: CLOSED_SHIFT.fill, cls: 'sw-closed' } });
   }
   const holidays = holidayNames(grid.dates);
-  if (holidays) items.push({ label: `${holidays}＝年假底色（有簡稱＝有加班）`, swatch: { fill: LEAVE_FILL.annual, cls: 'lv-annual' } });
+  if (holidays) items.push({ label: open ? `${holidays}＝年假底色` : `${holidays}＝年假底色（有簡稱＝有加班）`, swatch: { fill: LEAVE_FILL.annual, cls: 'lv-annual' } });
   if (grid.shifts.some((s) => s.rows.some((r) => r.cells.some((c, i) => isOvertimeWork(grid.dates[i], c))))) {
     items.push({ label: '紅字＝加班', swatch: { fill: LEAVE_FILL.annual, char: '字', charColor: overtimeInk(), cls: 'lv-annual sw-ot' } });
   }
