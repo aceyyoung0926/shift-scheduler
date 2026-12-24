@@ -19,6 +19,7 @@ import { type PageHandle } from './refreshPage';
 import { NO_MEMORY, firstLoad, type PageMemory } from './routeMemory';
 import { statsTableHtml } from './stats';
 import { toTop, userBadge } from './ui';
+import { autoPublishNoticeHtml, publishStatusText } from './autoPublishNote';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const SHIFT_NAME: Record<ShiftCode, string> = { early: '早班', late: '晚班' };
@@ -234,7 +235,7 @@ export function showAdminRosterPage(
     const reg = w.state === 'open' && !published ? `休假登記中（${taipei(w.closesAt)} 截止），現在排的班可能還會變。` : '';
     const status = published
       ? `已發佈（${p.publishedAt ? taipei(p.publishedAt) : ''}）。同事已看得到；修改會直接生效並留紀錄。`
-      : `${view.exists ? STATUS_NAME[p.status] : '尚未排班'}・預定公佈 ${taipei(w.publishesAt)}。發佈前同事看到「班表確認中」。`;
+      : publishStatusText(view, Date.now());
     const hasRoster = view.grid.shifts.some((s) => s.rows.some((r) => r.cells.some((c) => c.kind === 'on')));
 
     const test = hasRoster ? runTest(view) : null;
@@ -272,6 +273,7 @@ export function showAdminRosterPage(
         ${userBadge()}
         <button class="nav" ${next ? `data-goto="${next.id}"` : 'disabled'} aria-label="下一期">▶</button></header>
       <section class="panel"><p class="notice">${status}</p>
+        ${autoPublishNoticeHtml(base ?? view, Date.now())}
         ${reg ? `<p class="over-note">${reg}</p>` : ''}
         ${view.pendingLeaves ? `<p class="over-note">還有 ${view.pendingLeaves} 筆休假待核准：排班不會把它當成休假，請先到休假管理處理。</p>` : ''}
         ${!canSchedule && !published ? '<p class="fine">自動排班與發佈只有主管可以做；店長可以查看、手動調整、列印。</p>' : ''}

@@ -35,7 +35,7 @@ export interface RegistrationWindow {
   endDate: IsoDate;
   opensAt: number;
   closesAt: number;
-  /** When the period's roster is due to be published (the manager still presses publish). */
+  /** When the period's roster is due to be published (by itself when Rules 到時自動公佈 = 是; see autoPublish.ts). */
   publishesAt: number;
   state: 'before' | 'open' | 'closed';
 }

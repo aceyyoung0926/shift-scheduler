@@ -9,6 +9,7 @@ export const RULE_DEFAULTS = {
   '登記開放（期別第幾天）': 7,
   '登記截止（期別第幾天）': 21,
   '預定公佈（期別第幾天）': 28,
+  '到時自動公佈': '是',
   '登記開放時間': '12:00',
   '每期指定休假上限': 6,
   '晚班人數上限': 4,
@@ -70,6 +71,7 @@ export const RULE_NOTES: Record<RuleName, string> = {
   '登記開放（期別第幾天）': '本期第幾天開放下一期登記（第 2 週週一 = 7）',
   '登記截止（期別第幾天）': '本期第幾天截止下一期登記（第 4 週週一 = 21）',
   '預定公佈（期別第幾天）': '本期第幾天預定公佈下一期班表（第 5 週週一 = 28）',
+  '到時自動公佈': '「是」（預設）＝預定公佈時間到了，系統自動公佈班表；「否」（或任何其他字）＝只由主管按「發佈」。有人排在已登記的休假日，或完全沒有班表時，不會自動公佈，排班頁會寫原因',
   '登記開放時間': '開放、截止、公佈的時刻（台北時間）',
   '每期指定休假上限': '超過的天數變成「待核准」',
   '晚班人數上限': '每天晚班（藥師＋助理合計，含加班報名）最多幾人；自動排班不會超過，手動超過會紅字警告，同事自己報名加班超過會被擋。正整數',
@@ -197,6 +199,11 @@ export function annualSeasonWeeks(rules: Rules): { before: number; after: number
 /** 顯示偏離說明: only the literal 是 shows the week notes on the 排班 page, print and images (default 否). */
 export function showWeekNotes(rules: Rules): boolean {
   return rules.text('顯示偏離說明') === '是';
+}
+
+/** 到時自動公佈: default 是 (also without the row); any other text turns it off, so a typo never publishes. */
+export function autoPublishOn(rules: Rules): boolean {
+  return rules.text('到時自動公佈') === '是';
 }
 
 /** 每期上班天數：扣指定休假: only the literal 是 deducts 指定休假 (default 否 = the #98 reading until the owner confirms). */

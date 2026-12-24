@@ -1,7 +1,7 @@
 import { addDays, datesFrom, isIsoDate, mondayOf, weekdayIndex } from '../domain/dates';
 import { isRegular, isRostered, type IsoDate, type Period, type Role, type ShiftCode, type Staff } from '../domain/types';
 import { managedWindow } from './leave';
-import { when } from './notify';
+import { publishDueText } from './notify';
 import { AppError } from './errors';
 import type { Deps } from './ports';
 
@@ -134,7 +134,7 @@ function confirmingNotice(deps: Deps, periods: Period[], weekStart: IsoDate, wee
   if (!draft) return null;
   let due = '';
   try {
-    due = `，預計 ${when(managedWindow(deps, draft.id).publishesAt)} 公佈`;
+    due = `，${publishDueText(deps, managedWindow(deps, draft.id))}`;
   } catch {
     // period outside the cycle around today: no due time to show
   }

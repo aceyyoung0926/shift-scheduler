@@ -438,3 +438,14 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - The roster has one table per shift, so a cell is never both shifts: only the 晚班 table changes.
 - Manager page: empty closed cells keep `data-cell` (a drop there explains itself) but carry `aria-disabled` and ignore taps (`cellLocked`). `checkDrop` refuses the closed cell itself AND a late shift dropped on that day's 早班 row. Somebody already there: shown, 移除 / 取消手排 / drag away only, no 換人.
 - Client only. The server (`editRoster`, `applyRosterChanges`) does NOT refuse a closed shift, it only returns the warning `shiftClosed` (「這天不開晚班」); 匯入班表 can bring such rows in too. Refusing there needs a GAS change.
+
+## 2026-12-24 — 自動公佈 at 預定公佈 (replaces "the 主管 always presses 發佈")
+- Owner: 「2/9 下午1點公佈，照現在的設定，12/29時間到了自動公佈」. `publishDueRosters` (src/app/autoPublish.ts) and the 主管's button share `publishLocked`; everything is decided again inside the write lock. Audit actor 「系統自動公佈」.
+- Only two things stop it (owner, same day): someone on registered leave (`onLeave`, active / approved; pending leave only reminds, as in 測試排班) and an empty roster. No 藥師, 休早班／休晚班 and every other rule: published, reminder on the 排班 page. The table is `AUTO_PUBLISH_EFFECT` (src/scheduler/autoPublishCheck.ts); 休早班／休晚班 = remind is still to be confirmed by the owner.
+- A stopped roster is tried again on every 10-minute run and goes out once repaired (up to the first day of the period). One AuditLog row 「自動公佈未執行」 per different reason; the same reason takes no lock.
+- Timing without a new trigger or scope: the 10-minute `runSchedule` notes the coming due time in the Script Property `autoPublishAt`, the every-minute `flushOutbox` acts on it (one property read per minute). If that fails, the 10-minute run is the backup.
+- Once only: a period with a 「發佈班表」 row by the system after its due time is never auto-published again, even if someone puts the status back in the Sheet. Manual publish rows do not count (old test runs).
+- Rules 到時自動公佈: missing / blank = 是; any text other than 是 turns it off.
+- 補班 (預存時數) rows are not checked against leave, as in 測試排班.
+- Time-driven triggers run the script's HEAD code: `clasp push` alone already changes what they do; `update-deployment` only matters for the web app.
+- Pitfall: `.ap-*` CSS classes belong to the 顏色與格線設定 page; the notices here use `.pub-*`.

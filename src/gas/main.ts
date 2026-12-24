@@ -20,6 +20,7 @@ import { GasMailer } from './GasMailer';
 import { namedMailer, titleNames } from '../app/titleNames';
 import { DrivePhotoStore } from './DrivePhotoStore';
 import { PropertiesOutbox } from './PropertiesOutbox';
+import { noteNextDue, publishDueRosters, runIfNoted, type DueNote } from '../app/autoPublish';
 import { flushOutbox as flushOutboxService } from '../app/formNotices';
 import { purgeExpiredProofs } from '../app/proofs';
 import { runSchedule as runScheduleService, sendTestNotice } from '../app/notify';
@@ -336,18 +337,42 @@ export function onEdit(e: GoogleAppsScript.Events.SheetsOnEdit): void {
   }
 }
 
+/** The coming 預定公佈 instant, kept in a Script Property (the properties the outbox already uses: no new scope). */
+const dueNote: DueNote = {
+  get: () => PropertiesService.getScriptProperties().getProperty('autoPublishAt'),
+  set: (v) => void PropertiesService.getScriptProperties().setProperty('autoPublishAt', v),
+  clear: () => void PropertiesService.getScriptProperties().deleteProperty('autoPublishAt'),
+};
+
+/** Publishes what is due. A failure is logged and tried again by a later run; it never stops the rest of the trigger. */
+function autoPublish(work: () => unknown): string {
+  try {
+    return JSON.stringify(work()) ?? '';
+  } catch (err) {
+    const message = `auto publish failed: ${err instanceof Error ? err.stack ?? err.message : String(err)}`;
+    console.error(message);
+    return message;
+  }
+}
+
 /**
- * Time-driven trigger handler (see installTriggers): moves period statuses
+ * Time-driven trigger handler (see installTriggers): publishes a roster whose
+ * 預定公佈 has come (see autoPublish.ts), moves period statuses
  * forward and sends due notices. Emails go out only when the Rules row
  * 寄送 Email 通知 is 是; otherwise this is a dry run that logs them.
  */
 export function runSchedule(): string {
   const d = deps();
   flushOutboxService(d); // backup for the every-minute flushOutbox trigger
+  const published = autoPublish(() => {
+    const done = publishDueRosters(d);
+    noteNextDue(d, dueNote);
+    return done;
+  });
   const report = runScheduleService(d, mailer(d.repo), { appUrl: APP_URL });
   // Proof photos past Rules 證明照片保存（年） are deleted (the forms stay).
   const expiredProofs = purgeExpiredProofs(d);
-  const message = JSON.stringify({ ...report, expiredProofs });
+  const message = JSON.stringify({ ...report, expiredProofs, published });
   console.log(message);
   return message;
 }
@@ -357,9 +382,16 @@ const OUTBOX_MINUTES = 1;
 
 /**
  * Time-driven trigger handler (every minute, see installTriggers): sends the
- * form notices requests queued. Opens nothing else when the queue is empty.
+ * form notices requests queued. Opens nothing else when the queue is empty,
+ * except at 預定公佈 (noted by runSchedule): then it publishes, so the roster is
+ * out within about a minute instead of up to ten.
  */
 export function flushOutbox(): string {
+  autoPublish(() =>
+    runIfNoted(dueNote, Date.now(), () => {
+      console.log(JSON.stringify(publishDueRosters(deps())));
+    }),
+  );
   if (!new PropertiesOutbox().list().length) return 'outbox empty';
   const message = JSON.stringify(flushOutboxService(deps()));
   console.log(message);

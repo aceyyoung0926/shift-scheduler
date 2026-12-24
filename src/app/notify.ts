@@ -6,7 +6,7 @@ import { currentWindow, managedWindow, type RegistrationWindow } from './leave';
 import { ownerDigest } from './formNotices';
 import { getLeaveOverview } from './leaveAdmin';
 import type { Deps, Mail, Mailer, NoticeRecord } from './ports';
-import { loadRules } from './rules';
+import { autoPublishOn, loadRules } from './rules';
 
 // The registration timetable runs itself: a time-driven trigger calls
 // runSchedule every few minutes. Each run moves period statuses forward and
@@ -25,6 +25,10 @@ const mdw = (date: IsoDate) => `${md(date)}（${WEEKDAYS[weekdayIndex(date)]}）
 const hhmm = (ms: number) => new Date(ms + 8 * HOUR_MS).toISOString().slice(11, 16);
 /** "12/21（一）12:00" in Taipei time. */
 export const when = (ms: number) => `${mdw(taipeiDate(ms))}${hhmm(ms)}`;
+/** What colleagues read about an unpublished roster: its due time, or (past it) only that it is not out yet. */
+export function publishDueText(deps: Deps, w: RegistrationWindow): string {
+  return deps.clock.now() < w.publishesAt ? `預計 ${when(w.publishesAt)} 公佈` : '尚未公佈，請稍後再看';
+}
 const span = (w: { startDate: IsoDate; endDate: IsoDate }) => `${md(w.startDate)}–${md(w.endDate)}`;
 const isoSeconds = (ms: number) => new Date(ms).toISOString().slice(0, 19) + 'Z';
 
@@ -171,7 +175,9 @@ function closeNotice(deps: Deps, w: RegistrationWindow, opts: ScheduleOptions): 
           ...(full.length ? full : ['・無']),
           '',
           `待核准：${o.pending.length} 筆`,
-          `預定公佈：${when(w.publishesAt)}`,
+          autoPublishOn(loadRules(deps.repo))
+            ? `自動公佈：${when(w.publishesAt)}（有人排在已登記的休假日，或還沒有班表時不會公佈）`
+            : `預定公佈：${when(w.publishesAt)}（由主管按「發佈」）`,
           '',
           `到 App 查看（排班與發佈由主管執行）：${opts.appUrl}`,
         ].join('\n'),
@@ -269,7 +275,7 @@ export function deliver(
 }
 
 
-/** "The roster is out" for everyone working in the period (sent when the manager publishes). */
+/** "The roster is out" for everyone working in the period (sent when it is published, by the 主管 or by itself). */
 export function publishNotices(deps: Deps, period: Period, appUrl: string): Outgoing[] {
   if (period.endDate < ruleCutoffs(deps).roster) return []; // colleagues are not told about a roster they may not see
   const subject = `【藥局排班】${span(period)} 班表已公佈`;

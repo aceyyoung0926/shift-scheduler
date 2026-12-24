@@ -2,9 +2,12 @@ import { countReturned, countWaiting } from './attendance';
 import { countApprovable } from './bindingApproval';
 import type { Viewer } from './auth';
 import { countReturnedLeaveForms, countWaitingLeaveForms } from './leaveForms';
-import { currentWindow, managedWindow } from './leave';
+import { checkForAutoPublish } from './autoPublish';
+import { currentWindow, managedWindow, type RegistrationWindow } from './leave';
+import { autoPublishState } from './rosterAdmin';
 import { getLeaveOverview } from './leaveAdmin';
-import { taipeiDate, when } from './notify';
+import { publishDueText, taipeiDate, when } from './notify';
+import type { Period } from '../domain/types';
 import type { Deps } from './ports';
 import { loadRules } from './rules';
 import { balanceText, lowAccounts } from './timeBank';
@@ -17,6 +20,18 @@ export interface Banner {
 }
 
 const md = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
+
+/** 「12/29（二）13:00 自動公佈」, or why it did not happen; plus the reminder to plan again after 截止. */
+function managerPublishText(deps: Deps, w: RegistrationWindow, stored: Period | undefined): string {
+  const period = stored ?? { id: w.periodId, startDate: w.startDate, endDate: w.endDate, status: 'scheduling' as const };
+  const { on, done, notReplanned } = autoPublishState(deps, period, w);
+  const replan = notReplanned.length ? '；截止後還沒有重新排班' : '';
+  if (!on || done || deps.clock.today() >= w.startDate) return `預定 ${when(w.publishesAt)} 公佈，請主管按「發佈」${replan}`;
+  if (deps.clock.now() < w.publishesAt) return `${when(w.publishesAt)} 自動公佈${replan}`;
+  const { reasons } = checkForAutoPublish(deps, period);
+  if (!reasons.length) return `系統即將自動公佈${replan}`;
+  return `沒有自動公佈：${reasons[0]}${reasons.length > 1 ? ` 等 ${reasons.length} 筆` : ''}${replan}`;
+}
 
 /** Reminder banners for the top of the home page. */
 export function getBanners(deps: Deps, viewer: Viewer): Banner[] {
@@ -42,8 +57,8 @@ export function getBanners(deps: Deps, viewer: Viewer): Banner[] {
       out.push({
         kind: 'confirming',
         text: viewer.isAdmin
-          ? `下期（${md(mw.startDate)} 起）班表尚未發佈，預定 ${when(mw.publishesAt)} 公佈`
-          : `下期（${md(mw.startDate)} 起）班表確認中，預計 ${when(mw.publishesAt)} 公佈`,
+          ? `下期（${md(mw.startDate)} 起）班表尚未發佈，${managerPublishText(deps, mw, period)}`
+          : `下期（${md(mw.startDate)} 起）班表確認中，${publishDueText(deps, mw)}`,
         opens: viewer.isAdmin ? 'adminRoster' : null,
       });
     }
