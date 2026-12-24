@@ -11,7 +11,7 @@
 import type { GridCell, GridRow, PeriodGrid } from '../../src/app/getPeriodGrid';
 import type { ShiftCode, SpecialDayKind } from '../../src/domain/types';
 import { countFlag } from '../../src/scheduler/days';
-import { COUNT_ALERT, UNAVAILABLE, LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, overtimeInk, type Hatch, type LeaveKey } from './leavePalette';
+import { CLOSED_SHIFT, COUNT_ALERT, UNAVAILABLE, LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, overtimeInk, type Hatch, type LeaveKey } from './leavePalette';
 
 export { LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, type Hatch, type LeaveKey } from './leavePalette';
 
@@ -65,6 +65,16 @@ export const wearsAnnual = (day: { special: { kind: string } | null } | undefine
 export const isOvertimeWork = (day: { special: { kind: string } | null } | undefined, cell: GridCell): boolean =>
   day?.special?.kind === 'overtime' && cell.kind === 'on' && !cell.makeup;
 
+/** A shift that is not open that day (owner 2026-12-24): the 晚班 of a SpecialDays 「只開早班」 day (除夕). */
+export const isShiftClosed = (day: { special: { kind: string } | null } | undefined, shift: ShiftCode): boolean =>
+  day?.special?.kind === 'earlyOnly' && shift === 'late';
+
+export const CLOSED_NAME = '不開晚班';
+
+/** Does this cell wear the closed grey? Real leave keeps its own colour, the only thing that says which leave it is. */
+export const wearsClosed = (day: Parameters<typeof isShiftClosed>[0], shift: ShiftCode, cell: GridCell): boolean =>
+  isShiftClosed(day, shift) && cell.kind !== 'leave';
+
 /** "初一、初二" of the 加班日 among `dates` (加班日 when a note names no such day); '' without any. */
 export function holidayNames(dates: { special: { kind: SpecialDayKind; note: string } | null }[]): string {
   const names = dates.flatMap((d) => (d.special?.kind === 'overtime' ? [specialMark(d.special)] : []));
@@ -113,6 +123,9 @@ export function legendItems(grid: PeriodGrid, opts: { showManual: boolean }): Le
   items.push({ label: '人數：正常顯示總數，異常顯示 藥師+助理（含晚班超過人數上限）' });
   if (grid.shifts.some((s) => s.counts.some((_, i) => countLabel(s, i).flag))) {
     items.push({ label: '人數異常（低於最少、超過上限、無藥師）', swatch: { fill: COUNT_ALERT.fill, char: '1+3', charColor: COUNT_ALERT.color, cls: 'sw-alert' } });
+  }
+  if (grid.shifts.some((s) => grid.dates.some((d) => isShiftClosed(d, s.shift)))) {
+    items.push({ label: `${CLOSED_NAME}（只開早班的日子）`, swatch: { fill: CLOSED_SHIFT.fill, cls: 'sw-closed' } });
   }
   const holidays = holidayNames(grid.dates);
   if (holidays) items.push({ label: `${holidays}＝年假底色（有簡稱＝有加班）`, swatch: { fill: LEAVE_FILL.annual, cls: 'lv-annual' } });

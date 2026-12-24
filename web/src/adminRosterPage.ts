@@ -6,9 +6,9 @@ import type { PeriodStatus, Role, ShiftCode } from '../../src/domain/types';
 import type { Flag, Violation } from '../../src/scheduler/types';
 
 import { gridTableHtml, legendHtml } from './grid';
-import { legendItems } from './rosterCell';
+import { CLOSED_NAME, legendItems } from './rosterCell';
 import { attachRosterDrag } from './rosterDrag';
-import { moveText, type MoveSpec } from './rosterMove';
+import { moveText, type MoveSpec, cellLocked, slotClosed } from './rosterMove';
 import { createPendingStack } from './pendingStack';
 import { assignmentsOf, pendingWarnings, settle, withPending } from './rosterPending';
 import { testRoster, type RosterTest } from '../../src/scheduler/testRoster';
@@ -167,6 +167,15 @@ export function showAdminRosterPage(
           <button class="link" data-unselect>取消</button>${backToTest()}
         </div></div>`;
     }
+    if (cell.kind === 'on' && slotClosed(grid, s)) {
+      return `<div class="pick-bar edit-bar"><div><strong>${title}</strong><br><span class="over-note">這天${CLOSED_NAME}，只能移除，不能換人。</span>${manual}${toast ? `<br>${toast}` : ''}</div>
+        <div class="edit-actions">
+          <button class="primary small danger" data-remove ${dis}>移除</button>
+          ${unmark}
+          <button class="link" data-unselect>取消</button>${backToTest()}
+        </div></div>`;
+    }
+    if (cellLocked(grid, s.staffId, s)) return ''; // nothing can be done there
     if (cell.kind === 'on') {
       const subs = view.staff
         .filter((p) => p.role === row.role && p.id !== s.staffId && !onSlot(p.id))
@@ -321,6 +330,7 @@ export function showAdminRosterPage(
   const edit = async (from?: string, to?: string, makeup = false) => {
     if (!view || !selected || busy || pendingCount()) return;
     const s = selected;
+    if (to && slotClosed(view.grid, s)) return; // the page offers no such button; never send it
     const pid = view.period.id;
     busy = '儲存中…';
     selected = null;
@@ -477,6 +487,7 @@ export function showAdminRosterPage(
     const td = target.closest<HTMLElement>('td[data-cell]');
     if (td && view && !busy) {
       const [shift, staffId, date] = td.dataset.cell!.split('|');
+      if (cellLocked(view.grid, staffId, { shift: shift as ShiftCode, date })) return;
       afterPending(() => {
         selected = { shift: shift as ShiftCode, staffId, date };
         confirming = null;

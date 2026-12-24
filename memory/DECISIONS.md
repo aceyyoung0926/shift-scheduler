@@ -432,3 +432,9 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - Not confused with other reds: 手動 is a frame, 人數異常 is in the 人數 row, weekend / holiday reds are in headers.
 - Phone home (day cards) unchanged: `getWeekRoster` does not say which day is a 加班日 (a GAS change).
 - Grayscale: red prints as dark grey; the 特殊日 row (初一／初二／加) and the legend line 有簡稱＝有加班 still say it.
+
+## 2026-12-24 — 除夕 晚班 (只開早班): grey and not schedulable by hand
+- Owner: 「除夕晚班不能排班也是全部底色變成灰色，也不能去點排班」. `isShiftClosed(day, shift)` (rosterCell.ts) = kind `earlyOnly` + late. Colour `CLOSED_SHIFT` in leavePalette.ts (fixed, not a setting), class `shift-closed`; real leave keeps its own colour, 不排此班 keeps its lines.
+- The roster has one table per shift, so a cell is never both shifts: only the 晚班 table changes.
+- Manager page: empty closed cells keep `data-cell` (a drop there explains itself) but carry `aria-disabled` and ignore taps (`cellLocked`). `checkDrop` refuses the closed cell itself AND a late shift dropped on that day's 早班 row. Somebody already there: shown, 移除 / 取消手排 / drag away only, no 換人.
+- Client only. The server (`editRoster`, `applyRosterChanges`) does NOT refuse a closed shift, it only returns the warning `shiftClosed` (「這天不開晚班」); 匯入班表 can bring such rows in too. Refusing there needs a GAS change.

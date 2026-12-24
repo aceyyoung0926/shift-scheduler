@@ -18,6 +18,9 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-24 (除夕晚班變灰)
+- Branch `aceyyoung0926/closed-late-shift`: 晚班 of a 只開早班 day is grey on every roster picture and cannot be tapped / dropped on by the manager. Web only. NOT authorised to merge yet. See DECISIONS. Open: server-side refusal needs GAS.
+
 ## 2026-12-24 (加班紅字)
 - Branch `aceyyoung0926/overtime-red-text`: people on 加班 are in red text on every roster picture + 預排休 「加」 + legends. Display only, web only: no GAS deploy, no setupSheets. Owner authorised merge + Pages. See DECISIONS. Open: phone home day cards (needs a GAS field).
 
