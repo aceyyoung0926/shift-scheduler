@@ -12,8 +12,8 @@
 //  - The 主管 may change every colour, hatch and the grid lines on the 顏色與格線設定 page. What is saved
 //    (Rules tab) is only an overlay: `applyAppearance(saved)` merges it over the defaults below, rewrites
 //    the objects exported here IN PLACE (so every importer sees the new values) and re-installs the CSS.
-//  - A hatch may be drawn on top of cells that carry no text (roster grids, print), so the kinds still
-//    differ on a grayscale print. The base is always the colour.
+//  - 特休 and 年假 are ALWAYS a plain colour (owner, 2026-12-24; `PLAIN_KINDS`), even when an older saved setting
+//    has a hatch for them. The other kinds may carry one on cells without text. The base is always the colour.
 //  - The text colour (ink) on a fill is never chosen by hand: `leaveInk()` = black, unless black would
 //    stay under WCAG 4.5:1, then white (src/domain/appearance.ts pickInk). Tables, legends, previews and
 //    canvases all ask this one function.
@@ -43,8 +43,8 @@ export interface LeaveStyle {
 export const LEAVE_DEFAULTS: Appearance = {
   kinds: {
     designated: { fill: '#d6dade', darkFill: null, hatch: 'none', alpha: 100 }, // soft light grey (was mid-grey #b3b8bd, too loud)
-    special: { fill: '#fff176', darkFill: null, hatch: 'diagonal', alpha: 100 }, // yellow
-    annual: { fill: '#a5d6a7', darkFill: null, hatch: 'cross', alpha: 100 }, // green
+    special: { fill: '#fff176', darkFill: null, hatch: 'none', alpha: 100 }, // yellow
+    annual: { fill: '#a5d6a7', darkFill: null, hatch: 'none', alpha: 100 }, // green
     unknown: { fill: '#f48fb1', darkFill: null, hatch: 'horizontal', alpha: 100 }, // pink: a kind the viewer may not see
     unavailable: { fill: '#f4f5f7', darkFill: '#252a2f', hatch: 'vertical', alpha: 100 }, // 不排此班: very light + vertical lines
   },
@@ -74,6 +74,9 @@ export const LEAVE_KEYS: LeaveKey[] = [...LEAVE_ORDER, 'unknown'];
 /** Every colour the settings page edits, in its order. */
 export const KIND_ORDER: KindKey[] = ['designated', 'special', 'annual', 'unknown', 'unavailable'];
 
+/** Kinds that never carry a hatch: the settings page offers none and a saved one is ignored. */
+export const PLAIN_KINDS: readonly KindKey[] = ['special', 'annual'];
+
 const clone = (a: Appearance): Appearance => JSON.parse(JSON.stringify(a)) as Appearance;
 let current: Appearance = clone(LEAVE_DEFAULTS);
 
@@ -101,6 +104,7 @@ export const currentAppearance = (): Appearance => clone(current);
 export function mergeAppearance(patch: AppearancePatch | null | undefined): Appearance {
   const out = clone(LEAVE_DEFAULTS);
   for (const k of KIND_ORDER) Object.assign(out.kinds[k], patch?.kinds?.[k] ?? {});
+  for (const k of PLAIN_KINDS) out.kinds[k].hatch = 'none';
   for (const m of MONTH_KEYS) Object.assign(out.months[m], patch?.months?.[m] ?? {});
   Object.assign(out.grid, patch?.grid ?? {});
   Object.assign(out.alert, patch?.alert ?? {});
@@ -236,6 +240,12 @@ function themeCss(a: Appearance, theme: 'light' | 'dark', scope: string, rootSel
   vars.push(`--unavailable:${u};--unavailable-ink:${uInk};`);
   const off = ['.grid td.unavailable', '.sw.unavailable', '.pl-cell.pl-blocked', '.pl-cell.pl-closed'].map((x) => `${scope}${x}`).join(',');
   rules.push(`${off}{background-color:var(--unavailable);background-image:${hatchImage(a.kinds.unavailable.hatch, uInk)}}`);
+
+  // 初一 / 初二 (`ot-day`, see wearsAnnual in rosterCell.ts): the 年假 colour under whatever the cell says;
+  // 不排此班 keeps its own lines.
+  const annualInk = inkOver(kindFill(a, 'annual', theme), a.kinds.annual.alpha, theme);
+  rules.push(`${scope}.grid td.ot-day,${scope}.pl-grid .pl-cell.ot-day{background-color:var(--leave-annual);color:var(--leave-ink-annual)}`);
+  rules.push(`${scope}.grid td.unavailable.ot-day{background-color:var(--leave-annual);background-image:${hatchImage(a.kinds.unavailable.hatch, annualInk)}}`);
 
   const al = alertLook(theme, a);
   vars.push(`--alert:${al.color};--alert-fill:${al.fill};`);

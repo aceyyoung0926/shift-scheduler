@@ -7,10 +7,10 @@
 
 import type { GridCell, PeriodGrid } from '../../src/app/getPeriodGrid';
 import { monthParity } from '../../src/domain/appearance';
-import { monthHead, preLeaveOver, preLeaveOverLook } from './leavePalette';
+import { leaveInk, monthHead, preLeaveOver, preLeaveOverLook } from './leavePalette';
 import { shiftTitle } from './shiftTitle';
 import {
-  aliasOf, cellLook, countLabel, COUNT_ALERT, exportBaseName, legendItems, specialMark,
+  aliasOf, cellLook, countLabel, COUNT_ALERT, exportBaseName, legendItems, specialMark, wearsAnnual,
   LEAVE_FILL, LEAVE_HATCH, MAKEUP_RING, SHIFT_INK, UNAVAILABLE,
   type Hatch, type LegendItem,
 } from './rosterCell';
@@ -213,9 +213,11 @@ export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintShe
   const workCell = (c: GridCell, alias: string, shift: 'early' | 'late', i: number): SheetCell => {
     const base: SheetCell = { text: '', fill: weekend(i) ? WEEKEND_FILL : undefined, ruleLeft: weekStart(i) };
     const look = cellLook(c, alias, { showManual: false });
-    if (look.kind === 'on') return { ...base, text: look.text, color: SHIFT_INK[shift], bold: true, ring: look.ring === 'makeup' ? MAKEUP_RING : undefined };
+    const annual = wearsAnnual(dates[i], c); // 初一 / 初二
+    if (annual) base.fill = LEAVE_FILL.annual;
+    if (look.kind === 'on') return { ...base, text: look.text, color: annual ? leaveInk('annual') : SHIFT_INK[shift], bold: true, ring: look.ring === 'makeup' ? MAKEUP_RING : undefined };
     if (look.kind === 'leave') return { ...base, fill: LEAVE_FILL[look.leave], hatch: LEAVE_HATCH[look.leave] };
-    if (look.kind === 'unavailable') return { ...base, fill: UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch };
+    if (look.kind === 'unavailable') return { ...base, fill: annual ? base.fill : UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch };
     return base;
   };
 

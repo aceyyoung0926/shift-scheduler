@@ -8,7 +8,7 @@ import { getPeriodGrid } from '../src/app/getPeriodGrid';
 import type { Deps } from '../src/app/ports';
 import type { LeaveRequest, LeaveType, Staff } from '../src/domain/types';
 import { buildRosterSheet, buildStatsSheet, fitOnPage, rowHeightForPage, wrapLegend, type PrintSheet, type SheetTable } from '../web/src/printSheet';
-import { COUNT_ALERT, LEAVE_FILL, LEAVE_HATCH, UNAVAILABLE } from '../web/src/rosterCell';
+import { COUNT_ALERT, LEAVE_FILL, UNAVAILABLE } from '../web/src/rosterCell';
 
 const person = (id: string, name: string, shortName: string, role: Staff['role'], allowed: Staff['allowedShifts'] = ['early', 'late']): Staff => ({
   id, name, shortName, role, allowedShifts: allowed, email: `${id}@example.com`, startDate: null, endDate: null,
@@ -86,12 +86,12 @@ describe('buildRosterSheet', () => {
     expect(texts(early, '李大華')[0]).toBe('');
   });
 
-  it('draws leave as a background only (no text), one colour and hatch per kind', () => {
+  it('draws leave as a background only (no text), one plain colour per kind', () => {
     const [early, late] = sheet().tables;
     const cell = (t: SheetTable, name: string, i: number) => rowNamed(t, name).cells[i + 1];
-    expect(cell(early, '李大華', 1)).toMatchObject({ text: '', fill: LEAVE_FILL.special, hatch: LEAVE_HATCH.special }); // 特休
+    expect(cell(early, '李大華', 1)).toMatchObject({ text: '', fill: LEAVE_FILL.special, hatch: 'none' }); // 特休
     expect(cell(late, '李大華', 1)).toMatchObject({ text: '', fill: LEAVE_FILL.special });
-    expect(cell(early, '陳美美', 2)).toMatchObject({ text: '', fill: LEAVE_FILL.annual, hatch: LEAVE_HATCH.annual }); // 年假
+    expect(cell(early, '陳美美', 2)).toMatchObject({ text: '', fill: LEAVE_FILL.annual, hatch: 'none' }); // 年假
     expect(cell(early, '王小明', 3)).toMatchObject({ text: '', fill: LEAVE_FILL.designated }); // 指定休假
     const fills = new Set([LEAVE_FILL.special, LEAVE_FILL.annual, LEAVE_FILL.designated]);
     expect(fills.size).toBe(3);

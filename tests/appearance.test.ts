@@ -185,7 +185,7 @@ describe('the palette with the saved overlay', () => {
 
   it('saves only what differs from the defaults', () => {
     expect(appearanceDiff(mergeAppearance(null))).toEqual({});
-    const a = mergeAppearance({ kinds: { annual: { hatch: 'none' } }, grid: { spacing: 'medium' } });
-    expect(appearanceDiff(a)).toEqual({ kinds: { annual: { hatch: 'none' } }, grid: { spacing: 'medium' } });
+    const a = mergeAppearance({ kinds: { designated: { hatch: 'cross' }, annual: { hatch: 'cross' } }, grid: { spacing: 'medium' } }); // 年假 is always plain
+    expect(appearanceDiff(a)).toEqual({ kinds: { designated: { hatch: 'cross' } }, grid: { spacing: 'medium' } });
   });
 });

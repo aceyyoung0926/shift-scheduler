@@ -10,7 +10,7 @@ import { sampleGrid, samplePreLeave } from './appearanceSample';
 import { rememberAppearance } from './appearanceStore';
 import { gridTableHtml, legendHtml } from './grid';
 import {
-  KIND_ORDER, LEAVE_DEFAULTS, LEAVE_NAME, UNAVAILABLE, alertColor, appearanceDiff, applyAppearance, currentAppearance, kindFill, mergeAppearance, monthFill,
+  KIND_ORDER, LEAVE_DEFAULTS, LEAVE_NAME, PLAIN_KINDS, UNAVAILABLE, alertColor, appearanceDiff, applyAppearance, currentAppearance, kindFill, mergeAppearance, monthFill,
 } from './leavePalette';
 import { preLeaveGridHtml } from './preLeavePage';
 import { legendItems } from './rosterCell';
@@ -110,8 +110,8 @@ export function showAppearancePage(app: HTMLElement, api: AppearanceApi, done: (
       <h2>${swatch(k)} ${esc(KIND_LABEL[k].title)} <button type="button" class="link small" data-reset-kind="${k}">還原這項</button></h2>
       ${KIND_LABEL[k].note ? `<p class="fine">${esc(KIND_LABEL[k].note)}</p>` : ''}
       <div class="ap-row"><label>顏色 <input type="color" value="${s.fill}" data-k="${k}" data-f="fill"></label><code data-hex="${k}.fill">${s.fill}</code>${presets(KIND_PRESETS, k, 'fill')}</div>
-      <div class="ap-row"><label>紋路 <select data-k="${k}" data-f="hatch">${HATCHES.map((h) => `<option value="${h}"${s.hatch === h ? ' selected' : ''}>${HATCH_LABEL[h]}</option>`).join('')}</select></label>
-        <span class="fine">黑白列印時靠紋路分辨</span></div>
+      ${PLAIN_KINDS.includes(k) ? '' : `<div class="ap-row"><label>紋路 <select data-k="${k}" data-f="hatch">${HATCHES.map((h) => `<option value="${h}"${s.hatch === h ? ' selected' : ''}>${HATCH_LABEL[h]}</option>`).join('')}</select></label>
+        <span class="fine">黑白列印時靠紋路分辨</span></div>`}
       <div class="ap-row"><label><input type="checkbox" data-k="${k}" data-f="darkAuto"${auto ? ' checked' : ''}> 深色模式自動</label>
         <label>深色 <input type="color" value="${darkValue}" data-k="${k}" data-f="darkFill"${auto ? ' disabled' : ''}></label><code data-hex="${k}.dark">${darkValue}</code></div>
       ${slider(`kind:${k}`, s.alpha)}
