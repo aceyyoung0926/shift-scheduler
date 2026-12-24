@@ -93,6 +93,10 @@ export interface Repository {
   replaceSeasonAnnualQuota(season: string, items: AnnualQuota[]): void;
   /** Replaces every "not this shift" constraint of the period. */
   replacePeriodUnavailability(periodId: string, items: ShiftUnavailability[]): void;
+  /** Appends "not this shift" rows; every other row stays untouched. */
+  addUnavailability(items: ShiftUnavailability[]): void;
+  /** Removes exactly these "not this shift" rows; every other row stays untouched. */
+  removeUnavailability(items: ShiftUnavailability[]): void;
   addLeaves(leaves: LeaveRequest[]): void;
   /** Overwrites the leave requests with the same ids. */
   updateLeaves(leaves: LeaveRequest[]): void;
@@ -118,6 +122,8 @@ export interface Repository {
   /** Appends revocations to the DeviceRevocations tab; nothing is ever changed or removed. */
   appendDeviceRevocations(items: DeviceRevocation[]): void;
   appendAudits(entries: AuditEntry[]): void;
+  /** AuditLog rows about any of `targets` (exact 對象 text), oldest first. */
+  listAuditsOf(targets: string[]): AuditEntry[];
   /** Keys of every notification already sent (Notifications tab). */
   listNoticeKeys(): string[];
   appendNotices(entries: NoticeRecord[]): void;

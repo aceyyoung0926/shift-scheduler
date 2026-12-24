@@ -416,3 +416,11 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - Phone home (day cards) unchanged: it lists names, has no cells, and `getWeekRoster` does not send the special day (that would need a GAS change).
 - Same day, after seeing the screenshots: 「年假、特休不要有格紋，都出現底色就好，可以上線」. 特休 and 年假 never carry a hatch: `PLAIN_KINDS` in leavePalette.ts, enforced in `mergeAppearance`, so a hatch saved earlier in Rules 顏色與格線設定 is ignored, and the settings page has no 紋路 choice for them. 不排此班 (vertical) and the hidden kind (pink, horizontal) keep theirs.
 - Accepted cost: the hatches existed so a grayscale print could tell the kinds apart. Now 指定休假, 特休 and 年假 all print as similar light greys (about 217 / 231 / 194 of 255), and colour-blind readers have only the colour / tooltip on the roster (預排休 still shows 休 / 特 / 年). Do not add the hatch back without asking the owner.
+
+## 2026-12-24 — 休早班 / 休晚班 chosen by the colleague (單班休)
+- Same rows as 預排休: Unavailable (班別 = the shift NOT worked). 休早班 = `lateOnly` = shift early; 休晚班 = `earlyOnly` = shift late. API `registerShiftOffs` (`dates`, `off` = shift not worked) / `cancelShiftOffs` (`marks` = `date:shift`). Rule in one pure function `refuseShiftOff` (src/domain/shiftOff.ts), used by the server and the page.
+- Colleague writes never use `replacePeriodUnavailability` (it rewrites the tab and drops rows it cannot parse): `addUnavailability` appends, `removeUnavailability` deletes exactly the matching rows, all under the write lock with fresh reads.
+- The tab does not say who set a row. Ownership = the last AuditLog entry about that person + day (`selfChosenDays`); no entry = the 店長's. So do not rename the audit actions in shiftOffMarks.ts. A colleague can cancel only their own, like approved leave.
+- One day, one mark: `LeaveTx.register` (colleague, 休假管理, 預排休) and 補排年假 remove the day's Unavailable rows, never refuse because of them: an old cached page must still be able to register leave. The mark does not come back when that leave is cancelled or rejected.
+- Caps: Rules 每期單班休上限 (3), 單班休每日每班上限：藥師 (1) / 助理 (2); 0 closes it. Marks set by the 店長 / 主管 count, but the caps never stop them.
+- Headless Chrome over CDP on a `VITE_DEMO=1 vite build --base ./` opened by file:// works for driving and screenshots.

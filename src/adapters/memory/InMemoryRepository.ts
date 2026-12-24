@@ -285,6 +285,16 @@ export class InMemoryRepository implements Repository {
     ];
   }
 
+  addUnavailability(items: ShiftUnavailability[]): void {
+    this.data.unavailability = [...(this.data.unavailability ?? []), ...items.map((u) => ({ ...u }))];
+  }
+
+  removeUnavailability(items: ShiftUnavailability[]): void {
+    const key = (u: ShiftUnavailability) => [u.periodId, u.staffId, u.date, u.shift].join('|');
+    const gone = new Set(items.map(key));
+    this.data.unavailability = (this.data.unavailability ?? []).filter((u) => !gone.has(key(u)));
+  }
+
   addLeaves(leaves: LeaveRequest[]): void {
     this.data.leaves = [...(this.data.leaves ?? []), ...leaves.map((l) => ({ ...l }))];
   }
@@ -304,6 +314,10 @@ export class InMemoryRepository implements Repository {
 
   appendNotices(entries: NoticeRecord[]): void {
     this.data.notices = [...(this.data.notices ?? []), ...entries];
+  }
+
+  listAuditsOf(targets: string[]): AuditEntry[] {
+    return this.listAudit().filter((a) => targets.includes(a.target));
   }
 
   listAudit(): AuditEntry[] {

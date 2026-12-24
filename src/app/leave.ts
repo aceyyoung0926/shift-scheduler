@@ -1,4 +1,5 @@
 import { addDays, datesFrom, isIsoDate, weekdayIndex } from '../domain/dates';
+import { noShiftOffNote, offLabel, shiftOffOptions } from '../domain/shiftOff';
 import {
   BLOCKING_LEAVE_STATUSES,
   isRostered,
@@ -8,6 +9,7 @@ import {
   type LeaveType,
   type Role,
   type ShiftCode,
+  type ShiftUnavailability,
   type SpecialDayKind,
   type Staff,
 } from '../domain/types';
@@ -15,7 +17,8 @@ import type { Viewer } from './auth';
 import { annualRows, seasonFor } from './annualLeave';
 import { AppError } from './errors';
 import type { AuditEntry, Deps } from './ports';
-import { loadRules, type Rules } from './rules';
+import { loadRules, shiftOffCaps, type Rules } from './rules';
+import { SHIFT_OFF_REMOVED, ShiftOffMarks, selfChosenDays } from './shiftOffMarks';
 import { requireVisibleDate, visibleTo } from './visibility';
 
 const DAY_MS = 86_400_000;
@@ -105,6 +108,26 @@ export interface DayStatus {
   special: { kind: SpecialDayKind; note: string } | null;
   /** Overtime days only: sign-up places per shift. */
   overtime: OvertimeDay | null;
+  /** 休早班 / 休晚班 that day (absent from an older server). Counts only, never who. */
+  shiftOff?: DayShiftOff;
+}
+
+export interface DayShiftOff {
+  /** The shifts the viewer is not put on; `own` = chosen by the viewer, so they may take it back. Null on a leave day. */
+  mine: { off: ShiftCode[]; own: boolean } | null;
+  /** People of the viewer's role not put on each shift, and the cap per shift. */
+  taken: Record<ShiftCode, number>;
+  cap: number;
+}
+
+/** The viewer's 單班休 account of the period (休早班 + 休晚班 together). */
+export interface ShiftOffAccount {
+  /** The viewer's 可上班別; `options` = what they may choose (empty for a one-shift person, with `note` saying why). */
+  allowedShifts: ShiftCode[];
+  options: ShiftCode[];
+  note: string;
+  used: number;
+  cap: number;
 }
 
 export interface OvertimeSlot {
@@ -124,6 +147,8 @@ export interface RegistrationView {
   designatedCap: number;
   /** The viewer's own 年假 account for the period (read only; null for someone not on the roster). */
   annual: { remaining: number; scheduled: number; reserve: boolean } | null;
+  /** Null for someone not on the roster; absent from an older server. */
+  shiftOff?: ShiftOffAccount | null;
   days: DayStatus[];
 }
 
@@ -149,7 +174,19 @@ export function getRegistration(deps: Deps, viewer: Viewer): RegistrationView {
     .listOvertime(window.startDate, window.endDate)
     .filter((o) => o.periodId === window.periodId && o.status === 'active');
 
+  const me = staff.find((s) => s.id === viewer.staffId && isRostered(s));
+  const marks = new ShiftOffMarks(
+    deps.repo.listUnavailability(window.startDate, window.endDate).filter((u) => u.periodId === window.periodId),
+    leaves,
+    staff,
+  );
+  const offCaps = shiftOffCaps(rules);
+
   const len = Math.round((Date.parse(window.endDate) - Date.parse(window.startDate)) / DAY_MS) + 1;
+  // Read the AuditLog only when there is a mark to tell apart.
+  const own = me
+    ? selfChosenDays(deps, me.id, datesFrom(window.startDate, len).filter((d) => marks.of(me.id, d).length), marks)
+    : new Set<IsoDate>();
   const days = datesFrom(window.startDate, len)
     .filter((date) => visibleTo(deps, viewer, date, 'leave'))
     .map((date): DayStatus => {
@@ -157,6 +194,7 @@ export function getRegistration(deps: Deps, viewer: Viewer): RegistrationView {
     const taken = that.filter((l) => roleIds.has(l.staffId)).length;
     const cap = dailyCap(rules, role, date);
     const mine = that.find((l) => l.staffId === viewer.staffId);
+    const off = me ? marks.of(me.id, date) : [];
     const special = specials.get(date);
     const slot = (shift: ShiftCode): OvertimeSlot => {
       const on = signups.filter((o) => o.date === date && o.shift === shift);
@@ -175,6 +213,11 @@ export function getRegistration(deps: Deps, viewer: Viewer): RegistrationView {
       mine: mine ? { id: mine.id, type: mine.type, status: mine.status } : null,
       special: special ? { kind: special.kind, note: special.note } : null,
       overtime: special?.kind === 'overtime' ? { early: slot('early'), late: slot('late') } : null,
+      shiftOff: {
+        mine: off.length ? { off, own: own.has(date) } : null,
+        taken: { early: marks.taken(role, date, 'early'), late: marks.taken(role, date, 'late') },
+        cap: offCaps.perDay[role],
+      },
     };
   });
 
@@ -183,6 +226,15 @@ export function getRegistration(deps: Deps, viewer: Viewer): RegistrationView {
     designatedUsed: leaves.filter((l) => l.staffId === viewer.staffId && countsTowardCap(l.type)).length,
     designatedCap: rules.num('每期指定休假上限'),
     annual: ownAnnual(deps, viewer, window),
+    shiftOff: me
+      ? {
+          allowedShifts: me.allowedShifts,
+          options: shiftOffOptions(me.allowedShifts),
+          note: noShiftOffNote(me.allowedShifts),
+          used: marks.used(me.id),
+          cap: offCaps.perPeriod,
+        }
+      : null,
     days,
   };
 }
@@ -272,6 +324,8 @@ export class LeaveTx {
   private readonly now: number;
   private readonly added: LeaveRequest[] = [];
   private readonly updated: LeaveRequest[] = [];
+  /** 休早班 / 休晚班 rows replaced by whole-day leave. */
+  private readonly unblocked: ShiftUnavailability[] = [];
   private readonly audits: AuditEntry[] = [];
   private readonly overtimeDays: Set<IsoDate>;
 
@@ -365,7 +419,21 @@ export class LeaveTx {
     this.active.push(leave);
     this.added.push(leave);
     this.audit(byManager ? '店長代登記' : '登記休假', leave, `${TYPE_NAME[type]}（${STATUS_NAME[status]}）`);
+    this.dropShiftOff(leave);
     return leave;
+  }
+
+  /**
+   * Whole-day leave replaces a 休早班 / 休晚班 of that day (one day holds one mark). Never a refusal: an
+   * older cached page does not know the mark exists and must still be able to register the day.
+   */
+  private dropShiftOff(leave: LeaveRequest): void {
+    const rows = this.deps.repo
+      .listUnavailability(leave.date, leave.date)
+      .filter((u) => u.periodId === leave.periodId && u.staffId === leave.staffId);
+    if (!rows.length) return;
+    this.unblocked.push(...rows);
+    this.audit(SHIFT_OFF_REMOVED, leave, `${offLabel([...new Set(rows.map((u) => u.shift))])}（改登記全天休）`);
   }
 
   /**
@@ -417,6 +485,7 @@ export class LeaveTx {
   commit(): void {
     if (this.added.length) this.deps.repo.addLeaves(this.added);
     if (this.updated.length) this.deps.repo.updateLeaves(this.updated);
+    if (this.unblocked.length) this.deps.repo.removeUnavailability(this.unblocked);
     if (this.audits.length) this.deps.repo.appendAudits(this.audits);
   }
 }

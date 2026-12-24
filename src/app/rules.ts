@@ -1,3 +1,4 @@
+import type { Role } from '../domain/types';
 import type { Repository } from './ports';
 
 // Business rules live in the Rules tab (名稱 / 數值). These are the defaults
@@ -18,6 +19,9 @@ export const RULE_DEFAULTS = {
   '每日休假上限：藥師': 1,
   '每日休假上限：助理平日': 2,
   '每日休假上限：助理週末': 3,
+  '每期單班休上限': 3,
+  '單班休每日每班上限：藥師': 1,
+  '單班休每日每班上限：助理': 2,
   '每期上班天數': 30,
   '每期上班天數：扣指定休假': '否',
   '顯示偏離說明': '否',
@@ -76,6 +80,9 @@ export const RULE_NOTES: Record<RuleName, string> = {
   '每日休假上限：藥師': '同一天最多幾位藥師休假（含特休、年假）',
   '每日休假上限：助理平日': '平日同一天最多幾位助理休假',
   '每日休假上限：助理週末': '週六日同一天最多幾位助理休假',
+  '每期單班休上限': '每人每期自己選「休早班」「休晚班」合計最多幾次（店長／主管在預排休頁設定的也算在內）。只擋同事自己新增，不擋店長／主管，也不影響已登記的。非負整數，0 = 不開放，預設 3',
+  '單班休每日每班上限：藥師': '同一天同一班最多幾位藥師選擇不上（休早班、休晚班分開算，全天休假另外算）。只擋同事自己新增。非負整數，預設 1',
+  '單班休每日每班上限：助理': '同一天同一班最多幾位助理選擇不上，算法同上一列。非負整數，預設 2',
   '每期上班天數': '六週（42 天）一期，每人要上的正規班天數（硬規則：不多排、不少排）；實際＝這個數字扣掉本期所有休假天數（指定休假、特休、年假）；本期有初一、初二時再固定扣 2 天（預設假日）。加班日（含初一、初二的加班）不算在內，可以超過。期別不是 42 天時按週數換算（5 天 × 週數）。正整數',
   '每期上班天數：扣指定休假': '「否」（預設）＝只扣特休、年假（#98 的做法）；「是」＝指定休假（預排休）也從每期上班天數扣掉（主管 2026-12-14 的字面說法：所有休假都扣，待主管確認後再開）。填其他值當作「否」',
   '每週上班目標': '排班時每人每週目標天數（扣特休、年假）',
@@ -133,6 +140,15 @@ export function loadRules(repo: Repository): Rules {
       return (raw[name] ?? '').trim() || String(RULE_DEFAULTS[name]);
     },
   };
+}
+
+/** Caps on a colleague's own 休早班 / 休晚班: non-negative whole numbers, otherwise the default. */
+export function shiftOffCaps(rules: Rules): { perPeriod: number; perDay: Record<Role, number> } {
+  const pick = (name: '每期單班休上限' | '單班休每日每班上限：藥師' | '單班休每日每班上限：助理') => {
+    const v = rules.num(name);
+    return Number.isInteger(v) && v >= 0 ? v : RULE_DEFAULTS[name];
+  };
+  return { perPeriod: pick('每期單班休上限'), perDay: { pharmacist: pick('單班休每日每班上限：藥師'), assistant: pick('單班休每日每班上限：助理') } };
 }
 
 /** 週末早／晚班人數上限: a positive whole number, otherwise the default (same convention as 晚班人數上限). */

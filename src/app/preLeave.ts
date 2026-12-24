@@ -20,6 +20,7 @@ import { totalCapOn } from '../scheduler/days';
 import { activeOvertime } from './overtime';
 import type { AuditEntry, Deps } from './ports';
 import { lateShiftCap, loadRules, weekendShiftCaps } from './rules';
+import { ONLY_SHIFT_CLEARED, ONLY_SHIFT_SET } from './shiftOffMarks';
 
 // 預排休: the 店長 fills a whole period for everyone on one grid, before or
 // while registration is open. Every cell holds ONE mark:
@@ -394,7 +395,7 @@ export function setPreLeave(deps: Deps, viewer: Viewer, input: SetPreLeaveInput)
       if (myUnavailable.length) {
         const gone = new Set(myUnavailable);
         deps.repo.replacePeriodUnavailability(w.periodId, periodUnavailable.filter((u) => !gone.has(u)));
-        audit('預排休：取消只上單一班', myUnavailable.map((u) => `不排${SHIFT_NAME[u.shift]}`).join('、'));
+        audit(ONLY_SHIFT_CLEARED, myUnavailable.map((u) => `不排${SHIFT_NAME[u.shift]}`).join('、'));
       }
     }
 
@@ -412,7 +413,7 @@ export function setPreLeave(deps: Deps, viewer: Viewer, input: SetPreLeaveInput)
       };
       const rest = periodUnavailable.filter((u) => !myUnavailable.includes(u));
       deps.repo.replacePeriodUnavailability(w.periodId, [...rest, blocked]);
-      audit('預排休：只上單一班', `${MARK_NAME[mark]}（不排${SHIFT_NAME[blocked.shift]}）`);
+      audit(ONLY_SHIFT_SET, `${MARK_NAME[mark]}（不排${SHIFT_NAME[blocked.shift]}）`);
       cell = { kind: 'only', shift: mark === 'earlyOnly' ? 'early' : 'late' };
     }
     tx.commit();
