@@ -6,7 +6,7 @@ import { AppError } from './errors';
 import type { Deps } from './ports';
 import { cutoffsFor } from './visibility';
 import { computePeriodStats, type PeriodStats } from './periodStats';
-import { calendarPeriods, isRegisteredLeave, publicStatus, unpublishedInfo, type UnpublishedInfo } from './upcoming';
+import { calendarPeriods, isRegisteredLeave, publicStatus, roleFullOn, unpublishedInfo, type RoleFull, type UnpublishedInfo } from './upcoming';
 import { loadRequirements } from './requirements';
 import { lateShiftCap, loadRules, periodDeductsDesignated, periodWorkDays, weekendShiftCaps, weekMinDays } from './rules';
 import { capsOn, needOn, type RoleCaps } from '../scheduler/days';
@@ -57,7 +57,14 @@ export interface PeriodGrid {
   period: PeriodSummary;
   /** Previous / current / next periods the viewer may open. */
   periods: PeriodSummary[];
-  dates: { date: IsoDate; weekday: number; isToday: boolean; special: { kind: SpecialDayKind; note: string } | null }[];
+  dates: {
+    date: IsoDate;
+    weekday: number;
+    isToday: boolean;
+    special: { kind: SpecialDayKind; note: string } | null;
+    /** Only with `unpublished`, from the leave cutoff on: no leave place left (absent from an older server). */
+    full?: RoleFull;
+  }[];
   /** Early grid on top, late grid below. */
   shifts: ShiftGrid[];
   /** Fairness table, the same for every viewer. No rows while the roster is not published. */
@@ -138,9 +145,9 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
     : deps.repo
         .listRoster(period.startDate, period.endDate)
         .filter((e) => e.periodId === period.id && shown(e.date) && rosteredIds.has(e.staffId));
-  const leaves = deps.repo
-    .listLeaves(period.startDate, period.endDate)
-    .filter((l) => l.periodId === period.id && (unpublished ? isRegisteredLeave(l) : SHOWN_LEAVE.includes(l.status)) && rosteredIds.has(l.staffId) && shown(l.date) && (!cut || l.date >= cut.leave));
+  const periodLeaves = deps.repo.listLeaves(period.startDate, period.endDate).filter((l) => l.periodId === period.id);
+  const leaves = periodLeaves
+    .filter((l) => (unpublished ? isRegisteredLeave(l) : SHOWN_LEAVE.includes(l.status)) && rosteredIds.has(l.staffId) && shown(l.date) && (!cut || l.date >= cut.leave));
   const unavailable = deps.repo
     .listUnavailability(period.startDate, period.endDate)
     .filter((u) => u.periodId === period.id && rosteredIds.has(u.staffId) && shown(u.date) && (!cut || u.date >= cut.leave));
@@ -241,7 +248,13 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
     periods: periods.map(trim),
     dates: dates.map((date) => {
       const sp = specials.get(date);
-      return { date, weekday: weekdayIndex(date), isToday: date === today, special: sp ? { kind: sp.kind, note: sp.note } : null };
+      return {
+        date,
+        weekday: weekdayIndex(date),
+        isToday: date === today,
+        special: sp ? { kind: sp.kind, note: sp.note } : null,
+        ...(unpublished && (!cut || date >= cut.leave) ? { full: roleFullOn(rules, staff, periodLeaves, date, sp) } : {}),
+      };
     }),
     shifts,
     stats,

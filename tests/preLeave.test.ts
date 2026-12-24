@@ -9,9 +9,10 @@ import { handleRequest, type ApiResponse } from '../src/app/api';
 import { MANAGER_EMAIL_RULE, OWNER_EMAIL_RULE, type LoginResult } from '../src/app/auth';
 import type { Deps, RequirementRow } from '../src/app/ports';
 import { defaultRequirementRows } from '../src/app/requirements';
-import { leaveCountOn, preLeaveWarnings, type PreLeaveCell, type PreLeaveView } from '../src/app/preLeave';
+import { leaveCountOn, leaveLevelOn, preLeaveWarnings, type PreLeaveCell, type PreLeaveView } from '../src/app/preLeave';
 import { autoSchedule } from '../src/app/rosterAdmin';
 import { datesFrom } from '../src/domain/dates';
+import { preLeaveGridHtml } from '../web/src/preLeavePage';
 import type { ShiftCode, SpecialDay, Staff } from '../src/domain/types';
 
 // Period 2027-01-11 .. 2027-02-21: registration opens 2026-12-07 12:00. Most
@@ -486,6 +487,46 @@ describe('休假人數 abnormal flag follows the red daily-cap warning', () => {
     expect(preLeaveWarnings(v).days).toEqual([{ date: WED, role: 'pharmacist', taken: 2, cap: 1 }]);
     // every day: flag <=> some warning on that date
     v.dates.forEach((d, k) => expect(leaveCountOn(v, k).over).toBe(preLeaveWarnings(v).days.some((w) => w.date === d.date)));
+  });
+});
+
+describe('額滿 / 超額 per role', () => {
+  const rowOf = (html: string, name: string) => html.match(new RegExp(`<tr class="pl-level"><th class="pl-name">${name}</th>.*?</tr>`, 's'))![0];
+
+  it('exactly at the cap = 額滿, past it = 超額 with the red count as before; judged per role', () => {
+    const { set, view } = setup();
+    set('p1', WED, 'designated');
+    set('a1', THU, 'designated');
+    set('a2', THU, 'designated');
+    let v = view();
+    const [w, t] = [WED, THU].map((x) => v.dates.findIndex((d) => d.date === x));
+    expect(leaveLevelOn(v, w)).toEqual({ pharmacist: 'full', assistant: null });
+    expect(leaveLevelOn(v, t)).toEqual({ pharmacist: null, assistant: 'full' });
+    expect(preLeaveWarnings(v).days).toEqual([]);
+    expect(preLeaveGridHtml(v, 'early')).not.toContain('pl-alert');
+    expect(code(set('p2', WED, 'designated'))).toBe('OK'); // still allowed
+    v = view();
+    expect(leaveLevelOn(v, w)).toEqual({ pharmacist: 'over', assistant: null });
+    for (const shift of ['early', 'late'] as const) {
+      const html = preLeaveGridHtml(v, shift);
+      expect(rowOf(html, '藥師')).toContain('<span class="over-tag">超額</span>');
+      expect(rowOf(html, '藥師')).not.toContain('額滿');
+      expect(rowOf(html, '助理').match(/額滿/g)).toHaveLength(1);
+      expect(html.match(/pl-alert/g)).toHaveLength(1);
+    }
+  });
+
+  it('follows a change on the page before it is saved, and never marks an 加班日 full', () => {
+    const v = setup().view();
+    const i = v.dates.findIndex((d) => d.date === WED);
+    const cell = { kind: 'leave', id: '', type: 'designated', status: 'approved' } as const;
+    v.people.find((p) => p.staffId === 'p1')!.cells[i] = cell;
+    expect(rowOf(preLeaveGridHtml(v, 'early'), '藥師')).toContain('額滿');
+    v.people.find((p) => p.staffId === 'p1')!.cells[i] = null;
+    expect(rowOf(preLeaveGridHtml(v, 'early'), '藥師')).not.toContain('額滿');
+    const ot = v.dates.findIndex((d) => d.date === OT);
+    v.people.find((p) => p.staffId === 'p1')!.cells[ot] = cell;
+    expect(leaveLevelOn(v, ot).pharmacist).toBeNull();
   });
 });
 

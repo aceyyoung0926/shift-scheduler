@@ -1,9 +1,9 @@
-import { leaveCountOn, preLeaveWarnings, type PreLeaveCell, type PreLeaveMark, type PreLeaveOvertime, type PreLeaveView } from '../../src/app/preLeave';
+import { leaveCountOn, leaveLevelOn, preLeaveWarnings, type PreLeaveCell, type PreLeaveMark, type PreLeaveOvertime, type PreLeaveView } from '../../src/app/preLeave';
 import { monthParity } from '../../src/domain/appearance';
 import type { ShiftCode } from '../../src/domain/types';
 import { cellFace, clearOvertimeMark, closedReason, markOf, markRefusal, optimistic, optimisticOvertime, overtimeMark, overtimeRefusal, overtimeTaken, parseGridMode, SHIFT_NAME, specialLabel, colLit, rowLit, toggleHighlight, highlightAfterCellUse, type GridMode, type Highlight } from './preLeaveFace';
 import { LEAVE_NAME, LEAVE_SHORT } from './leavePalette';
-import { holidayNames, wearsAnnual } from './rosterCell';
+import { FULL_TAG, OVER_TAG, ROLE_NAME, holidayNames, wearsAnnual } from './rosterCell';
 import { annualQuotaWarningHtml, preLeaveSource, rosterToolClick, rosterToolsHtml, setPageCtrlPrint } from './rosterTools';
 import { type PageHandle } from './refreshPage';
 import { NO_MEMORY, firstLoad, type PageMemory } from './routeMemory';
@@ -71,6 +71,17 @@ export function preLeaveGridHtml(v: PreLeaveView, grid: ShiftCode, hl: Highlight
     i += span;
   }
 
+  // Per role: 額滿 (exactly at the daily cap, a hint) or 超額 (past it, red like the 休假人數 below).
+  const levels = v.dates.map((_, i) => leaveLevelOn(v, i));
+  const levelRow = (role: 'pharmacist' | 'assistant') => `
+    <tr class="pl-level"><th class="pl-name">${ROLE_NAME[role]}</th>${v.dates
+      .map((d, i) => {
+        const level = levels[i][role];
+        const tag = level ? `<span class="${level === 'over' ? 'over-tag' : 'full-tag'}">${level === 'over' ? OVER_TAG : FULL_TAG}</span>` : '';
+        const title = level ? ` title="${mmdd(d.date)} ${ROLE_NAME[role]}休假${level === 'over' ? '超過每日上限' : '名額已滿'} ${leaveCountOn(v, i)[role]}／${v.caps[role][i]}"` : '';
+        return `<th class="pl-lv${wk(i)}${col(i)}"${dh(i)}${title}>${tag}</th>`;
+      })
+      .join('')}</tr>`;
   const head = `<tr><th class="pl-name pl-shiftname pl-${grid}">${SHIFT_NAME[grid]}</th>${weeks.join('')}</tr>
     <tr><th class="pl-name"></th>${v.dates
       .map((d, i) => {
@@ -84,7 +95,7 @@ export function preLeaveGridHtml(v: PreLeaveView, grid: ShiftCode, hl: Highlight
       .join('')}</tr>` : ''}
     <tr><th class="pl-name"></th>${v.dates
       .map((d, i) => `<th class="pl-wday${wk(i)}${col(i)}"${dh(i)}>${WEEKDAYS[d.weekday]}</th>`)
-      .join('')}</tr>`;
+      .join('')}</tr>${(['pharmacist', 'assistant'] as const).map(levelRow).join('')}`;
 
   const rows = v.people
     .map((p, pi) => {
@@ -263,7 +274,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
         }</p>
         <p class="pl-legend">${(["designated", "special", "annual"] as const).map((k) => `<span class="pl-key pl-${k}">${LEAVE_SHORT[k]}</span>${LEAVE_NAME[k]}`).join(" ")}（以上整天，兩格都標） <span class="pl-key pl-only pl-early">早</span>只上早班 <span class="pl-key pl-only pl-late">晚</span>只上晚班 <span class="pl-key pl-blocked">×</span>不排這個班 <span class="pl-key pl-annual key-ot">加</span>加班（記在該班別的格子）${holidayNames(v.dates) ? ` <span class="pl-key pl-annual">&nbsp;</span>${holidayNames(v.dates)}＝年假底色（有「加」＝有加班）` : ''} <span class="pl-key pl-pending">虛線</span>待核准</p>
         ${specialSummary(v)}
-        <p class="fine">姓名旁「3/6」＝指定休假＋特休天數／每期上限（＋N＝年假，不計入上限）；格子下方＝當天休假總人數；超過每日上限（藥師、助理各有上限）時改紅字顯示「藥師+助理」。日期底色：紅＝國定假日、紫＝加班日、橘＝只開早班。</p>
+        <p class="fine">姓名旁「3/6」＝指定休假＋特休天數／每期上限（＋N＝年假，不計入上限）；格子下方＝當天休假總人數；超過每日上限（藥師、助理各有上限）時改紅字顯示「藥師+助理」。日期下面兩列：<span class="full-tag">${FULL_TAG}</span>＝這一組休假剛好滿（仍可超額登記）、<span class="over-tag">${OVER_TAG}</span>＝已超過上限。日期底色：紅＝國定假日、紫＝加班日、橘＝只開早班。</p>
       </section>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       <div class="pl-scroll${mode === 'all' ? '' : ' pl-single'}">

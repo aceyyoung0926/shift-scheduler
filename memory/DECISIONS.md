@@ -465,3 +465,10 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - Opt-in parameter `upcoming=1` instead of a changed answer: an old app would draw 0 head counts and 0 statistics. Front end and GAS can go live in either order.
 - 'off' in such a grid means "roster not out": drawn as 「·」 (`tbd`), never blank. 初一／初二 keep the 年假 fill (owner's rule), the dot tells them from real leave.
 - The screen looks for the published roster by itself (`shouldRecheck`): on return to the app, at the due time, then every 5 minutes while open.
+
+## 2026-12-25 — 額滿 per role on the unpublished calendar and 預排休
+- Owner: show 額滿 when a role has no leave place left, 藥師 and 助理 apart, for colleagues and for the 店長. Hint only: caps, registration and refusals are unchanged.
+- Colleagues: `roleFullOn` (upcoming.ts) = the 休假登記 count (active + pending + approved, 參與排班 only, `dailyCap`) minus 年假 placed by 補排年假 (`auto`, it would give the draft away). The answer carries yes / no per role (`dates[].full`, `days[].unpublished.full`), never a count or a name. Absent before 員工可見請假起日, on published rosters and from an older server (the page then draws no rows). 加班日 is never full.
+- 預排休: `leaveLevelOn` (preLeave.ts) from the same `leaveCountOn` as the red warning, so unsaved changes count at once; 額滿 = at the cap (neutral chip), 超額 = past it (red chip + the old red count). `auto` counts here.
+- The two rows are only under the dates of the UPPER table of the colleagues' grid: in both tables it no longer fits one screen at 1536x864. 預排休 has them in both, because 早班 / 晚班 can be shown alone.
+- Not on printed sheets / downloaded images.

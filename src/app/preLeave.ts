@@ -220,6 +220,20 @@ export function leaveCountOn(view: PreLeaveView, i: number): { pharmacist: numbe
   return { pharmacist, assistant, over: pharmacist > view.caps.pharmacist[i] || assistant > view.caps.assistant[i] };
 }
 
+/**
+ * Where a role stands against its daily cap on day `i`: 'over' (the red warning), 'full' (exactly at the cap,
+ * a hint only: the 店長 may still go past it) or null. An overtime day takes no leave, so it is never 'full'.
+ */
+export function leaveLevelOn(view: PreLeaveView, i: number): Record<Role, 'full' | 'over' | null> {
+  const count = leaveCountOn(view, i);
+  const level = (role: Role) => {
+    const cap = view.caps[role][i];
+    if (count[role] > cap) return 'over';
+    return count[role] === cap && view.dates[i].special?.kind !== 'overtime' ? 'full' : null;
+  };
+  return { pharmacist: level('pharmacist'), assistant: level('assistant') };
+}
+
 export interface PreLeaveWarnings {
   /** Days with more people of a role off than the daily cap. */
   days: { date: IsoDate; role: Role; taken: number; cap: number }[];

@@ -5,13 +5,20 @@ import type { DayRoster, RosterPerson, WeekRoster } from '../../src/app/getWeekR
 import { OFF_NAME } from '../../src/domain/shiftOff';
 import type { ShiftCode } from '../../src/domain/types';
 import { LEAVE_NAME } from './leavePalette';
-import { SPECIAL_TITLE, specialMark } from './rosterCell';
+import { FULL_TAG, ROLE_NAME, SPECIAL_TITLE, specialMark } from './rosterCell';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const SHIFT_LABEL: Record<ShiftCode, string> = { early: '早', late: '晚' };
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+/** 「藥師額滿」「助理額滿」: the roles with no leave place left that day. */
+function fullHtml(d: DayRoster): string {
+  const full = d.unpublished?.full;
+  const roles = (['pharmacist', 'assistant'] as const).filter((r) => full?.[r]);
+  return roles.length ? `<div class="day-full">${roles.map((r) => `<span class="full-tag">${ROLE_NAME[r]}${FULL_TAG}</span>`).join('')}</div>` : '';
 }
 
 const chip = (p: RosterPerson, note = ''): string =>
@@ -34,7 +41,7 @@ export function unpublishedDayHtml(d: DayRoster): string {
     .filter((s) => u.shiftOff[s].length)
     .map((s) => `<div class="shift"><span class="label rest half">${OFF_NAME[s]}</span><div class="names">${u.shiftOff[s].map((p) => chip(p)).join('')}</div></div>`)
     .join('');
-  return `<div class="shift"><span class="label rest">休</span><div class="names">${leave || '<span class="empty">目前沒有人預排休</span>'}</div></div>${off}`;
+  return `${fullHtml(d)}<div class="shift"><span class="label rest">休</span><div class="names">${leave || '<span class="empty">目前沒有人預排休</span>'}</div></div>${off}`;
 }
 
 /** 「你本週：…」: the shifts of the published days, and the viewer's own registered leave on the others. */

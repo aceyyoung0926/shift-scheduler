@@ -52,3 +52,7 @@ parameter the answer is the old one, so an old cached app keeps working. The 店
 The roster of such a period is never read (`src/app/upcoming.ts`): `counts` and `stats` are empty, people are listed from
 the Staff tab only, `status` comes from the timetable, and 年假 placed by 補排年假 (`auto`) is left out because its days are
 chosen from the draft. `tests/upcoming.test.ts` compares whole answers with and without a draft. Both cutoffs still apply.
+
+Since 2026-12-25 each such day from the leave cutoff on also says whether the 藥師 and the 助理 leave places are taken
+(`full`: yes / no per role). Leave waiting for approval counts, so a day can be full with nobody shown; the count, the
+people and the kind are not sent. 年假 placed by 補排年假 is not counted.
