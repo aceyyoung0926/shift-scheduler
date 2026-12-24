@@ -57,7 +57,7 @@ export function sampleGrid(): PeriodGrid {
   return {
     period: { id: START, startDate: START, endDate: dates[dates.length - 1] },
     periods: [],
-    dates: dates.map((date, i) => ({ date, weekday: weekdayIndex(date), isToday: i === 3, special: null })),
+    dates: dates.map((date, i) => ({ date, weekday: weekdayIndex(date), isToday: i === 3, special: i === 11 ? { kind: 'overtime' as const, note: '' } : null })),
     shifts,
     stats: { weeks: [], rows: [] },
   };

@@ -424,3 +424,11 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - One day, one mark: `LeaveTx.register` (colleague, 休假管理, 預排休) and 補排年假 remove the day's Unavailable rows, never refuse because of them: an old cached page must still be able to register leave. The mark does not come back when that leave is cancelled or rejected.
 - Caps: Rules 每期單班休上限 (3), 單班休每日每班上限：藥師 (1) / 助理 (2); 0 closes it. Marks set by the 店長 / 主管 count, but the caps never stop them.
 - Headless Chrome over CDP on a `VITE_DEMO=1 vite build --base ./` opened by file:// works for driving and screenshots.
+
+## 2026-12-24 — 加班 = red text
+- Owner: 「如果班表中是加班的人，字樣用紅色字體顯示」. One rule: `isOvertimeWork(day, cell)` (rosterCell.ts) = SpecialDays kind `overtime` + regular work, the same definition as the statistics' 加班 column. 補班 (`makeup`) is not 加班 and stays as it was, also on 初一／初二; 國定假日 work and 除夕 早班 are not 加班 either.
+- Consequence: today's data has no 加班 outside a 加班日, and every 加班日 cell is 年假 green, so red text is always on that fill. The shade is computed for it: `overtimeInk(theme)` -> `pickRed` (most vivid red reaching 4.5:1; on a mid-tone fill where none does, the red with the highest contrast). CSS variable `--ot-ink`; classes `ot-work` (roster cell), `sw-ot` / `key-ot` (legends). Default green: #a00000 in both themes (the green is the same in both).
+- Also the 預排休 「加」, page and sheet. Not the 休假登記 calendar (a form, not a roster).
+- Not confused with other reds: 手動 is a frame, 人數異常 is in the 人數 row, weekend / holiday reds are in headers.
+- Phone home (day cards) unchanged: `getWeekRoster` does not say which day is a 加班日 (a GAS change).
+- Grayscale: red prints as dark grey; the 特殊日 row (初一／初二／加) and the legend line 有簡稱＝有加班 still say it.

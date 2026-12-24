@@ -1,7 +1,7 @@
 import type { GridCell, GridRow, PeriodGrid } from '../../src/app/getPeriodGrid';
 import { monthParity } from '../../src/domain/appearance';
 import { shiftTitle } from './shiftTitle';
-import { aliasOf, cellLook, countLabel, legendItems, specialMark, wearsAnnual, LEAVE_HATCH, LEAVE_NAME, SPECIAL_TITLE, type LegendItem } from './rosterCell';
+import { aliasOf, cellLook, countLabel, isOvertimeWork, legendItems, specialMark, wearsAnnual, LEAVE_HATCH, LEAVE_NAME, SPECIAL_TITLE, type LegendItem } from './rosterCell';
 
 import { userBadge } from './ui';
 
@@ -25,18 +25,19 @@ export interface GridOptions {
   selected?: { shift: string; staffId: string; date: string } | null;
 }
 
-function cellHtml(c: GridCell, row: GridRow, shift: 'early' | 'late', colClass: string, attrs: string, selected: boolean, showManual: boolean): string {
+function cellHtml(c: GridCell, row: GridRow, shift: 'early' | 'late', colClass: string, attrs: string, selected: boolean, showManual: boolean, overtime: boolean): string {
   const sel = (selected ? ' sel' : '') + (c.kind === 'on' || c.kind === 'off' ? (c.pending ? ` pend-${c.pending}` : '') : '');
   const look = cellLook(c, aliasOf(row), { showManual });
   if (look.kind === 'on') {
     const ring = look.ring ? ` ring-${look.ring}` : '';
     const notes: string[] = [row.name];
+    if (overtime) notes.push('加班');
     if (c.kind === 'on' && c.makeup) notes.push('補班（預存時數，不算上班天數）');
     if (c.kind === 'on' && c.pending) notes.push('尚未儲存的變更');
     else if (c.kind === 'on' && c.manual && showManual) {
       notes.push(`手動調整 ${taipeiShort(c.manual.at)}${c.manual.originalName ? `，原本：${c.manual.originalName}` : ''}`);
     }
-    return `<td class="${colClass} on ${shift}${ring}${sel}" title="${esc(notes.join('；'))}"${attrs}>${esc(look.text)}</td>`;
+    return `<td class="${colClass} on ${shift}${overtime ? ' ot-work' : ''}${ring}${sel}" title="${esc(notes.join('；'))}"${attrs}>${esc(look.text)}</td>`;
   }
   if (look.kind === 'leave') return `<td class="${colClass} leave lv-${look.leave} hatch-${LEAVE_HATCH[look.leave]}${sel}" title="${LEAVE_NAME[look.leave]}"${attrs}></td>`;
   if (look.kind === 'unavailable') return `<td class="${colClass} unavailable${sel}" title="不排此班"${attrs}></td>`;
@@ -97,7 +98,7 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
                 const date = grid.dates[i].date;
                 const attrs = opts.editable ? ` data-cell="${s.shift}|${r.staffId}|${date}"` : '';
                 const sel = opts.selected?.shift === s.shift && opts.selected.staffId === r.staffId && opts.selected.date === date;
-                return cellHtml(c, r, s.shift, `${colClass[i]}${wearsAnnual(grid.dates[i], c) ? ' ot-day' : ''}`.trim(), attrs, !!sel, !!opts.editable);
+                return cellHtml(c, r, s.shift, `${colClass[i]}${wearsAnnual(grid.dates[i], c) ? ' ot-day' : ''}`.trim(), attrs, !!sel, !!opts.editable, isOvertimeWork(grid.dates[i], c));
               })
               .join('')}
           </tr>`,

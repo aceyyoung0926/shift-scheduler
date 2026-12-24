@@ -212,6 +212,15 @@ export function pickInk(fill: string): string {
   return contrastRatio(fill, INK_LIGHT) > dark ? INK_LIGHT : INK_DARK;
 }
 
+/** Reds for 加班 text, the most vivid first: dark ones for light fills, then light ones for dark fills. */
+const REDS = ['#c00000', '#b00000', '#a00000', '#8c0000', '#700000', '#ff6b6b', '#ff8a80', '#ffaba3', '#ffcdc8', '#ffe3e0'];
+
+/** The most vivid red that reads on a fill (MIN_CONTRAST); on a mid-tone where none does, the red with the highest contrast. */
+export function pickRed(fill: string): string {
+  const best = REDS.reduce((a, b) => (contrastRatio(b, fill) > contrastRatio(a, fill) ? b : a));
+  return REDS.find((c) => contrastRatio(c, fill) >= MIN_CONTRAST) ?? best;
+}
+
 /** True when even the better of the two inks stays under MIN_CONTRAST (a mid-tone): the only case worth a warning. */
 export function inkTooWeak(fill: string): boolean {
   return contrastRatio(fill, pickInk(fill)) < MIN_CONTRAST;
@@ -267,6 +276,10 @@ export function withAlpha(hex: string, alpha: number): string {
 /** Ink for a fill of this opacity over the surface of a theme. */
 export const inkOver = (hex: string, alpha: number, theme: 'light' | 'dark'): string =>
   pickInk(compositeOver(hex, alpha, theme === 'light' ? LIGHT_SURFACE : DARK_SURFACE));
+
+/** `pickRed` for a fill of this opacity over the surface of a theme. */
+export const redOver = (hex: string, alpha: number, theme: 'light' | 'dark'): string =>
+  pickRed(compositeOver(hex, alpha, theme === 'light' ? LIGHT_SURFACE : DARK_SURFACE));
 
 /** `mix(a, b, t)`: t = 0 is a, t = 1 is b. */
 export function mixColors(a: string, b: string, t: number): string {
