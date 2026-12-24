@@ -16,7 +16,8 @@ import { activeOvertime } from './overtime';
 import type { AuditEntry, Deps } from './ports';
 import { loadRequirements } from './requirements';
 import { SNAPSHOT_KEEP, SNAPSHOT_MAX_CHARS, encodeSnapshot } from './rosterSnapshot';
-import { lateShiftCap, loadRules, periodDeductsDesignated, showWeekNotes, periodWorkDays, weekendShiftCaps, weekMinDays } from './rules';
+import { PUBLISH_ACTION, autoPublishedSince, rolesNotPlannedSince } from './rosterAudit';
+import { autoPublishOn, lateShiftCap, loadRules, periodDeductsDesignated, showWeekNotes, periodWorkDays, weekendShiftCaps, weekMinDays } from './rules';
 
 // The manager's roster flow: auto-schedule → preview → manual edits → publish.
 // A period's draft is simply its Roster rows while the period is not
@@ -75,7 +76,18 @@ export interface DraftView {
   showWeekNotes: boolean;
   /** What 「退回上一個版本」 would go back to (null: nothing to go back to, or the period is published). */
   undo: UndoInfo | null;
+  /** 預定公佈 by itself (absent from an older server). */
+  autoPublish?: AutoPublishState;
   /** 自動排班 only: 年假 that could not be placed in full, or manual 年假 over the person's remaining days. */
+}
+
+export interface AutoPublishState {
+  /** Rules 到時自動公佈. */
+  on: boolean;
+  /** The system published it once and the status was put back by hand: it does not do so again. */
+  done: boolean;
+  /** 登記 has closed and these roles were not planned again since (drafts with a roster only). */
+  notReplanned: Role[];
 }
 
 /** The newest snapshot of a draft: 退回 puts back the draft as it was right before `action` at `at`. */
@@ -206,7 +218,7 @@ const SCOPE_LABEL: Record<Role, string> = { pharmacist: '藥師', assistant: '�
 const isManual = (e: RosterEntry): boolean => isRegular(e) && e.source === 'manual';
 
 /** The slots the rules apply to: 補班 days are extra and never checked or counted. */
-const regularRoster = (deps: Deps, p: Period): RosterEntry[] => periodRoster(deps, p).filter(isRegular);
+export const regularRoster = (deps: Deps, p: Period): RosterEntry[] => periodRoster(deps, p).filter(isRegular);
 
 function draftOf(deps: Deps, viewer: Viewer, t: Target): DraftView {
   const input = buildSchedulerInput(deps, t.period);
@@ -227,6 +239,19 @@ function draftOf(deps: Deps, viewer: Viewer, t: Target): DraftView {
     savedWeekNotes: saved,
     showWeekNotes: showWeekNotes(loadRules(deps.repo)),
     undo: undoInfo(deps, t.period),
+    autoPublish: autoPublishState(deps, t.period, t.window),
+  };
+}
+
+/** What the 主管's pages say about 自動公佈 and 截止後重新排班. The AuditLog is read only between 截止 and publishing. */
+export function autoPublishState(deps: Deps, period: Period, w: Pick<RegistrationWindow, 'state' | 'closesAt' | 'publishesAt'>): AutoPublishState {
+  const on = autoPublishOn(loadRules(deps.repo));
+  if (w.state !== 'closed' || period.status === 'published') return { on, done: false, notReplanned: [] };
+  const audits = deps.repo.listAuditsOf([period.id]);
+  return {
+    on,
+    done: autoPublishedSince(audits, w.publishesAt),
+    notReplanned: regularRoster(deps, period).length ? rolesNotPlannedSince(audits, w.closesAt) : [],
   };
 }
 
@@ -684,31 +709,34 @@ export function restoreRosterSnapshot(deps: Deps, viewer: Viewer, req: RestoreIn
  * Gaps and warnings do not block publishing.
  */
 export function publishRoster(deps: Deps, viewer: Viewer, periodId?: string): PublishResult {
+  const t = target(deps, periodId);
+  return deps.repo.runExclusive(() => publishLocked(deps, viewer.email, t.period.id));
+}
+
+/** The publishing itself, for the 主管's button and the automatic one alike. Call inside runExclusive. `note` leads the audit detail. */
+export function publishLocked(deps: Deps, actor: string, periodId: string, note = ''): PublishResult {
   const { mailer, appUrl } = deps;
   if (!mailer || !appUrl) throw new AppError('INTERNAL', 'Mailer is not configured');
-  const t = target(deps, periodId);
-  return deps.repo.runExclusive(() => {
-    const period = deps.repo.listPeriods().find((p) => p.id === t.period.id);
-    if (!period) throw new AppError('NOT_FOUND', '這一期還沒有班表，請先自動排班');
-    if (period.status === 'published') throw new AppError('ALREADY', '這一期已經發佈過了');
-    if (!periodRoster(deps, period).length) throw new AppError('INVALID_INPUT', '這一期還沒有排任何班');
+  const period = deps.repo.listPeriods().find((p) => p.id === periodId);
+  if (!period) throw new AppError('NOT_FOUND', '這一期還沒有班表，請先自動排班');
+  if (period.status === 'published') throw new AppError('ALREADY', '這一期已經發佈過了');
+  if (!periodRoster(deps, period).length) throw new AppError('INVALID_INPUT', '這一期還沒有排任何班');
 
-    const publishedAt = isoSeconds(deps.clock.now());
-    const published: Period = { ...period, status: 'published', publishedAt };
-    deps.repo.savePeriod(published);
-    // 退回 is for drafts only: a published period's snapshots are of no use any more (keeps the tab small).
-    deps.repo.removeRosterSnapshots(period.id);
-    const dryRun = isDryRun(deps);
-    const mail = deliver(deps, mailer, publishNotices(deps, published, appUrl), dryRun);
-    deps.repo.appendAudits([
-      {
-        at: publishedAt,
-        actor: viewer.email,
-        action: '發佈班表',
-        target: period.id,
-        detail: `${dryRun ? '試跑，未寄信' : `寄出 ${mail.sent.length} 封`}${mail.deferred.length ? `，${mail.deferred.length} 封延後` : ''}`,
-      },
-    ]);
-    return { publishedAt, dryRun, ...mail };
-  });
+  const publishedAt = isoSeconds(deps.clock.now());
+  const published: Period = { ...period, status: 'published', publishedAt };
+  deps.repo.savePeriod(published);
+  // 退回 is for drafts only: a published period's snapshots are of no use any more (keeps the tab small).
+  deps.repo.removeRosterSnapshots(period.id);
+  const dryRun = isDryRun(deps);
+  const mail = deliver(deps, mailer, publishNotices(deps, published, appUrl), dryRun);
+  deps.repo.appendAudits([
+    {
+      at: publishedAt,
+      actor,
+      action: PUBLISH_ACTION,
+      target: period.id,
+      detail: `${note}${dryRun ? '試跑，未寄信' : `寄出 ${mail.sent.length} 封`}${mail.deferred.length ? `，${mail.deferred.length} 封延後` : ''}`,
+    },
+  ]);
+  return { publishedAt, dryRun, ...mail };
 }

@@ -274,6 +274,12 @@ body.subpage { overflow-anchor: none; }
 .cal-day.picked.over { background: #c0392b; border-color: #c0392b; }
 .cal-day.picked.over .s { font-size: 0.6rem; line-height: 1.2; }
 .over-note { font-size: 0.8rem; color: #e74c3c; }
+/* 自動公佈 notices at the top of the 排班 page */
+.pub-note { margin: 8px 0; padding: 8px 12px; border-left: 4px solid var(--muted); border-radius: 6px; background: color-mix(in srgb, currentColor 6%, transparent); font-size: 0.9rem; line-height: 1.5; overflow-wrap: anywhere; }
+.pub-note ul { margin: 4px 0; padding-left: 20px; }
+.pub-note p { margin: 4px 0 0; }
+.pub-stop { border-left-color: #e74c3c; }
+.pub-warn { border-left-color: #e0a100; }
 
 /* Full days: solid dark grey (chosen by the manager), clearly not selectable. */
 .cal-day.full { background: #4b4b4b; border-color: #4b4b4b; }

@@ -271,7 +271,7 @@ describe('home page banners', () => {
     ]);
     expect(banners('boss')[0]).toEqual({
       kind: 'confirming',
-      text: '下期（1/11 起）班表尚未發佈，預定 12/28（一）12:00 公佈',
+      text: '下期（1/11 起）班表尚未發佈，12/28（一）12:00 自動公佈',
       opens: 'adminRoster',
     });
     repo.savePeriod({ id: NEXT, startDate: NEXT, endDate: '2027-02-21', status: 'published' });

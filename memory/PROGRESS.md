@@ -428,3 +428,6 @@
 
 ## 2026-12-24 (員工自選休早班 / 休晚班)
 - Branch `aceyyoung0926/leave-half-day-options`: 休假登記 page gets 休早班 / 休晚班 next to the leave kinds, own days listed as 全天休 / 休早班 / 休晚班 with the used / cap count. Tests: tests/shiftOff.test.ts, sheetRepositoryCache. Deploy order: `npm run deploy:gas` first (only adds actions / fields, old pages keep working), then merge for Pages. No setupSheets; Rules rows optional.
+
+## 2026-12-24 (預定公佈自動公佈)
+- Branch `aceyyoung0926/auto-publish`: rosters publish by themselves at 預定公佈 (1/11 期: 12/29 13:00). Owner authorised merge + deploy the same day. No setupSheets, no new trigger, no new scope. Tests: tests/autoPublish.test.ts. Check on 12/29 after 13:00: Periods status 已發佈 and the AuditLog row by 「系統自動公佈」.
