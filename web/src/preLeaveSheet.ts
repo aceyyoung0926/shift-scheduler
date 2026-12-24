@@ -11,7 +11,7 @@ import {
   type PrintSheet, type SheetCell, type SheetOptions, type SheetRow, type SheetTable,
 } from './printSheet';
 import type { GridMode } from './preLeaveFace';
-import { COUNT_ALERT, SHIFT_INK, SPECIAL_TAG, sanitizeFileName, type LegendItem } from './rosterCell';
+import { COUNT_ALERT, SHIFT_INK, SPECIAL_TAG, holidayNames, sanitizeFileName, wearsAnnual, type LegendItem } from './rosterCell';
 import { shiftTitle } from './shiftTitle';
 
 const SHIFT_LABEL: Record<ShiftCode, string> = { early: '早班', late: '晚班' };
@@ -25,6 +25,11 @@ function cellLook(c: PreLeaveCell | null, ot: PreLeaveOvertime | null, shift: Sh
   if (c.kind === 'leave') return { text: LEAVE_SHORT[c.type], fill: LEAVE_FILL[c.type], hatch: LEAVE_HATCH[c.type], color: leaveInk(c.type), bold: true };
   if (c.kind === 'only' && c.shift === shift) return { text: c.shift === 'early' ? '早' : '晚', color: SHIFT_INK[c.shift], bold: true };
   return { text: '', fill: UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch }; // 不排 this shift
+}
+
+/** `cellLook` on 初一 / 初二: the same text and marks on the 年假 colour (hatched only when there is no text to read). */
+function annualLook(look: ReturnType<typeof cellLook>): ReturnType<typeof cellLook> {
+  return { ...look, fill: LEAVE_FILL.annual, color: leaveInk('annual'), hatch: look.hatch ?? (look.text ? undefined : LEAVE_HATCH.annual) };
 }
 
 /** The sheet of the shifts the page shows (`mode`), for the period of `view`. */
@@ -47,11 +52,14 @@ export function buildPreLeaveSheet(view: PreLeaveView, mode: GridMode, opts: Pic
         ruleAbove: k > 0 && p.role !== view.people[k - 1].role,
         cells: [
           { text: p.name, align: 'left', bold: p.role === 'pharmacist', color: INK },
-          ...dates.map((d, i): SheetCell => ({
-            fill: d.weekday >= 5 ? WEEKEND_FILL : undefined,
-            ruleLeft: i > 0 && d.weekday === 0,
-            ...cellLook(p.cells[i], p.overtime[i], shift),
-          })),
+          ...dates.map((d, i): SheetCell => {
+            const look = cellLook(p.cells[i], p.overtime[i], shift);
+            return {
+              fill: d.weekday >= 5 ? WEEKEND_FILL : undefined,
+              ruleLeft: i > 0 && d.weekday === 0,
+              ...(wearsAnnual(d, p.overtime[i]?.[shift] ? null : p.cells[i]) ? annualLook(look) : look),
+            };
+          }),
         ],
       });
     });
@@ -82,6 +90,7 @@ export function buildPreLeaveSheet(view: PreLeaveView, mode: GridMode, opts: Pic
     { label: '早／晚＝這天只上該班' },
     { label: '不排此班', swatch: { fill: UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch } },
     { label: '加＝加班報名' },
+    ...(holidayNames(dates) ? [{ label: `${holidayNames(dates)}＝年假底色（有「加」＝有加班）`, swatch: { fill: LEAVE_FILL.annual, hatch: LEAVE_HATCH.annual } } as LegendItem] : []),
     { label: '休假人數：正常顯示總數，超過每日上限時顯示 藥師+助理' },
     ...(dates.some((_, i) => leaveCountOn(view, i).over) ? [{ label: '休假人數異常', swatch: { fill: COUNT_ALERT.fill, char: '1+3', charColor: COUNT_ALERT.color, cls: 'sw-alert' } } as LegendItem] : []),
     ...(['holiday', 'earlyOnly', 'overtime'] as const)

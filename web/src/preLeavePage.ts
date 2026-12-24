@@ -3,6 +3,7 @@ import { monthParity } from '../../src/domain/appearance';
 import type { ShiftCode } from '../../src/domain/types';
 import { cellFace, clearOvertimeMark, closedReason, markOf, markRefusal, optimistic, optimisticOvertime, overtimeMark, overtimeRefusal, overtimeTaken, parseGridMode, SHIFT_NAME, specialLabel, colLit, rowLit, toggleHighlight, highlightAfterCellUse, type GridMode, type Highlight } from './preLeaveFace';
 import { LEAVE_NAME, LEAVE_SHORT } from './leavePalette';
+import { holidayNames, wearsAnnual } from './rosterCell';
 import { annualQuotaWarningHtml, preLeaveSource, rosterToolClick, rosterToolsHtml, setPageCtrlPrint } from './rosterTools';
 import { type PageHandle } from './refreshPage';
 import { NO_MEMORY, firstLoad, type PageMemory } from './routeMemory';
@@ -102,7 +103,8 @@ export function preLeaveGridHtml(v: PreLeaveView, grid: ShiftCode, hl: Highlight
               ? { ...cellFace(c, grid), text: c?.kind === 'leave' ? cellFace(c, grid).text : '🔒', cls: `${c?.kind === 'leave' ? cellFace(c, grid).cls : ''} pl-closed`, title: closed }
               : cellFace(c, grid, p.overtime[i]);
             const ot = !!p.overtime[i]?.[grid] && otOver.has(`${v.dates[i].date}/${grid}`);
-            const cls = ['pl-cell', f.cls, v.dates[i].weekday >= 5 ? 'we' : '', wk(i).trim(), colLit(hl, v.dates[i].date) ? 'pl-lit' : '', ot ? 'pl-bad-cell' : ''].filter(Boolean).join(' ');
+            const annual = wearsAnnual(v.dates[i], p.overtime[i]?.[grid] ? null : c); // 初一 / 初二
+            const cls = ['pl-cell', f.cls, annual ? 'ot-day' : '', v.dates[i].weekday >= 5 ? 'we' : '', wk(i).trim(), colLit(hl, v.dates[i].date) ? 'pl-lit' : '', ot ? 'pl-bad-cell' : ''].filter(Boolean).join(' ');
             return `<td class="${cls}" data-staff="${p.staffId}" data-date="${v.dates[i].date}" data-grid="${grid}"${closed ? ' aria-disabled="true"' : ' tabindex="0"'} title="${esc(f.title)}">${f.text}</td>`;
           })
           .join('')}</tr>`;
@@ -259,7 +261,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
             ? '格子內容：休＝指定休假　特＝特休　年＝年假　早／晚＝只上早班／晚班　×＝不排這個班　加＝加班報名（早班、晚班可同時報名）。'
             : '點一下＝休（再點一下清除）。快速點兩下、長按（或滑鼠右鍵）＝開選單：休假、早班、晚班、特休、年假、加班。'
         }</p>
-        <p class="pl-legend">${(["designated", "special", "annual"] as const).map((k) => `<span class="pl-key pl-${k}">${LEAVE_SHORT[k]}</span>${LEAVE_NAME[k]}`).join(" ")}（以上整天，兩格都標） <span class="pl-key pl-only pl-early">早</span>只上早班 <span class="pl-key pl-only pl-late">晚</span>只上晚班 <span class="pl-key pl-blocked">×</span>不排這個班 <span class="pl-key pl-overtime">加</span>加班（記在該班別的格子） <span class="pl-key pl-pending">虛線</span>待核准</p>
+        <p class="pl-legend">${(["designated", "special", "annual"] as const).map((k) => `<span class="pl-key pl-${k}">${LEAVE_SHORT[k]}</span>${LEAVE_NAME[k]}`).join(" ")}（以上整天，兩格都標） <span class="pl-key pl-only pl-early">早</span>只上早班 <span class="pl-key pl-only pl-late">晚</span>只上晚班 <span class="pl-key pl-blocked">×</span>不排這個班 <span class="pl-key pl-annual">加</span>加班（記在該班別的格子）${holidayNames(v.dates) ? ` <span class="pl-key pl-annual">&nbsp;</span>${holidayNames(v.dates)}＝年假底色（有「加」＝有加班）` : ''} <span class="pl-key pl-pending">虛線</span>待核准</p>
         ${specialSummary(v)}
         <p class="fine">姓名旁「3/6」＝指定休假＋特休天數／每期上限（＋N＝年假，不計入上限）；格子下方＝當天休假總人數；超過每日上限（藥師、助理各有上限）時改紅字顯示「藥師+助理」。日期底色：紅＝國定假日、紫＝加班日、橘＝只開早班。</p>
       </section>

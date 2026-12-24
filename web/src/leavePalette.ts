@@ -237,6 +237,13 @@ function themeCss(a: Appearance, theme: 'light' | 'dark', scope: string, rootSel
   const off = ['.grid td.unavailable', '.sw.unavailable', '.pl-cell.pl-blocked', '.pl-cell.pl-closed'].map((x) => `${scope}${x}`).join(',');
   rules.push(`${off}{background-color:var(--unavailable);background-image:${hatchImage(a.kinds.unavailable.hatch, uInk)}}`);
 
+  // 初一 / 初二 (`ot-day`, see wearsAnnual in rosterCell.ts): the 年假 colour under whatever the cell says. Empty = the
+  // whole 年假 look; a name gets the plain colour (readable); 不排此班 keeps its own lines.
+  const annualInk = inkOver(kindFill(a, 'annual', theme), a.kinds.annual.alpha, theme);
+  rules.push(`${scope}.grid td.ot-day,${scope}.pl-grid .pl-cell.ot-day{background-color:var(--leave-annual);color:var(--leave-ink-annual)}`);
+  rules.push(`${scope}.grid td.off.ot-day{background-image:${hatchImage(a.kinds.annual.hatch, annualInk)}}`);
+  rules.push(`${scope}.grid td.unavailable.ot-day{background-color:var(--leave-annual);background-image:${hatchImage(a.kinds.unavailable.hatch, annualInk)}}`);
+
   const al = alertLook(theme, a);
   vars.push(`--alert:${al.color};--alert-fill:${al.fill};`);
   rules.push(`${scope}.grid tr.count td.short,${scope}.pl-cnt.pl-alert,${scope}.ap-sw.sw-alert{color:var(--alert);font-weight:700}`);

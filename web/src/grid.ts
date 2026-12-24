@@ -1,7 +1,7 @@
 import type { GridCell, GridRow, PeriodGrid } from '../../src/app/getPeriodGrid';
 import { monthParity } from '../../src/domain/appearance';
 import { shiftTitle } from './shiftTitle';
-import { aliasOf, cellLook, countLabel, legendItems, specialMark, LEAVE_HATCH, LEAVE_NAME, SPECIAL_TITLE, type LegendItem } from './rosterCell';
+import { aliasOf, cellLook, countLabel, legendItems, specialMark, wearsAnnual, LEAVE_HATCH, LEAVE_NAME, SPECIAL_TITLE, type LegendItem } from './rosterCell';
 
 import { userBadge } from './ui';
 
@@ -97,7 +97,7 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
                 const date = grid.dates[i].date;
                 const attrs = opts.editable ? ` data-cell="${s.shift}|${r.staffId}|${date}"` : '';
                 const sel = opts.selected?.shift === s.shift && opts.selected.staffId === r.staffId && opts.selected.date === date;
-                return cellHtml(c, r, s.shift, colClass[i], attrs, !!sel, !!opts.editable);
+                return cellHtml(c, r, s.shift, `${colClass[i]}${wearsAnnual(grid.dates[i], c) ? ' ot-day' : ''}`.trim(), attrs, !!sel, !!opts.editable);
               })
               .join('')}
           </tr>`,

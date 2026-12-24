@@ -50,6 +50,20 @@ export function aliasOf(row: Pick<GridRow, 'shortName' | 'name'>): string {
   return row.shortName || [...row.name][0] || '';
 }
 
+/**
+ * Owner 2026-12-24: every cell of 初一 / 初二 (= the SpecialDays 加班日) wears the 年假 colour, with or without 加班.
+ * Display only; nobody is on 年假 because of it. The cell keeps its text and marks. A cell that holds real leave
+ * keeps that leave's own colour: on the roster the colour is the only thing that says which leave it is.
+ */
+export const wearsAnnual = (day: { special: { kind: string } | null } | undefined, cell: { kind: string } | null): boolean =>
+  day?.special?.kind === 'overtime' && cell?.kind !== 'leave';
+
+/** "初一、初二" of the 加班日 among `dates` (加班日 when a note names no such day); '' without any. */
+export function holidayNames(dates: { special: { kind: SpecialDayKind; note: string } | null }[]): string {
+  const names = dates.flatMap((d) => (d.special?.kind === 'overtime' ? [specialMark(d.special)] : []));
+  return [...new Set(names.map((n) => (n === SPECIAL_TAG.overtime ? SPECIAL_TITLE.overtime : n)))].join('、');
+}
+
 export type CellLook =
   | { kind: 'on'; text: string; ring: 'makeup' | 'manual' | null }
   | { kind: 'leave'; leave: LeaveKey }
@@ -93,6 +107,8 @@ export function legendItems(grid: PeriodGrid, opts: { showManual: boolean }): Le
   if (grid.shifts.some((s) => s.counts.some((_, i) => countLabel(s, i).flag))) {
     items.push({ label: '人數異常（低於最少、超過上限、無藥師）', swatch: { fill: COUNT_ALERT.fill, char: '1+3', charColor: COUNT_ALERT.color, cls: 'sw-alert' } });
   }
+  const holidays = holidayNames(grid.dates);
+  if (holidays) items.push({ label: `${holidays}＝年假底色（有簡稱＝有加班）`, swatch: { fill: LEAVE_FILL.annual, hatch: LEAVE_HATCH.annual, cls: 'lv-annual' } });
   const kinds = new Set(grid.dates.flatMap((d) => (d.special ? [d.special.kind] : [])));
   for (const k of ['holiday', 'earlyOnly', 'overtime'] as const) {
     if (kinds.has(k)) items.push({ label: `${SPECIAL_TAG[k]}＝${SPECIAL_TITLE[k]}` });
