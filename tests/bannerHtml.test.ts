@@ -8,17 +8,18 @@ const approval: Banner = { kind: 'approval', text: '有 2 筆打卡手機待核�
 describe('home banners', () => {
   it('the 手機核准 banner is one real button that opens the 手機核准 page', () => {
     const html = bannersHtml([approval]);
-    expect(html).toContain('<button type="button" class="banner approval pinned" data-nav="binding-approval">有 2 筆打卡手機待核准 ›</button>');
+    expect(html).toMatch(/<button type="button" class="banner approval" data-nav="binding-approval" data-ann="[^"]+">有 2 筆打卡手機待核准 ›<\/button>/);
   });
 
-  it('the pinned banner sits outside the list, other banners inside it', () => {
+  it('手機核准 comes first; nothing is pinned over the page any more', () => {
     const html = bannersHtml([{ kind: 'pending', text: 'x', opens: 'adminLeave' }, approval]);
-    expect(html.indexOf('approval')).toBeLessThan(html.indexOf('<div class="banners">'));
+    expect(html.indexOf('approval')).toBeLessThan(html.indexOf('admin-leave'));
+    expect(html).not.toContain('pinned');
     expect(html).toContain('data-nav="admin-leave"');
   });
 
   it('a banner without a target stays plain text', () => {
-    expect(bannersHtml([{ kind: 'upcoming', text: 'hi', opens: null }])).toContain('<p class="banner upcoming">hi</p>');
+    expect(bannersHtml([{ kind: 'upcoming', text: 'hi', opens: null }])).toMatch(/<p class="banner upcoming" data-ann="[^"]+">hi<\/p>/);
   });
 
   it('escapes the message', () => {

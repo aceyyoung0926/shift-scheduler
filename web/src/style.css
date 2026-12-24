@@ -418,11 +418,33 @@ button.banner { cursor: pointer; display: block; width: 100%; min-height: 44px; 
 button.banner:focus-visible { outline: 3px solid #fff; outline-offset: -5px; box-shadow: 0 0 0 2px #8e44ad; }
 .banner.registering { background: rgb(39 174 96 / 0.16); }
 .banner.pending { background: rgb(230 126 34 / 0.18); }
-/* 手機核准: pinned to the top of the screen while any phone waits for the viewer */
 .banners-slot { display: contents; }
-.banner.pinned { position: sticky; top: calc(var(--head-h, 60px) + 8px); z-index: 5; display: block; width: calc(100% - 24px); margin: 8px 12px 0; text-align: left; font-weight: 700; box-shadow: 0 2px 8px rgb(0 0 0 / 0.25); }
-/* It stays under the title bar (never over ☰ / 重新整理), so today's card starts below it. */
-.banners-slot:has(.pinned) ~ main .day { scroll-margin-top: calc(var(--head-h, 60px) + 68px); }
+
+/* 公告: the button in the title bar and its list (announcements.ts) */
+.ann { flex: none; }
+.ann-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 40px; min-height: 40px; padding: 0 9px; border: 1px solid rgb(255 255 255 / 0.55); border-radius: 10px; background: rgb(255 255 255 / 0.14); color: #fff; font-size: 0.85rem; font-weight: 600; white-space: nowrap; touch-action: manipulation; }
+.ann-btn:hover, .ann-btn[aria-expanded="true"] { background: rgb(255 255 255 / 0.34); }
+.ann-btn:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+.ann-count { min-width: 20px; padding: 0 5px; border-radius: 10px; background: #fff; color: #155e46; font-size: 0.78rem; font-weight: 700; line-height: 20px; text-align: center; }
+.ann.unseen .ann-count { background: #ffd28a; color: #5a3200; }
+.ann.urgent .ann-btn { border-color: #fff; }
+.ann.urgent .ann-count { background: #c0392b; color: #fff; box-shadow: 0 0 0 2px #fff; }
+.ann-panel { position: absolute; left: 8px; right: 8px; top: calc(100% + 6px); max-width: 460px; max-height: calc(100vh - var(--head-h, 60px) - 24px); max-height: calc(100dvh - var(--head-h, 60px) - 24px); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid rgb(127 127 127 / 0.45); border-radius: 12px; background: var(--card); color: var(--text); box-shadow: 0 8px 28px rgb(0 0 0 / 0.4); }
+.ann-panel[hidden] { display: none; }
+.ann-panel .banner { flex: none; }
+.ann-panel .banner.todo { box-shadow: inset 5px 0 0 #ffc14d; padding-left: 16px; }
+.ann-panel .banner[aria-current="page"] { cursor: default; }
+header:has(.ann-panel:not([hidden])) { z-index: 60; }
+@media (max-width: 899px) { .ann-label { display: none; } }
+@media (max-width: 480px) {
+  header .ann-btn { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; }
+  .ann-count { position: absolute; top: -5px; right: -5px; min-width: 17px; padding: 0 4px; font-size: 0.68rem; line-height: 17px; }
+  .ann.urgent .ann-count { box-shadow: 0 0 0 1px #fff; }
+  /* Home, week view: one button more than fits beside the dates, so they get a line of their own (as on 排班). */
+  header:has(> .ann):has(> [data-step]) .title { order: 1; flex: 1 0 100%; display: flex; align-items: baseline; justify-content: center; gap: 8px; }
+  header:has(> .ann):has(> [data-step]) > .who { margin-left: auto; }
+}
+@media print { .ann { display: none !important; } }
 
 /* manager roster page */
 .week-notice { margin: 8px 12px 0; padding: 8px 12px; border-radius: 10px; background: rgb(74 95 193 / 0.14); font-size: 0.9rem; }

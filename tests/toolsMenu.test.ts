@@ -127,8 +127,9 @@ describe('title bar styles', () => {
     for (const l of rules) expect(l).not.toMatch(/overflow|display: none|nowrap;? *flex-wrap/);
   });
   it('what sticks or floats under the bar follows its real height', () => {
-    for (const sel of ['.banner.pinned', '.pending-pill', '#refresh-toast']) {
+    for (const sel of ['.pending-pill', '#refresh-toast']) {
       expect(css.split('\n').find((l) => l.startsWith(`${sel} {`))).toContain('top: calc(var(--head-h');
     }
+    expect(css.split('\n').find((l) => l.startsWith('.ann-panel {'))).toContain('top: calc(100% + 6px)'); // hangs on the bar itself
   });
 });
