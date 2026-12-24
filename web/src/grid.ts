@@ -1,7 +1,7 @@
 import type { GridCell, GridRow, PeriodGrid } from '../../src/app/getPeriodGrid';
 import { monthParity } from '../../src/domain/appearance';
 import { shiftTitle } from './shiftTitle';
-import { aliasOf, cellLook, countLabel, isOvertimeWork, isShiftClosed, legendItems, specialMark, wearsAnnual, wearsClosed, CLOSED_NAME, LEAVE_HATCH, LEAVE_NAME, SPECIAL_TITLE, type LegendItem } from './rosterCell';
+import { aliasOf, cellLook, countLabel, isOvertimeWork, isShiftClosed, legendItems, specialMark, wearsAnnual, wearsClosed, CLOSED_NAME, LEAVE_HATCH, LEAVE_NAME, SPECIAL_TITLE, TBD_MARK, type LegendItem } from './rosterCell';
 
 import { userBadge } from './ui';
 
@@ -25,7 +25,7 @@ export interface GridOptions {
   selected?: { shift: string; staffId: string; date: string } | null;
 }
 
-function cellHtml(c: GridCell, row: GridRow, shift: 'early' | 'late', colClass: string, attrs: string, selected: boolean, showManual: boolean, overtime: boolean, closed: boolean): string {
+function cellHtml(c: GridCell, row: GridRow, shift: 'early' | 'late', colClass: string, attrs: string, selected: boolean, showManual: boolean, overtime: boolean, closed: boolean, tbd: boolean): string {
   const sel = (selected ? ' sel' : '') + (c.kind === 'on' || c.kind === 'off' ? (c.pending ? ` pend-${c.pending}` : '') : '');
   const look = cellLook(c, aliasOf(row), { showManual });
   if (look.kind === 'on') {
@@ -42,6 +42,7 @@ function cellHtml(c: GridCell, row: GridRow, shift: 'early' | 'late', colClass: 
   }
   if (look.kind === 'leave') return `<td class="${colClass} leave lv-${look.leave} hatch-${LEAVE_HATCH[look.leave]}${sel}" title="${LEAVE_NAME[look.leave]}${closed ? `；${CLOSED_NAME}` : ''}"${attrs}></td>`;
   if (look.kind === 'unavailable') return `<td class="${colClass} unavailable${sel}" title="不排此班${closed ? `；${CLOSED_NAME}` : ''}"${attrs}></td>`;
+  if (tbd) return `<td class="${colClass} off${closed ? '' : ' tbd'}" title="${closed ? CLOSED_NAME : '班表未公佈'}"${attrs}>${closed ? '' : TBD_MARK}</td>`;
   return `<td class="${colClass} off${sel}"${attrs}${c.kind === 'off' && c.pending ? ' title="尚未儲存：原本的班已移走"' : closed ? ` title="${CLOSED_NAME}"` : ''}></td>`;
 }
 
@@ -101,13 +102,13 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
                 // Nobody can be put on a closed shift; somebody already there can still be tapped (to be removed).
                 const attrs = opts.editable ? ` data-cell="${s.shift}|${r.staffId}|${date}"${closed && c.kind !== 'on' ? ' aria-disabled="true"' : ''}` : '';
                 const sel = opts.selected?.shift === s.shift && opts.selected.staffId === r.staffId && opts.selected.date === date;
-                return cellHtml(c, r, s.shift, `${colClass[i]}${wearsAnnual(grid.dates[i], c) ? ' ot-day' : ''}${wearsClosed(grid.dates[i], s.shift, c) ? ' shift-closed' : ''}`.trim(), attrs, !!sel, !!opts.editable, isOvertimeWork(grid.dates[i], c), closed);
+                return cellHtml(c, r, s.shift, `${colClass[i]}${wearsAnnual(grid.dates[i], c) ? ' ot-day' : ''}${wearsClosed(grid.dates[i], s.shift, c) ? ' shift-closed' : ''}`.trim(), attrs, !!sel, !!opts.editable, isOvertimeWork(grid.dates[i], c), closed, !!grid.unpublished);
               })
               .join('')}
           </tr>`,
         )
         .join('');
-      const counts = `<tr class="count"><th class="name">人數</th>${s.counts
+      const counts = grid.unpublished ? '' : `<tr class="count"><th class="name">人數</th>${s.counts
         .map((c, i) => {
           const { text, flag } = countLabel(s, i);
           const min = s.mins?.[i];
@@ -134,11 +135,12 @@ export function gridHtml(grid: PeriodGrid, tools = ''): string {
   return `
     <header>
       <button class="nav" ${prev ? `data-period="${prev.id}"` : 'disabled'} aria-label="上一期">◀</button>
-      <div class="title"><h1>${mmdd(grid.period.startDate)} – ${mmdd(grid.period.endDate)}</h1><small>六週班表</small></div>
+      <div class="title"><h1>${mmdd(grid.period.startDate)} – ${mmdd(grid.period.endDate)}</h1><small>${grid.unpublished ? '班表尚未公佈' : '六週班表'}</small></div>
       ${tools}
       ${userBadge()}
       <button class="nav" ${next ? `data-period="${next.id}"` : 'disabled'} aria-label="下一期">▶</button>
     </header>
+    ${grid.unpublished ? `<p class="week-notice">${esc(grid.unpublished.text)}。目前只看得到已登記的預排休。</p>` : ''}
     ${gridTableHtml(grid)}
     ${legendHtml(legendItems(grid, { showManual: false }))}`;
 }

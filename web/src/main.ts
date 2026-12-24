@@ -70,11 +70,11 @@ import { bannersHtml as bannersHtmlFor } from './bannerHtml';
 import { navItems, navSectionHtml, type NavKey } from './navMenu';
 import { actingBarHtml, morphLabel, setMorphProvider, setUserName, toTop, userBadge } from './ui';
 import { setTitleNames } from './titleNames';
-import { freshenWeek, gridKey, gridKeysFor, lastUpdatedText, weekKey } from './offline';
+import { freshenWeek, gridKey, gridKeysFor, lastUpdatedText, oldUnpublishedNote, shouldRecheck, weekKey } from './offline';
+import { unpublishedDayHtml, unpublishedTagsHtml, weekSummaryHtml } from './unpublishedView';
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
-const SHIFT_LABEL = { early: '早', late: '晚' } as const;
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 installToolsMenu(app);
@@ -167,9 +167,13 @@ function setOffline(value: boolean): void {
 function syncHtml(): string {
   if (shownSavedAt === null) return '<div data-sync></div>';
   const text = (offline ? '離線中 · ' : '') + lastUpdatedText(shownSavedAt);
-  const note = offlineNote ? `<p class="offline-note">${esc(offlineNote)}</p>` : '';
+  const why = offlineNote || (offline ? oldUnpublishedNote(shownUnpublished(), Date.now()) : '');
+  const note = why ? `<p class="offline-note">${esc(why)}</p>` : '';
   return `<div data-sync><p class="sync${offline ? ' off' : ''}">${text}</p>${note}</div>`;
 }
+
+/** What the home screen on view says about an unpublished roster (undefined = published). */
+const shownUnpublished = () => (isWide() ? shownGrid?.unpublished : current?.unpublished);
 
 function patchSync(): void {
   const slot = app.querySelector('[data-sync]');
@@ -214,21 +218,19 @@ function people(list: RosterPerson[]): string {
 }
 
 function renderRoster(week: WeekRoster, keepScroll = false): void {
-  const summary = week.me
-    ? `<p class="summary">你本週：${
-        week.me.shifts.map((s) => WEEKDAYS[s.weekday] + SHIFT_LABEL[s.shift]).join(' ') || '沒有排班'
-      }（${week.me.days} 天）</p>`
-    : '';
+  const summary = weekSummaryHtml(week);
 
   const days = week.days
     .map(
       (d) => `
       <section class="day${d.isToday ? ' today' : ''}${d.weekday >= 5 ? ' weekend' : ''}" data-date="${d.date}">
-        <h2>${mmdd(d.date)}（${WEEKDAYS[d.weekday]}）${d.isToday ? '<span class="badge">今天</span>' : ''}</h2>
+        <h2>${mmdd(d.date)}（${WEEKDAYS[d.weekday]}）${d.isToday ? '<span class="badge">今天</span>' : ''}${unpublishedTagsHtml(d)}</h2>
         ${
           d.hidden
             ? '<p class="fine">這天的班表不開放查看</p>'
-            : `<div class="shift"><span class="label early">早</span><div class="names">${people(d.early)}</div></div>
+            : d.unpublished
+              ? unpublishedDayHtml(d)
+              : `<div class="shift"><span class="label early">早</span><div class="names">${people(d.early)}</div></div>
         <div class="shift"><span class="label late">晚</span><div class="names">${people(d.late)}</div></div>`
         }
       </section>`,
@@ -945,6 +947,19 @@ const resyncAppearance = (force = false) => {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') resyncAppearance();
 });
+
+// An unpublished period on screen must not outlive the publishing: look again when the app comes back to the
+// front, and from the due time on while it stays open.
+let recheckedAt = 0;
+function recheckUnpublished(reopened: boolean): void {
+  if (!session || importing || refreshRun || isOffline() || document.visibilityState !== 'visible') return;
+  const now = Date.now();
+  if (!shouldRecheck(shownUnpublished(), shownSavedAt ?? 0, recheckedAt, now, reopened)) return;
+  recheckedAt = now;
+  void refreshHome().catch(() => undefined); // the status line says so when there is no network
+}
+document.addEventListener('visibilitychange', () => recheckUnpublished(true));
+setInterval(() => recheckUnpublished(false), 60_000);
 
 // Back online: refresh what is on screen in the background.
 window.addEventListener('online', () => {

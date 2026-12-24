@@ -112,6 +112,14 @@ button { font: inherit; cursor: pointer; }
 .person.pharmacist { font-weight: 700; }
 .person.me { background: var(--me); }
 .empty { color: var(--muted); line-height: 28px; }
+/* week view, roster not published: registered leave only */
+.label.rest { background: #6b7580; }
+.label.half { width: auto; padding: 0 6px; font-size: 0.8rem; }
+.person small.kind { margin-left: 4px; font-weight: 400; font-size: 0.8em; }
+.tag-tbd, .tag-sp { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; vertical-align: middle; }
+.tag-tbd { border: 1px dashed var(--muted); color: var(--muted); }
+.tag-sp { color: var(--text); background: rgb(127 127 127 / 0.2); }
+.fine.stats-later { margin: 8px 12px; }
 .error { margin: 24px 12px; text-align: center; color: #c0392b; }
 
 .center {
@@ -194,6 +202,9 @@ body.wide #app { max-width: none; padding-bottom: 24px; }
 .grid tr.pharmacist .name { font-weight: 700; }
 .grid tr.me .name, .grid tr.me td.on:not(.ot-day):not(.shift-closed), .grid tr.me td.off:not(.ot-day):not(.shift-closed) { background-color: var(--me); }
 .grid tr.count td { color: var(--muted); font-size: 0.72rem; }
+/* Roster not published: a dot = not known yet, so it does not read as a day off (which is blank). */
+.grid td.tbd { color: var(--muted); font-weight: 700; }
+.grid tr.me td.tbd:not(.ot-day) { color: inherit; }
 .nav:disabled { opacity: 0.3; }
 .legend { margin: 0 12px; font-size: 0.8rem; color: var(--muted); }
 .roster-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin-top: 6px; margin-bottom: 8px; }

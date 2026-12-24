@@ -225,8 +225,9 @@ export async function refreshViewer(session: Session): Promise<Session> {
   return next;
 }
 
+/** `upcoming`: this version shows unpublished periods as a calendar (an older server ignores it). */
 export function fetchWeekRoster(session: Session, week: string | undefined): Promise<WeekRoster> {
-  return call<WeekRoster>({ action: 'weekRoster', token: session.token, week });
+  return call<WeekRoster>({ action: 'weekRoster', token: session.token, week, upcoming: '1' });
 }
 
 export function fetchBanners(session: Session): Promise<Banner[]> {
@@ -234,7 +235,7 @@ export function fetchBanners(session: Session): Promise<Banner[]> {
 }
 
 export function fetchPeriodGrid(session: Session, periodId: string | undefined): Promise<PeriodGrid> {
-  return call<PeriodGrid>({ action: 'periodGrid', token: session.token, periodId });
+  return call<PeriodGrid>({ action: 'periodGrid', token: session.token, periodId, upcoming: '1' });
 }
 
 export function fetchYearStats(session: Session, year: number | undefined, month: number | null): Promise<YearStats> {

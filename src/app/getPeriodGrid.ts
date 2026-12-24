@@ -6,6 +6,7 @@ import { AppError } from './errors';
 import type { Deps } from './ports';
 import { cutoffsFor } from './visibility';
 import { computePeriodStats, type PeriodStats } from './periodStats';
+import { calendarPeriods, isRegisteredLeave, publicStatus, unpublishedInfo, type UnpublishedInfo } from './upcoming';
 import { loadRequirements } from './requirements';
 import { lateShiftCap, loadRules, periodDeductsDesignated, periodWorkDays, weekendShiftCaps, weekMinDays } from './rules';
 import { capsOn, needOn, type RoleCaps } from '../scheduler/days';
@@ -34,7 +35,7 @@ export interface GridRow {
 export interface ShiftGrid {
   shift: ShiftCode;
   rows: GridRow[];
-  /** Headcount per date, split by role. */
+  /** Headcount per date, split by role. Empty while the roster is not published (see PeriodGrid.unpublished). */
   counts: { pharmacist: number; assistant: number }[];
   /** Minimum headcount per date (manager only), to mark gaps. */
   mins: { pharmacist: number; assistant: number }[] | null;
@@ -59,8 +60,13 @@ export interface PeriodGrid {
   dates: { date: IsoDate; weekday: number; isToday: boolean; special: { kind: SpecialDayKind; note: string } | null }[];
   /** Early grid on top, late grid below. */
   shifts: ShiftGrid[];
-  /** Fairness table, the same for every viewer. */
+  /** Fairness table, the same for every viewer. No rows while the roster is not published. */
   stats: PeriodStats;
+  /**
+   * Colleagues only: this period's roster is not out. The cells are the calendar with the registered leave;
+   * 'off' then means "roster not out yet", not a day off.
+   */
+  unpublished?: UnpublishedInfo;
 }
 
 /** Leave that is in effect and therefore shown on the published roster. */
@@ -69,36 +75,48 @@ const ROLE_ORDER: Record<Role, number> = { pharmacist: 0, assistant: 1 };
 
 export const summary = (p: Period): PeriodSummary => ({ id: p.id, startDate: p.startDate, endDate: p.endDate, status: p.status });
 
-/** The viewer's visible periods: prev / current / next around today. */
-function visiblePeriods(deps: Deps, viewer: Viewer): { list: Period[]; current: Period | undefined } {
+/**
+ * The viewer's visible periods: prev / current / next around today. With `upcoming`, colleagues get every
+ * coming period as well, published or not.
+ */
+function visiblePeriods(deps: Deps, viewer: Viewer, upcoming: boolean): { list: Period[]; current: Period | undefined } {
   const today = deps.clock.today();
   const cut = cutoffsFor(deps, viewer);
-  const all = deps.repo
-    .listPeriods()
-    .filter((p) => viewer.isAdmin || p.status === 'published')
+  const all = (upcoming ? calendarPeriods(deps) : deps.repo.listPeriods())
+    .filter((p) => viewer.isAdmin || upcoming || p.status === 'published')
     // Colleagues: a period wholly before the cutoff does not exist for them.
     .filter((p) => !cut || p.endDate >= cut.roster)
     .sort((a, b) => a.startDate.localeCompare(b.startDate));
   let i = all.findIndex((p) => p.startDate <= today && today <= p.endDate);
   if (i < 0) i = all.reduce((best, p, idx) => (p.startDate <= today ? idx : best), -1);
   if (i < 0) i = 0;
-  return { list: all.slice(Math.max(0, i - 1), i + 2), current: all[i] };
+  return { list: all.slice(Math.max(0, i - 1), upcoming ? undefined : i + 2), current: all[i] };
 }
 
 /**
  * The whole-period grid shown on wide screens: for each shift, people × dates,
  * plus daily headcounts. Colleagues see someone else's leave only as "休";
  * the kind of leave is visible to the person themself and to the manager.
+ *
+ * `upcoming` (sent by app versions that can show it): colleagues may also open periods whose roster is not
+ * published, as a calendar with the registered leave. Without it they get published periods only.
  */
-export function getPeriodGrid(deps: Deps, viewer: Viewer, input: { periodId?: string } = {}): PeriodGrid {
-  const { list, current } = visiblePeriods(deps, viewer);
+export function getPeriodGrid(deps: Deps, viewer: Viewer, input: { periodId?: string; upcoming?: boolean } = {}): PeriodGrid {
+  const upcoming = !!input.upcoming && !viewer.isAdmin;
+  const { list, current } = visiblePeriods(deps, viewer, upcoming);
   const period = input.periodId ? list.find((p) => p.id === input.periodId) : current;
   if (!period) throw new AppError('NOT_FOUND', '找不到這一期班表');
-  return buildPeriodGrid(deps, viewer, period, list.map(summary));
+  if (!upcoming) return buildPeriodGrid(deps, viewer, period, list.map(summary));
+  const told = (p: Period): Period => ({ ...p, status: publicStatus(deps, p) });
+  const unpublished = period.status === 'published' ? undefined : unpublishedInfo(deps, period);
+  return buildPeriodGrid(deps, viewer, told(period), list.map((p) => summary(told(p))), unpublished);
 }
 
-/** The grid of one period, whatever its status (callers decide who may see it). */
-export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, periods: PeriodSummary[]): PeriodGrid {
+/**
+ * The grid of one period, whatever its status (callers decide who may see it). With `unpublished` the roster is
+ * never read: no working cell, head count or statistic, and nobody is listed because of a draft.
+ */
+export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, periods: PeriodSummary[], unpublished?: UnpublishedInfo): PeriodGrid {
   const today = deps.clock.today();
   const dayCount =
     Math.round((Date.parse(period.endDate) - Date.parse(period.startDate)) / 86_400_000) + 1;
@@ -115,12 +133,14 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
   const staff = everyone.filter(isRostered);
   const sheetOrder = new Map(staff.map((s, i) => [s.id, i]));
   const rosteredIds = new Set(staff.map((s) => s.id));
-  const roster = deps.repo
-    .listRoster(period.startDate, period.endDate)
-    .filter((e) => e.periodId === period.id && shown(e.date) && rosteredIds.has(e.staffId));
+  const roster = unpublished
+    ? []
+    : deps.repo
+        .listRoster(period.startDate, period.endDate)
+        .filter((e) => e.periodId === period.id && shown(e.date) && rosteredIds.has(e.staffId));
   const leaves = deps.repo
     .listLeaves(period.startDate, period.endDate)
-    .filter((l) => l.periodId === period.id && SHOWN_LEAVE.includes(l.status) && rosteredIds.has(l.staffId) && shown(l.date) && (!cut || l.date >= cut.leave));
+    .filter((l) => l.periodId === period.id && (unpublished ? isRegisteredLeave(l) : SHOWN_LEAVE.includes(l.status)) && rosteredIds.has(l.staffId) && shown(l.date) && (!cut || l.date >= cut.leave));
   const unavailable = deps.repo
     .listUnavailability(period.startDate, period.endDate)
     .filter((u) => u.periodId === period.id && rosteredIds.has(u.staffId) && shown(u.date) && (!cut || u.date >= cut.leave));
@@ -195,12 +215,12 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
     const fallback = range('', shift);
     const used = new Set(people.map((p) => range(p.timeGroup, shift)));
     const times = used.size ? [...used].sort((a, b) => Number(b === fallback) - Number(a === fallback)) : [fallback];
-    return { shift, rows, counts, mins, maxs, times };
+    return { shift, rows, counts: unpublished ? [] : counts, mins, maxs, times };
   });
 
   const listed = new Set(shifts.flatMap((s) => s.rows.map((r) => r.staffId)));
   const rules = loadRules(deps.repo);
-  const stats = computePeriodStats({
+  const stats = unpublished ? { weeks: [], rows: [] } : computePeriodStats({
     dates,
     people: staff
       .filter((s) => listed.has(s.id))
@@ -225,5 +245,6 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
     }),
     shifts,
     stats,
+    ...(unpublished ? { unpublished } : {}),
   };
 }

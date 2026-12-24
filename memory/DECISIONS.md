@@ -458,3 +458,10 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - Pitfall: the phone week view scrolls to today's card on arrival (rule of 2026-12-11), which hid the announcements above it, so nobody saw them and nothing was ever marked seen. With an unseen one the page starts at the top that one time.
 - Pitfall: on the wide home screen the banners are above the title bar, on phones below it: do not exclude a fixed strip at the top.
 - ≤480px with the button: the home dates get their own line (as on 排班), else 「12/28 – 1/3」 wraps in the middle.
+
+## 2026-12-24 — Colleagues see unpublished periods as a calendar
+- Owner: colleagues should see the 預排休 before the roster is out, and blank calendars for the periods after it. `src/app/upcoming.ts` + docs/staff-visibility.md. Periods beyond the Periods tab come from `windowsAround` (current + 3), computed only.
+- Anything added to the unpublished branch must not depend on the draft: `buildPeriodGrid(..., unpublished)` does not read the roster. 補排年假 leave (`auto`) and the stored Periods status also give a draft away, so both are kept out. Known remainder: 補排年假 removes a 休早班／休晚班 mark on the day it takes, so that mark disappears before publishing.
+- Opt-in parameter `upcoming=1` instead of a changed answer: an old app would draw 0 head counts and 0 statistics. Front end and GAS can go live in either order.
+- 'off' in such a grid means "roster not out": drawn as 「·」 (`tbd`), never blank. 初一／初二 keep the 年假 fill (owner's rule), the dot tells them from real leave.
+- The screen looks for the published roster by itself (`shouldRecheck`): on return to the app, at the due time, then every 5 minutes while open.

@@ -30,6 +30,7 @@ export function showStatsPage(app: HTMLElement, load: StatsLoader, done: () => v
         ${userBadge()}
         <button class="nav" ${next ? `data-goto="${next.id}"` : 'disabled'} aria-label="下一期">▶</button></header>
       ${note ? `<p class="offline-note">${esc(note)}</p>` : ''}
+      ${grid.unpublished ? `<p class="week-notice">${esc(grid.unpublished.text)}</p>` : ''}
       ${statsTableHtml(grid)}`;
   }
 
