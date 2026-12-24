@@ -40,6 +40,15 @@ class FakeSheet {
     return range;
   }
   setFrozenRows() {}
+  getFrozenRows() {
+    return 1;
+  }
+  getMaxRows() {
+    return 1000;
+  }
+  deleteRow(row: number) {
+    this.data.splice(row - 1, 1);
+  }
 }
 
 class FakeSpreadsheet {
@@ -96,6 +105,47 @@ describe('SheetRepository read cache', () => {
     expect(repo.listLeaves('2027-01-01', '2027-12-31').find((l) => l.id === 'L1')?.status).toBe('cancelled');
     repo.replacePeriodLeaves('P1', [leave('L3', '2027-01-14')]);
     expect(repo.listLeaves('2027-01-01', '2027-12-31').map((l) => l.id)).toEqual(['L3']);
+  });
+
+  it('adds and removes single 不排 rows without rewriting anyone else\'s (a row it cannot read included)', () => {
+    const typed = new Date('2027-01-13T00:00:00+08:00');
+    vi.stubGlobal('Utilities', { formatDate: (d: Date) => new Date(d.getTime() + 8 * 3600_000).toISOString().slice(0, 10) });
+    const sheet = new FakeSheet([
+      ['期別', '人員', '日期', '班別', '備註'],
+      ['P1', 's02', '2027-01-13', '早', '手寫'],
+      ['P1', 's03', 'typo', '早', ''],
+      ['P1', 's01', typed, '早', ''],
+    ]);
+    ss.sheets.set(SHEETS.unavailability.name, sheet);
+    const mine = { periodId: 'P1', staffId: 's01', date: '2027-01-14', shift: 'late' as const };
+    repo.addUnavailability([mine]);
+    expect(sheet.data).toHaveLength(5);
+    expect(sheet.data[1]).toEqual(['P1', 's02', '2027-01-13', '早', '手寫']);
+    repo.removeUnavailability([mine, { ...mine, date: '2027-01-13', shift: 'early' }]);
+    expect(sheet.data.map((r) => r[1])).toEqual(['人員', 's02', 's03']);
+    expect(repo.listUnavailability('2027-01-01', '2027-12-31').map((u) => u.staffId)).toEqual(['s02']);
+  });
+
+  it('two requests in turn both keep their 不排 rows: the second one reads under the lock', () => {
+    ss.sheets.set(SHEETS.unavailability.name, new FakeSheet([[...SHEETS.unavailability.headers]]));
+    const other = new SheetRepository(ss as unknown as GoogleAppsScript.Spreadsheet.Spreadsheet, 'Asia/Taipei');
+    const row = (staffId: string) => ({ periodId: 'P1', staffId, date: '2027-01-13', shift: 'early' as const });
+    const all = (r: SheetRepository) => r.listUnavailability('2027-01-01', '2027-12-31').map((u) => u.staffId);
+    expect(all(other)).toEqual([]); // stale read before the first request writes
+    repo.runExclusive(() => repo.addUnavailability([row('s01')]));
+    other.runExclusive(() => {
+      expect(all(other)).toEqual(['s01']); // so the cap counts it
+      other.addUnavailability([row('s02')]);
+    });
+    expect(all(new SheetRepository(ss as unknown as GoogleAppsScript.Spreadsheet.Spreadsheet, 'Asia/Taipei'))).toEqual(['s01', 's02']);
+  });
+
+  it('finds the AuditLog rows of given targets', () => {
+    repo.appendAudits([
+      { at: 't1', actor: 'x', action: 'A', target: 's01 2027-01-13', detail: 'd' },
+      { at: 't2', actor: 'x', action: 'B', target: 's011 2027-01-13', detail: '' },
+    ]);
+    expect(repo.listAuditsOf(['s01 2027-01-13'])).toEqual([{ at: 't1', actor: 'x', action: 'A', target: 's01 2027-01-13', detail: 'd' }]);
   });
 
   it('re-reads everything once the script lock is taken (another request may have written)', () => {

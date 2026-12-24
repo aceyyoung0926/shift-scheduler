@@ -16,6 +16,7 @@ import {
   registerLeaves,
 } from './leave';
 import { getPreLeave, setPreLeave } from './preLeave';
+import { cancelShiftOffs, registerShiftOffs } from './shiftOff';
 import { cancelOvertime, getDayOvertime, signupOvertime } from './overtime';
 import { cancelFor, decideLeaves, getLeaveOverview, registerFor } from './leaveAdmin';
 import { applyRosterChanges, type ChangeOp, autoSchedule, editRoster, editRosterLite, getDraft, managedPeriod, publishRoster, restoreRosterSnapshot, clearManualMarks } from './rosterAdmin';
@@ -106,6 +107,10 @@ const staffActions: Record<string, Handler> = {
   cancelLeave: (deps, viewer, req) => cancelLeave(deps, viewer, req.leaveId),
   // leaveIds: comma-separated leave ids.
   cancelLeaves: (deps, viewer, req) => cancelLeaves(deps, viewer, list(req.leaveIds)),
+  // 單班休 (own only, effective at once). dates: comma-separated; off: the shift NOT worked, early = 休早班, late = 休晚班.
+  registerShiftOffs: (deps, viewer, req) => registerShiftOffs(deps, viewer, list(req.dates), req.off),
+  // marks: comma-separated "YYYY-MM-DD:early|late".
+  cancelShiftOffs: (deps, viewer, req) => cancelShiftOffs(deps, viewer, list(req.marks)),
   dayOvertime: (deps, viewer, req) => getDayOvertime(deps, viewer, req.date),
   // shift: early | late.
   signupOvertime: (deps, viewer, req) => signupOvertime(deps, viewer, req.date, req.shift),

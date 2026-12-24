@@ -317,6 +317,11 @@ export function fillAnnual(deps: Deps, viewer: Viewer, period: Period, fill: Rec
       allRoster.filter((e) => !(isRegular(e) && taken.has(`${e.staffId}/${e.date}`))),
     );
     if (newLeaves.length) deps.repo.addLeaves(newLeaves);
+    // One day holds one mark: 年假 replaces a 休早班 / 休晚班 of that day.
+    const unblocked = deps.repo
+      .listUnavailability(p.startDate, p.endDate)
+      .filter((u) => u.periodId === p.id && taken.has(`${u.staffId}/${u.date}`));
+    if (unblocked.length) deps.repo.removeUnavailability(unblocked);
     const name = (id: string) => rows.get(id)?.name ?? id;
     const asked = [...wanted].map(([id, n]) => `${name(id)} ${n}`).join('、');
     const short = plan.shortfalls.map((x) => `${name(x.staffId)} 要 ${x.wanted} 補 ${x.placed}（${SHORTFALL_TEXT[x.reason]}）`).join('；');

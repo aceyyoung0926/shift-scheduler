@@ -737,6 +737,26 @@ export class SheetRepository implements Repository {
     );
   }
 
+  addUnavailability(items: ShiftUnavailability[]): void {
+    this.appendRows(
+      SHEETS.unavailability,
+      items.map((u) => ({ 期別: u.periodId, 人員: u.staffId, 日期: u.date, 班別: SHIFT.label(u.shift) })),
+    );
+  }
+
+  removeUnavailability(items: ShiftUnavailability[]): void {
+    const key = (periodId: string, staffId: string, date: string, shift: string) => [periodId, staffId, date, shift].join('|');
+    const gone = new Set(items.map((u) => key(u.periodId, u.staffId, u.date, u.shift)));
+    const rows = this.rows(SHEETS.unavailability.name)
+      .map((r, i) => ({
+        row: i + 2,
+        key: key(this.text(r['期別']), this.text(r['人員']), this.date(r['日期']) ?? '', SHIFT.parse(this.text(r['班別'])) ?? ''),
+      }))
+      .filter((x) => gone.has(x.key))
+      .map((x) => x.row);
+    this.deleteSheetRows(SHEETS.unavailability, rows);
+  }
+
   savePeriod(period: Period): void {
     const existing = this.rows(SHEETS.periods.name).find((r) => this.text(r['id']) === period.id) ?? {};
     const row: Row = {
@@ -796,6 +816,15 @@ export class SheetRepository implements Repository {
       SHEETS.audit,
       entries.map((e) => ({ 時間: e.at, 操作者: e.actor, 動作: e.action, 對象: e.target, 內容: e.detail })),
     );
+  }
+
+  listAuditsOf(targets: string[]): AuditEntry[] {
+    const wanted = new Set(targets);
+    return this.rows(SHEETS.audit.name).flatMap((r) => {
+      const target = this.text(r['對象']);
+      if (!wanted.has(target)) return [];
+      return [{ at: this.text(r['時間']), actor: this.text(r['操作者']), action: this.text(r['動作']), target, detail: this.text(r['內容']) }];
+    });
   }
 
   listNoticeKeys(): string[] {

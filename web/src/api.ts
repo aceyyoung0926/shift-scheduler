@@ -262,6 +262,11 @@ export const leaveApi = (session: Session) => ({
     call<BatchResult[]>({ action: 'registerLeaves', token: session.token, dates: dates.join(','), type }),
   cancelMany: (leaveIds: string[]) =>
     call<BatchResult[]>({ action: 'cancelLeaves', token: session.token, leaveIds: leaveIds.join(',') }),
+  // off = the shift NOT worked: early = 休早班, late = 休晚班.
+  registerShiftOffs: (dates: string[], off: ShiftCode) =>
+    call<BatchResult[]>({ action: 'registerShiftOffs', token: session.token, dates: dates.join(','), off }),
+  cancelShiftOffs: (marks: { date: string; off: ShiftCode }[]) =>
+    call<BatchResult[]>({ action: 'cancelShiftOffs', token: session.token, marks: marks.map((m) => `${m.date}:${m.off}`).join(',') }),
   overtimeList: (date: string) => call<OvertimeEntry[]>({ action: 'dayOvertime', token: session.token, date }),
   signupOvertime: (date: string, shift: ShiftCode) =>
     call<OvertimeSignup>({ action: 'signupOvertime', token: session.token, date, shift }),

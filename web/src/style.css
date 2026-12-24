@@ -333,6 +333,13 @@ body.subpage { overflow-anchor: none; }
 .status-row { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
 .status-row > div:first-child { flex: 1 1 220px; min-width: 0; }
 .status-row .chips { flex-direction: row; flex-wrap: nowrap; margin: 0; flex: none; }
+.chip-groups { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.chips-label { align-self: center; font-size: 0.8rem; color: var(--muted); }
+/* 休假登記 list under the status: 全天休 / 休早班 / 休晚班. */
+.my-days { list-style: none; margin: 8px 0 4px; padding: 0; font-size: 0.85rem; line-height: 1.7; }
+.my-days li { padding-left: 5.2em; text-indent: -5.2em; }
+.tag-off { display: inline-block; min-width: 4.6em; margin-right: 0.2em; padding: 0 6px; box-sizing: border-box; border-radius: 6px; text-indent: 0; text-align: center; line-height: 1.5; background: rgb(127 127 127 / 0.18); }
+.tag-off.whole { background: var(--leave-designated); color: var(--leave-ink-designated); }
 .status-row .chip { padding: 6px 12px; }
 
 /*
@@ -355,6 +362,22 @@ body.subpage { overflow-anchor: none; }
 .cal-day.picked:not(.over) .d, .cal-day.picked:not(.over) .s { color: var(--leave-ink-designated); }
 .pick-special .cal-day.picked:not(.over) .d, .pick-special .cal-day.picked:not(.over) .s { color: var(--leave-ink-special); }
 .pick-annual .cal-day.picked:not(.over) .d, .pick-annual .cal-day.picked:not(.over) .s { color: var(--leave-ink-annual); }
+
+/* 休早班 / 休晚班: the 不排此班 grey with a bar in the colour of the shift that is off, on top (早) or at the bottom (晚). */
+.chip.type-off-early { box-shadow: inset 0 -5px 0 var(--early); }
+.chip.type-off-late { box-shadow: inset 0 -5px 0 var(--late); }
+.chip.type-off-early.on { background: var(--early); border-color: var(--early); }
+.chip.type-off-late.on { background: var(--late); border-color: var(--late); }
+.pick-off-early .cal-day.picked:not(.over) { background: var(--early); border-color: var(--early); }
+.pick-off-late .cal-day.picked:not(.over) { background: var(--late); border-color: var(--late); }
+.pick-off-early .cal-day.picked:not(.over) .d, .pick-off-early .cal-day.picked:not(.over) .s { color: #111; }
+.pick-off-late .cal-day.picked:not(.over) .d, .pick-off-late .cal-day.picked:not(.over) .s { color: #fff; }
+.cal-day.mine.off-early, .cal-day.mine.off-late, .tag-off.off-early, .tag-off.off-late { background: var(--unavailable); color: var(--unavailable-ink); }
+.cal-day.mine.off-early { box-shadow: inset 0 6px 0 var(--early); }
+.cal-day.mine.off-late { box-shadow: inset 0 -6px 0 var(--late); }
+.cal-day.mine.off-early.off-late { box-shadow: inset 0 6px 0 var(--early), inset 0 -6px 0 var(--late); }
+.tag-off.off-early { box-shadow: inset 0 3px 0 var(--early); }
+.tag-off.off-late { box-shadow: inset 0 -3px 0 var(--late); }
 
 .cal-day.mine { border-color: transparent; }
 .cal-day.mine.t-designated { background: var(--leave-designated); }
@@ -431,7 +454,7 @@ header .link { color: #fff; opacity: 1; }
 header .link { background: rgb(255 255 255 / 0.22); }
 .chip { background: #6b7580; border-color: #6b7580; }
 .chip.on { color: #fff; }
-.chip.type-designated.on, .chip.type-special.on, .chip.type-annual.on { color: #fff; text-shadow: 0 0 3px rgb(0 0 0 / 0.75); }
+.chip.type-designated.on, .chip.type-special.on, .chip.type-annual.on, .chip.type-off-early.on, .chip.type-off-late.on { color: #fff; text-shadow: 0 0 3px rgb(0 0 0 / 0.75); }
 button.banner { background: #2f80c0; }
 button.banner.registering { background: var(--accent); }
 button.banner.pending { background: #d35400; }
@@ -442,6 +465,8 @@ button.banner.confirming { background: var(--late); }
 .cal-day { position: relative; }
 .cal-day .t { font-size: 0.6rem; line-height: 1.1; color: #c0392b; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-day.mine .t, .cal-day.full .t, .cal-day.picked .t { color: inherit; }
+.pick-off-early .cal-day.picked .t { color: #111; }
+.pick-off-late .cal-day.picked .t { color: #fff; }
 .cal-day.ot { border: 2px dashed #8e44ad; }
 .cal-day.ot .s { color: #8e44ad; font-weight: 600; }
 .cal-day.ot-mine { background: #8e44ad; border-color: #8e44ad; }
