@@ -3,6 +3,7 @@ import { FakeIdentityVerifier, FixedClock, InMemoryRepository, MemoryTokenServic
 import { handleRequest } from '../src/app/api';
 import { MANAGER_EMAIL_RULE, OWNER_EMAIL_RULE, type LoginResult } from '../src/app/auth';
 import type { PeriodGrid } from '../src/app/getPeriodGrid';
+import type { RegistrationView } from '../src/app/leave';
 import type { WeekRoster } from '../src/app/getWeekRoster';
 import { addDays, datesFrom } from '../src/domain/dates';
 import type { LeaveRequest, LeaveType, Period, RosterEntry, Staff } from '../src/domain/types';
@@ -85,6 +86,8 @@ function setup(o: { draft?: boolean; at?: string; status?: Period['status']; rul
 const cell = (g: PeriodGrid, shift: 0 | 1, id: string, date: string) =>
   g.shifts[shift].rows.find((r) => r.staffId === id)!.cells[g.dates.findIndex((d) => d.date === date)];
 
+const NONE = { pharmacist: false, assistant: false };
+
 describe('a draft never reaches a colleague', () => {
   const weeks = datesFrom(NEXT, 42).filter((_, i) => i % 7 === 0);
 
@@ -120,10 +123,83 @@ describe('a draft never reaches a colleague', () => {
     expect(cell(out.grid('a1', NEXT), 0, 'a1', '2027-01-20')).toEqual({ kind: 'leave', leaveType: 'annual' });
   });
 
+  it('額滿 is the same with and without the 年假 a draft placed, even when that would fill the day', () => {
+    // Cap 1: DRAFT_ANNUAL alone would fill 01-20 (a1) and 01-21 (a2) for the assistants.
+    const rules = { '每日休假上限：助理平日': '1' };
+    const [w, wo] = [setup({ rules }), setup({ rules, draft: false })];
+    expect(w.grid('a3', NEXT)).toEqual(wo.grid('a3', NEXT));
+    for (const week of weeks) expect(w.week('a3', week)).toEqual(wo.week('a3', week));
+    expect(w.grid('a3', NEXT).dates.find((d) => d.date === '2027-01-20')!.full).toEqual(NONE);
+    expect(w.week('a3', '2027-01-20').days[2].unpublished!.full).toEqual(NONE);
+  });
+
   it('the status follows the timetable, not a draft made early', () => {
     const early = { at: '2026-12-10T09:00:00+08:00' };
     const status = (s: ReturnType<typeof setup>) => s.grid('a1').periods.find((p) => p.id === NEXT)!.status;
     expect(status(setup({ ...early }))).toBe(status(setup({ ...early, draft: false })));
+  });
+});
+
+describe('額滿 per role on unpublished days', () => {
+  const rules = { '每日休假上限：藥師': '1', '每日休假上限：助理平日': '2', '每日休假上限：助理週末': '1' };
+  const fullOf = (s: ReturnType<typeof setup>, date: string) => {
+    const grid = s.grid('a1', date >= LATER ? LATER : NEXT).dates.find((d) => d.date === date)!.full;
+    expect(s.week('a1', date).days.find((d) => d.date === date)!.unpublished?.full).toEqual(grid); // both views agree
+    return grid;
+  };
+
+  it('counts like 休假登記: waiting leave too, each role with its own cap, weekends apart; not 休早班, cancelled or 不參與排班', () => {
+    const s = setup({ rules, data: { leaves: [
+      ...LEAVES,
+      leave('a1', '2027-01-16', 'designated'),
+      leave('sec', '2027-01-14', 'annual'), leave('a1', '2027-01-14', 'designated'),
+    ] } });
+    expect(fullOf(s, '2027-01-12')).toEqual({ pharmacist: false, assistant: true });
+    expect(fullOf(s, '2027-01-13')).toEqual({ pharmacist: true, assistant: false }); // p1 pending; a1 休早班
+    expect(fullOf(s, '2027-01-14')).toEqual(NONE);
+    expect(fullOf(s, '2027-01-16')).toEqual({ pharmacist: false, assistant: true }); // Saturday, cap 1
+  });
+
+  it('agrees with the 休假登記 page on every day both show', () => {
+    const s = setup({ rules, draft: false, status: 'registering', at: '2026-12-10T09:00:00+08:00' });
+    for (const [who, role] of [['p1', 'pharmacist'], ['a1', 'assistant']] as const) {
+      const reg = s.get<RegistrationView>(who, 'registration');
+      const grid = s.grid(who, reg.window.periodId);
+      expect(reg.days.some((d) => d.full)).toBe(true);
+      expect(reg.days.map((d) => d.full)).toEqual(grid.dates.map((d) => d.full![role]));
+    }
+  });
+
+  it('never on an 加班日, before the leave cutoff, on a published roster or for the 店長', () => {
+    const day = '2027-01-12';
+    expect(fullOf(setup({ rules, data: { specialDays: [{ date: day, kind: 'overtime', note: '', overtimeQuota: 2 }] } }), day)).toEqual(NONE);
+    expect(fullOf(setup({ rules: { ...rules, '員工可見請假起日': '2027-01-13' } }), day)).toBeUndefined();
+    const out = setup({ rules, status: 'published' });
+    for (const text of [JSON.stringify(out.grid('a1', NEXT)), JSON.stringify(out.week('a1', NEXT)), JSON.stringify(setup({ rules }).grid('boss', NEXT))]) expect(text).not.toContain('"full"');
+  });
+
+  it('says yes or no only: a leave waiting for approval fills the day without naming anybody', () => {
+    const s = setup({ rules });
+    const day = s.week('a1', '2027-01-13').days[2].unpublished!;
+    expect(day.leave).toEqual([]);
+    expect(day.full).toEqual({ pharmacist: true, assistant: false });
+    expect(unpublishedDayHtml(s.week('a1', '2027-01-13').days[2])).toContain('藥師額滿');
+    expect(unpublishedDayHtml(s.week('a1', '2027-01-13').days[2])).not.toContain('助理額滿');
+  });
+
+  it('grid page: two rows under the dates and a legend; an answer without `full` (older server) draws neither', () => {
+    const g = setup({ rules }).grid('a1', NEXT);
+    const html = gridHtml(g);
+    expect(html.match(/hd-full/g)).toHaveLength(2); // two roles, upper table only: the grid must fit one screen
+    expect(html).toContain('title="1/13 藥師休假名額已滿">額滿<');
+    expect(html).toContain('title="1/12 助理休假名額已滿">額滿<');
+    expect(html).toContain('休假名額已滿（含待核准）');
+    const old = { ...g, dates: g.dates.map(({ full: _f, ...d }) => d) };
+    expect(gridHtml(old)).not.toContain('額滿');
+    expect(gridHtml(old)).not.toContain('名額已滿');
+    const w = setup({ rules }).week('a1', '2027-01-13').days[2];
+    const { full: _g, ...u } = w.unpublished!;
+    expect(unpublishedDayHtml({ ...w, unpublished: u })).not.toContain('額滿');
   });
 });
 

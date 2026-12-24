@@ -437,3 +437,6 @@
 
 ## 2026-12-24 (未公佈期別的日曆)
 - Branch `aceyyoung0926/unpublished-calendar` (PR open, NOT merged or deployed): colleagues can open unpublished and coming periods on the grid, the week view and 每期統計 (which says there are no statistics yet). Tests: tests/upcoming.test.ts. To go live: `npm run deploy:gas` + merge for Pages, in either order (the feature shows once both are done). No setupSheets, no Rules or Sheet change.
+
+## 2026-12-25 (額滿 per role)
+- Branch `feat/day-full-by-role`: 額滿 per role on the colleagues' unpublished calendar (grid + week) and on 預排休 (+ 超額). See DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (the colleagues' part needs the GAS field; either order is safe). No setupSheets, no Rules or Sheet change. Not tested: real phones, a real Google login.

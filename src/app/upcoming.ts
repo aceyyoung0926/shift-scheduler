@@ -1,8 +1,8 @@
-import type { IsoDate, LeaveRequest, LeaveStatus, Period, PeriodStatus } from '../domain/types';
-import { windowsAround, type RegistrationWindow } from './leave';
+import { BLOCKING_LEAVE_STATUSES, isRostered, type IsoDate, type LeaveRequest, type LeaveStatus, type Period, type PeriodStatus, type Role, type SpecialDay, type Staff } from '../domain/types';
+import { dailyCap, windowsAround, type RegistrationWindow } from './leave';
 import { publishDueText, when } from './notify';
 import type { Deps } from './ports';
-import { loadRules } from './rules';
+import { loadRules, type Rules } from './rules';
 
 // What colleagues see of a period whose roster is not out: the ordinary calendar with the registered leave.
 // NOTHING here (or in the callers' unpublished branch) may read the roster of such a period or depend on it:
@@ -24,6 +24,24 @@ const SHOWN: readonly LeaveStatus[] = ['active', 'approved'];
  * (`auto`) belongs to the draft: its days are chosen from the draft's head counts.
  */
 export const isRegisteredLeave = (l: LeaveRequest): boolean => SHOWN.includes(l.status) && !l.auto;
+
+/** Whether the leave places of a day are taken, per role. Yes / no only: never how many, who or which kind. */
+export type RoleFull = Record<Role, boolean>;
+
+/**
+ * 額滿 of one unpublished day for a colleague, counted as 休假登記 does (whole-day leave waiting for approval
+ * included, people on the roster only, `dailyCap`), minus the 年假 a draft placed (`auto`). `leaves`: any leave
+ * of the period, unfiltered. An overtime day takes no leave, so it is never full.
+ */
+export function roleFullOn(rules: Rules, staff: Staff[], leaves: LeaveRequest[], date: IsoDate, special: SpecialDay | undefined): RoleFull {
+  if (special?.kind === 'overtime') return { pharmacist: false, assistant: false };
+  const that = leaves.filter((l) => l.date === date && BLOCKING_LEAVE_STATUSES.includes(l.status) && !l.auto);
+  const full = (role: Role) => {
+    const ids = new Set(staff.filter((s) => s.role === role && isRostered(s)).map((s) => s.id));
+    return that.filter((l) => ids.has(l.staffId)).length >= dailyCap(rules, role, date);
+  };
+  return { pharmacist: full('pharmacist'), assistant: full('assistant') };
+}
 
 /**
  * The periods a colleague can turn to: the stored ones plus the coming ones of the fixed cycle (up to 3 after

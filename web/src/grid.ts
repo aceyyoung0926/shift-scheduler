@@ -1,7 +1,7 @@
 import type { GridCell, GridRow, PeriodGrid } from '../../src/app/getPeriodGrid';
 import { monthParity } from '../../src/domain/appearance';
 import { shiftTitle } from './shiftTitle';
-import { aliasOf, cellLook, countLabel, isOvertimeWork, isShiftClosed, legendItems, specialMark, wearsAnnual, wearsClosed, CLOSED_NAME, LEAVE_HATCH, LEAVE_NAME, SPECIAL_TITLE, TBD_MARK, type LegendItem } from './rosterCell';
+import { aliasOf, cellLook, countLabel, isOvertimeWork, isShiftClosed, legendItems, specialMark, wearsAnnual, wearsClosed, CLOSED_NAME, FULL_TAG, ROLE_NAME, LEAVE_HATCH, LEAVE_NAME, SPECIAL_TITLE, TBD_MARK, type LegendItem } from './rosterCell';
 
 import { userBadge } from './ui';
 
@@ -17,6 +17,9 @@ function taipeiShort(iso: string): string {
   const t = new Date(Date.parse(iso) + 8 * 3_600_000).toISOString();
   return `${mmdd(t.slice(0, 10))} ${t.slice(11, 16)}`;
 }
+
+/** Screen only: the printed sheet has no 額滿 rows. */
+const FULL_LEGEND: LegendItem = { label: '藥師／助理那一組當天休假名額已滿（含待核准）', swatch: { char: FULL_TAG, cls: 'sw-full' } };
 
 export interface GridOptions {
   /** Cells carry data-cell="shift|staffId|date" so the manager can tap them. */
@@ -68,6 +71,11 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
   const noWe = (i: number) => colClass[i].replace(/\bwe\b/, '').trim();
   const mo = (d: PeriodGrid['dates'][number]) => `mo-${monthParity(d.date)}`;
   const hasSpecial = grid.dates.some((d) => d.special);
+  // Unpublished periods: which days have no leave place left, one row per role.
+  const fullRow = (role: 'pharmacist' | 'assistant') => `
+    <tr class="hd hd-full"><th class="name">${ROLE_NAME[role]}</th>${grid.dates
+      .map((d, i) => `<th class="${noWe(i)}">${d.full?.[role] ? `<span class="full-tag" title="${mmdd(d.date)} ${ROLE_NAME[role]}休假名額已滿">${FULL_TAG}</span>` : ''}</th>`)
+      .join('')}</tr>`;
   const head = `
     <tr class="hd hd-date"><th class="name">日期</th>${grid.dates
       .map((d, i) => `<th class="${`${noWe(i)} ${mo(d)}`.trim()}">${i === 0 || d.date.endsWith('-01') ? mmdd(d.date) : Number(d.date.slice(8, 10))}</th>`)
@@ -88,9 +96,11 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
       .join('')}</tr>`
         : ''
     }`;
+  // Whole-day leave, so once is enough: under the dates of the upper table (twice would not fit one screen).
+  const fullRows = grid.dates.some((d) => d.full) ? (['pharmacist', 'assistant'] as const).map(fullRow).join('') : '';
 
   const sections = grid.shifts
-    .map((s) => {
+    .map((s, si) => {
       const rows = s.rows
         .map(
           (r) => `<tr class="${r.role}${r.isMe ? ' me' : ''}">
@@ -119,7 +129,7 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
         .join('')}</tr>`;
       return `<tbody class="${s.shift}">
           <tr class="section"><th class="name" colspan="${grid.dates.length + 1}">${shiftTitle(s.shift, s.times)}</th></tr>
-          ${head}${rows}${counts}
+          ${head}${si === 0 ? fullRows : ''}${rows}${counts}
         </tbody>`;
     })
     .join('');
@@ -142,5 +152,5 @@ export function gridHtml(grid: PeriodGrid, tools = ''): string {
     </header>
     ${grid.unpublished ? `<p class="week-notice">${esc(grid.unpublished.text)}。目前只看得到已登記的預排休。</p>` : ''}
     ${gridTableHtml(grid)}
-    ${legendHtml(legendItems(grid, { showManual: false }))}`;
+    ${legendHtml([...(grid.dates.some((d) => d.full) ? [FULL_LEGEND] : []), ...legendItems(grid, { showManual: false })])}`;
 }

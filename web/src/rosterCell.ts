@@ -108,6 +108,11 @@ export interface LegendItem {
   swatch?: { fill?: string; hatch?: Hatch; ring?: string; char?: string; /** Text colour of `char` on paper / images (the screen takes it from `cls`). */ charColor?: string; /** CSS class that carries the theme-aware look (disabled cells). */ cls?: string };
 }
 
+export const ROLE_NAME = { pharmacist: '藥師', assistant: '助理' } as const;
+/** Word on a day whose leave places are all taken, per role; OVER_TAG when there are more than the cap (預排休 page). */
+export const FULL_TAG = '額滿';
+export const OVER_TAG = '超額';
+
 /** The legend under every roster picture, derived from what the grid actually contains. */
 export function legendItems(grid: PeriodGrid, opts: { showManual: boolean }): LegendItem[] {
   const cells = grid.shifts.flatMap((s) => s.rows.flatMap((r) => r.cells));

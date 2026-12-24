@@ -4,7 +4,8 @@ import { managedWindow } from './leave';
 import { publishDueText } from './notify';
 import { AppError } from './errors';
 import type { Deps } from './ports';
-import { calendarPeriods, isRegisteredLeave, unpublishedInfo, type UnpublishedInfo } from './upcoming';
+import { calendarPeriods, isRegisteredLeave, roleFullOn, unpublishedInfo, type RoleFull, type UnpublishedInfo } from './upcoming';
+import { loadRules } from './rules';
 
 export interface RosterPerson {
   id: string;
@@ -22,6 +23,8 @@ export interface UnpublishedDay {
   leave: (RosterPerson & { leaveType: LeaveType | null })[];
   /** People marked 不排 for one shift (休早班 / 休晚班), by the shift NOT worked; not those on leave that day. */
   shiftOff: Record<ShiftCode, RosterPerson[]>;
+  /** From the leave cutoff on, in a known period: no leave place left (absent from an older server). */
+  full?: RoleFull;
 }
 
 export interface DayRoster {
@@ -159,7 +162,9 @@ function unpublishedDays(
   if (!first) return null;
 
   const [from, to] = [days[0].date, days[days.length - 1].date];
-  const leaves = deps.repo.listLeaves(from, to).filter((l) => isRegisteredLeave(l) && l.date >= who.from);
+  const allLeaves = deps.repo.listLeaves(from, to);
+  const leaves = allLeaves.filter((l) => isRegisteredLeave(l) && l.date >= who.from);
+  const rules = loadRules(deps.repo);
   const marks = deps.repo.listUnavailability(from, to).filter((u) => u.date >= who.from);
   const specials = new Map(deps.repo.listSpecialDays(from, to).map((d) => [d.date, d]));
   const person = (s: Staff): RosterPerson => ({ id: s.id, name: s.name, role: s.role, isMe: s.id === who.me });
@@ -176,6 +181,7 @@ function unpublishedDays(
       special: sp ? { kind: sp.kind, note: sp.note } : null,
       leave: who.staff.filter((s) => onLeave.has(s.id)).map((s) => ({ ...person(s), leaveType: s.id === who.me ? onLeave.get(s.id)! : null })),
       shiftOff: { early: off('early'), late: off('late') },
+      ...(periodId && date >= who.from ? { full: roleFullOn(rules, who.staff, allLeaves.filter((l) => l.periodId === periodId), date, sp) } : {}),
     };
   };
 
