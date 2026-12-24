@@ -21,7 +21,7 @@
 import type { LeaveType } from '../../src/domain/types';
 import { RULE_DEFAULTS } from '../../src/app/rules';
 import {
-  INK_DARK, MONTH_KEYS, deriveDark, inkOver, mixColors, pickInk, rgbOf, withAlpha,
+  INK_DARK, MONTH_KEYS, deriveDark, inkOver, mixColors, pickInk, redOver, rgbOf, withAlpha,
   type Appearance, type AppearancePatch, type Hatch, type KindKey, type KindSetting, type MonthKey, type MonthSetting,
 } from '../../src/domain/appearance';
 
@@ -183,6 +183,13 @@ export function monthHead(m: MonthKey, theme: 'light' | 'dark' = 'light', a: App
 /** Text colour on a leave kind's fill (light theme unless asked): black, or white when black is too weak. */
 export const leaveInk = (k: KindKey, theme: 'light' | 'dark' = 'light', a: Appearance = current): string => inkOver(kindFill(a, k, theme), a.kinds[k].alpha, theme);
 
+/**
+ * Red text of 加班 (owner 2026-12-24). 加班 only exists on 加班日, whose cells wear the 年假 colour, so the shade is
+ * chosen for that fill (and follows it when the 主管 changes it), light theme unless asked.
+ */
+export const overtimeInk = (theme: 'light' | 'dark' = 'light', a: Appearance = current): string =>
+  redOver(kindFill(a, 'annual', theme), a.kinds.annual.alpha, theme);
+
 /** Makes `a` (defaults + saved) the palette: updates the exported objects in place and the page's CSS. */
 export function applyAppearance(patch: AppearancePatch | Appearance | null | undefined, doc?: Document): Appearance {
   current = mergeAppearance(patch as AppearancePatch);
@@ -246,6 +253,9 @@ function themeCss(a: Appearance, theme: 'light' | 'dark', scope: string, rootSel
   const annualInk = inkOver(kindFill(a, 'annual', theme), a.kinds.annual.alpha, theme);
   rules.push(`${scope}.grid td.ot-day,${scope}.pl-grid .pl-cell.ot-day{background-color:var(--leave-annual);color:var(--leave-ink-annual)}`);
   rules.push(`${scope}.grid td.unavailable.ot-day{background-color:var(--leave-annual);background-image:${hatchImage(a.kinds.unavailable.hatch, annualInk)}}`);
+  // 加班 = red text on that fill: roster names, 預排休 「加」 and both legends.
+  vars.push(`--ot-ink:${overtimeInk(theme, a)};`);
+  rules.push(`${scope}.grid td.on.ot-work,${scope}.pl-grid .pl-cell.pl-overtime.ot-day,${scope}.sw.lv-annual.sw-ot,${scope}.pl-key.pl-annual.key-ot{color:var(--ot-ink)}`);
 
   const al = alertLook(theme, a);
   vars.push(`--alert:${al.color};--alert-fill:${al.fill};`);

@@ -18,6 +18,9 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-24 (加班紅字)
+- Branch `aceyyoung0926/overtime-red-text`: people on 加班 are in red text on every roster picture + 預排休 「加」 + legends. Display only, web only: no GAS deploy, no setupSheets. Owner authorised merge + Pages. See DECISIONS. Open: phone home day cards (needs a GAS field).
+
 ## 2026-12-24 (初一初二一律年假底色)
 - Branch `aceyyoung0926/lunar-new-year-leave` (PR #132; owner authorised merge + Pages). 特休 / 年假 lost their hatch everywhere (plain colour). Every 初一／初二 (加班日) cell wears the 年假 colour, with or without 加班; replaces #127. See DECISIONS 2026-12-24. Web only: Pages deploy on merge, no GAS deploy, no setupSheets. Open: phone home day cards are not coloured (would need a GAS field).
 

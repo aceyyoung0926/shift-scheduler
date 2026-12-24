@@ -6,7 +6,7 @@ import type { LeaveRequest, LeaveType, Period, SpecialDay, Staff } from '../src/
 import { contrastRatio } from '../src/domain/appearance';
 import { samplePreLeave } from '../web/src/appearanceSample';
 import { gridTableHtml, legendHtml } from '../web/src/grid';
-import { LEAVE_FILL, UNAVAILABLE, applyAppearance, leaveInk, leavePaletteCss } from '../web/src/leavePalette';
+import { LEAVE_FILL, UNAVAILABLE, applyAppearance, leaveInk, leavePaletteCss, overtimeInk } from '../web/src/leavePalette';
 import { preLeaveGridHtml } from '../web/src/preLeavePage';
 import { buildPreLeaveSheet } from '../web/src/preLeaveSheet';
 import { buildRosterSheet, WEEKEND_FILL } from '../web/src/printSheet';
@@ -82,7 +82,7 @@ describe('初一／初二: every cell wears the 年假 colour', () => {
   it('print / image: plain 年假 fill for all; other days as before', () => {
     const s = buildRosterSheet(grid(), { draft: true, printedAt: '' });
     const on = sheetCell(s, 0, '甲藥師', CHUYI);
-    expect(on).toMatchObject({ text: '甲', fill: LEAVE_FILL.annual, color: leaveInk('annual'), bold: true });
+    expect(on).toMatchObject({ text: '甲', fill: LEAVE_FILL.annual, color: overtimeInk(), bold: true });
     expect(on.hatch).toBeUndefined();
     for (const t of [0, 1]) expect(sheetCell(s, t, '乙助理', CHUYI)).toEqual({ text: '', fill: LEAVE_FILL.annual, ruleLeft: false });
     expect(sheetCell(s, 1, '丙助理', CHUYI)).toMatchObject({ fill: LEAVE_FILL.annual, hatch: UNAVAILABLE.hatch });
@@ -140,7 +140,7 @@ describe('初一／初二: every cell wears the 年假 colour', () => {
     const sheet = buildPreLeaveSheet(v, 'all', { printedAt: '' });
     const at = (t: number, i: number) => sheet.tables[t].rows.find((r) => r.cells[0].text === v.people[i].name)!.cells[12];
     expect(at(0, 1)).toEqual({ text: '', fill: LEAVE_FILL.annual, color: leaveInk('annual'), ruleLeft: false });
-    expect(at(0, 4)).toMatchObject({ text: '加', fill: LEAVE_FILL.annual, color: leaveInk('annual') });
+    expect(at(0, 4)).toMatchObject({ text: '加', fill: LEAVE_FILL.annual, color: overtimeInk() });
     expect(at(0, 2)).toMatchObject({ fill: LEAVE_FILL.annual, hatch: UNAVAILABLE.hatch });
     expect(at(0, 3)).toMatchObject({ text: '早', fill: LEAVE_FILL.annual });
     expect(at(0, 0).fill).toBe(LEAVE_FILL.special);

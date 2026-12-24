@@ -261,7 +261,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
             ? '格子內容：休＝指定休假　特＝特休　年＝年假　早／晚＝只上早班／晚班　×＝不排這個班　加＝加班報名（早班、晚班可同時報名）。'
             : '點一下＝休（再點一下清除）。快速點兩下、長按（或滑鼠右鍵）＝開選單：休假、早班、晚班、特休、年假、加班。'
         }</p>
-        <p class="pl-legend">${(["designated", "special", "annual"] as const).map((k) => `<span class="pl-key pl-${k}">${LEAVE_SHORT[k]}</span>${LEAVE_NAME[k]}`).join(" ")}（以上整天，兩格都標） <span class="pl-key pl-only pl-early">早</span>只上早班 <span class="pl-key pl-only pl-late">晚</span>只上晚班 <span class="pl-key pl-blocked">×</span>不排這個班 <span class="pl-key pl-annual">加</span>加班（記在該班別的格子）${holidayNames(v.dates) ? ` <span class="pl-key pl-annual">&nbsp;</span>${holidayNames(v.dates)}＝年假底色（有「加」＝有加班）` : ''} <span class="pl-key pl-pending">虛線</span>待核准</p>
+        <p class="pl-legend">${(["designated", "special", "annual"] as const).map((k) => `<span class="pl-key pl-${k}">${LEAVE_SHORT[k]}</span>${LEAVE_NAME[k]}`).join(" ")}（以上整天，兩格都標） <span class="pl-key pl-only pl-early">早</span>只上早班 <span class="pl-key pl-only pl-late">晚</span>只上晚班 <span class="pl-key pl-blocked">×</span>不排這個班 <span class="pl-key pl-annual key-ot">加</span>加班（記在該班別的格子）${holidayNames(v.dates) ? ` <span class="pl-key pl-annual">&nbsp;</span>${holidayNames(v.dates)}＝年假底色（有「加」＝有加班）` : ''} <span class="pl-key pl-pending">虛線</span>待核准</p>
         ${specialSummary(v)}
         <p class="fine">姓名旁「3/6」＝指定休假＋特休天數／每期上限（＋N＝年假，不計入上限）；格子下方＝當天休假總人數；超過每日上限（藥師、助理各有上限）時改紅字顯示「藥師+助理」。日期底色：紅＝國定假日、紫＝加班日、橘＝只開早班。</p>
       </section>

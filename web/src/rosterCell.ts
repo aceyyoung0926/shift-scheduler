@@ -11,7 +11,7 @@
 import type { GridCell, GridRow, PeriodGrid } from '../../src/app/getPeriodGrid';
 import type { ShiftCode, SpecialDayKind } from '../../src/domain/types';
 import { countFlag } from '../../src/scheduler/days';
-import { COUNT_ALERT, UNAVAILABLE, LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, type Hatch, type LeaveKey } from './leavePalette';
+import { COUNT_ALERT, UNAVAILABLE, LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, overtimeInk, type Hatch, type LeaveKey } from './leavePalette';
 
 export { LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, type Hatch, type LeaveKey } from './leavePalette';
 
@@ -57,6 +57,13 @@ export function aliasOf(row: Pick<GridRow, 'shortName' | 'name'>): string {
  */
 export const wearsAnnual = (day: { special: { kind: string } | null } | undefined, cell: { kind: string } | null): boolean =>
   day?.special?.kind === 'overtime' && cell?.kind !== 'leave';
+
+/**
+ * Is this cell 加班 (red text, owner 2026-12-24)? The same definition as the 加班 column of the statistics: regular work on
+ * a SpecialDays 加班日. 補班 (預存時數) is another thing and stays as it is, also on such a day.
+ */
+export const isOvertimeWork = (day: { special: { kind: string } | null } | undefined, cell: GridCell): boolean =>
+  day?.special?.kind === 'overtime' && cell.kind === 'on' && !cell.makeup;
 
 /** "初一、初二" of the 加班日 among `dates` (加班日 when a note names no such day); '' without any. */
 export function holidayNames(dates: { special: { kind: SpecialDayKind; note: string } | null }[]): string {
@@ -109,6 +116,9 @@ export function legendItems(grid: PeriodGrid, opts: { showManual: boolean }): Le
   }
   const holidays = holidayNames(grid.dates);
   if (holidays) items.push({ label: `${holidays}＝年假底色（有簡稱＝有加班）`, swatch: { fill: LEAVE_FILL.annual, cls: 'lv-annual' } });
+  if (grid.shifts.some((s) => s.rows.some((r) => r.cells.some((c, i) => isOvertimeWork(grid.dates[i], c))))) {
+    items.push({ label: '紅字＝加班', swatch: { fill: LEAVE_FILL.annual, char: '字', charColor: overtimeInk(), cls: 'lv-annual sw-ot' } });
+  }
   const kinds = new Set(grid.dates.flatMap((d) => (d.special ? [d.special.kind] : [])));
   for (const k of ['holiday', 'earlyOnly', 'overtime'] as const) {
     if (kinds.has(k)) items.push({ label: `${SPECIAL_TAG[k]}＝${SPECIAL_TITLE[k]}` });
