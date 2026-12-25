@@ -746,6 +746,10 @@ button.banner.returned { background: #c0392b; }
 }
 .proof-viewer img { max-width: 100%; max-height: calc(100% - 40px); object-fit: contain; }
 .proof-viewer .fine { color: #ddd; }
+/* a long screenshot of 問題回報: full width, scrolled, the closing hint on top */
+.proof-viewer.tall { justify-content: flex-start; overflow-y: auto; }
+.proof-viewer.tall img { flex: none; width: min(100%, 720px); max-height: none; }
+.proof-viewer.tall .fine { order: -1; margin: 0; }
 
 /* 問題回報 (issuePage.ts) */
 .iss-urgent { margin: 12px; padding: 12px 16px; border-radius: 12px; background: #c0392b; color: #fff; line-height: 1.6; }

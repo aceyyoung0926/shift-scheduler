@@ -501,3 +501,4 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - `plainText` / `readPlainText` (SheetRepository.ts): use them for any free text staff type. The '@' number format is not relied on to stop setValues from making a formula.
 - Reminder for the reporter = `updatedAt > seenAt` in the Sheet (not on the device), so it is right on every phone. Never marked seen while the 主管 acts as them.
 - AuditLog must not get the report text: it may name patients.
+- Photos have their own shrink rule (`ISSUE_RULE`, issuePage.ts): short side 1440, 8 MP, then smaller until it fits `MAX_BASE64`. Measured: the 1600 px long side of 證明照片 leaves a 1170x7800 scrolled screenshot 240 px wide, its text is unreadable. 證明照片 keep 1600; both go through `shrinkPhoto`, so pass a rule, do not change the default.

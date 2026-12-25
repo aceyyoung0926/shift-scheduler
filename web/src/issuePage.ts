@@ -1,8 +1,8 @@
 import { DONE_SHOWN, MAX_ISSUE_TEXT, MINE_SHOWN, type AdminIssue, type AdminIssuesView, type IssueView, type MyIssue, type MyIssuesView } from '../../src/app/issues';
 import type { StoredPhoto } from '../../src/app/ports';
-import type { ProofInfo } from '../../src/app/proofs';
+import { MAX_BASE64, type ProofInfo } from '../../src/app/proofs';
 import type { IssueCategory, IssueStatus } from '../../src/domain/types';
-import { MAX_PROOFS, bindProofs, uploadAll, type PendingPhoto, type ProofApi } from './proofPhotos';
+import { MAX_PROOFS, bindProofs, uploadAll, type PendingPhoto, type ProofApi, type ShrinkRule } from './proofPhotos';
 import { type PageHandle } from './refreshPage';
 import { toTop, userBadge } from './ui';
 
@@ -35,6 +35,18 @@ const header = (title: string, small: string) => `<header><button class="nav" da
     <div class="title"><h1>${title}</h1><small>${small}</small></div>
     ${userBadge()}</header>`;
 
+const SHORT_SIDE = 1440;
+const MAX_PIXELS = 8_000_000;
+
+/**
+ * Screenshots are read for their small text: the short side is what counts (1600 px on the long side leaves a
+ * scrolled phone screenshot 240 px wide). The pixel limit keeps very long ones within what phones can draw.
+ */
+export const ISSUE_RULE: ShrinkRule = {
+  scale: (w, h) => Math.min(1, SHORT_SIDE / Math.min(w, h), Math.sqrt(MAX_PIXELS / (w * h))),
+  maxBase64: MAX_BASE64,
+};
+
 /** Photos of one report: open, and (`canRemove`) delete; adding while the server allows it. */
 function photosHtml(r: IssueView, canRemove: boolean, busy: boolean): string {
   const off = busy ? ' disabled' : '';
@@ -43,7 +55,7 @@ function photosHtml(r: IssueView, canRemove: boolean, busy: boolean): string {
       ? `<span class="fine">照片 ${i + 1}（已過保存年限刪除）</span>`
       : `<span class="proof-item"><button class="chip" data-view-proof="${esc(p.id)}">📷 照片 ${i + 1}</button>${canRemove ? `<button class="link" data-proof-remove="${esc(p.id)}" aria-label="刪除照片 ${i + 1}"${off}>刪除</button>` : ''}</span>`,
   );
-  if (r.canAddPhoto && canRemove) items.push(`<label class="chip proof-pick">＋ 補傳照片<input type="file" accept="image/*" hidden data-proof-add="attendance:${esc(r.id)}"${off}></label>`);
+  if (r.canAddPhoto && canRemove) items.push(`<label class="chip proof-pick">＋ 補傳截圖或照片<input type="file" accept="image/*" hidden data-proof-add="attendance:${esc(r.id)}"${off}></label>`);
   return items.length ? `<div class="proof-row">${items.join('')}</div>` : '';
 }
 
@@ -125,9 +137,9 @@ export function showIssuePage(app: HTMLElement, api: IssueApi, done: () => void,
       <div class="chips" role="group" aria-labelledby="iss-cat">${CATEGORIES.map((c) => `<button type="button" class="chip${draft.category === c ? ' on' : ''}" data-category="${c}" aria-pressed="${draft.category === c}"${off}>${CATEGORY_LABEL[c]}</button>`).join('')}</div>
       <label class="fine" for="iss-text">發生什麼事（必填）</label>
       <textarea id="iss-text" data-text rows="5" maxlength="${MAX_ISSUE_TEXT}" placeholder="例：按了送出沒有反應，畫面一直轉圈"${off}>${esc(draft.text)}</textarea>
-      <p class="fine">照片（可不附，最多 ${MAX_PROOFS} 張）</p>
-      <p class="iss-warn">請不要拍到病人姓名、處方箋、健保卡等資料。拍到了請先裁掉再附上。</p>
-      <div class="proof-row">${thumbs}${draft.photos.length < MAX_PROOFS && !busy ? '<label class="chip proof-pick">＋ 拍照或選照片<input type="file" accept="image/*" multiple hidden data-photo-pick></label>' : ''}</div>
+      <p class="fine">截圖或照片（可不附，最多 ${MAX_PROOFS} 張）<br>附上出問題那個畫面的截圖，比較快找到原因。</p>
+      <p class="iss-warn">截圖或照片裡請不要有病人姓名、處方箋、健保卡等資料。有的話，請先裁掉再附上。</p>
+      <div class="proof-row">${thumbs}${draft.photos.length < MAX_PROOFS && !busy ? '<label class="chip proof-pick">＋ 選截圖或拍照<input type="file" accept="image/*" multiple hidden data-photo-pick></label>' : ''}</div>
       <p class="fine iss-about">會一起送出：你的姓名、現在時間<br>頁面：${esc(about.from || '首頁')}<br>裝置：${esc(device || '讀取中…')}</p>
       <button type="button" class="primary iss-send" data-send${off}>${busy ? '送出中…' : '送出'}</button>
       <p class="fine">只有你、店長、主管看得到。店長或主管看到後會在這一頁回覆。</p></section>`;
@@ -207,7 +219,7 @@ export function showIssuePage(app: HTMLElement, api: IssueApi, done: () => void,
       app.querySelector<HTMLElement>(`[data-category="${draft.category}"]`)?.focus({ preventScroll: true });
     } else if (t.hasAttribute('data-send')) void send();
   }, { signal: ac.signal });
-  bindProofs(app, photoApi(api), ac.signal, { pending: () => (busy ? null : draft.photos), changed: render, reload: show, say });
+  bindProofs(app, photoApi(api), ac.signal, { pending: () => (busy ? null : draft.photos), changed: render, reload: show, say, shrink: ISSUE_RULE, scrollTall: true });
 
   void about.device.then((d) => {
     device = d;
@@ -244,7 +256,7 @@ export function showAdminIssuePage(app: HTMLElement, api: IssueApi, done: () => 
     app.innerHTML = `${header('問題回報處理', '同事回報的問題')}
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       ${STATUSES.map(groupHtml).join('')}
-      <p class="fine iss-foot">回覆只顯示在同事的「問題回報」頁和首頁提醒，不會寄信。照片若拍到病人資料，請按「刪除」。</p>`;
+      <p class="fine iss-foot">回覆只顯示在同事的「問題回報」頁和首頁提醒，不會寄信。截圖或照片裡若有病人資料，請按「刪除」。</p>`;
   }
 
   async function show(): Promise<void> {
@@ -310,6 +322,7 @@ export function showAdminIssuePage(app: HTMLElement, api: IssueApi, done: () => 
   }, { signal: ac.signal });
   bindProofs(app, photoApi(api), ac.signal, {
     pending: () => null,
+    scrollTall: true,
     changed: render,
     reload: show,
     say: (html) => {

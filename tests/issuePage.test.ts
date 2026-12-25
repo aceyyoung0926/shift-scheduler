@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AdminIssue, MyIssue } from '../src/app/issues';
 import { deviceSummary } from '../web/src/deviceSummary';
-import { adminIssueHtml, myIssueHtml, showIssuePage, type IssueApi } from '../web/src/issuePage';
+import { ISSUE_RULE, adminIssueHtml, myIssueHtml, showIssuePage, type IssueApi } from '../web/src/issuePage';
 
 const base = {
   id: 'iss-1', category: 'punch', text: '<img src=x onerror=alert(1)>\n第二行', page: '首頁', device: '<b>x</b>', status: 'open', reply: '',
@@ -31,6 +31,24 @@ describe('問題回報 as HTML', () => {
     expect(adminIssueHtml(admin({ photos }), null)).toContain('data-proof-remove="ph-1"');
     expect(adminIssueHtml(admin({ photos }), null)).not.toContain('data-proof-add');
   });
+});
+
+describe('shrinking a screenshot', () => {
+  const size = (w: number, h: number) => [w, h].map((n) => Math.round(n * ISSUE_RULE.scale(w, h)));
+
+  it('keeps ordinary phone and computer screenshots as they are', () => {
+    for (const [w, h] of [[1170, 2532], [1920, 1080], [2560, 1440]]) expect(size(w, h)).toEqual([w, h]);
+  });
+
+  it('keeps a long one wide enough to read and within the pixel limit', () => {
+    for (const [w, h] of [[1170, 7800], [1080, 15000]]) {
+      const [sw, sh] = size(w, h);
+      expect(sw).toBeGreaterThan(700); // about two pixels per CSS pixel of a phone
+      expect(sw * sh).toBeLessThan(8_020_000);
+    }
+  });
+
+  it('makes a camera photo smaller', () => expect(size(4032, 3024)).toEqual([1920, 1440]));
 });
 
 describe('phone and browser', () => {

@@ -10,6 +10,8 @@ import type { ProofFormType } from '../../src/domain/types';
 export const MAX_PROOFS = 3;
 const MAX_SIDE = 1600;
 const QUALITY = 0.85;
+/** Height / width from which a picture is a scrolled (long) screenshot; phone screens go up to about 2.3. */
+const TALL = 2.5;
 
 /** A photo picked in the editor, not uploaded yet. */
 export interface PendingPhoto {
@@ -33,25 +35,36 @@ export interface WithProofs {
 
 const dataUrl = (p: { mimeType: string; data?: string; base64?: string }) => `data:${p.mimeType};base64,${p.data ?? p.base64}`;
 
-/** Decodes a picked file and shrinks it to at most 1600 px on the long side, as JPEG. */
-export async function shrinkPhoto(file: File): Promise<PendingPhoto> {
+/** How a picked file is shrunk: the scale for its size (at most 1), and the most base64 characters it may take. */
+export interface ShrinkRule {
+  scale(width: number, height: number): number;
+  maxBase64: number;
+}
+
+/** 證明照片: at most 1600 px on the long side. */
+const PROOF_RULE: ShrinkRule = { scale: (w, h) => Math.min(1, MAX_SIDE / Math.max(w, h)), maxBase64: Infinity };
+
+/** Decodes a picked file and shrinks it by `rule`, as JPEG. */
+export async function shrinkPhoto(file: File, rule: ShrinkRule = PROOF_RULE): Promise<PendingPhoto> {
   const url = URL.createObjectURL(file);
   try {
     const img = new Image();
     img.src = url;
     // Browsers apply the EXIF orientation when decoding into an <img>.
     await img.decode();
-    const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('這台裝置無法處理照片');
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const out = canvas.toDataURL('image/jpeg', QUALITY);
-    return { mimeType: 'image/jpeg', data: out.slice(out.indexOf(',') + 1) };
+    for (let scale = rule.scale(img.naturalWidth, img.naturalHeight); ; scale *= 0.8) {
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('這台裝置無法處理照片');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const out = canvas.toDataURL('image/jpeg', QUALITY);
+      const data = out.slice(out.indexOf(',') + 1);
+      if (data.length <= rule.maxBase64) return { mimeType: 'image/jpeg', data };
+    }
   } catch (err) {
     throw err instanceof Error && err.message.includes('裝置') ? err : new Error('讀不到這張照片，請換一張或改拍照');
   } finally {
@@ -123,6 +136,8 @@ function showViewer(app: HTMLElement, html: string): HTMLElement {
  * Handles the photo controls on a page. pending: the draft's picked photos
  * (null when no editor is open). changed: re-render after a pick; reload:
  * fetch the forms again after an upload or removal; say: show a message.
+ * 問題回報 only: shrink = its own size rule; scrollTall = open a long screenshot
+ * at full width and scroll it, instead of fitting its whole height on the screen.
  */
 export function bindProofs(
   app: HTMLElement,
@@ -134,6 +149,8 @@ export function bindProofs(
     changed: () => void;
     reload: () => Promise<void>;
     say: (html: string) => void;
+    shrink?: ShrinkRule;
+    scrollTall?: boolean;
   },
 ): void {
   const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -147,6 +164,8 @@ export function bindProofs(
       api.photo(id).then(
         (p) => {
           box.innerHTML = `<img src="${dataUrl(p)}" alt="證明照片"><p class="fine">點一下關閉</p>`;
+          const img = hooks.scrollTall ? box.querySelector('img') : null;
+          img?.addEventListener('load', () => box.classList.toggle('tall', img.naturalHeight > img.naturalWidth * TALL));
         },
         (err) => {
           box.innerHTML = `<p class="error">${esc((err as Error).message)}</p><p class="fine">點一下關閉</p>`;
@@ -178,7 +197,7 @@ export function bindProofs(
       const room = (hooks.room?.() ?? MAX_PROOFS) - list.length;
       void (async () => {
         try {
-          for (const f of files.slice(0, Math.max(0, room))) list.push(await shrinkPhoto(f));
+          for (const f of files.slice(0, Math.max(0, room))) list.push(await shrinkPhoto(f, hooks.shrink));
           if (files.length > room) hooks.say(`<p class="error">每張單最多 ${MAX_PROOFS} 張照片，多的沒有加入</p>`);
         } catch (err) {
           hooks.say(`<p class="error">${esc((err as Error).message)}</p>`);
@@ -190,7 +209,7 @@ export function bindProofs(
       hooks.say('<p>照片上傳中…</p>');
       void (async () => {
         try {
-          await api.add(formType, formId, await shrinkPhoto(files[0]));
+          await api.add(formType, formId, await shrinkPhoto(files[0], hooks.shrink));
           await hooks.reload();
           hooks.say('<p class="ok">照片已補傳</p>');
         } catch (err) {

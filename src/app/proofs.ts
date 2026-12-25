@@ -16,7 +16,7 @@ import { loadRules } from './rules';
 export const MAX_PROOFS = 3;
 
 /** Base64 characters per photo: ~3 MB of bytes; the PWA sends ~1600 px JPEGs well under that. */
-const MAX_BASE64 = 4_000_000;
+export const MAX_BASE64 = 4_000_000;
 
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
