@@ -18,8 +18,11 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-25 (主管不在 on everybody's roster)
+- Branch `owner-away-on-roster`: the 店長 and all colleagues see 主管不在 (date + time) on the phone week and the six-week grid; see DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (either order works; deploy:gas first). No setupSheets, no Rules, no new scope. The 說明 pages follow later. Not tested: real phones, a real Google login.
+
 ## 2026-12-25 (主管審核出勤異常、匯入班表只限主管)
-- Branch `owner-reviews-attendance`: the 主管 decides / edits / voids colleagues' 出勤異常 like the 店長; 匯入班表 is the 主管's only. See DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (deploy:gas first). Both 說明 files go out with it. No setupSheets, no Rules, no new scope. Next: 主管不在 visible to everybody (own PR).
+- Branch `owner-reviews-attendance`: the 主管 decides / edits / voids colleagues' 出勤異常 like the 店長; 匯入班表 is the 主管's only. See DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (deploy:gas first). Both 說明 files go out with it. No setupSheets, no Rules, no new scope.
 
 ## 2026-12-25 (休早班／休晚班擋下自動公佈)
 - Branch `half-day-blocks-auto-publish`: someone on the shift they are marked off stops 自動公佈, like whole-day leave; see DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (deploy:gas first; the triggers run HEAD, so the push already changes them). No setupSheets, no Rules, no new scope. The new 店長、主管說明 file goes out with it (merge after the backend, so the page never runs ahead of the rule). Check on 12/29 after 13:00.

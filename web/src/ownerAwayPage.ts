@@ -85,7 +85,7 @@ export function showOwnerAwayPage(app: HTMLElement, api: OwnerAwayApi, done: () 
     app.innerHTML = `${header(pageToolsHtml('主管不在', ownerAwayTools(!!form, busy)))}
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       ${form ? formHtml(form) : `<section class="panel">
-        <p class="fine">不需簽核，不進統計與薪資。同事在班表上的顯示之後再做。</p></section>`}
+        <p class="fine">不需簽核，不進統計與薪資。儲存後，店長和所有同事在首頁的班表上看得到日期和時間；備註只有主管看得到。</p></section>`}
       <section class="panel"><h2>今天起</h2>
         ${v.upcoming.length ? tableHtml(v.upcoming) : '<p class="fine">目前沒有登錄。</p>'}
       </section>

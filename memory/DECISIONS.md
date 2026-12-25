@@ -546,3 +546,10 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - 出勤異常 never touches 預存時數 (that account is computed from punches and manual changes), so nothing can be booked twice there.
 - The daily digest says 「昨天核准的」, no longer 「店長核准的」. No mail was added: the 主管 already got the "waiting" mail.
 - 匯入班表: `adminImportPeriod` is in `ownerActions`; the ☰ entry and the restored route follow `isOwner`. 變身 as the 店長 has the 店長's rights.
+
+## 2026-12-25 — 主管不在 is shown to everybody
+- Owner: the 店長 and all colleagues see when the 主管 is out; no right of the 主管 passes to the 店長. Only date and time leave the server: `awaySpansByDate` picks `from` / `to` field by field, never spreads an entry. id, note and updatedAt stay on the 主管's page.
+- Attached in `getWeekRoster` and in `getPeriodGrid`'s wrapper, not in `buildPeriodGrid`, so the 排班 page, counts and stats do not have it. Print / image are built by printSheet.ts, which does not read it.
+- Not held to 員工可見班表起日 / 請假起日: those are about roster and leave, and until 2027-01-11 they would have hidden "out today" from everyone it is meant for.
+- Grid: one row in the upper table only (the grid must fit one screen), start and end on two lines. titleNames.ts puts the 主管's name in place of 主管, so the row's label must be able to wrap (`<wbr>` + keep-all) or a longer name widens the table past the window.
+- `ownerAwayToday` carries its date: a stored grid opened the next day must not say 今天.

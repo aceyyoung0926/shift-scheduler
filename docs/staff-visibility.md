@@ -20,6 +20,8 @@ the shift worked that day (出勤異常 lookups, 預存時數) the **later** of 
 - **Period grid / stats / print**: a period wholly before the roster cutoff is not listed and asking for it by id is
   `NOT_FOUND`; a period that straddles it starts at the cutoff (its `startDate` is trimmed). Stats are computed from the
   visible days only.
+- **主管不在**: neither roster nor leave data, so the cutoffs do not apply: the week roster tells the date and the time of
+  every entry, also on `hidden` days. Never the note (`docs/owner-away.md`).
 - **Leave in the roster**: when the roster cutoff is lower than the leave cutoff (e.g. 2027-01-01 and 2027-01-11) the
   days in between show who works. A person on leave (or 不排 a shift) those days is simply **not on shift**: no 休 /
   特 / 年 / × marker, no leave kind. Once the leave cutoff allows it the markers appear as they always did.

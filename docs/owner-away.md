@@ -9,6 +9,13 @@ the same way `payroll-calculator` reads `LeavePayroll`. The app rewrites the
 whole tab on every change, sorted by date and time; do not edit it by hand and
 do not rely on a row's position.
 
+## Who sees it in the scheduling app
+
+Since 2026-12-25 everybody (店長 and colleagues) sees the days and times on the home rosters: `weekRoster`
+(`days[].ownerAway`) and `periodGrid` (`dates[].ownerAway`, `ownerAwayToday`), each a list of `{ from, to }`, both null =
+the whole day. id, 備註 and 更新時間 are sent to the 主管's own page only (`awaySpansByDate` in `src/app/ownerAway.ts` is the
+one way out). Not on the printed sheet, the downloaded image or the 排班 page.
+
 A deleted entry is removed from the tab (no "deleted" status): a reader sees
 only entries in effect now.
 
