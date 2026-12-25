@@ -13,6 +13,7 @@ import type {
   OwnerAway,
   AnnualQuota,
   RosterWeekNote,
+  PersonalNotice,
   RosterSnapshot,
   BindingRequest,
   BindingDecision,
@@ -43,6 +44,7 @@ import {
   LEAVE_TYPE,
   OVERTIME_STATUS,
   PERIOD_STATUS,
+  PERSONAL_NOTICE_KIND,
   PROOF_DELETED,
   PROOF_FORM,
   REASON,
@@ -278,6 +280,24 @@ export class SheetRepository implements Repository {
     );
   }
 
+  listPersonalNotices(staffId: string): PersonalNotice[] {
+    return this.rows(SHEETS.personalNotices.name).flatMap((r) => {
+      if (this.text(r['人員']) !== staffId) return [];
+      const at = this.isoStamp(r['時間']);
+      const kind = PERSONAL_NOTICE_KIND.parse(this.text(r['種類']));
+      const date = this.date(r['日期']);
+      if (!at || !kind || !date) return [];
+      return [{ at, staffId, kind, date, from: this.text(r['原本']), to: this.text(r['改成']), by: this.text(r['操作者']) === '主管' ? 'owner' as const : 'manager' as const, formId: this.text(r['單號']) }];
+    });
+  }
+
+  addPersonalNotices(items: PersonalNotice[]): void {
+    this.appendRows(
+      SHEETS.personalNotices,
+      items.map((n) => ({ 時間: n.at, 人員: n.staffId, 種類: PERSONAL_NOTICE_KIND.label(n.kind), 日期: n.date, 原本: n.from, 改成: n.to, 操作者: n.by === 'owner' ? '主管' : '店長', 單號: n.formId })),
+    );
+  }
+
   listRosterSnapshots(periodId: string): RosterSnapshot[] {
     return this.rows(SHEETS.rosterSnapshots.name).flatMap((r) => {
       if (this.text(r['期別']) !== periodId) return [];
@@ -290,7 +310,7 @@ export class SheetRepository implements Repository {
 
   addRosterSnapshot(snapshot: RosterSnapshot, keep: number): void {
     this.appendRows(SHEETS.rosterSnapshots, [
-      { 期別: snapshot.periodId, 快照時間: snapshot.at, 動作: snapshot.action, 操作人: snapshot.actor, 內容: encodeSnapshot(snapshot.roster, snapshot.notes) },
+      { 期別: snapshot.periodId, 快照時間: snapshot.at, 動作: snapshot.action, 操作人: snapshot.actor, 內容: encodeSnapshot(snapshot.roster, snapshot.notes, snapshot.fill) },
     ]);
     // Rows are appended in time order: the period's first rows are its oldest.
     const mine = this.rows(SHEETS.rosterSnapshots.name)

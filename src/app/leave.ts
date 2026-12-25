@@ -21,6 +21,7 @@ import type { AuditEntry, Deps } from './ports';
 import { loadRules, shiftOffCaps, type Rules } from './rules';
 import { shownKind } from './shownLeave';
 import { SHIFT_OFF_REMOVED, ShiftOffMarks, selfChosenDays } from './shiftOffMarks';
+import { tellPeople, type PersonalChange } from './personalNotices';
 import { requireVisibleDate, visibleTo } from './visibility';
 
 const DAY_MS = 86_400_000;
@@ -357,6 +358,8 @@ export class LeaveTx {
   private readonly unblocked: ShiftUnavailability[] = [];
   private readonly audits: AuditEntry[] = [];
   private readonly overtimeDays: Set<IsoDate>;
+  /** What the 店長 / the 主管 did for others, to tell them. */
+  private readonly changes: PersonalChange[] = [];
 
   constructor(
     private readonly deps: Deps,
@@ -388,6 +391,11 @@ export class LeaveTx {
       target: `${l.staffId} ${l.date}`,
       detail,
     });
+  }
+
+  /** The 店長 / the 主管 changed someone's day: `from` / `to` = the leave or 休早班 / 休晚班 there, '' = none. */
+  changed(staffId: string, date: IsoDate, from: string, to: string): void {
+    this.changes.push({ staffId, kind: 'leave', date, from, to });
   }
 
   private replace(leave: LeaveRequest, next: LeaveRequest): void {
@@ -470,7 +478,8 @@ export class LeaveTx {
     this.active.push(leave);
     this.added.push(leave);
     this.audit(byManager ? '店長代登記' : exchanged ? '協調：登記休假' : '登記休假', leave, `${TYPE_NAME[type]}（${STATUS_NAME[status]}）`);
-    this.dropShiftOff(leave);
+    const replaced = this.dropShiftOff(leave);
+    if (byManager) this.changed(staffId, date, replaced, TYPE_NAME[type]);
     return leave;
   }
 
@@ -478,13 +487,15 @@ export class LeaveTx {
    * Whole-day leave replaces a 休早班 / 休晚班 of that day (one day holds one mark). Never a refusal: an
    * older cached page does not know the mark exists and must still be able to register the day.
    */
-  private dropShiftOff(leave: LeaveRequest): void {
+  private dropShiftOff(leave: LeaveRequest): string {
     const rows = this.deps.repo
       .listUnavailability(leave.date, leave.date)
       .filter((u) => u.periodId === leave.periodId && u.staffId === leave.staffId);
-    if (!rows.length) return;
+    if (!rows.length) return '';
     this.unblocked.push(...rows);
-    this.audit(SHIFT_OFF_REMOVED, leave, `${offLabel([...new Set(rows.map((u) => u.shift))])}（改登記全天休）`);
+    const label = offLabel([...new Set(rows.map((u) => u.shift))]);
+    this.audit(SHIFT_OFF_REMOVED, leave, `${label}（改登記全天休）`);
+    return label;
   }
 
   /**
@@ -501,6 +512,7 @@ export class LeaveTx {
     const next: LeaveRequest = { ...leave, status: 'cancelled', cancelledAt: isoSeconds(this.now) };
     this.replace(leave, next);
     this.audit(byManager ? '店長代取消' : '取消休假', leave, leave.id);
+    if (byManager) this.changed(leave.staffId, leave.date, TYPE_NAME[leave.type], '');
     return next;
   }
 
@@ -512,6 +524,7 @@ export class LeaveTx {
     const next: LeaveRequest = { ...leave, status: approve ? 'approved' : 'rejected' };
     this.replace(leave, next);
     this.audit(approve ? '核准休假' : '退回休假', leave, `${TYPE_NAME[leave.type]} ${leave.id}`);
+    if (!approve) this.changes.push({ staffId: leave.staffId, kind: 'leaveRejected', date: leave.date, from: TYPE_NAME[leave.type], to: '' });
     return next;
   }
 
@@ -533,11 +546,13 @@ export class LeaveTx {
     });
   }
 
-  commit(): void {
+  /** `tell: false` = the caller tells the person itself (協調需求 has its own result message). */
+  commit(opts: { tell?: boolean } = {}): void {
     if (this.added.length) this.deps.repo.addLeaves(this.added);
     if (this.updated.length) this.deps.repo.updateLeaves(this.updated);
     if (this.unblocked.length) this.deps.repo.removeUnavailability(this.unblocked);
     if (this.audits.length) this.deps.repo.appendAudits(this.audits);
+    if (opts.tell !== false) tellPeople(this.deps, this.actor, this.changes);
   }
 }
 

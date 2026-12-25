@@ -18,7 +18,7 @@ import type { CoordinationResult } from '../../src/app/coordination';
 import type { LeaveOverview } from '../../src/app/leaveAdmin';
 import type { PreLeaveCell, PreLeaveMark, PreLeaveOvertime, PreLeaveView } from '../../src/app/preLeave';
 import type { AnnualFillPlan, AnnualFillResult, AnnualRow } from '../../src/app/annualLeave';
-import type { ChangeOp, ChangesResult, DraftView, EditResult, LiteEditResult, PublishResult } from '../../src/app/rosterAdmin';
+import type { ChangeOp, ChangesResult, DraftView, EditResult, LiteEditResult, PublishResult, RestoreResult } from '../../src/app/rosterAdmin';
 import type { WeekRoster } from '../../src/app/getWeekRoster';
 import type { YearStats } from '../../src/app/yearStats';
 import type { AttendanceAdminView, AttendanceView, DayShift } from '../../src/app/attendance';
@@ -311,7 +311,7 @@ export const adminRosterApi = (session: Session) => ({
   applyChanges: (periodId: string, ops: ChangeOp[]) =>
     call<ChangesResult>({ action: 'adminApplyRosterChanges', token: session.token, periodId, ops: JSON.stringify(ops) }),
   publish: (periodId: string) => call<PublishResult>({ action: 'adminPublishRoster', token: session.token, periodId }),
-  restore: (periodId: string, at: string) => call<DraftView>({ action: 'adminRestoreRoster', token: session.token, periodId, at }),
+  restore: (periodId: string, at: string) => call<RestoreResult>({ action: 'adminRestoreRoster', token: session.token, periodId, at }),
   // 移除手排 (cell omitted: every hand-set cell) / 取消手排 of one cell: the mark only, shift and person stay.
   clearManual: (periodId: string, cell?: { date: string; shift: ShiftCode; staffId: string }) =>
     call<DraftView>({ action: 'adminClearManual', token: session.token, periodId, ...(cell ?? {}) }),

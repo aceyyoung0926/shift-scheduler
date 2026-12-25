@@ -8,6 +8,7 @@ import { currentWindow, managedWindow, type RegistrationWindow } from './leave';
 import { autoPublishState } from './rosterAdmin';
 import { coordinationNotices } from './coordination';
 import { getLeaveOverview } from './leaveAdmin';
+import { personalBanners } from './personalBanners';
 import { publishDueText, taipeiDate, when } from './notify';
 import type { Period } from '../domain/types';
 import type { Deps } from './ports';
@@ -15,7 +16,7 @@ import { loadRules } from './rules';
 import { balanceText, lowAccounts } from './timeBank';
 
 export interface Banner {
-  kind: 'registering' | 'confirming' | 'upcoming' | 'pending' | 'returned' | 'timeBank' | 'approval' | 'coordination';
+  kind: 'registering' | 'confirming' | 'upcoming' | 'pending' | 'returned' | 'timeBank' | 'approval' | 'coordination' | 'personal';
   text: string;
   /** Page the banner opens when tapped. */
   opens: 'leave' | 'adminLeave' | 'adminRoster' | 'attendance' | 'adminAttendance' | 'timeBank' | 'adminTimeBank' | 'leaveForms' | 'adminLeaveForms' | 'bindingApproval' | 'issues' | 'adminIssues' | null;
@@ -80,6 +81,9 @@ export function getBanners(deps: Deps, viewer: Viewer): Banner[] {
   if (co.toDecide) out.push({ kind: 'pending', text: `有 ${co.toDecide} 筆協調不成待處理`, opens: 'adminLeave' });
   if (co.toAnswer) out.push({ kind: 'pending', text: `有 ${co.toAnswer} 筆協調需求等你回覆`, opens: 'leave' });
   for (const text of co.results) out.push({ kind: 'coordination', text, opens: 'leave' });
+
+  // What the 店長 / the 主管 changed for this person (own rows only).
+  out.push(...personalBanners(deps, viewer));
 
   // 出勤異常申請: the 店長 and the 主管 both review (the 店長本人's own: only the 主管); colleagues fix returned ones.
   const waiting = countWaiting(deps, viewer);

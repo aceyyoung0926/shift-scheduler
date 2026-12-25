@@ -4,6 +4,7 @@
 
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
 import type { PublishResult, UndoInfo } from '../../src/app/rosterAdmin';
+import type { AnnualUndo } from '../../src/app/rosterUndo';
 import type { PreLeaveView } from '../../src/app/preLeave';
 import type { GridMode } from './preLeaveFace';
 import { buildPreLeaveSheet, preLeaveRows } from './preLeaveSheet';
@@ -105,6 +106,22 @@ function taipeiShort(iso: string): string {
 /** 「12/21（一）10:05「重新自動排班」（王小明）之前」: the point 退回 goes back to. */
 export const undoPointText = (u: UndoInfo): string => `${taipeiShort(u.at)}「${u.action}」（${u.by}）之前`;
 
+/** The 年假 of a 補排年假 that 退回 leaves alone: 「王小明 2/4（已改登記特休）」. */
+const keptList = (kept: AnnualUndo['kept']): string => kept.map((k) => `${k.name} ${Number(k.date.slice(5, 7))}/${Number(k.date.slice(8, 10))}（${k.why}）`).join('、');
+
+/** What 退回 does to the 年假, before it is done. '' unless it goes back over a 補排年假. */
+export function annualUndoText(u: AnnualUndo | undefined): string {
+  if (!u) return '';
+  const back = u.days ? `這次補排的 ${u.days} 天年假會一起取消，天數還給同事；同事自己登記和代登記的休假不會動。` : '這次補排的年假都已經改過，不會取消任何年假。';
+  return `${back}${u.kept.length ? `補排後改過的不退，登記和當天班表都維持現在的樣子：${keptList(u.kept)}。` : ''}`;
+}
+
+/** The same once it is done. */
+export function annualUndoneText(u: AnnualUndo | undefined): string {
+  if (!u) return '';
+  return `${u.days ? `這次補排的 ${u.days} 天年假已一起取消，天數已還給同事。` : '沒有取消任何年假。'}${u.kept.length ? `補排後改過的沒有動，請自己確認：${keptList(u.kept)}。` : ''}`;
+}
+
 /**
  * 「退回上一個版本」 (主管, drafts only): sits in the bar right of 助理排班 (`data-primary-side`). Two taps, like
  * 重排 / 發佈.
@@ -134,7 +151,7 @@ export function scheduleConfirmNote(a: Pick<ScheduleActions, 'confirming' | 'gap
   if (a.confirming === 'autoAssistant') return '確定重排助理？只重排助理中自動排的格子（手動調整過的保留），藥師的格子完全不動。';
   if (a.confirming === 'restore' && a.undo) {
     const more = a.undo.count - 1;
-    return `確定退回？會回到 ${undoPointText(a.undo)}的版本（班表與偏離說明一起退回），之後的變更會消失。${more ? `之後還可以再退 ${more} 次。` : '這是最後一個可以退回的版本。'}`;
+    return `確定退回？會回到 ${undoPointText(a.undo)}的版本（班表與偏離說明一起退回），之後的變更會消失。${annualUndoText(a.undo.annual)}${more ? `之後還可以再退 ${more} 次。` : '這是最後一個可以退回的版本。'}`;
   }
   if (a.confirming === 'publish') {
     return `確定發佈？${a.gaps || a.violations ? `仍有 ${a.gaps} 個缺口、${a.violations} 個違規。` : ''}${publishMailNote(a.publishMails)}`;

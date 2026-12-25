@@ -558,3 +558,15 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - **Who filled in a 代填 form is worked out, not stored** (`proxyFiler`, src/app/formPrint.ts): a 代填 is approved the moment it is filed, so the approver at 送出時間 filled it in. Only a form that says nothing itself (店長本人's own, or a 出勤異常 voided later) reads the AuditLog (請假單代填 / 出勤異常代填). Not known = 由店長代填, as before. No new column, no old row changed. Filled in while 變身成店長 = the 店長's, like the AuditLog.
 - **`DraftView.publishMails`** = the emails 發佈 would really send now (0 when 寄送 Email 通知 is not 是, or everybody already has it). The confirm line, the button's title and the result all follow it. An older server sends none: the page then says nothing about mail.
 - **The bar's dropdowns** (☰, 公告) end inside the window: their height subtracts `--bar-top` (reminders above the bar push it down on the home page) and `--acting-h` (the 變身 bar, measured, it may wrap). With less than 320 px left the page scrolls the bar to the top first.
+
+## 2026-12-25 — 補排年假 is a version of its own (src/app/rosterUndo.ts)
+- The snapshot taken inside the same lock also lists the 年假 it is about to register and the 休早班 / 休晚班 marks they replace (key `f` in 內容; older code reads the rest). 退回 cancels exactly those rows, by id, and puts the marks back.
+- A listed 年假 that is no longer as written (cancelled, another kind registered) is **left alone**: registration and that person's roster of the day stay, everything else goes back; the confirm line and the result name person, day and why.
+- Too large for a cell: the 補排 is refused (other changes only skip their snapshot), because 退回 would then undo an older change and leave the 年假.
+- Restore order: roster, notes, 年假, marks, snapshot last, so one that broke off can be pressed again.
+- Still without a version, on purpose: 匯入班表 (replaces a whole period and publishes it), and every change to a published roster (手動調整, 拖曳, 請假單 核准 / 取消): 退回 is for drafts.
+
+## 2026-12-25 — Notices to the person concerned (src/app/personalNotices.ts, personalBanners.ts)
+- Tab PersonalNotices, one row per person, day and action, written inside the action's lock only by 店長 / 主管 actions: 代登記, 代取消, a changed kind or 休早班 / 休晚班 mark, 退回休假; 請假單 代填 / 駁回 / 取消; a PUBLISHED roster's shifts (compared before and after, so whoever goes out and whoever comes in both hear it). Not for: drafts, 補排年假 and its 退回, 核准, one's own actions, 協調 (has its own result), 加班報名 by the 店長, 出勤異常. A failed write never undoes the action.
+- Read in the `banners` request (one more cached tab, colleagues only), own rows only, 14 days, visibility cutoffs applied, shifts only while the period is published. One message per subject, doer and day with the end result of each day; changed and changed back within 10 minutes is dropped. The reason of a 請假單 is read from the form, not copied to the tab.
+- Never mailed. While 變身 the change is real, so the notice is too: the red bar now says 模擬中不會寄信.

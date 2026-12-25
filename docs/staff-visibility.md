@@ -34,6 +34,9 @@ the shift worked that day (出勤異常 lookups, 預存時數) the **later** of 
 - **Email**: no publish / open / reminder notice for a period wholly before its cutoff, and no form notice to a
   colleague about a form dated before the later cutoff (the 店長 and 主管 are still mailed).
 
+- **Notices of what the 店長 / the 主管 changed** (home page, since 2026-12-25): only the person's own rows, only for days
+  from the matching cutoff on, and shifts only while the period is published. Nothing about a draft is ever written.
+
 ## Tests
 
 `tests/staffVisibility.test.ts` covers each staff-facing action, including asking for old dates, forms and photos by id.

@@ -1,6 +1,6 @@
 import { weekNoteLine } from '../../src/scheduler/weekNotes';
 import type { AnnualFillPlan, AnnualFillResult } from '../../src/app/annualLeave';
-import type { ChangeOp, ChangesResult, DraftView, EditResult, LiteEditResult, PublishResult } from '../../src/app/rosterAdmin';
+import type { ChangeOp, ChangesResult, DraftView, EditResult, LiteEditResult, PublishResult, RestoreResult } from '../../src/app/rosterAdmin';
 import { weekdayIndex } from '../../src/domain/dates';
 import type { PeriodStatus, Role, ShiftCode } from '../../src/domain/types';
 import type { Flag, Violation } from '../../src/scheduler/types';
@@ -14,7 +14,7 @@ import { assignmentsOf, pendingWarnings, settle, withPending } from './rosterPen
 import { testRoster, type RosterTest } from '../../src/scheduler/testRoster';
 import { GROUP_NAME, findingAt, findingWhere, rosterTestHtml, testToolHtml } from './rosterTest';
 import { fitRosterGrid, onViewportChange } from './fitGrid';
-import { AUTO_CONFIRM, annualFillDialogHtml, clampFillDays, type ScheduleActions, gridSource, undoPointText, pendingToolHtml, publishResultNote, rosterToolClick, preLeaveToolHtml, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, setPageCtrlPrint } from './rosterTools';
+import { AUTO_CONFIRM, annualFillDialogHtml, annualUndoneText, clampFillDays, type ScheduleActions, gridSource, undoPointText, pendingToolHtml, publishResultNote, rosterToolClick, preLeaveToolHtml, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, setPageCtrlPrint } from './rosterTools';
 import { type PageHandle } from './refreshPage';
 import { NO_MEMORY, firstLoad, type PageMemory } from './routeMemory';
 import { statsTableHtml } from './stats';
@@ -35,7 +35,7 @@ export interface AdminRosterApi {
   applyChanges(periodId: string, ops: ChangeOp[]): Promise<ChangesResult>;
   publish(periodId: string): Promise<PublishResult>;
   /** 退回上一個版本 (主管): `at` = the snapshot the page offered. */
-  restore(periodId: string, at: string): Promise<DraftView>;
+  restore(periodId: string, at: string): Promise<RestoreResult>;
   /** 移除手排 (no cell: every hand-set cell) / 取消手排 of one cell (主管): the 手動 mark only, shift and person stay. */
   clearManual(periodId: string, cell?: Selected): Promise<DraftView>;
   /** 補排年假 (主管): the popup's rows, then the write. */
@@ -649,9 +649,10 @@ export function showAdminRosterPage(
       const pid = view.period.id;
       selected = null;
       void run('退回中…', async () => {
-        setBase(await api.restore(pid, undo.at));
+        const { annual, ...draft } = await api.restore(pid, undo.at);
+        setBase(draft);
         const left = view!.undo ? `還可以再退 ${view!.undo.count} 次。` : '已經沒有更早的版本可以退回。';
-        return `<p class="ok">已退回到 ${esc(undoPointText(undo))}的版本。${left}</p>`;
+        return `<p class="ok">已退回到 ${esc(undoPointText(undo))}的版本。${esc(annualUndoneText(annual))}${left}</p>`;
       });
     } else if (t.hasAttribute('data-clear-manual')) {
       // 移除手排: two taps, the second names how many cells; 退回上一個版本 undoes it.
@@ -724,7 +725,7 @@ export function showAdminRosterPage(
         setBase(await api.draft(pid));
         const lines = res.placed.map((x) => `<li>${esc(x.name)}：${mdw(x.date)}</li>`).join('');
         const short = res.shortfalls.map((x) => `<li>${esc(x.name)}：要補 ${x.wanted} 天，只找到 ${x.placed} 天可以補（${esc(x.reasonText ?? '其餘日子上班人數不夠')}）</li>`).join('');
-        return `<p class="ok">${res.placed.length ? `已補排 ${res.placed.length} 天年假。` : '沒有補排任何年假。'}</p>${lines ? `<ul class="issues">${lines}</ul>` : ''}${short ? `<p class="over-note">沒補滿：</p><ul class="issues">${short}</ul>` : ''}`;
+        return `<p class="ok">${res.placed.length ? `已補排 ${res.placed.length} 天年假。` : '沒有補排任何年假。'}</p>${res.placed.length ? '<p class="fine">要復原請按「退回上一個版本」：班表和這次補的年假會一起退回。</p>' : ''}${lines ? `<ul class="issues">${lines}</ul>` : ''}${short ? `<p class="over-note">沒補滿：</p><ul class="issues">${short}</ul>` : ''}`;
       });
     } else if (t.hasAttribute('data-publish')) {
       if (confirming !== 'publish' && confirming !== 'publishAgain') {

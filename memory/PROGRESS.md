@@ -18,8 +18,11 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-25 (補排年假可退回、給當事人的通知; PR 2 of 2 of "five small fixes")
+- Branch `aceyyoung0926/undo-fill-and-notices`: 補排年假 is a version 退回 can undo; the person concerned sees on the home page what the 店長 / the 主管 changed. See DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (deploy:gas first). New tab PersonalNotices makes itself on the first notice; no setupSheets, no Rules, no new scope. To roll back: point the deployment at the old version AND push the old code (the triggers run HEAD); an old version's 退回 over a 補排年假 would leave the 年假. Not tested: real phones, a real Google login, the real Sheet.
+
 ## 2026-12-25 (代填、發佈文字、選單; PR 1 of 2 of "five small fixes")
-- Branch `aceyyoung0926/five-small-fixes`: 由主管代填 told apart from 由店長代填, 發佈 says whether mail really goes out, the ☰ menu ends above the 變身 bar; see DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (either order works). No setupSheets, no Rules, no new scope. PR 2 (undo of 補排年假, notices to the person concerned) follows on its own branch.
+- Live since 2026-12-25 (PR #154, GAS @106). Branch `aceyyoung0926/five-small-fixes`: 由主管代填 told apart from 由店長代填, 發佈 says whether mail really goes out, the ☰ menu ends above the 變身 bar; see DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (either order works). No setupSheets, no Rules, no new scope. PR 2 (undo of 補排年假, notices to the person concerned) follows on its own branch.
 
 ## 2026-12-25 (主管不在 on everybody's roster)
 - Branch `owner-away-on-roster`: the 店長 and all colleagues see 主管不在 (date + time) on the phone week and the six-week grid; see DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (either order works; deploy:gas first). No setupSheets, no Rules, no new scope. Live since 2026-12-25 (PR #152, GAS @105). Both 說明 files describe it since the same day (web only, branch `owner-away-faq`). Not tested: real phones, a real Google login.

@@ -1,3 +1,4 @@
+import { offLabel } from '../domain/shiftOff';
 import { datesFrom, isIsoDate, weekdayIndex } from '../domain/dates';
 import {
   BLOCKING_LEAVE_STATUSES,
@@ -409,6 +410,7 @@ export function setPreLeave(deps: Deps, viewer: Viewer, input: SetPreLeaveInput)
       if (myUnavailable.length) {
         const gone = new Set(myUnavailable);
         deps.repo.replacePeriodUnavailability(w.periodId, periodUnavailable.filter((u) => !gone.has(u)));
+        tx.changed(person.id, date, offLabel([...new Set(myUnavailable.map((u) => u.shift))]), '');
         audit(ONLY_SHIFT_CLEARED, myUnavailable.map((u) => `不排${SHIFT_NAME[u.shift]}`).join('、'));
       }
     }
@@ -427,6 +429,7 @@ export function setPreLeave(deps: Deps, viewer: Viewer, input: SetPreLeaveInput)
       };
       const rest = periodUnavailable.filter((u) => !myUnavailable.includes(u));
       deps.repo.replacePeriodUnavailability(w.periodId, [...rest, blocked]);
+      tx.changed(person.id, date, '', offLabel([blocked.shift]));
       audit(ONLY_SHIFT_SET, `${MARK_NAME[mark]}（不排${SHIFT_NAME[blocked.shift]}）`);
       cell = { kind: 'only', shift: mark === 'earlyOnly' ? 'early' : 'late' };
     }

@@ -302,7 +302,7 @@ export function decideCoordination(deps: Deps, viewer: Viewer, id: string | unde
       if (!window) throw new AppError('CLOSED', '這一期已經不能登記了');
       const tx = new LeaveTx(deps, viewer, window);
       leaveStatus = tx.register(c.staffId, c.date, c.type, true).status;
-      tx.commit();
+      tx.commit({ tell: false });
     }
     const status = decision === 'approve' ? 'approved' : 'declined';
     board.save(

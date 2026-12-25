@@ -1,3 +1,4 @@
+import { shiftChanges, tellPeople } from './personalNotices';
 import { addDays, isIsoDate, weekdayIndex } from '../domain/dates';
 import {
   isRostered,
@@ -151,10 +152,14 @@ export function importPeriod(deps: Deps, payload: ImportPayload, dryRun: boolean
 
   if (!dryRun) {
     deps.repo.runExclusive(() => {
+      // Importing over a period that is out changes people's shifts; a first import is a publication.
+      const wasOut = deps.repo.listPeriods().some((p) => p.id === periodId && p.status === 'published');
+      const before = wasOut ? deps.repo.listRoster(startDate, endDate).filter((e) => e.periodId === periodId) : [];
       deps.repo.savePeriod({ id: periodId, startDate, endDate, status: 'published' });
       deps.repo.replacePeriodRoster(periodId, roster);
       deps.repo.replacePeriodLeaves(periodId, leaves);
       deps.repo.replacePeriodUnavailability(periodId, unavailability);
+      if (wasOut) tellPeople(deps, { staffId: null, isOwner: true }, shiftChanges(before, roster)); // 匯入班表 is the 主管's
     });
   }
 
