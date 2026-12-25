@@ -188,7 +188,11 @@ export function showIssuePage(app: HTMLElement, api: IssueApi, done: () => void,
 
   app.addEventListener('input', (e) => {
     const t = e.target as HTMLElement;
-    if (t.hasAttribute('data-text')) draft.text = (t as HTMLTextAreaElement).value;
+    if (!t.hasAttribute('data-text')) return;
+    draft.text = (t as HTMLTextAreaElement).value;
+    // What was missing is being filled in. Taken out in place: drawing the page again would break typing with an IME.
+    notice = '';
+    app.querySelector('.panel.result')?.remove();
   }, { signal: ac.signal });
   app.addEventListener('click', (e) => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('button');

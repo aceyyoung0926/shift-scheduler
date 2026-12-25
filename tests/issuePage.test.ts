@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AdminIssue, MyIssue } from '../src/app/issues';
 import { deviceSummary } from '../web/src/deviceSummary';
-import { adminIssueHtml, myIssueHtml } from '../web/src/issuePage';
+import { adminIssueHtml, myIssueHtml, showIssuePage, type IssueApi } from '../web/src/issuePage';
 
 const base = {
   id: 'iss-1', category: 'punch', text: '<img src=x onerror=alert(1)>\n第二行', page: '首頁', device: '<b>x</b>', status: 'open', reply: '',
@@ -43,4 +43,63 @@ describe('phone and browser', () => {
     ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0', {}, 'Windows 電腦・Edge 131'],
     ['', {}, '其他裝置'],
   ])('%s', (ua, hints, text) => expect(deviceSummary(ua, hints)).toBe(text));
+});
+
+describe('the red line about something missing', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** Just enough of an element: what was drawn, the listeners, and taking the message out. */
+  async function open() {
+    vi.stubGlobal('window', { scrollTo: () => {} });
+    vi.stubGlobal('document', { documentElement: {}, body: {} });
+    vi.stubGlobal('requestAnimationFrame', () => 0);
+    const on: Record<string, ((e: unknown) => void)[]> = {};
+    let draws = 0;
+    let html = '';
+    const app = {
+      get innerHTML() { return html; },
+      set innerHTML(v: string) { html = v; draws++; },
+      addEventListener: (type: string, fn: (e: unknown) => void) => (on[type] ??= []).push(fn),
+      querySelector: (sel: string) =>
+        sel === '.panel.result' && html.includes('panel result')
+          ? { remove: () => (html = html.replace(/<section class="panel result">.*?<\/section>/s, '')) }
+          : null,
+    };
+    const api = { mine: async () => ({ items: [], canSend: true }) } as unknown as IssueApi;
+    showIssuePage(app as unknown as HTMLElement, api, () => {}, { from: '', device: Promise.resolve('iPhone') }, () => {});
+    await new Promise((r) => setTimeout(r));
+    const fire = (type: string, attr: string, props: object) => {
+      const el = { dataset: {}, hasAttribute: (a: string) => a === attr, ...props };
+      for (const fn of on[type]) fn({ target: { ...el, closest: () => el } });
+    };
+    return {
+      html: () => html,
+      draws: () => draws,
+      category: () => fire('click', 'data-category', { dataset: { category: 'punch' } }),
+      send: () => fire('click', 'data-send', {}),
+      type: (value: string) => fire('input', 'data-text', { value }),
+    };
+  }
+
+  it('goes away with the first typed character, without drawing the page again', async () => {
+    const page = await open();
+    page.category();
+    page.send();
+    expect(page.html()).toContain('請寫發生什麼事');
+    const before = page.draws();
+    page.type('打');
+    expect(page.html()).not.toContain('請寫發生什麼事');
+    expect(page.draws()).toBe(before);
+    page.category(); // a later redraw does not bring it back, and keeps the text
+    expect(page.html()).not.toContain('請寫發生什麼事');
+    expect(page.html()).toContain('>打</textarea>');
+  });
+
+  it('goes away when a category is chosen', async () => {
+    const page = await open();
+    page.send();
+    expect(page.html()).toContain('請選問題類別');
+    page.category();
+    expect(page.html()).not.toContain('請選問題類別');
+  });
 });
