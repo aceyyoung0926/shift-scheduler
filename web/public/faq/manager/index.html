@@ -194,6 +194,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
 .gd { width:100%; border-collapse:collapse; table-layout:fixed; font-size:.8rem; text-align:center; }
 .gd th, .gd td { border:1px solid var(--line); height:32px; padding:0; }
 .gd th:first-child { width:46px; }
+.gd .aw th { font-size:.7rem; font-weight:500; line-height:1.3; color:var(--muted); } .day .oa { margin:-3px 0 6px; }
 .gd .an { background:var(--annual); color:#1d2329; } .gd .otx { color:#b3140a; font-weight:800; }
 .gd .rest { background:var(--day); color:#1d2329; } .gd .sp { background:var(--special); } .gd .fm { background:#f48fb1; color:#1d2329; font-weight:700; } .gd tr.me th, .gd tr.me td:not(.an,.rest,.sp,.fm) { background:var(--me); }
 .ban.news { background:#1f6fb2; }
@@ -898,21 +899,27 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
     },
     {
       "id": "away", "group": "other", "role": "owner", "name": "主管不在", "sub": "記下不在的時間", "icon": "person", "updated": "2026-12-25",
-      "words": "主管請假 外出 不在 整天 時段",
+      "words": "主管請假 外出 不在 整天 時段 老闆 班表",
       "scene": "away",
       "steps": [
         { "t": "按「新增」", "a": "add" },
         { "t": "選日期", "n": "練習時點一下會填好。只有幾小時不在，把「整天」改成「填起訖時間」。", "a": "date" },
         { "t": "按「儲存」", "a": "save" },
+        { "t": "存好了，看同事的手機", "n": "不用另外公佈，店長和同事在首頁就看得到。", "a": "next" },
+        { "t": "日期下面寫「主管不在」", "n": "看完按「下一步」，回到主管的手機。", "a": "next" },
         { "t": "記錯了，按「刪除」", "n": "只是要改時間，就按「修改」。", "a": "del" },
         { "t": "按「確定刪除」", "a": "sure" }
       ],
-      "done": "刪除了。",
+      "done": "刪除了。同事的班表上也不會再出現。",
       "where": "☰ → 主管不在",
-      "staff": ["目前同事看不到，店長也打不開這一頁。要讓大家知道，請自己說。"],
-      "undo": ["按「修改」或「刪除」。"],
+      "staff": ["手機首頁：那天的日期下面寫「主管不在 整天」或「主管不在 14:00–17:30」。", "電腦的整期班表：早班表的日期下面多一列「主管不在」。今天不在時，標題下面也會寫。", "店長和同事只看得到日期和時間。**備註只有主管看得到。**"],
+      "undo": ["按「修改」或「刪除」，班表上會跟著改。"],
       "notes": [
         "不用核准，也不算進統計和薪資。",
+        "只有主管能登記。店長和同事只能看，選單裡沒有這一頁。",
+        "同一天有兩段時間，會寫成「09:00–12:00、14:00–17:30」。",
+        "排班頁、列印和下載的圖片上不會出現。",
+        "畫面上寫「主管」的地方，可能會直接顯示主管的名字。",
         "同一段時間不能記兩次。",
         "**登記主管不在，不會把主管的權限交給店長。**"
       ],
@@ -925,7 +932,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
     { "role": "both", "items": ["手動換人、拖曳、測試排班、列印和下載圖片", "核准休假、額滿協調、代登記、代取消、預排休", "請假單第一關核准、退回、駁回、取消、代填", "同事的出勤異常申請：核准、退回、駁回、修改、作廢、代填", "調整預存時數", "核准第一支手機、移除同事的手機（要被設定為核准人）", "處理問題回報", "看統計和年度統計（店長看不到工資和全勤）"] }
   ],
   "faqs": [
-    { "id": "q-away", "group": "other", "topic": "away", "q": "主管不在時，店長可以做什麼？", "a": ["照常可以核准休假、請假單第一關、出勤異常、第一支手機，也可以手動換人。", "要等主管的：自動排班、手動發佈、換手機、請假單最後核准，還有店長自己的單。", "班表時間到會自動公佈，不用等主管。"], "words": "代理 權限 主管請假" },
+    { "id": "q-away", "group": "other", "topic": "away", "q": "主管不在時，店長可以做什麼？", "a": ["照常可以核准休假、請假單第一關、出勤異常、第一支手機，也可以手動換人。", "主管哪天、幾點不在，看首頁的班表，日期下面會寫。", "要等主管的：自動排班、手動發佈、換手機、請假單最後核准，還有店長自己的單。", "班表時間到會自動公佈，不用等主管。"], "words": "代理 權限 主管請假 老闆" },
     { "id": "q-autotime", "group": "roster", "topic": "publish-auto", "q": "班表什麼時候自動公佈？", "a": ["**{本期} 開始的這一期：**{本期公佈}。", "在那之前，請先排好班並按「測試排班」檢查。"], "words": "公佈 時間 幾點" },
     { "id": "q-block", "group": "roster", "topic": "publish-auto", "q": "什麼情況不會自動公佈？", "a": ["- 有人已登記休假，那天卻排了班。", "- 有人登記「休早班」卻排了早班，或登記「休晚班」卻排了晚班。", "- 這一期完全沒有排班。", "- 這一期已經開始了。", "人數不夠、沒有藥師，只會提醒，還是會公佈。"], "words": "擋住 沒公佈 休早班 休晚班" },
     { "id": "q-wrongpub", "group": "roster", "topic": "edit", "q": "公佈後才發現排錯，怎麼辦？", "a": ["直接在排班頁手動換人。存檔後同事馬上看到新的班。", "公佈後不能退回，也不能收回。"], "words": "收回 撤回 改錯" },
@@ -1335,10 +1342,14 @@ const scenes = {
     },
   },
   away: {
+    staff: s => s.v === 4 && '小鹿',
     html(s, t) {
-      const v = s.v, form = v === 1 || v === 2, row = `<div class="rowh"><p><b>1/14（四）</b>　整天</p></div><div class="two">${v === 4 ? btn('sure', '確定刪除', 'bad') + off('取消') : off('修改') + btn('del', '刪除', 'gray')}</div>`;
+      const v = s.v, form = v === 1 || v === 2, line = x => `<p class="f oa">主管不在　${x}</p>`;
+      if (v === 4) return hm(s, t, [[1, '14:00–17:30'], [3, '整天']].map(([i, x]) => cards(WEEK, [i], '小鹿').replace('</h4>', '</h4>' + line(x))).join(''), '1/11 – 1/17', '');
+      const row = (d, x, ctl) => `<div class="rowh"><p><b>${d}</b>　${x}</p></div><div class="two">${ctl}</div>`;
+      const list = row('1/12（二）', '14:00–17:30', off('修改') + off('刪除')) + (v > 2 && v < 7 ? `<div style="margin-top:12px">${row('1/14（四）', '整天', v === 6 ? btn('sure', '確定刪除', 'bad') + off('取消') : off('修改') + btn('del', '刪除', 'gray'))}</div>` : '');
       return page(s, t, '主管不在', '登錄不在藥局的日期或時段', form ? [['save', '儲存', 'p'], ['cancel', '取消']] : [['add', '新增', 'p']], form ? `<div class="pn">${h4('新增主管不在')}<p class="f">日期</p>${blank('date', '選日期', v > 1, '2027/01/14')}<p class="f" style="margin-top:10px">時間</p><span class="fake">整天</span><p class="f" style="margin-top:10px">備註（可空白）</p>${blank('other', '例 拜訪廠商')}</div>`
-        : `<div class="pn">${f('不需簽核，不進統計與薪資。同事在班表上的顯示之後再做。')}</div><div class="pn">${h4('今天起')}${v === 3 || v === 4 ? row : f('目前沒有登錄。')}</div>`, v === 3 ? '已新增 1/14（四）。' : v === 5 ? '已刪除。' : '');
+        : `<div class="pn">${f('不需簽核，不進統計與薪資。儲存後，店長和所有同事在首頁的班表上看得到日期和時間；備註只有主管看得到。')}</div><div class="pn">${h4('今天起')}${list}</div>`, v === 3 ? '已新增 1/14（四）。' : v === 7 ? '已刪除。' : '');
     },
   },
 };

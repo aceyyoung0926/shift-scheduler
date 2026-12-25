@@ -193,6 +193,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
 .gd { width:100%; border-collapse:collapse; table-layout:fixed; font-size:.8rem; text-align:center; }
 .gd th, .gd td { border:1px solid var(--line); height:32px; padding:0; }
 .gd th:first-child { width:46px; }
+.gd .aw th { font-size:.7rem; font-weight:500; line-height:1.3; color:var(--muted); } .day .oa { margin:-3px 0 6px; }
 .gd .an { background:var(--annual); color:#1d2329; } .gd .otx { color:#b3140a; font-weight:800; }
 .gd .rest { background:var(--day); color:#1d2329; } .gd .sp { background:var(--special); } .gd .fm { background:#f48fb1; color:#1d2329; font-weight:700; } .gd tr.me th, .gd tr.me td:not(.an,.rest,.sp,.fm) { background:var(--me); }
 .ban.news { background:#1f6fb2; }
@@ -456,10 +457,10 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
     },
     {
       "id": "roster", "name": "看班表", "sub": "這週和下一期", "icon": "list", "updated": "2026-12-25",
-      "words": "班表 這週 下週 公佈 發佈 尚未公佈 額滿 日曆 紅字 假別 顏色 底色 粉紅",
+      "words": "班表 這週 下週 公佈 發佈 尚未公佈 額滿 日曆 紅字 假別 顏色 底色 粉紅 主管不在 老闆 在不在",
       "scene": "roster",
       "steps": [
-        { "t": "打開首頁就是這週的班表", "n": "最上面是你這週的班，下面你的名字有底色。", "a": "next" },
+        { "t": "打開首頁就是這週的班表", "n": "你的名字有底色。日期下面寫「主管不在」，就是主管那段時間不在藥局。", "a": "next" },
         { "t": "點「▶」看下一週", "n": "左右滑也可以換週。練習裡會直接翻到下一期。", "a": "week" },
         { "t": "還沒公佈的那一期，先看得到大家的預排休", "n": "「藥師額滿」「助理額滿」是那天全天休的名額滿了。", "a": "next" },
         { "t": "把手機轉橫，看整期 6 週", "a": "rotate" }
@@ -468,6 +469,8 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
       "notes": [
         "班表時間到了由系統自動公佈。這一期是 {本期公佈}。",
         "再之後幾期也能先翻日曆，內容還是空的。",
+        "**看主管在不在：**手機看日期下面的灰色小字，例如「主管不在 14:00–17:30」。用電腦或手機橫放看整期時，看早班表上面「主管不在」那一列。沒寫就是沒有登記。",
+        "「主管」的地方，可能會直接顯示主管的名字。",
         "看得到自己和同事的假別，包含請假單的病假、生理假等。原因、備註和證明，只有本人、店長和主管看得到。",
         "**整期班表的顏色：**灰白是指定休假，黃色是特休，綠色是年假。粉紅底加一個字，是請假單的假，例如「病」是病假。",
         "請假單的假，要店長核准、班表改好後才會出現。以小時請的假不會標示。",
@@ -612,6 +615,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
     { "id": "q-offdiff", "group": "leave", "topic": "shift-off", "q": "「休晚班」和「休假」有什麼不一樣？", "a": ["休晚班只是那天不排晚班，還是可能排早班。它不算休假天數，也不用核准。", "整天都不想上班，要選指定休假、特休或年假。"], "words": "休早班 單班 差別" },
     { "id": "q-annual", "group": "leave", "topic": "leave", "q": "為什麼看不到年假剩幾天？", "a": ["只有春節前後那幾期，頁面上才會寫「年假（本季）：剩餘幾天」。"], "words": "年假 剩餘" },
     { "id": "q-notpublished", "group": "roster", "topic": "roster", "q": "時間到了，班表還寫「尚未公佈」？", "a": ["先按重新整理。還是一樣，就是班表還在確認，請晚一點再看。"], "words": "沒有出來 看不到班表 公佈" },
+    { "id": "q-owner-away", "group": "roster", "topic": "roster", "q": "怎麼知道主管今天在不在？", "a": ["看首頁今天的日期下面。寫「主管不在 整天」，就是整天不在；寫「主管不在 09:00–12:00」，就是那段時間不在。", "用電腦看，班表上方會寫「今天主管不在」和時間。", "沒寫就是沒有登記。"], "words": "老闆 外出 找主管 整天 時段" },
     { "id": "q-red", "group": "roster", "topic": "roster", "q": "整期班表上的紅字是什麼？", "a": ["那天加班的人。"], "words": "紅色 加班 顏色" },
     { "id": "q-kind", "group": "roster", "topic": "roster", "q": "別人看得到我請什麼假嗎？", "a": ["看得到假別。預排休和班表都會顯示，包含請假單的病假、生理假等。", "發協調需求時，被詢問的同事也看得到假別。", "原因、備註和證明，只有你自己、店長和主管看得到。", "請假單的假，要店長核准、班表改好後才會出現。以小時請的假不會標示。"], "words": "隱私 假別 病假 生理假 同事" },
     { "id": "q-stats", "group": "roster", "topic": "roster", "q": "哪裡看我上了幾天班、休了幾天？", "a": ["在「☰」裡點「統計」看這一期，點「年度統計」看整年。", "手機轉橫時，統計在整期班表下面。"], "words": "統計 天數 年度" },
@@ -728,8 +732,10 @@ const menuHtml = () => `<div class="menu"><p>前往</p>${MENU.map(([a, l]) => `<
 const kd = (cls, x) => ` <small class="kd ${cls}">${x}</small>`;
 const shift = (cls, l, names) => `<div class="sh"><span class="lb ${cls}">${l}</span><div class="nm">${names}</div></div>`;
 const dayCard = (title, body, cls = '') => `<div class="pn day ${cls}"><h4>${title}</h4>${body}</div>`;
-const homeWeek = () => `<p class="sum">你本週：一早 二早 五晚 六早 日早（5 天）</p>`
-  + dayCard('12/25（五）<span class="tag now">今天</span>', shift('e', '早', ['白熊', '小兔', '小貓'].map(n => person(n)).join('')) + shift('l', '晚', ['灰狼', '小鹿', '小羊'].map(n => person(n)).join('')) + shift('r', '休', person('小馬', kd('sp', '特休'))), 'today')
+/* 日期下面的「主管不在」小字 */
+const awayLine = x => `<p class="f oa">主管不在　${x}</p>`;
+const homeWeek = (away = '') => `<p class="sum">你本週：一早 二早 五晚 六早 日早（5 天）</p>`
+  + dayCard('12/25（五）<span class="tag now">今天</span>', away + shift('e', '早', ['白熊', '小兔', '小貓'].map(n => person(n)).join('')) + shift('l', '晚', ['灰狼', '小鹿', '小羊'].map(n => person(n)).join('')) + shift('r', '休', person('小馬', kd('sp', '特休'))), 'today')
   + dayCard('12/26（六）', shift('e', '早', ['灰狼', '小鹿', '小馬'].map(n => person(n)).join('')) + shift('l', '晚', ['白熊', '小狗'].map(n => person(n)).join('')) + shift('r', '休', person('小兔', kd('fm', '病假'))), 'we');
 const homeHead = (t, title = '12/21 – 12/27', small = '本週') => `<div class="hd">${headTop()}${icon('prev', '上一週', '◀', 'o')}<span class="sp"></span>${headEnd(t)}${icon('week', '下一週', '▶', 'o')}<div class="full">${title} <small>${small}</small></div>`;
 const pageHead = (t, title, small, tools = '') => `<div class="hd">${headTop()}${icon('close', '返回', '✕', 'o')}<div class="ttl">${title}<small>${small}</small></div>${headEnd(t)}${tools ? `<div class="row">${tools}</div>` : ''}</div>`;
@@ -867,16 +873,16 @@ const scenes = {
       return false;
     },
     html(s, t, want) {
-      if (s.v === 0) return homeHead(t) + `</div><div class="pg">${homeWeek()}</div>`;
+      if (s.v === 0) return homeHead(t) + `</div><div class="pg">${homeWeek(awayLine('09:00–12:00'))}</div>`;
       if (s.v === 1) return homeHead(t, '1/11 – 1/17', '') + `</div><div class="pg"><p class="ban" style="background:var(--late)">1/11 起的班表尚未公佈，預計 12/29（二）13:00 公佈</p><p class="sum">你本週的預排休：三 指定休假</p>`
-        + dayCard('1/12（二）<span class="tag">尚未公佈</span>', `<span class="tag fu">藥師額滿</span>` + shift('r', '休', person('白熊', kd('ds', '指定休假'))))
+        + dayCard('1/12（二）<span class="tag">尚未公佈</span>', awayLine('整天') + `<span class="tag fu">藥師額滿</span>` + shift('r', '休', person('白熊', kd('ds', '指定休假'))))
         + dayCard('1/13（三）<span class="tag">尚未公佈</span>', `<span class="tag fu">助理額滿</span>` + shift('r', '休', person('小鹿', kd('ds', '指定休假')) + person('小貓', kd('sp', '特休'))) + shift('r', '休晚班', person('小羊'))) + '</div>'
         + (want === 'rotate' ? `<div class="pg" style="padding-top:0"><button class="pb wide" ${A('rotate')}>把手機轉橫</button></div>` : '');
       const rows = [['白熊', '熊', '熊', '#指定休假', '', '', '熊', '熊'], ['灰狼', '#年假', '狼', '狼', '!狼', '!狼', '', '狼'], ['小鹿', '鹿', '', '鹿', '!鹿', '', '鹿', '鹿'], ['小兔', '兔', '兔', '', '', '!兔', '#特休', '兔'], ['小貓', '#病假', '貓', '貓', '!貓', '', '貓', '']];
       const off = (c, x, one = '') => `<td class="${c}">${one ? `<span aria-hidden="true">${one}</span>` : ''}<span class="sr">${x}</span></td>`;
       const OFF = { 指定休假: off('rest', '指定休假'), 特休: off('sp', '特休'), 年假: off('an', '年假'), 病假: off('fm', '病假', '病') };
       const cell = (x, i) => i === 3 || i === 4 ? `<td class="an${x ? ' otx' : ''}">${x.slice(1)}${x ? '<span class="sr">加班</span>' : ''}</td>` : x[0] === '#' ? OFF[x.slice(1)] : `<td>${x}</td>`;
-      return `<div class="hd">${icon('menu', '選單', '☰')}<div class="ttl">1/11 – 2/21<small>六週班表（示範只列一週的早班）</small></div>${headEnd(t)}</div><div class="pg"><table class="gd"><tr><th>日期</th>${['2/3', '2/4', '2/5', '2/6', '2/7', '2/8', '2/9'].map(x => `<th>${x}</th>`).join('')}</tr><tr><th>週</th>${[...'三四五六日一二'].map(x => `<th>${x}</th>`).join('')}</tr>${rows.map(r => `<tr class="${r[0] === '小鹿' ? 'me' : ''}"><th>${r[0]}</th>${r.slice(1).map(cell).join('')}</tr>`).join('')}</table><p class="lgd">${kd('ds', '指定休假')}${kd('sp', '特休')}${kd('an', '年假')}${kd('fm', '病')} 病假</p><p class="f" style="margin-top:6px">紅字＝加班。初一、初二＝年假底色。</p></div>`;
+      return `<div class="hd">${icon('menu', '選單', '☰')}<div class="ttl">1/11 – 2/21<small>六週班表（示範只列一週的早班）</small></div>${headEnd(t)}</div><div class="pg"><p class="f" style="margin-bottom:6px">今天主管不在　09:00–12:00</p><table class="gd"><tr><th>日期</th>${['2/3', '2/4', '2/5', '2/6', '2/7', '2/8', '2/9'].map(x => `<th>${x}</th>`).join('')}</tr><tr><th>週</th>${[...'三四五六日一二'].map(x => `<th>${x}</th>`).join('')}</tr><tr class="aw"><th>主管<wbr>不在</th>${['', '整天', '', '', '', '', '14:00<br>17:30'].map(x => `<th>${x}</th>`).join('')}</tr>${rows.map(r => `<tr class="${r[0] === '小鹿' ? 'me' : ''}"><th>${r[0]}</th>${r.slice(1).map(cell).join('')}</tr>`).join('')}</table><p class="lgd">${kd('ds', '指定休假')}${kd('sp', '特休')}${kd('an', '年假')}${kd('fm', '病')} 病假</p><p class="f" style="margin-top:6px">紅字＝加班。初一、初二＝年假底色。</p></div>`;
     },
   },
   form: {

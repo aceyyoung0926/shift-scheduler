@@ -550,6 +550,6 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 ## 2026-12-25 — 主管不在 is shown to everybody
 - Owner: the 店長 and all colleagues see when the 主管 is out; no right of the 主管 passes to the 店長. Only date and time leave the server: `awaySpansByDate` picks `from` / `to` field by field, never spreads an entry. id, note and updatedAt stay on the 主管's page.
 - Attached in `getWeekRoster` and in `getPeriodGrid`'s wrapper, not in `buildPeriodGrid`, so the 排班 page, counts and stats do not have it. Print / image are built by printSheet.ts, which does not read it.
-- Not held to 員工可見班表起日 / 請假起日: those are about roster and leave, and until 2027-01-11 they would have hidden "out today" from everyone it is meant for.
+- Not held to 員工可見班表起日 / 請假起日: those are about roster and leave, not about where the 主管 is. (Both live Rules rows are 2026-11-30, read 2026-12-25; 2027-01-11 is only the default in rules.ts. Read the Sheet, not the default, before saying what colleagues can see.)
 - Grid: one row in the upper table only (the grid must fit one screen), start and end on two lines. titleNames.ts puts the 主管's name in place of 主管, so the row's label must be able to wrap (`<wbr>` + keep-all) or a longer name widens the table past the window.
 - `ownerAwayToday` carries its date: a stored grid opened the next day must not say 今天.
