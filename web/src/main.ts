@@ -80,6 +80,8 @@ import type { PeriodGrid } from '../../src/app/getPeriodGrid';
 
 /** 常見問題: a document of its own (web/public/faq/index.html), also offline (sw.js). */
 const FAQ_URL = `${import.meta.env.BASE_URL}faq/index.html`;
+/** 店長、主管說明: the same kind of document for the 店長 and the 主管, only in their menu. */
+const MANAGER_FAQ_URL = `${import.meta.env.BASE_URL}faq/manager/index.html`;
 const faqLinkHtml = `<a class="help-link" href="${FAQ_URL}">常見問題（怎麼登入、怎麼打卡）</a>`;
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
@@ -916,6 +918,7 @@ document.addEventListener('click', (e) => {
   if (key === 'logout') return logout();
   // Same tab, page left open: the browser's back returns to it (and asks first when something is not sent yet).
   if (key === 'faq') return location.assign(FAQ_URL);
+  if (key === 'faq-manager') return location.assign(MANAGER_FAQ_URL);
   if (needsNetwork(key) && (offline || isOffline())) {
     setOffline(true);
     offlineNote = OFFLINE_PAGE_NOTE;

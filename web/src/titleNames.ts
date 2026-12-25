@@ -11,6 +11,8 @@ const TITLE = /店長|主管/;
 const SHOWN_ATTRIBUTES = ['placeholder', 'title', 'aria-label', 'alt'];
 /** Text inside these is data being edited or code, not something shown. */
 const SKIP = new Set(['TEXTAREA', 'SCRIPT', 'STYLE']);
+/** On an element whose text names the roles, not the two people (店長、主管說明 in the menu): its titles stay. */
+export const KEEP_TITLES = 'data-keep-titles';
 
 /**
  * What this module last wrote, per node and attribute: a name may itself
@@ -29,7 +31,7 @@ function rewrite(node: Node, key: string, value: string, set: (v: string) => voi
 
 function fixText(node: Text): void {
   const parent = node.parentElement;
-  if (!parent || SKIP.has(parent.tagName) || parent.isContentEditable) return;
+  if (!parent || SKIP.has(parent.tagName) || parent.isContentEditable || parent.hasAttribute(KEEP_TITLES)) return;
   rewrite(node, '', node.data, (v) => (node.data = v));
 }
 

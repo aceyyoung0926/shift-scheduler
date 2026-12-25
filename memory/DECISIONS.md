@@ -526,3 +526,9 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - `AskedCoordination.type` and the mail both go through `shownKind(type, false)`: a kind put into `HIDDEN_FROM_COLLEAGUES` disappears from rosters, the request and the mail together.
 - `type` is optional and may be null: no 假別 line then (older server, cached answer, hidden kind). Old apps ignore the new field, so Pages and GAS can go live in either order. Requests already under way have a kind in the tab, so they show it at once; mail already sent is not sent again.
 - The home reminder / 公告 only counts requests (「有 N 筆協調需求等你回覆」), so it names no kind.
+
+## 2026-12-25 — 店長、主管說明 (web/public/faq/manager/index.html)
+- Same rules as 常見問題 (see there): made outside this repo, replaced as a whole, opened as a document in the same tab. Here the repo copy is byte-identical to the source; the way back is already in it (`APP_PATH = '../../'`).
+- Only in the ☰ of `isAdmin` viewers (`faq-manager` in navMenu.ts), so 變身 as a colleague hides it. This hides the entry, not the file: the address is public like the rest of Pages, so no names or internal details in it.
+- Pitfall: titleNames.ts rewrites 店長 / 主管 on the page to the two people's names, so the entry read 「<name>、<name>說明」. `data-keep-titles` (KEEP_TITLES) on an element leaves its own text alone; only this entry has it.
+- sw.js: one cache entry per document; faq/manager/ must not fall into the faq/ rule. Every phone precaches it, because the worker does not know the role.

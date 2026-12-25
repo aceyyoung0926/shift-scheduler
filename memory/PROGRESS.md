@@ -465,3 +465,6 @@
 
 ## 2026-12-25 (問題回報: screenshots)
 - Branch `aceyyoung0926/issue-screenshot-wording`: wording asks for screenshots, own shrink rule for 問題回報 so small text stays readable, long screenshots scroll when opened, new 常見問題 file. The owner authorised merge. Web only: Pages deploy after merge, no deploy:gas. Not tested: real phones, a real upload to Drive.
+
+## 2026-12-25 (店長、主管說明)
+- Branch `aceyyoung0926/manager-guide`: 店長、主管說明 in ☰ for the 店長 / 主管 only, page `web/public/faq/manager/index.html`; see DECISIONS. Owner authorised merge + Pages. Web only: no GAS deploy, no Sheet, no setupSheets. Not tested: real phones, a real Google login.

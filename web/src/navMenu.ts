@@ -2,10 +2,12 @@
 // home page (休假登記 … 年度統計, 匯入班表, 登出), plus 首頁. Pure functions (unit tested under Node); main.ts decides
 // what a click does.
 
+import { KEEP_TITLES } from './titleNames';
+
 export type NavKey =
   | 'home' | 'leave' | 'leave-forms' | 'attendance' | 'time-bank' | 'admin-roster' | 'admin-leave' | 'pre-leave'
   | 'admin-leave-forms' | 'admin-attendance' | 'binding-approval' | 'owner-away' | 'appearance'
-  | 'stats' | 'year-stats' | 'import' | 'issues' | 'admin-issues' | 'faq' | 'logout';
+  | 'stats' | 'year-stats' | 'import' | 'issues' | 'admin-issues' | 'faq' | 'faq-manager' | 'logout';
 
 export interface NavViewer {
   staffId?: string | null;
@@ -25,7 +27,7 @@ export interface NavItem {
 /**
  * Same entries, labels, order and role gating as the old footer row:
  * 我的申請 (colleagues, and the 店長 as a Staff row) → 管理功能 (店長 / 主管) → 統計 (narrow screens) / 年度統計
- * → 匯入班表 (店長 / 主管) → 問題回報, 常見問題 (everyone) → 登出. 首頁 comes first.
+ * → 匯入班表 (店長 / 主管) → 問題回報, 常見問題 (everyone) → 店長、主管說明 (店長 / 主管) → 登出. 首頁 comes first.
  */
 export function navItems(v: NavViewer, wide: boolean): NavItem[] {
   const own: [NavKey, string][] = v.staffId
@@ -56,6 +58,7 @@ export function navItems(v: NavViewer, wide: boolean): NavItem[] {
     ...(v.isAdmin ? [{ key: 'import' as NavKey, label: '匯入班表', group: '' }] : []),
     { key: 'issues', label: '問題回報', group: '' },
     { key: 'faq', label: '常見問題', group: '' },
+    ...(v.isAdmin ? [{ key: 'faq-manager' as NavKey, label: '店長、主管說明', group: '' }] : []),
     { key: 'logout', label: '登出', group: '' },
   ];
 }
@@ -68,7 +71,8 @@ export function navSectionHtml(items: NavItem[], current: NavKey | null): string
     const head = it.group && it.group !== lastGroup ? `<p class="menu-subhead" role="presentation">${it.group}</p>` : '';
     lastGroup = it.group;
     const here = it.key === current ? ' aria-current="page"' : '';
-    return `${head}<button type="button" role="menuitem" class="menu-item nav-item${it.key === 'logout' ? ' nav-logout' : ''}" data-nav="${it.key}"${here}>${it.label}</button>`;
+    const keep = it.key === 'faq-manager' ? ` ${KEEP_TITLES}` : '';
+    return `${head}<button type="button" role="menuitem" class="menu-item nav-item${it.key === 'logout' ? ' nav-logout' : ''}" data-nav="${it.key}"${here}${keep}>${it.label}</button>`;
   });
   return `<div class="menu-group menu-nav" role="group" aria-label="前往"><p class="menu-head" role="presentation">前往</p>${parts.join('')}</div>`;
 }
