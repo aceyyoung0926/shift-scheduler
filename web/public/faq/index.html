@@ -191,6 +191,22 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
 .gd th:first-child { width:46px; }
 .gd .an { background:var(--annual); color:#1d2329; } .gd .otx { color:#b3140a; font-weight:800; }
 .gd .rest { background:var(--day); color:#1d2329; } .gd tr.me th, .gd tr.me td:not(.an,.rest) { background:var(--me); }
+.ban.news { background:#1f6fb2; }
+.urgent { background:#b83226; color:#fff; border-radius:10px; padding:10px 12px; margin-bottom:10px; line-height:1.45; }
+.st { display:inline-block; margin-right:6px; padding:1px 9px; border-radius:12px; font-size:.78rem; font-weight:700; color:#fff; }
+.st.open { background:#b83226; } .st.doing { background:#a84a08; } .st.new { background:#1f6fb2; }
+.rp { margin-top:10px; padding:8px 12px; border-left:3px solid var(--green); background:var(--card2); border-radius:6px; }
+.ta { display:block; width:100%; min-height:84px; margin-top:6px; padding:10px; text-align:left; vertical-align:top; border:1px solid var(--line); border-radius:8px; background:var(--card2); line-height:1.45; }
+.care { margin:6px 0 8px; padding:7px 10px; border-left:3px solid #d9822b; background:var(--card2); font-size:.88rem; font-weight:600; line-height:1.45; }
+.shot { width:42px; height:66px; padding:12px 6px 0; border:2px solid var(--muted); border-top:10px solid var(--green); border-radius:6px; background:var(--card2); }
+.shot i { display:block; height:4px; margin-bottom:5px; border-radius:2px; background:var(--muted); }
+.ta.one { min-height:46px; }
+.co { border-left:4px solid #d35400; } .co p { margin-bottom:6px; }
+.two { display:flex; flex-wrap:wrap; gap:9px; margin-top:8px; } .two .pb { flex:1 1 130px; }
+.pb.gray { background:#5f6973; }
+.hr { border:0; border-top:1px solid var(--line); margin:10px 0; }
+.chip.c-designated.on { background:var(--day); color:#1d2329; }
+.chip.fk { display:inline-flex; align-items:center; }
 /* 仿真畫面：打卡 */
 .blk { background:#000; color:#fff; min-height:380px; padding:18px 14px; text-align:center; }
 .blk .big { font-size:1.6rem; font-weight:800; line-height:1.3; }
@@ -326,7 +342,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
         { "t": "點左上角的「☰」", "a": "menu" },
         { "t": "點「休假登記」", "a": "go-leave" },
         { "t": "選要登記哪一種休假", "n": "一般的休假選「指定休假」，每期 6 天。", "a": "type", "v": "designated", "only": ["designated", "special", "annual"] },
-        { "t": "點想休的日子，可以一次點好幾天", "n": "「剩 2」是還能休 2 個人。灰底「已額滿」不能選。", "a": "pick", "v": "2027-01-13" },
+        { "t": "點想休的日子，可以一次點好幾天", "n": "「剩 2」是還能休 2 個人。灰底「已額滿」不能直接登記，要先協調。", "a": "pick", "v": "2027-01-13" },
         { "t": "點上面的「登記」", "n": "還想多選幾天，先繼續點日子也可以。", "a": "submit" }
       ],
       "done": "看到「登記成功」就完成了。截止前都可以再改。",
@@ -335,9 +351,10 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
         "**指定休假：**每期 6 天。超過的天數要店長核准。",
         "**特休、年假：**不算在 6 天裡，但會佔當天的名額，送出後要店長核准。",
         "**每天全天休的名額：**藥師 1 人；助理平日 2 人、週末 3 人。以畫面上的數字為準。",
-        "點某一天，下面會列出誰已經登記。"
+        "點某一天，下面會列出誰已經登記。",
+        "想休的那天已額滿，可以發協調需求，請同事讓給你。"
       ],
-      "more": ["leave-cancel", "shift-off", "overtime"]
+      "more": ["coord", "leave-cancel", "shift-off", "overtime"]
     },
     {
       "id": "leave-cancel", "name": "取消休假", "sub": "截止前自己改", "icon": "undo", "updated": "2026-12-25",
@@ -353,6 +370,49 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
         "店長已經核准的休假，或店長幫你設定的休早班、休晚班，要取消請找店長。"
       ],
       "more": ["leave", "shift-off"]
+    },
+    {
+      "id": "coord", "name": "額滿時請同事讓", "sub": "發協調需求", "icon": "swap", "updated": "2026-12-25",
+      "words": "額滿 已額滿 協調 協調需求 讓出 名額 滿了 撤回 換休",
+      "scene": "coord", "start": { "role": "ask" },
+      "steps": [
+        { "t": "在「休假登記」，點已額滿的那天", "n": "先在上面選好「指定休假」、「特休」或「年假」。", "a": "full", "v": "2027-01-19" },
+        { "t": "想跟同事說的話，寫在這裡", "n": "可以不填。練習時點一下，會幫你填好例子。", "a": "msg" },
+        { "t": "按「發協調需求」", "n": "系統會問那天已登記休假的同組同事。", "a": "ask" },
+        { "t": "在「我的協調需求」看進度", "n": "只看得到幾人不同意、幾人沒回覆，不會寫是誰。按「下一步」，看有人同意後的樣子。", "a": "next" },
+        { "t": "有結果時，首頁會出現公告，點它", "n": "結果只在系統裡看，不會寄信。", "a": "news" }
+      ],
+      "done": "有同事同意，系統就幫你登記那天。",
+      "notes": [
+        "只適用登記期間的全天休假。休早班、休晚班和請假單都不走協調。",
+        "藥師、助理的名額分開算，只會問和你同組的人。",
+        "同事只看得到你的名字、日期和你寫的話，看不到假別。",
+        "24 小時內沒回覆，視為沒有同意。登記截止如果更早，就到截止為止。",
+        "都沒有人同意，才會轉給店長或主管決定。那天沒有可以問的同事，會直接轉過去。",
+        "有人同意後，特休、年假和超過 6 天的指定休假，還是要店長核准。",
+        "畫面寫「Email 沒有寄到」時，會列出是哪位同事，請你直接提醒對方進系統回覆。",
+        "還沒有結果前，可以按「撤回需求」。",
+        "等待時剛好空出名額，畫面會提示你。請自己點那天登記，系統不會自動幫你登記。"
+      ],
+      "more": ["coord-reply", "leave", "leave-cancel"]
+    },
+    {
+      "id": "coord-reply", "name": "同事請你讓休假", "sub": "回覆協調需求", "icon": "reply", "updated": "2026-12-25",
+      "words": "協調 協調需求 讓出 同意讓出 不同意 拒絕 額滿 Email 信",
+      "scene": "coord", "start": { "role": "reply" },
+      "steps": [
+        { "t": "首頁出現「協調需求等你回覆」，點它", "n": "你也會收到 Email，點信裡的連結也能到。", "a": "news" },
+        { "t": "願意讓，就按「同意讓出」", "n": "不想讓就按「不同意」，不用寫理由，你的休假不變。", "a": "agree" },
+        { "t": "再按一次「確定，取消我的休假」", "a": "sure" }
+      ],
+      "done": "你那天的休假取消了，改由對方休。",
+      "notes": [
+        "Email 只是通知。要進系統按按鈕才算回覆，直接回信不算。",
+        "對方看不到是誰不同意，只看得到幾個人不同意。",
+        "24 小時內沒回覆，視為沒有同意，你的休假不變。登記截止如果更早，就到截止為止。",
+        "畫面寫「這天剛好有空名額」時，對方可以直接登記，你不用讓。"
+      ],
+      "more": ["coord", "leave"]
     },
     {
       "id": "shift-off", "name": "休早班、休晚班", "sub": "只避開一個班", "icon": "half", "updated": "2026-12-25",
@@ -481,6 +541,32 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
         "重新整理只會更新這一頁，不會跳走。"
       ],
       "more": ["roster", "login"]
+    },
+    {
+      "id": "issue", "name": "問題回報", "sub": "App 有問題就說", "icon": "report", "updated": "2026-12-25",
+      "words": "回報 故障 壞掉 當機 錯誤 沒反應 轉圈 客服 建議 截圖 照片 我的回報 未處理 處理中 已解決",
+      "scene": "issue",
+      "steps": [
+        { "t": "點左上角的「☰」", "n": "急事請直接找店長，例如現在打不了卡。", "a": "menu" },
+        { "t": "選「問題回報」", "a": "go-issue" },
+        { "t": "選問題類別", "n": "練習先選「打卡」。", "a": "cat", "v": "打卡" },
+        { "t": "寫發生什麼事", "n": "練習時點一下空格，會幫你填好例子。", "a": "text" },
+        { "t": "附上出問題那個畫面的截圖", "n": "可以不附，但有截圖會比較快找到原因。", "a": "photo" },
+        { "t": "按「送出」", "a": "send" },
+        { "t": "在「我的回報」看進度", "n": "剛送出是「未處理」。按「下一步」，看店長回覆後的樣子。", "a": "next" },
+        { "t": "有回覆時，首頁會出現提醒，點它", "a": "news" }
+      ],
+      "done": "在「我的回報」看到進度和回覆，就完成了。",
+      "notes": [
+        "**急事請直接找店長**，例如現在打不了卡。問題回報不會馬上通知店長。",
+        "要登入後才能回報。登入不了，也請直接找店長。",
+        "可以附截圖或照片，最多 3 張。送出後 30 分鐘內，可以在「我的回報」補傳。",
+        "請不要拍到病人姓名、處方箋、健保卡。拍到了，先裁掉再附上。",
+        "只有你、店長和主管看得到。",
+        "你的姓名、時間、使用的頁面和裝置資訊，會一起送出。",
+        "要有網路才能回報。"
+      ],
+      "more": ["punch", "login", "app"]
     }
   ],
   "faqs": [
@@ -498,10 +584,21 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
     { "id": "q-notlist", "group": "app", "topic": "login", "q": "登入時說我「不在同事名單上」？", "a": ["按「換一個帳號登入」，選你給店長登記的那個 Google 帳號。", "還是不行，就請店長把這個帳號加進名單。"], "words": "帳號 email 登入失敗" },
     { "id": "q-expired", "group": "app", "topic": "login", "q": "為什麼又要我登入？", "a": ["登入一次可以用 30 天。看到「登入已過期，請重新登入」，再登入一次就好。"], "words": "過期 登出" },
     { "id": "q-offline", "group": "app", "topic": "roster", "q": "沒有網路，能看班表嗎？", "a": ["能看上次載入過的班表，畫面會寫「離線中」和最後更新的時間。", "登記休假、報名加班、請假單和出勤異常申請，都要有網路。"], "words": "離線 斷網 連線" },
-    { "id": "q-email", "group": "app", "topic": "app", "q": "登記開放或班表公佈，會寄信通知我嗎？", "a": ["目前不會寄 Email。打開排班系統，首頁的公告會寫開放、截止和公佈的時間。"], "words": "通知 信件 LINE 公告" },
+    { "id": "q-email", "group": "app", "topic": "app", "q": "登記開放或班表公佈，會寄信通知我嗎？", "a": ["目前不會寄 Email。打開排班系統，首頁的公告會寫開放、截止和公佈的時間。", "只有同事發協調需求，想請你讓出休假時，才會寄 Email 問你。"], "words": "通知 信件 LINE 公告" },
     { "id": "q-anngone", "group": "app", "topic": "app", "q": "首頁的公告怎麼不見了？", "a": ["看過一次後，公告會收進標題列的喇叭按鈕。點喇叭就能再看。"], "words": "消失 喇叭" },
+    { "id": "q-issue", "group": "app", "topic": "issue", "q": "App 有問題，要怎麼回報？", "a": ["點左上角的「☰」→「問題回報」，選類別，寫發生什麼事，再按「送出」。", "請盡量附上出問題那個畫面的截圖，會比較快找到原因。截圖或照片最多 3 張，不附也能送出。", "類別有排班、打卡、請假／休假、登入、其他。"], "words": "故障 壞掉 當機 錯誤 沒反應 轉圈 問題回報 截圖 照片" },
+    { "id": "q-issue-result", "group": "app", "topic": "issue", "q": "回報後，怎麼知道結果？", "a": ["店長或主管回覆後，首頁會出現提醒。", "也可以打開「問題回報」，在「我的回報」看進度：未處理、處理中或已解決。", "只有你、店長和主管看得到。"], "words": "進度 回覆 我的回報 未處理 處理中 已解決 隱私" },
+    { "id": "q-issue-urgent", "group": "app", "topic": "issue", "q": "現在打不了卡，也用問題回報嗎？", "a": ["請直接找店長。問題回報不會馬上通知店長。"], "words": "急事 緊急 打卡失敗 通知" },
+    { "id": "q-issue-login", "group": "app", "topic": "issue", "q": "登入不了，怎麼回報？", "a": ["請直接找店長。問題回報要登入後才能用。"], "words": "登入失敗 進不去 帳號" },
+    { "id": "q-issue-photo", "group": "app", "topic": "issue", "q": "回報忘了附截圖，可以補嗎？", "a": ["送出後 30 分鐘內，在「我的回報」按「補傳照片」，總共最多 3 張。超過時間，請另外回報一筆。", "請不要拍到病人姓名、處方箋、健保卡。已經送出的，按照片旁邊的「刪除」。"], "words": "補傳 截圖 相片 病人 處方箋 健保卡 刪除" },
     { "id": "q-when", "group": "leave", "topic": "leave", "q": "什麼時候可以登記休假？", "a": ["**{本期} 開始的這一期：**{本期截止}截止，{本期公佈}公佈。", "**{下期} 開始的下一期：**{下期開放}開放，{下期截止}截止，{下期公佈}公佈。", "以後都一樣：每期班表的第三週週一下午 1 點，開放登記下一期，開放兩週。"], "words": "時間 開放 截止 幾點 時程" },
-    { "id": "q-full", "group": "leave", "topic": "leave", "q": "想休的那天「已額滿」，怎麼辦？", "a": ["先看看別天。一定要那天休，請找店長。", "有人取消的話，名額會讓出來。"], "words": "額滿 名額 滿了" },
+    { "id": "q-full", "group": "leave", "topic": "coord", "q": "想休的那天「已額滿」，怎麼辦？", "a": ["先看看別天。有人取消的話，名額會讓出來。", "一定要那天休，就在「休假登記」點那天，按「發協調需求」，問當天已登記休假的同組同事。", "- 有人同意：對方那天的休假取消，改由你休。", "- 都沒有人同意：轉給店長或主管決定。", "只適用登記期間的全天休假。"], "words": "額滿 名額 滿了 協調 讓出" },
+    { "id": "q-co-wait", "group": "leave", "topic": "coord", "q": "發了協調需求，要等多久？", "a": ["同事有 24 小時可以回覆，最晚到登記截止。", "時間到了沒回覆，視為沒有同意。都沒有人同意，才轉給店長或主管決定。"], "words": "協調 等待 沒回覆 24 小時" },
+    { "id": "q-co-result", "group": "leave", "topic": "coord", "q": "怎麼知道協調的結果？", "a": ["打開排班系統，看首頁的公告，或「休假登記」裡的「我的協調需求」。結果不會寄信。", "你只看得到幾個人不同意，看不到是誰。"], "words": "協調 結果 通知 Email 誰拒絕" },
+    { "id": "q-co-mail", "group": "leave", "topic": "coord", "q": "畫面寫「Email 沒有寄到」，怎麼辦？", "a": ["請直接提醒畫面上列出的同事，進系統回覆。需求還是有效，系統不會補寄。"], "words": "協調 信 沒收到 提醒" },
+    { "id": "q-co-undo", "group": "leave", "topic": "coord", "q": "協調需求可以撤回嗎？", "a": ["可以。在「休假登記」的「我的協調需求」按「撤回需求」。", "如果已經有人同意，那天就登記好了。不想休，要在截止前取消休假。"], "words": "協調 取消 反悔" },
+    { "id": "q-co-must", "group": "leave", "topic": "coord-reply", "q": "同事請我讓出休假，一定要答應嗎？", "a": ["不用。按「不同意」就好，不用寫理由，對方也看不到是誰。"], "words": "協調 拒絕 不同意 讓出" },
+    { "id": "q-co-form", "group": "form", "topic": "form", "q": "班表公佈後請假，也要先協調嗎？", "a": ["不用。請假單沒有每天的名額限制，直接填請假單，等店長審核。"], "words": "協調 額滿 名額 請假單" },
     { "id": "q-fullnobody", "group": "leave", "topic": "roster", "q": "寫著額滿，卻沒看到那麼多人休？", "a": ["等店長核准的休假也會佔名額，但核准後才會顯示名字。"], "words": "額滿 名額 沒人" },
     { "id": "q-over", "group": "leave", "topic": "leave", "q": "指定休假可以超過 6 天嗎？", "a": ["可以送出，但超過的天數要店長核准。"], "words": "上限 天數 超過預排天數" },
     { "id": "q-missed", "group": "leave", "topic": "leave", "q": "登記截止了，才想到要休？", "a": ["截止後不能自己登記或取消，請找店長。", "班表公佈後要請假，就填請假單。"], "words": "過期 錯過 太晚" },
@@ -585,6 +682,9 @@ const ICON = {
   doc: '<path d="M6 2.500h8l4.500 4.500v14.500H6z"/><path d="M9 11h6M9 15h6"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5.500l3.500 2"/>',
   key: '<circle cx="8" cy="15" r="4.500"/><path d="m11.500 11.500 8-8M16 7l3 3"/>',
+  report: '<path d="M4 4h16v12H11l-4.500 4v-4H4z"/><path d="M12 7v4M12 13.200v.1"/>',
+  swap: '<path d="M4 8h14M14 4l4 4-4 4M20 16H6M10 12l-4 4 4 4"/>',
+  reply: '<path d="M4 4h16v12H11l-4.500 4v-4H4z"/><path d="m9 10 2.200 2.200L15.500 8"/>',
   bell: '<path d="M4 10v4h3l8 4V6l-8 4z"/><path d="M18.500 9.500a4 4 0 0 1 0 5"/>',
   sun: '<circle cx="12" cy="12" r="4.200"/><path d="M12 2.500v2.500M12 19v2.500M2.500 12H5M19 12h2.500M5.300 5.300 7 7M17 17l1.700 1.700M18.700 5.300 17 7M7 17l-1.700 1.700"/>',
   moon: '<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4 8.500 8.500 0 1 0 20 14.500z"/>',
@@ -616,7 +716,7 @@ const person = (n, extra = '') => `<span class="${n === '小鹿' ? 'me' : ''}${n
 const icon = (a, label, inner, cls = '') => `<button class="ib ${cls}" ${A(a)} aria-label="${label}">${inner}</button>`;
 const headTop = (o = {}) => icon('menu', '選單', '☰') + (o.ann === false ? '' : icon('ann', '公告 1 則', svg('bell', 18) + '<i>1</i>'));
 const headEnd = (t) => `<span class="who">小鹿</span>${icon('theme', '切換淺色／深色', svg(t === 'light' ? 'moon' : 'sun', 17), 'bare')}${icon('refresh', '重新整理這一頁', svg('again', 18))}`;
-const MENU = [['go-home', '首頁'], ['go-leave', '休假登記'], ['go-form', '請假單'], ['go-abn', '出勤異常申請'], ['go-stats', '統計'], ['go-year', '年度統計'], ['go-out', '登出']];
+const MENU = [['go-home', '首頁'], ['go-leave', '休假登記'], ['go-form', '請假單'], ['go-abn', '出勤異常申請'], ['go-stats', '統計'], ['go-year', '年度統計'], ['go-issue', '問題回報'], ['go-faq', '常見問題'], ['go-out', '登出']];
 const menuHtml = () => `<div class="menu"><p>前往</p>${MENU.map(([a, l]) => `<button ${A(a)}>${l}</button>`).join('')}</div>`;
 const shift = (cls, l, names) => `<div class="sh"><span class="lb ${cls}">${l}</span><div class="nm">${names}</div></div>`;
 const dayCard = (title, body, cls = '') => `<div class="pn day ${cls}"><h4>${title}</h4>${body}</div>`;
@@ -840,6 +940,82 @@ const scenes = {
       return homeHead(t) + (s.open ? `<div class="menu" style="width:auto;right:8px"><p>公告</p>${b.replace('margin-bottom', '')}</div>` : '') + `</div><div class="pg tall">${s.full ? b : ''}${homeWeek()}</div>`;
     },
     theme: s => s.light === null ? null : s.light ? 'light' : 'dark',
+  },
+  coord: { /* role ask：發需求的人（v：0 選日子、1 詢問中、2 首頁公告、3 結果）；role reply：被問的人（v：0 首頁、1 回覆、2 已同意） */
+    init: st => ({ role: st.role, v: 0, date: '', msg: false, sure: false }),
+    act(s, a, v) {
+      if (s.role === 'ask') {
+        if (a === 'full' && s.v === 0) { s.date = v; return true; }
+        if (a === 'pick' && s.v === 0) return '這天還有名額，可以直接登記。練習請點「已額滿」的日子';
+        if (a === 'msg' && s.v === 0) { s.msg = true; return true; }
+        if (a === 'ask' && s.v === 0) { if (!s.msg) return '練習時先點上面的空格'; s.v = 1; return true; }
+        if (a === 'undo') return '這樣會撤回需求。練習請按「下一步」';
+        if (a === 'next' && s.v === 1) { s.v = 2; return true; }
+        if (a === 'news' && s.v === 2) { s.v = 3; return true; }
+        return false;
+      }
+      if (a === 'news' && s.v === 0) { s.v = 1; return true; }
+      if (a === 'agree' && s.v === 1) { s.sure = true; return true; }
+      if (a === 'refuse' && s.v === 1) return '不想讓時按這裡就好，你的休假不變。練習請按亮框的地方';
+      if (a === 'back') return '還沒決定可以先不要。練習請按亮框的地方';
+      if (a === 'sure' && s.sure) { s.v = 2; return true; }
+      return false;
+    },
+    html(s, t) {
+      const L = scenes.leave, ask = s.role === 'ask', d = dayBy(ask ? s.date || '2027-01-19' : '2027-01-20'), D = `${d.d}（${WD[d.w]}）`;
+      const news = x => homeHead(t) + `</div><div class="pg tall"><button class="ban news" ${A('news')}>${x} ›</button>${homeWeek()}</div>`;
+      if (ask && s.v === 2) return news(`${d.d} 休假協調：有同事同意，已幫你登記`);
+      if (!ask && s.v === 0) return news('有 1 筆協調需求等你回覆');
+      const st = L.init({ view: 'leave' });
+      if (ask && s.v === 3) st.mine[d.date] = 'designated';
+      if (!ask && s.v === 2) delete st.mine[d.date];
+      const cell = x => {
+        if (x.date !== d.date) return L.cell(st, x);
+        if (ask && s.v === 1) return L.cell(st, x).replaceAll('已額滿', '協調中');
+        return L.cell(st, !ask && s.v === 2 ? { ...x, taken: x.cap } : x);
+      };
+      const cal = `<div class="pn"><div class="cal">${[...WD].map(x => `<span>${x}</span>`).join('')}${days.map(cell).join('')}</div></div>`;
+      const say = '那天家裡有事，謝謝！', q = s.msg || !ask ? `<p>「${say}」</p>` : '';
+      const head = pageHead(t, '休假登記', '1/11 – 2/21');
+      const status = `<div class="pn"><p>登記中，<b>12/28 13:00</b> 截止</p>${ask ? `<div class="chips"><span class="f">全天</span><span class="chip fk c-designated on">指定休假</span><span class="chip fk c-special">特休</span><span class="chip fk c-annual">年假</span></div>` : ''}</div>`;
+      if (!ask) {
+        const box = s.v === 2 ? '' : `<div class="pn co"><h4>等你回覆的協調需求（1）</h4><p><b>小兔</b> 想在 <b>${D}</b> 休假，但這天已額滿。</p>${q}<p class="f">同意的話，你這天的休假會取消。不同意不用寫理由。<br>請在 12/26 10:00 前回覆，沒回覆視為沒有同意。</p>`
+          + (s.sure ? `<p class="care">同意後，你 ${D}的休假會取消，改由 小兔 休這天。確定嗎？</p><div class="two"><button class="pb" style="background:#b83226" ${A('sure')}>確定，取消我的休假</button><button class="pb gray" ${A('back')}>先不要</button></div>` : `<div class="two"><button class="pb" ${A('agree')}>同意讓出</button><button class="pb gray" ${A('refuse')}>不同意</button></div>`) + '</div>';
+        return head + (s.v === 2 ? `<p class="okline">已同意，你那天的休假已取消</p>` : '') + `<div class="pg">${box}${status}${cal}</div>`;
+      }
+      const mine = s.v ? `<div class="pn"><h4>我的協調需求</h4><p><b>${D}</b>　指定休假</p>${s.v === 1 ? `<p class="f">詢問同事中：問了 2 人，1 人不同意，1 人還沒回覆（12/26 10:00 前）</p><p style="margin-top:8px"><button class="pb gray" ${A('undo')}>撤回需求</button></p>` : '<p class="f">有同事同意，已幫你登記</p>'}</div>` : '';
+      const form = s.date && !s.v ? `<div class="pn"><h4>${D}　全天休 ${d.cap} / ${d.cap}</h4><p>1. 小貓　2. 小狗</p><hr class="hr"><p>這天已額滿。想休的話，先問這天已登記休假的同職務同事願不願意讓給你。</p>`
+        + `<button class="ta one" ${A('msg')}>${s.msg ? say : '<span class="f">想跟同事說的話（可不填）</span>'}</button><button class="pb wide" style="margin-top:10px" ${A('ask')}>發協調需求</button>`
+        + '<p class="f" style="margin-top:8px">有人同意就直接幫你登記；全部不同意，或 24 小時內（最晚到登記截止）沒有人同意，會轉給店長／主管決定。</p></div>' : s.v ? '' : '<div class="pn"><p class="f">點一天查看誰已登記。</p></div>';
+      return head + (s.v === 1 ? `<p class="okline">${d.d} 協調需求已送出，詢問 2 位同事，已寄 Email 通知</p>` : '') + `<div class="pg">${s.v ? mine : status}${cal}${form}</div>`;
+    },
+  },
+  issue: { /* v：0 首頁、1 填寫、2 已送出、3 首頁有提醒、4 看到回覆 */
+    init: () => ({ v: 0, open: false, cat: '', text: false, photo: false }),
+    act(s, a, v) {
+      if (a === 'menu' && s.v === 0 && !s.open) { s.open = true; return true; }
+      if (a === 'go-issue' && s.open) { s.open = false; s.v = 1; return true; }
+      if (a === 'cat' && s.v === 1) { s.cat = v; return true; }
+      if (a === 'text' && s.v === 1) { s.text = true; return true; }
+      if (a === 'photo' && s.v === 1) { s.photo = true; return true; }
+      if (a === 'send' && s.v === 1) { if (!s.cat) return '請選問題類別'; if (!s.text) return '請寫發生什麼事'; if (!s.photo) return '練習時先附一張截圖'; s.v = 2; return true; }
+      if (a === 'next' && s.v === 2) { s.v = 3; return true; }
+      if (a === 'news' && s.v === 3) { s.v = 4; return true; }
+      return false;
+    },
+    html(s, t) {
+      if (s.v === 0 || s.v === 3) return homeHead(t) + (s.open ? menuHtml() : '') + `</div><div class="pg tall">${s.v ? `<button class="ban news" ${A('news')}>有 1 筆問題回報有新回覆或新進度 ›</button>` : ''}${homeWeek()}</div>`;
+      const eg = '按了送出沒有反應，畫面一直轉圈。', urgent = '<p class="urgent"><b>急事請直接找店長</b><br>例如現在打不了卡。這裡不會馬上通知店長。</p>';
+      const mine = `<div class="pn"><h4>我的回報</h4><p><span class="st ${s.v === 4 ? 'doing' : 'open'}">${s.v === 4 ? '處理中' : '未處理'}</span>${s.v === 4 ? '<span class="st new">新回覆</span>' : ''}<b>${s.cat}</b> <span class="f">12/25 12:08</span></p><p style="margin-top:6px">${eg}</p><div class="chips"><span class="chip fk">照片 1</span><span class="chip fk">＋ 補傳照片</span></div>`
+        + (s.v === 4 ? '<div class="rp"><p class="f">店長／主管回覆（12/25 12:30）</p><p>收到，已請人檢查。明天再試一次。</p></div>' : '') + '</div>';
+      const head = pageHead(t, '問題回報', '回報問題、看處理進度');
+      if (s.v === 2) return head + `<p class="okline">已送出回報</p><div class="pg">${urgent}${mine}</div>`;
+      if (s.v === 4) return head + `<div class="pg">${urgent}${mine}</div>`;
+      return head + `<div class="pg">${urgent}<div class="pn"><h4>發生什麼問題？</h4><p class="f">問題類別（必選）</p><div class="chips" data-hit="cat" style="border-radius:8px">${['排班', '打卡', '請假／休假', '登入', '其他'].map(x => `<button class="chip" ${A('cat', x)} aria-pressed="${s.cat === x}">${x}</button>`).join('')}</div>`
+        + `<p class="f" style="margin-top:12px">發生什麼事（必填）</p><button class="ta" ${A('text')}>${s.text ? eg : '<span class="f">例：按了送出沒有反應，畫面一直轉圈</span>'}</button>`
+        + `<p class="f" style="margin-top:12px">截圖或照片（可不附，最多 3 張）</p><p class="care">請不要拍到病人姓名、處方箋、健保卡等資料。</p><div class="chips">${s.photo ? '<span class="shot" role="img" aria-label="已附上的截圖"><i></i><i></i><i></i></span>' : ''}<button class="chip" ${A('photo')}>＋ 選截圖或拍照</button></div>`
+        + `<button class="pb wide" style="margin-top:12px" ${A('send')}>送出</button></div></div>`;
+    },
   },
 };
 

@@ -449,4 +449,10 @@
 - Branch `aceyyoung0926/faq-page` (PR open, NOT merged or deployed): 常見問題 in ☰ for every role and on both signed-out screens; the page is `web/public/faq/index.html`. Web only: Pages deploy after merge, no GAS / Sheet / setupSheets. Tests: tests/faqPage.test.ts (also runs sw.js with fake globals). Not tested: real phones (iOS / Android installed app).
 
 ## 2026-12-25 (問題回報)
-- Branch `aceyyoung0926/add-issue-reporting`: 問題回報 for everyone + 問題回報處理 for 店長 / 主管, see DECISIONS + docs/issue-reports.md. The owner authorised going live on 2026-12-25 (PR #142): `npm run deploy:gas`, then merge for Pages. PR #140 is NOT part of it. The red line about something missing now goes away as soon as typing starts. No setupSheets, no new scope, no Rules row. Not tested: real phones, the real Sheet / Drive.
+- Branch `aceyyoung0926/add-issue-reporting`: 問題回報 for everyone + 問題回報處理 for 店長 / 主管, see DECISIONS + docs/issue-reports.md. The owner authorised going live on 2026-12-25 (PR #142): `npm run deploy:gas`, then merge for Pages. PR #140 is NOT part of it. The red line about something missing now goes away as soon as typing starts. LIVE since 2026-12-25: backend @99, merge a4c1a87. No setupSheets, no new scope, no Rules row. Not tested: real phones, the real Sheet / Drive.
+
+## 2026-12-25 (額滿協調)
+- PR #140 is LIVE since 2026-12-25: backend @100, merge 496fd96. See DECISIONS + docs/leave-coordination.md.
+
+## 2026-12-25 (問題回報: screenshots)
+- Branch `aceyyoung0926/issue-screenshot-wording`: wording asks for screenshots, own shrink rule for 問題回報 so small text stays readable, long screenshots scroll when opened, new 常見問題 file. The owner authorised merge. Web only: Pages deploy after merge, no deploy:gas. Not tested: real phones, a real upload to Drive.
