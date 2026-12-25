@@ -7,7 +7,7 @@ import { pageToolsHtml, type ToolButton } from './rosterTools';
 import { LEAVE_NAME } from './leavePalette';
 import { type PageHandle } from './refreshPage';
 import type { CoordinationResult } from '../../src/app/coordination';
-import { askedHtml, mineHtml, ongoingOn, requestHtml } from './coordinationHtml';
+import { askedHtml, mineHtml, ongoingOn, requestHtml, unreachedText } from './coordinationHtml';
 import { taipeiTime, toTop, userBadge } from './ui';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
@@ -166,7 +166,8 @@ export function leaveTools(s: { picked: number; toCancel: number; busy: boolean 
   ];
 }
 
-export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => void): PageHandle {
+/** `linked` = the 協調需求 a mail led to; `onLinkShown` once the page is up. */
+export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => void, linked = '', onLinkShown: () => void = () => undefined): PageHandle {
   let view: RegistrationView | null = null;
   let viewing: string | null = null;
   const picked = new Set<string>();
@@ -280,7 +281,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
         <div class="title"><h1>休假登記</h1><small>${mmdd(w.startDate)} – ${mmdd(w.endDate)}</small></div>
         ${pageToolsHtml('休假登記', leaveTools({ picked: picked.size, toCancel: toCancel.size, busy }))}
         ${userBadge()}</header>
-      ${askedHtml(view.coordination, confirming, busy)}
+      ${askedHtml(view.coordination, confirming, busy, linked)}
       <section class="panel status-row"><div>${status}</div>${typeChips}</section>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       ${mineHtml(view.coordination, busy)}
@@ -524,7 +525,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
       void act(async () => {
         const sent = await api.requestCoordination(date, choice as LeaveType, message);
         message = '';
-        return `<p class="ok">${mmdd(date)} 協調需求已送出${sent.asked ? `，詢問 ${sent.asked} 位同事` : '；這天沒有可以詢問的同事，已轉給店長／主管'}</p>`;
+        return `<p class="ok">${mmdd(date)} 協調需求已送出${sent.asked ? `，詢問 ${sent.asked} 位同事${!sent.unreached ? '' : sent.unreached.length ? `。${unreachedText(sent.unreached)}` : '，已寄 Email 通知'}` : '；這天沒有可以詢問的同事，已轉給店長／主管'}</p>`;
       });
     } else if (t.dataset.otSignup) {
       const shift = t.dataset.otSignup as ShiftCode;
@@ -544,7 +545,18 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
 
   app.innerHTML = '<div class="center"><p>讀取中…</p></div>';
   // The page is drawn once its data arrives: only then can it start at the top.
-  reload().then(toTop, (err) => {
+  const first = async () => {
+    await reload();
+    toTop();
+    if (!linked) return;
+    onLinkShown();
+    const item = app.querySelector('.co-linked');
+    if (item) return item.scrollIntoView({ block: 'center' });
+    notice = '<p>信裡的那筆協調需求不用回覆了：已經結束、你已經回覆過，或問的不是這個帳號。</p>';
+    render();
+    app.querySelector('.result')?.scrollIntoView({ block: 'center' });
+  };
+  first().catch((err) => {
     app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;
   });
   return {

@@ -21,8 +21,8 @@ export const isOngoing = (c: MyCoordination): boolean => c.status === 'asking' |
 export const ongoingOn = (view: CoordinationView | undefined, date: string): MyCoordination | undefined =>
   view?.mine.find((c) => c.date === date && isOngoing(c));
 
-/** Colleagues' requests waiting for the viewer's answer, at the top of 休假登記. '' = none. */
-export function askedHtml(view: CoordinationView | undefined, confirming: string, busy: boolean): string {
+/** Colleagues' requests waiting for the viewer's answer, at the top of 休假登記. `linked` = the one a mail led to. '' = none. */
+export function askedHtml(view: CoordinationView | undefined, confirming: string, busy: boolean, linked = ''): string {
   if (!view?.asked.length) return '';
   const items = view.asked.map((c) => {
     const head = `<strong>${esc(c.name)}</strong> 想在 <strong>${day(c.date)}</strong> 休假，但這天已額滿。`;
@@ -34,7 +34,7 @@ export function askedHtml(view: CoordinationView | undefined, confirming: string
     const hint = c.free
       ? `<p class="fine">這天剛好有空名額，${esc(c.name)} 可以直接登記，你不用讓。</p>`
       : `<p class="fine">同意的話，你這天的休假會取消。不同意不用寫理由。</p>`;
-    return `<div class="co-item"><p>${head}</p>${quote(c.message)}${hint}<p class="fine">請在 ${taipeiTime(c.expiresAt)} 前回覆，沒回覆視為沒有同意。</p>${actions}</div>`;
+    return `<div class="co-item${c.id === linked ? ' co-linked' : ''}"><p>${head}</p>${quote(c.message)}${hint}<p class="fine">請在 ${taipeiTime(c.expiresAt)} 前回覆，沒回覆視為沒有同意。</p>${actions}</div>`;
   });
   return `<section class="panel co-asked"><h2>等你回覆的協調需求（${view.asked.length}）</h2>${items.join('')}</section>`;
 }
@@ -58,8 +58,13 @@ function stateText(c: MyCoordination): string {
   }
 }
 
+/** Who the applicant should remind themself. */
+export const unreachedText = (names: string[] | undefined): string => (names?.length ? `Email 沒有寄到：${names.map(esc).join('、')}，請直接提醒對方進系統回覆。` : '');
+
 const myItem = (c: MyCoordination, busy: boolean): string =>
   `<div class="co-item"><p><strong>${day(c.date)}</strong>　${LEAVE_NAME[c.type]}</p><p class="fine">${stateText(c)}</p>${
+    c.status === 'asking' && c.unreached?.length ? `<p class="co-unreached">${unreachedText(c.unreached)}</p>` : ''
+  }${
     c.free ? '<p class="co-free">現在有空名額，可以直接點這天登記（先到先贏，不會自動幫你登記）。</p>' : ''
   }${isOngoing(c) ? `<div class="co-actions">${button(`data-co-withdraw="${esc(c.id)}"`, '撤回需求', busy, ' plain')}</div>` : ''}</div>`;
 

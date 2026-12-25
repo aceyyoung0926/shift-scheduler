@@ -1,3 +1,4 @@
+import { coordinationNoticeKey } from '../app/coordinationMail';
 import { addDays, datesFrom, mondayOf, weekdayIndex } from '../domain/dates';
 import type { AttendanceForm, Coordination, IsoDate, LeaveForm, LeaveKind, LeaveRequest, LeaveType, Period, Punch, RosterEntry, ShiftCode, ShiftUnavailability, SpecialDay, Staff } from '../domain/types';
 import type { MemoryData } from '../adapters/memory/InMemoryRepository';
@@ -201,11 +202,12 @@ export function buildDemoData(anchor: IsoDate): MemoryData {
     };
   };
   const coordinations = [coordination('p3', addDays(next, 8), '那天家裡有喜事，拜託了', false), coordination('p3', addDays(next, 16), '要陪家人回診', true)];
+  const notices = coordinations.flatMap((c) => c.asks.map((a) => ({ key: coordinationNoticeKey(c, a.staffId), at: c.submittedAt, subject: '' })));
   // 不排此班 (not leave), so the grids show it next to every kind of leave.
   const unavailability: ShiftUnavailability[] = [];
   for (const [id, n, shift] of [['a3', 4, 'late'], ['a4', 5, 'early'], ['p3', 6, 'late'], ['a7', 9, 'early']] as const) {
     unavailability.push({ periodId: next, staffId: id, date: addDays(next, n), shift });
     unavailability.push({ periodId: period.id, staffId: id, date: addDays(start, 24 + n), shift });
   }
-  return { staff, periods: [period], roster, leaves, coordinations, unavailability, specialDays, punches, leaveForms, attendance, ownerAway, bindingRequests, rules: { '預存時數起算日': start } };
+  return { staff, periods: [period], roster, leaves, coordinations, notices, unavailability, specialDays, punches, leaveForms, attendance, ownerAway, bindingRequests, rules: { '預存時數起算日': start } };
 }

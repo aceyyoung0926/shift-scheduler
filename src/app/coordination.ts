@@ -15,6 +15,7 @@ import {
   type Staff,
 } from '../domain/types';
 import type { Viewer } from './auth';
+import { mailAsked, unreached } from './coordinationMail';
 import { AppError } from './errors';
 import { currentWindow, dailyCap, LeaveTx, placesTaken, windowsAround, type RegistrationWindow } from './leave';
 import type { AuditEntry, Deps } from './ports';
@@ -162,6 +163,8 @@ export interface CoordinationResult {
   status: CoordinationStatus;
   /** How many colleagues were asked (request only). */
   asked?: number;
+  /** Names of the asked colleagues who got no Email (request only): the applicant should remind them. */
+  unreached?: string[];
   /** The leave now registered, when there is one. */
   leaveStatus?: LeaveStatus;
 }
@@ -169,7 +172,7 @@ export interface CoordinationResult {
 /** A colleague asks for a full day. Nobody to ask (only 自動分配年假, or a cap of 0) = straight to the 店長 / 主管. */
 export function requestCoordination(deps: Deps, viewer: Viewer, input: { date?: string; type: LeaveType; message?: string }): CoordinationResult {
   const me = requireStaff(viewer);
-  return deps.repo.runExclusive(() => {
+  const sent = deps.repo.runExclusive(() => {
     const window = currentWindow(deps);
     if (window.state !== 'open') throw new AppError('CLOSED', '現在不是登記期間');
     const { date } = input;
@@ -214,8 +217,25 @@ export function requestCoordination(deps: Deps, viewer: Viewer, input: { date?: 
       board.audit(viewer.email, '協調：發出需求', next, `詢問 ${next.asks.map((a) => a.staffId).join('、') || '（無）'}`),
       ...board.systemAudit(sent, next),
     ]);
-    return { status: next.status, asked: next.asks.length };
+    return next;
   });
+  // Stored by now: whatever happens to the mail, the request stands.
+  mailAsked(deps, viewer, sent);
+  const done: CoordinationResult = { status: sent.status, asked: sent.asks.length };
+  try {
+    return { ...done, unreached: unreachedNames(deps, [sent])(sent) };
+  } catch (err) {
+    console.error(`coordination ${sent.id}: who was mailed is unknown:`, err instanceof Error ? err.message : err);
+    return done;
+  }
+}
+
+/** Who got no mail, per request still asking. The tabs are read only when there is one. */
+function unreachedNames(deps: Deps, items: Coordination[]): (c: Coordination) => string[] {
+  if (!items.some((c) => c.status === 'asking')) return () => [];
+  const keys = new Set(deps.repo.listNoticeKeys());
+  const staff = new Map(deps.repo.listStaff().map((s) => [s.id, s]));
+  return (c) => (c.status === 'asking' ? unreached(c, staff, keys) : []);
 }
 
 /** An asked colleague answers. Agreeing cancels their own leave and registers the applicant, in one transaction. */
@@ -320,6 +340,8 @@ export interface MyCoordination {
   asked: number;
   refused: number;
   waiting: number;
+  /** Names of those who got no Email about it, while they are being asked. */
+  unreached: string[];
   /** A place is free now: they can simply register. */
   free: boolean;
 }
@@ -364,17 +386,17 @@ const escalatedFor = (board: Board, viewer: Viewer): Coordination[] =>
 export function getCoordinations(deps: Deps, viewer: Viewer): CoordinationView {
   const board = new Board(deps);
   const me = viewer.staffId;
+  const mine = me ? mineOf(deps, board, me) : [];
+  const noMail = unreachedNames(deps, mine);
   const count = (c: Coordination, answer: CoordinationAnswer) => c.asks.filter((a) => a.answer === answer).length;
   return {
     hours: coordinationHours(board.rules),
-    mine: me
-      ? byDate(
-          mineOf(deps, board, me).map((c) => ({
-            id: c.id, date: c.date, type: c.type, status: c.status, reason: c.reason, expiresAt: c.expiresAt,
-            asked: c.asks.length, refused: count(c, 'refused'), waiting: count(c, 'waiting'), free: board.isFree(c),
-          })),
-        )
-      : [],
+    mine: byDate(
+      mine.map((c) => ({
+        id: c.id, date: c.date, type: c.type, status: c.status, reason: c.reason, expiresAt: c.expiresAt,
+        asked: c.asks.length, refused: count(c, 'refused'), waiting: count(c, 'waiting'), unreached: noMail(c), free: board.isFree(c),
+      })),
+    ),
     asked: me
       ? byDate(
           askedOf(board, me).map((c) => ({

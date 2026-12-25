@@ -62,6 +62,7 @@ import { showBindingApprovalPage } from './bindingApprovalPage';
 import { showAdminLeaveFormPage, showLeaveFormPage } from './leaveFormPage';
 import { installPullToRefresh } from './pullRefresh';
 import { askBeforeRefresh, clearRefreshUi, refreshToast, setRefreshBusy, type PageHandle } from './refreshPage';
+import { dropCoLink, keepCoLink, pendingCoLink } from './mailLink';
 import { NO_MEMORY, ROUTE_KEY, canOpen, isComingBack, ownerKey, parseRoute, routeToRestore, type PageKey, type PageMemory, type ViewState } from './routeMemory';
 import { installToolsMenu, setNavProvider } from './toolsMenu';
 import { installThemeToggle } from './theme';
@@ -643,6 +644,7 @@ async function boot(): Promise<void> {
   // Coming back from Google sign-in is a fresh page load: the browser must not
   // restore the old scroll position onto the new screen.
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  keepCoLink();
   if (isDemo) {
     // No Google in the demo: "sign in" as the fictional colleague from ?me=.
     session = await login(demoEmail());
@@ -689,6 +691,15 @@ async function boot(): Promise<void> {
     }
     updateActingBar();
   }
+  if (pendingCoLink() && redirect.kind === 'none' && !getActing()) {
+    // From a mail with an old sign-in: ask for a new one now instead of failing on 休假登記.
+    showMessage('<p>讀取中…</p>');
+    try {
+      session = await refreshViewer(session);
+    } catch (err) {
+      if (handleAuthError(err)) return;
+    }
+  }
   return start();
 }
 
@@ -705,7 +716,10 @@ async function start(): Promise<void> {
   } catch {
     // storage blocked: home
   }
-  const back = routeToRestore(parseRoute(raw), {
+  const link = pendingCoLink();
+  if (link && !mayOpen('leave', session)) dropCoLink(); // e.g. the 店長 account: nobody asks it
+  const linked = link && mayOpen('leave', session) ? { page: 'leave' as const, view: { co: link } as ViewState } : null;
+  const back = linked ?? routeToRestore(parseRoute(raw), {
     owner: routeOwner(),
     comingBack: isComingBack(nav?.type, (document as { wasDiscarded?: boolean }).wasDiscarded, document.referrer),
     viewer: session.viewer,
@@ -818,7 +832,14 @@ function logout(): void {
 /** Opens the page a 前往 entry points to (the page already open is closed first); `view` = its remembered place. */
 function openPage(key: PageKey, s: Session, view: ViewState = {}): void {
   switch (key) {
-    case 'leave': return openSubPage((el, done) => showLeavePage(el, leaveApi(s), done), key);
+    case 'leave':
+      return openSubPage((el, done, mem) => {
+        const shown = () => {
+          dropCoLink();
+          mem.save({});
+        };
+        return showLeavePage(el, leaveApi(s), done, view.co, shown);
+      }, key);
     case 'admin-leave': return openSubPage((el, done) => showAdminLeavePage(el, adminLeaveApi(s), done, false, () => openPreLeave(s)), key);
     case 'pre-leave': return openPreLeave(s, view);
     case 'admin-roster':

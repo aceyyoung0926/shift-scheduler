@@ -999,6 +999,8 @@ td.rt-flash { outline: 3px solid #e74c3c; outline-offset: -2px; animation: rt-fl
 .primary.plain { background: #6b7580; }
 .panel .co-warn { padding: 8px 10px; border-radius: 8px; background: #c0392b; color: #fff; font-weight: 600; }
 .co-free { color: var(--ink-late); font-weight: 600; }
+.co-unreached { padding: 8px 10px; border-left: 4px solid #d35400; background: rgb(211 84 0 / 0.12); font-weight: 600; overflow-wrap: anywhere; }
+.co-linked { margin: 0 -8px; padding: 10px 8px; border-radius: 8px; background: rgb(211 84 0 / 0.12); }
 .co-form { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgb(127 127 127 / 0.2); }
 .co-form input {
   width: 100%; box-sizing: border-box; min-height: 44px; margin: 4px 0 10px; padding: 8px 10px; border: 1px solid rgb(127 127 127 / 0.4); border-radius: 8px;

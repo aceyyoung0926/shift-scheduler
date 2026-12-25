@@ -75,7 +75,7 @@ describe('發協調需求', () => {
     const { ask, full, register, view, repo, actions } = setup();
     full();
     register('p1');
-    expect(result(ask('a3', WED, { message: '  拜託了  ' }))).toEqual({ status: 'asking', asked: 2 });
+    expect(result(ask('a3', WED, { message: '  拜託了  ' }))).toEqual({ status: 'asking', asked: 2, unreached: [] });
     expect(repo.listCoordinations()[0]).toMatchObject({ staffId: 'a3', message: '拜託了', asks: [{ staffId: 'a1', answer: 'waiting' }, { staffId: 'a2', answer: 'waiting' }] });
     expect(view('a1').asked).toHaveLength(1);
     expect(view('p1').asked).toEqual([]);
@@ -116,7 +116,7 @@ describe('發協調需求', () => {
   it('goes straight to the 店長 when only 自動分配年假 holds the places', () => {
     const auto: LeaveRequest = { id: 'auto', periodId: '2027-01-11', staffId: 'p2', date: WED, type: 'annual', status: 'approved', submittedAt: '2026-12-01T00:00:00Z', cancelledAt: null, auto: true };
     const { ask, view, escalated, actions } = setup({ leaves: [auto] });
-    expect(result(ask('p1'))).toEqual({ status: 'escalated', asked: 0 });
+    expect(result(ask('p1'))).toEqual({ status: 'escalated', asked: 0, unreached: [] });
     expect(view('p2').asked).toEqual([]);
     expect(escalated('owner')).toMatchObject([{ staffId: 'p1', reason: '沒有可以詢問的同事', taken: 1, cap: 1 }]);
     expect(actions().slice(-2)).toEqual(['協調：發出需求', '協調：轉店長／主管']);
@@ -399,7 +399,7 @@ describe('撤回與結束', () => {
 
 describe('the pages', () => {
   const asked = { id: 'C1', date: WED, name: '小<鹿', message: '拜託"了', expiresAt: '2026-12-09T01:00:00Z', free: false };
-  const mine = { id: 'C2', date: WED, type: 'designated' as const, status: 'asking' as const, reason: null, expiresAt: '2026-12-09T01:00:00Z', asked: 2, refused: 1, waiting: 1, free: false };
+  const mine = { id: 'C2', date: WED, type: 'designated' as const, status: 'asking' as const, reason: null, expiresAt: '2026-12-09T01:00:00Z', asked: 2, refused: 1, waiting: 1, unreached: [], free: false };
 
   it('agreeing takes a second tap that says the own leave is cancelled', () => {
     const view = { hours: 24, mine: [], asked: [asked] };

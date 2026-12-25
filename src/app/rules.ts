@@ -21,6 +21,7 @@ export const RULE_DEFAULTS = {
   '每日休假上限：助理平日': 2,
   '每日休假上限：助理週末': 3,
   '協調回覆時限（小時）': 24,
+  '寄送協調 Email': '是',
   '每期單班休上限': 3,
   '單班休每日每班上限：藥師': 1,
   '單班休每日每班上限：助理': 2,
@@ -84,6 +85,7 @@ export const RULE_NOTES: Record<RuleName, string> = {
   '每日休假上限：助理平日': '平日同一天最多幾位助理休假',
   '每日休假上限：助理週末': '週六日同一天最多幾位助理休假',
   '協調回覆時限（小時）': '額滿那天的「協調需求」，同事最多幾小時內要回覆；時間到或登記截止（先到者）還沒有人同意，就轉給店長／主管。正數，預設 24。改了只影響之後送出的需求',
+  '寄送協調 Email': '只管一種信：額滿那天有人發「協調需求」時，寄給被詢問同事的詢問信。「是」（預設，沒有這一列也算）＝寄；「否」（或任何其他字）＝不寄，同事仍會在系統裡看到需求。和「寄送 Email 通知」互不影響：那一列是「否」，這封信照寄；這一列是「是」，也不會讓其他通知寄出',
   '每期單班休上限': '每人每期自己選「休早班」「休晚班」合計最多幾次（店長／主管在預排休頁設定的也算在內）。只擋同事自己新增，不擋店長／主管，也不影響已登記的。非負整數，0 = 不開放，預設 3',
   '單班休每日每班上限：藥師': '同一天同一班最多幾位藥師選擇不上（休早班、休晚班分開算，全天休假另外算）。只擋同事自己新增。非負整數，預設 1',
   '單班休每日每班上限：助理': '同一天同一班最多幾位助理選擇不上，算法同上一列。非負整數，預設 2',
@@ -94,7 +96,7 @@ export const RULE_NOTES: Record<RuleName, string> = {
   '每週上班上限': '每週最多上幾天',
   '連續上班上限': '最多連續上幾天（跨期也算）',
   '顯示偏離說明': '排班頁下方「每人每週天數偏離目標的說明」（含列印、下載圖片）：「是」才顯示；預設「否」＝先不顯示（主管 2026-12-21）。自動排班照樣把原因寫進 RosterNotes 分頁。填其他值當作「否」',
-  '寄送 Email 通知': '「是」才真的寄信；其他值只記錄會寄什麼（試跑）',
+  '寄送 Email 通知': '「是」才真的寄信；其他值只記錄會寄什麼（試跑）。不管協調詢問信，那封看「寄送協調 Email」',
   '主管摘要時間': '每天幾點起寄主管每日摘要（待核准請假單、前一天核准的出勤異常；沒有內容不寄）',
   '申請時限（小時）': '出勤異常／請假在開始後超過幾小時才送出，標記「逾期申請」（不擋）',
   '店長本人（Staff id）': '店長本人在 Staff 分頁的 id（例 s03）：他的申請單直接送主管核准',
@@ -212,6 +214,11 @@ export function showWeekNotes(rules: Rules): boolean {
 /** 到時自動公佈: default 是 (also without the row); any other text turns it off, so a typo never publishes. */
 export function autoPublishOn(rules: Rules): boolean {
   return rules.text('到時自動公佈') === '是';
+}
+
+/** 寄送協調 Email: default 是 (also without the row); any other text turns it off. Independent of 寄送 Email 通知. */
+export function coordinationMailOn(rules: Rules): boolean {
+  return rules.text('寄送協調 Email') === '是';
 }
 
 /** 每期上班天數：扣指定休假: only the literal 是 deducts 指定休假 (default 否 = the #98 reading until the owner confirms). */

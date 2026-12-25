@@ -483,6 +483,10 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - The 店長本人's own request is decided by the 主管, as with 請假單.
 - LeaveCoordination tab: missing = no requests, first request creates it. One row per request, 詢問對象 = JSON; an unreadable row is skipped.
 - The message is typed by staff and lands in the Sheet: a leading `=` is stripped (setValues would make it a formula).
+- Mail to the asked (src/app/coordinationMail.ts), own switch Rules `寄送協調 Email`, default 是 also without the row; 寄送 Email 通知 stays 否 and is not read here. Never route this mail through `send` / `flushOutbox` / `deliver` with `isDryRun`: they follow the other switch.
+- Sent in the request, not by the outbox (unlike form notices): the applicant must read at once who got none. Also, one bad address in the outbox throws in `deliver` and holds up every mail behind it. Per-mail try/catch, after the row is stored, outside the lock; never retried. Sent once because only the request that created the row mails. Reached = key `co:<id>:<staffId>` in Notifications, read back for the page (so 變身, which records no key, truthfully reads "not mailed").
+- The unreached list ignores what they answered: dropping a name on answering would show who refused.
+- Mail link `?co=<id>` (web/src/mailLink.ts): taken off the address before anything else (redirect URI), kept in sessionStorage through the Google sign-in, dropped only once 休假登記 is drawn. The app started from a link re-checks the stored sign-in first, so an expired one goes to the login screen and still lands on the request. sw.js keeps no copy of pages with a query.
 
 ## 2026-12-25 — 常見問題 (web/public/faq/index.html)
 - The file is made outside this repo and replaced as a whole: never split its content into the app. The repo copy adds only the way back (`APP` / `appBtn` / `toApp`, `${appBtn()}` in `home()`, one line in the click handler), shown only under `/faq/`, so the same file still works by itself. tests/faqPage.test.ts fails when a new version lost it, the `ui-theme` key or the handed-out anchors.

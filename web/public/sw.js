@@ -48,7 +48,9 @@ function put(req, res) {
 }
 
 async function networkFirst(req) {
-  const network = fetch(req).then((res) => put(req, res));
+  // An address with a query (the link in a 協調 mail) is the same page: do not keep a copy per link.
+  const linked = req.mode === 'navigate' && new URL(req.url).search !== '';
+  const network = fetch(req).then((res) => (linked ? res : put(req, res)));
   network.catch(() => {}); // a late failure after the timeout is not an error
   const timeout = new Promise((resolve) => setTimeout(resolve, NETWORK_WAIT_MS));
   try {
