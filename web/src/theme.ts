@@ -98,4 +98,8 @@ export function installThemeToggle(root: HTMLElement): void {
   window.addEventListener('storage', (e) => {
     if (e.key === THEME_KEY) applyTheme(themeFromStored(e.newValue));
   });
+  // Back from 常見問題 with the page kept alive by the browser: no script ran and no event told it about a switch there.
+  window.addEventListener('pageshow', (e) => {
+    if (e.persisted) applyTheme(themeFromStored(storage()?.getItem(THEME_KEY)));
+  });
 }

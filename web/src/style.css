@@ -142,6 +142,7 @@ button { font: inherit; cursor: pointer; }
 .notice { margin: 0; line-height: 1.6; }
 .fine { margin: 0; font-size: 0.8rem; color: var(--muted); line-height: 1.6; }
 .fine a { color: inherit; }
+.help-link { min-height: 44px; display: inline-flex; align-items: center; color: inherit; }
 .primary {
   min-width: 220px;
   padding: 12px 20px;

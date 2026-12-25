@@ -483,3 +483,10 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - The 店長本人's own request is decided by the 主管, as with 請假單.
 - LeaveCoordination tab: missing = no requests, first request creates it. One row per request, 詢問對象 = JSON; an unreadable row is skipped.
 - The message is typed by staff and lands in the Sheet: a leading `=` is stripped (setValues would make it a formula).
+
+## 2026-12-25 — 常見問題 (web/public/faq/index.html)
+- The file is made outside this repo and replaced as a whole: never split its content into the app. The repo copy adds only the way back (`APP` / `appBtn` / `toApp`, `${appBtn()}` in `home()`, one line in the click handler), shown only under `/faq/`, so the same file still works by itself. tests/faqPage.test.ts fails when a new version lost it, the `ui-theme` key or the handed-out anchors.
+- Opened as a document in the same tab, not in an iframe or a sub-page: it has its own title bar and measures the window for scrolling, so embedding gives two bars / two scrollers.
+- The app page is left open (no `closeSubPage`), so back returns to the same page and `beforeunload` protects unsent changes. The return button goes back in history through the Navigation API when it can; older iPhones follow a plain link, and `isComingBack` accepts the FAQ as referrer to restore the page.
+- Pitfall: a page kept alive by the browser (bfcache) gets no `storage` event; theme.ts re-reads the theme on `pageshow`.
+- Service worker: precached at install; always fetched with `no-cache` (GitHub Pages sends max-age=600); one cache entry for `faq/`, `faq/index.html` and queries. `vite dev` serves only `faq/index.html`, so links use that form.
