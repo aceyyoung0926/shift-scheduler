@@ -441,7 +441,7 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 
 ## 2026-12-24 — 自動公佈 at 預定公佈 (replaces "the 主管 always presses 發佈")
 - Owner: 「2/9 下午1點公佈，照現在的設定，12/29時間到了自動公佈」. `publishDueRosters` (src/app/autoPublish.ts) and the 主管's button share `publishLocked`; everything is decided again inside the write lock. Audit actor 「系統自動公佈」.
-- Only two things stop it (owner, same day): someone on registered leave (`onLeave`, active / approved; pending leave only reminds, as in 測試排班) and an empty roster. No 藥師, 休早班／休晚班 and every other rule: published, reminder on the 排班 page. The table is `AUTO_PUBLISH_EFFECT` (src/scheduler/autoPublishCheck.ts); 休早班／休晚班 = remind is still to be confirmed by the owner.
+- What stops it (owner, same day): someone on registered leave (`onLeave`, active / approved; pending leave only reminds, as in 測試排班) and an empty roster; since 2026-12-25 also 休早班／休晚班 (see that entry). No 藥師 and every other rule: published, reminder on the 排班 page. The table is `AUTO_PUBLISH_EFFECT` (src/scheduler/autoPublishCheck.ts).
 - A stopped roster is tried again on every 10-minute run and goes out once repaired (up to the first day of the period). One AuditLog row 「自動公佈未執行」 per different reason; the same reason takes no lock.
 - Timing without a new trigger or scope: the 10-minute `runSchedule` notes the coming due time in the Script Property `autoPublishAt`, the every-minute `flushOutbox` acts on it (one property read per minute). If that fails, the 10-minute run is the backup.
 - Once only: a period with a 「發佈班表」 row by the system after its due time is never auto-published again, even if someone puts the status back in the Sheet. Manual publish rows do not count (old test runs).
@@ -532,3 +532,9 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - Only in the ☰ of `isAdmin` viewers (`faq-manager` in navMenu.ts), so 變身 as a colleague hides it. This hides the entry, not the file: the address is public like the rest of Pages, so no names or internal details in it.
 - Pitfall: titleNames.ts rewrites 店長 / 主管 on the page to the two people's names, so the entry read 「<name>、<name>說明」. `data-keep-titles` (KEEP_TITLES) on an element leaves its own text alone; only this entry has it.
 - sw.js: one cache entry per document; faq/manager/ must not fall into the faq/ rule. Every phone precaches it, because the worker does not know the role.
+
+## 2026-12-25 — 休早班／休晚班 stops 自動公佈 (replaces "only reminds")
+- Owner: someone put on the very shift they are marked off (休早班 on 早班, 休晚班 on 晚班) stops the automatic publishing, exactly like whole-day leave: named with person, day and shift, tried again every 10 minutes, the 主管 may still press 發佈. The other shift of that day is normal. In force from the 1/11 期 (due 12/29 13:00).
+- One switch: `AUTO_PUBLISH_EFFECT.shiftUnavailable = 'block'`. Trigger, home banner and 排班 page all call `autoPublishCheck`; the page has no rule of its own. `AutoPublishCheck.shiftOff` is gone.
+- Marks set by the 店長 / 主管 on 預排休 (只上早班 / 只上晚班) and imported ones are the same Unavailable rows, so they stop it too. A signed-up 加班 shift ignores the mark, 補班 is not checked (both as before).
+- A day with whole-day leave AND a mark gives one line, the leave.

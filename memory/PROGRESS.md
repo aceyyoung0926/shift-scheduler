@@ -18,6 +18,9 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-25 (休早班／休晚班擋下自動公佈)
+- Branch `half-day-blocks-auto-publish`: someone on the shift they are marked off stops 自動公佈, like whole-day leave; see DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (deploy:gas first; the triggers run HEAD, so the push already changes them). No setupSheets, no Rules, no new scope. The new 店長、主管說明 file goes out with it (merge after the backend, so the page never runs ahead of the rule). Check on 12/29 after 13:00.
+
 ## 2026-12-25 (協調詢問顯示假別)
 - Branch `aceyyoung0926/coordination-kind`: colleagues asked by a 協調需求 see the applicant's kind of leave, in the app and in the mail; see DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (either order works). No setupSheets, no Rules, no new scope. Live since 2026-12-25 (PR #147, GAS @102); the FAQ was updated to match right after (web only). Not tested: real phones, a real Google login, the real Sheet, a real mail.
 

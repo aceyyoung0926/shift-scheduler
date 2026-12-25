@@ -117,14 +117,13 @@ function reminderNote(c: AutoPublishCheck, auto: boolean): PageNote | null {
   const counts = auto && c.gaps + c.otherViolations > 0;
   const lines = [
     noPharmacist.length ? `沒有藥師：${noPharmacist.join('、')}` : '',
-    c.shiftOff.length ? `排到登記不上的班（休早班／休晚班）：${c.shiftOff.join('、')}` : '',
     counts ? `缺口 ${c.gaps} 個、其他違規 ${c.otherViolations} 個（按「測試排班」看清單）` : '',
   ].filter(Boolean);
   if (!lines.length) return null;
   const count = (id: string, n: number) => (counts && n ? [{ id, n }] : []);
   return {
     kind: 'reminder', tone: 'warn',
-    parts: [...listed(noPharmacist, 'rx '), ...listed(c.shiftOff, 'off '), ...count('gaps', c.gaps), ...count('violations', c.otherViolations)],
+    parts: [...listed(noPharmacist, 'rx '), ...count('gaps', c.gaps), ...count('violations', c.otherViolations)],
     html: `<strong>提醒${auto ? '（不影響自動公佈）' : ''}</strong>${list(lines)}`,
   };
 }
