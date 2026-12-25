@@ -111,8 +111,25 @@ function paint(): void {
   }
 }
 
+/** A dropdown of the bar gets at least this much height: a bar further down the window is scrolled to its top first. */
+const MIN_PANEL_ROOM = 320;
+
+/**
+ * `--bar-top` = how far below the window's top the bar stands (the home page's reminders push it down until they are
+ * scrolled away), so the ☰ menu and the 公告 list end inside the window and can be scrolled to their last line.
+ */
+export function fitBarPanels(opening = false): void {
+  const bar = document.querySelector<HTMLElement>('#app header');
+  if (!bar) return;
+  const covered = document.querySelector<HTMLElement>('#acting-bar')?.offsetHeight ?? 0;
+  const box = bar.getBoundingClientRect();
+  if (opening && box.top > 0 && window.innerHeight - covered - box.bottom < MIN_PANEL_ROOM) window.scrollBy(0, box.top);
+  document.documentElement.style.setProperty('--bar-top', `${Math.max(0, Math.round(bar.getBoundingClientRect().top))}px`);
+}
+
 function setOpen(open: boolean, focus: 'first' | 'toggle' | null = null): void {
   isOpen = open;
+  if (open) fitBarPanels(true);
   paint();
   if (focus === 'first') document.querySelector<HTMLElement>('.menu-panel .menu-item:not(:disabled)')?.focus();
   if (focus === 'toggle') document.querySelector<HTMLElement>('.menu-btn')?.focus();
@@ -159,6 +176,12 @@ function enhance(root: HTMLElement): void {
 export function installToolsMenu(root: HTMLElement): void {
   new MutationObserver(() => enhance(root)).observe(root, { childList: true, subtree: true });
   enhance(root);
+  // The bar moves with the page until it sticks: an open list follows.
+  const follow = () => {
+    if (document.querySelector('.menu-panel:not([hidden]), .ann-panel:not([hidden])')) fitBarPanels();
+  };
+  window.addEventListener('scroll', follow, { passive: true });
+  window.addEventListener('resize', follow);
 
   document.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;

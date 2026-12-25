@@ -1,4 +1,5 @@
 import type { CancelResult, LeaveDay, LeaveFormAdminView, LeaveFormView } from '../../src/app/leaveForms';
+import { proxyLabel } from '../../src/app/formPrint';
 import { NO_DEDUCT_KINDS, type LeaveForm, type LeaveKind, type LeavePay } from '../../src/domain/types';
 
 import { pageToolsHtml } from './rosterTools';
@@ -249,7 +250,7 @@ function formLine(f: LeaveFormView, showName: boolean, controls: string, busy = 
         .join('；');
   const marks = [
     f.overdue ? '<span class="tag warn">逾期申請</span>' : '',
-    f.proxy ? '<span class="tag">由店長代填</span>' : '',
+    f.proxy ? `<span class="tag">${proxyLabel(f.proxyBy)}</span>` : '',
     f.splitFrom ? '<span class="tag">拆單取消</span>' : '',
     `<span class="tag st-${f.status}">${f.statusLabel}</span>`,
   ].join(' ');
@@ -572,7 +573,7 @@ export function showAdminLeaveFormPage(
         .join('')}</select></label>`;
       editor = `<section class="panel"><h2>代填請假單</h2>
         ${p.staffId ? editorHtml(p.draft, days, staffSelect) : staffSelect}
-        <p class="fine">代填直接算店長已核准（班表立即改），單上註明「由店長代填」，再送主管；店長本人的單會先送主管。</p></section>`;
+        <p class="fine">代填直接算店長已核准（班表立即改），單上註明「${proxyLabel(isOwner ? 'owner' : 'manager')}」，再送主管；店長本人的單會先送主管。</p></section>`;
     }
 
     app.innerHTML = `

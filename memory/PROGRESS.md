@@ -18,6 +18,9 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-25 (代填、發佈文字、選單; PR 1 of 2 of "five small fixes")
+- Branch `aceyyoung0926/five-small-fixes`: 由主管代填 told apart from 由店長代填, 發佈 says whether mail really goes out, the ☰ menu ends above the 變身 bar; see DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (either order works). No setupSheets, no Rules, no new scope. PR 2 (undo of 補排年假, notices to the person concerned) follows on its own branch.
+
 ## 2026-12-25 (主管不在 on everybody's roster)
 - Branch `owner-away-on-roster`: the 店長 and all colleagues see 主管不在 (date + time) on the phone week and the six-week grid; see DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (either order works; deploy:gas first). No setupSheets, no Rules, no new scope. Live since 2026-12-25 (PR #152, GAS @105). Both 說明 files describe it since the same day (web only, branch `owner-away-faq`). Not tested: real phones, a real Google login.
 

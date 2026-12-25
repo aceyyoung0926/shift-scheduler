@@ -13,6 +13,7 @@
 
 import type { Banner } from '../../src/app/banners';
 import { bannerItemHtml } from './bannerHtml';
+import { fitBarPanels } from './toolsMenu';
 
 /** One thing an announcement says. `n` = how many wait: a higher one is news. */
 interface Part {
@@ -305,6 +306,7 @@ export function installAnnouncements(root: HTMLElement, model: Announcements, he
     open = value;
     if (open) model.markAllSeen(); // the list shows them all in full
     paint();
+    if (open) fitBarPanels(true);
   };
   // Tapped before its second was over. Capture: noted before the page change folds the seen ones.
   document.addEventListener('click', (e) => {

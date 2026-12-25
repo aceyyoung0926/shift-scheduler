@@ -1,3 +1,4 @@
+import { proxyLabel } from '../../src/app/formPrint';
 import type { AttendanceAdminView, AttendanceView, DayShift } from '../../src/app/attendance';
 import type { AttendanceForm, AttendanceReason } from '../../src/domain/types';
 
@@ -234,7 +235,7 @@ function formLine(f: AttendanceView, showName: boolean, controls: string, busy =
   const reason = REASONS.find(([k]) => k === f.reasonKind)?.[1] ?? '';
   const marks = [
     f.overdue ? '<span class="tag warn">逾期申請</span>' : '',
-    f.proxy ? '<span class="tag">由店長代填</span>' : '',
+    f.proxy ? `<span class="tag">${proxyLabel(f.proxyBy)}</span>` : '',
     `<span class="tag st-${f.status}">${f.statusLabel}</span>`,
   ].join(' ');
   return `<div class="att-line">
@@ -524,7 +525,7 @@ export function showAdminAttendancePage(
           : `<p class="notice">修改 ${esc(v.forms.find((f) => f.id === e.formId)?.name ?? '')} 已核准的申請（留 AuditLog）。</p>`;
       editor = `<section class="panel"><h2>${e.mode === 'proxy' ? '代填' : '修改'}</h2>
         ${e.staffId ? editorHtml(e.draft, e.day, staffSelect, e.mode === 'proxy' ? MAX_PROOFS : null) : staffSelect}
-        ${e.mode === 'proxy' ? '<p class="fine">店長或主管代填直接算已核准，單上註明「由店長代填」；店長本人的單會送主管。</p>' : ''}</section>`;
+        ${e.mode === 'proxy' ? `<p class="fine">店長或主管代填直接算已核准，單上註明「${proxyLabel(isOwner ? 'owner' : 'manager')}」；店長本人的單會送主管。</p>` : ''}</section>`;
     }
 
     app.innerHTML = `

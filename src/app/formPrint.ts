@@ -1,4 +1,4 @@
-import type { AttendanceForm, LeaveForm, ShiftCode } from '../domain/types';
+import type { AttendanceForm, LeaveForm, Reviewer, ShiftCode } from '../domain/types';
 import { accountEmails } from './auth';
 import { authorityFor, DECISION_LABEL, managerStaffId } from './forms';
 import type { Deps, ShiftTime } from './ports';
@@ -36,7 +36,12 @@ export interface SignOffNames {
   staff: Map<string, string>;
   /** Lower-cased email → Staff name. */
   byEmail: Map<string, string>;
+  /** The email that filled in form `id` for a colleague, from the AuditLog ('' = no such row). Read only when asked. */
+  proxyActor: (id: string) => string;
 }
+
+/** AuditLog actions of a 代填. */
+const PROXY_ACTIONS = ['請假單代填', '出勤異常代填'];
 
 export function signOffNames(deps: Deps, rules: Rules): SignOffNames {
   const { manager, owner } = accountEmails(deps.repo.getRules());
@@ -48,8 +53,34 @@ export function signOffNames(deps: Deps, rules: Rules): SignOffNames {
     ownerName: rules.text('主管姓名').trim(),
     staff: new Map(list.map((s) => [s.id, s.name])),
     byEmail: new Map(list.filter((s) => s.email).map((s) => [s.email.trim().toLowerCase(), s.name])),
+    proxyActor: (id) => deps.repo.listAuditsOf([id]).find((a) => PROXY_ACTIONS.includes(a.action))?.actor ?? '',
   };
 }
+
+/** The fields of a form (請假單 or 出勤異常) that tell who filled it in. */
+type ProxyForm = Pick<AttendanceForm, 'id' | 'proxy' | 'submittedAt' | 'decidedAt' | 'decidedBy'> &
+  Partial<Pick<LeaveForm, 'managerApprovedAt' | 'managerApprovedBy' | 'splitFrom'>>;
+
+/**
+ * Who filled in a 代填 form: the 店長 or the 主管 (undefined = not a 代填, or not known: shown as 由店長代填, as before).
+ * No column says so. A 代填 is approved the moment it is filed, so whoever approved it at 送出時間 filled it in; a form
+ * that skips that approval (店長本人) or has been handled since is looked up in the AuditLog.
+ */
+export function proxyFiler(n: SignOffNames, f: ProxyForm): Reviewer | undefined {
+  if (!f.proxy) return undefined;
+  const email =
+    f.managerApprovedAt === f.submittedAt
+      ? f.managerApprovedBy
+      : f.decidedAt === f.submittedAt
+        ? f.decidedBy
+        : n.proxyActor(f.splitFrom || f.id);
+  const e = (email ?? '').trim().toLowerCase();
+  if (e && e === n.ownerEmail) return 'owner';
+  return e && e === n.managerEmail ? 'manager' : undefined;
+}
+
+/** 由主管代填 / 由店長代填 ('manager' or not known). */
+export const proxyLabel = (by: Reviewer | undefined): string => `由${by === 'owner' ? '主管' : '店長'}代填`;
 
 /** 角色 + 姓名 of whoever acted with `email`. */
 function who(n: SignOffNames, email: string | null): { role: string; name: string } {
@@ -61,14 +92,14 @@ function who(n: SignOffNames, email: string | null): { role: string; name: strin
 
 const isOwnerEmail = (n: SignOffNames, email: string | null) => !!email && email.trim().toLowerCase() === n.ownerEmail;
 
-/** The applicant's box: 送出申請, or 由店長代填. */
-function applicantLine(n: SignOffNames, f: { staffId: string; proxy: boolean; submittedAt: string }): SignOff {
+/** The applicant's box: 送出申請, or 由店長代填 / 由主管代填. */
+function applicantLine(n: SignOffNames, f: ProxyForm & { staffId: string }): SignOff {
   return {
     level: 'applicant',
     role: '申請人',
     name: n.staff.get(f.staffId) ?? f.staffId,
     at: f.submittedAt,
-    action: f.proxy ? '由店長代填' : '送出申請',
+    action: f.proxy ? proxyLabel(proxyFiler(n, f)) : '送出申請',
   };
 }
 

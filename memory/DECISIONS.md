@@ -553,3 +553,8 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - Not held to 員工可見班表起日 / 請假起日: those are about roster and leave, not about where the 主管 is. (Both live Rules rows are 2026-11-30, read 2026-12-25; 2027-01-11 is only the default in rules.ts. Read the Sheet, not the default, before saying what colleagues can see.)
 - Grid: one row in the upper table only (the grid must fit one screen), start and end on two lines. titleNames.ts puts the 主管's name in place of 主管, so the row's label must be able to wrap (`<wbr>` + keep-all) or a longer name widens the table past the window.
 - `ownerAwayToday` carries its date: a stored grid opened the next day must not say 今天.
+
+## 2026-12-25 — 代填 by the 主管, 發佈 and mail, menu under the 變身 bar
+- **Who filled in a 代填 form is worked out, not stored** (`proxyFiler`, src/app/formPrint.ts): a 代填 is approved the moment it is filed, so the approver at 送出時間 filled it in. Only a form that says nothing itself (店長本人's own, or a 出勤異常 voided later) reads the AuditLog (請假單代填 / 出勤異常代填). Not known = 由店長代填, as before. No new column, no old row changed. Filled in while 變身成店長 = the 店長's, like the AuditLog.
+- **`DraftView.publishMails`** = the emails 發佈 would really send now (0 when 寄送 Email 通知 is not 是, or everybody already has it). The confirm line, the button's title and the result all follow it. An older server sends none: the page then says nothing about mail.
+- **The bar's dropdowns** (☰, 公告) end inside the window: their height subtracts `--bar-top` (reminders above the bar push it down on the home page) and `--acting-h` (the 變身 bar, measured, it may wrap). With less than 320 px left the page scrolls the bar to the top first.

@@ -3,7 +3,7 @@
 // filter in effect) turns into; drawing, paper fitting, file names and sharing stay in printSheet.ts.
 
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
-import type { UndoInfo } from '../../src/app/rosterAdmin';
+import type { PublishResult, UndoInfo } from '../../src/app/rosterAdmin';
 import type { PreLeaveView } from '../../src/app/preLeave';
 import type { GridMode } from './preLeaveFace';
 import { buildPreLeaveSheet, preLeaveRows } from './preLeaveSheet';
@@ -80,6 +80,19 @@ export interface ScheduleActions {
   pending?: number;
   /** Hand-set (紅框) cells on screen: what 移除手排 would unmark (missing = 0, button disabled). */
   manualCells?: number;
+  /** `DraftView.publishMails`: how many emails 發佈 would send (0 = none; missing = an older server: mail is not mentioned). */
+  publishMails?: number;
+}
+
+/** Whether 發佈 emails anybody, as the 寄送 Email 通知 setting stands now. Says nothing when the server did not tell. */
+export const publishMailNote = (mails: number | undefined): string =>
+  mails === undefined ? '發佈後同事在首頁看得到班表。' : mails > 0 ? `會寄信給全體同事（${mails} 封）。` : '不會寄信，同事在首頁看得到班表。';
+
+/** The line under 「已發佈」: what really happened to the emails. */
+export function publishResultNote(r: Pick<PublishResult, 'dryRun' | 'sent' | 'deferred'>): string {
+  if (r.dryRun || (!r.sent.length && !r.deferred.length)) return '沒有寄信，同事在首頁看得到班表。';
+  const late = r.deferred.length ? `${r.deferred.length} 封因今日額度用完沒有寄出，這些同事在首頁也看得到班表。` : '';
+  return `${r.sent.length ? `已寄信給同事（${r.sent.length} 封）${late ? '；' : '。'}` : ''}${late}`;
 }
 
 /** "12/21（一）10:05" in Taipei time. */
@@ -113,7 +126,7 @@ export function restoreButtonHtml(a: ScheduleActions): string {
 }
 
 /** The long wording of the second tap, shown beside the bar (the bar itself keeps compact labels). */
-export function scheduleConfirmNote(a: Pick<ScheduleActions, 'confirming' | 'gaps' | 'violations' | 'undo' | 'manualCells'>): string {
+export function scheduleConfirmNote(a: Pick<ScheduleActions, 'confirming' | 'gaps' | 'violations' | 'undo' | 'manualCells' | 'publishMails'>): string {
   if (a.confirming === 'clearManual') {
     return `確定移除手排？會取消 ${a.manualCells ?? 0} 格的手排標記（紅框）：班和人都留著，改回一般（自動），下次按藥師排班／助理排班時可以重新安排這些格子。按「退回上一個版本」可以復原。`;
   }
@@ -124,10 +137,10 @@ export function scheduleConfirmNote(a: Pick<ScheduleActions, 'confirming' | 'gap
     return `確定退回？會回到 ${undoPointText(a.undo)}的版本（班表與偏離說明一起退回），之後的變更會消失。${more ? `之後還可以再退 ${more} 次。` : '這是最後一個可以退回的版本。'}`;
   }
   if (a.confirming === 'publish') {
-    return `確定發佈？${a.gaps || a.violations ? `仍有 ${a.gaps} 個缺口、${a.violations} 個違規。` : '會寄信給全體。'}`;
+    return `確定發佈？${a.gaps || a.violations ? `仍有 ${a.gaps} 個缺口、${a.violations} 個違規。` : ''}${publishMailNote(a.publishMails)}`;
   }
   if (a.confirming === 'publishAgain') {
-    return `仍要發佈？還有 ${a.violations} 項「違反規則（必須改）」沒修好（可以先按「測試排班」看清單）。再按一次就發佈並寄信給全體。`;
+    return `仍要發佈？還有 ${a.violations} 項「違反規則（必須改）」沒修好（可以先按「測試排班」看清單）。再按一次就發佈。${publishMailNote(a.publishMails)}`;
   }
   return '';
 }

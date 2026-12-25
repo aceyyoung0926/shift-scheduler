@@ -28,7 +28,7 @@ import {
 import { taipeiInstant } from './leave';
 import { requireVisibleDate, visibleTo } from './visibility';
 import { canAttachProof, proofsByForm, type ProofInfo } from './proofs';
-import { attendanceTrail, signOffNames, type SignOff, type SignOffNames } from './formPrint';
+import { attendanceTrail, proxyFiler, signOffNames, type SignOff, type SignOffNames } from './formPrint';
 import type { AuditEntry, Deps, ShiftTime } from './ports';
 import { loadRules, type Rules } from './rules';
 
@@ -217,6 +217,8 @@ export function summarize(f: Pick<AttendanceForm, 'date' | 'lateMinutes' | 'earl
 /** A form plus the names and rights the pages need. */
 export interface AttendanceView extends AttendanceForm {
   name: string;
+  /** Who filled in a 代填 form; absent when it is not one, or when that is not known (shown as 由店長代填). */
+  proxyBy?: Reviewer;
   statusLabel: string;
   /** 'owner' = only the 主管 decides (the 店長本人's own); 'manager' = the 店長 or the 主管. */
   authority: Reviewer;
@@ -255,6 +257,7 @@ function viewOf(
       void: f.status === 'approved' && reviews,
     },
     trail: attendanceTrail(f, signOff, rules),
+    proxyBy: proxyFiler(signOff, f),
   };
 }
 

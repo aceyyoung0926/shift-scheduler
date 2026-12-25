@@ -769,14 +769,22 @@ function updateActingBar(): void {
   let bar = document.querySelector<HTMLDivElement>('#acting-bar');
   const a = getActing();
   document.body.classList.toggle('acting', !!a && !!session);
-  if (!a || !session) return void bar?.remove();
+  const height = (px: number) => document.documentElement.style.setProperty('--acting-h', `${px}px`);
+  if (!a || !session) {
+    height(0);
+    return void bar?.remove();
+  }
   if (!bar) {
     bar = document.createElement('div');
     bar.id = 'acting-bar';
     bar.setAttribute('role', 'status');
     document.body.append(bar);
+    // The text wraps on a phone: follow the real height (the observer's last call, on removal, says 0).
+    const el = bar;
+    new ResizeObserver(() => height(el.offsetHeight)).observe(el);
   }
   bar.innerHTML = actingBarHtml(a.name);
+  height(bar.offsetHeight);
 }
 
 /** Leaves the picker and shows the app as `target` sees it (the home screen). */
