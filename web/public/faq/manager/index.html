@@ -514,7 +514,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
     },
     {
       "id": "publish-auto", "group": "roster", "role": "both", "name": "自動公佈被擋住", "sub": "怎麼修、什麼會擋", "icon": "clock", "updated": "2026-12-25",
-      "words": "沒有自動公佈 擋住 發佈 公布 時間到了 還沒公佈",
+      "words": "休早班 休晚班 沒有自動公佈 擋住 發佈 公布 時間到了 還沒公佈",
       "scene": "block",
       "steps": [
         { "t": "看紅色那一段：是誰、哪一天", "n": "小鹿 1/15（五）已登記特休，那天卻排了班。點班表上那一格。", "a": "cell", "v": "小鹿4" },
@@ -527,8 +527,9 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
       "staff": ["被擋住時：同事看到「尚未公佈」。", "公佈後：同事馬上看得到整期班表。"],
       "undo": ["公佈後不能收回。發現錯誤，請直接手動調整，同事會看到改好的班表。"],
       "notes": [
-        "**會擋住公佈：**有人已登記休假，那天卻排了班；或這一期完全沒有排班。",
-        "**只提醒、不會擋：**沒有藥師的班、排到「休早班／休晚班」的人、人數不夠、其他違規，以及截止後還沒有重新排班。",
+        "**會擋住公佈：**有人已登記休假，那天卻排了班；有人登記「休早班」卻排了早班，或登記「休晚班」卻排了晚班；或這一期完全沒有排班。",
+        "登記「休早班」、排在晚班是正常的，不會擋。登記「休晚班」、排在早班也一樣。",
+        "**只提醒、不會擋：**沒有藥師的班、人數不夠、其他違規，以及截止後還沒有重新排班。",
         "公佈前就會先提醒「照目前的班表，不會自動公佈」。看到就先修好。",
         "登記截止前、這一期已經開始後，系統都不會自動公佈。",
         "過了約 10 分鐘還沒公佈，請主管按「發佈」。"
@@ -926,7 +927,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
   "faqs": [
     { "id": "q-away", "group": "other", "topic": "away", "q": "主管不在時，店長可以做什麼？", "a": ["照常可以核准休假、請假單第一關、出勤異常、第一支手機，也可以手動換人。", "要等主管的：自動排班、手動發佈、換手機、請假單最後核准。", "班表時間到會自動公佈，不用等主管。"], "words": "代理 權限 主管請假" },
     { "id": "q-autotime", "group": "roster", "topic": "publish-auto", "q": "班表什麼時候自動公佈？", "a": ["**{本期} 開始的這一期：**{本期公佈}。", "在那之前，請先排好班並按「測試排班」檢查。"], "words": "公佈 時間 幾點" },
-    { "id": "q-block", "group": "roster", "topic": "publish-auto", "q": "什麼情況不會自動公佈？", "a": ["- 有人已登記休假，那天卻排了班。", "- 這一期完全沒有排班。", "- 這一期已經開始了。", "人數不夠、沒有藥師，只會提醒，還是會公佈。"], "words": "擋住 沒公佈" },
+    { "id": "q-block", "group": "roster", "topic": "publish-auto", "q": "什麼情況不會自動公佈？", "a": ["- 有人已登記休假，那天卻排了班。", "- 有人登記「休早班」卻排了早班，或登記「休晚班」卻排了晚班。", "- 這一期完全沒有排班。", "- 這一期已經開始了。", "人數不夠、沒有藥師，只會提醒，還是會公佈。"], "words": "擋住 沒公佈 休早班 休晚班" },
     { "id": "q-wrongpub", "group": "roster", "topic": "edit", "q": "公佈後才發現排錯，怎麼辦？", "a": ["直接在排班頁手動換人。存檔後同事馬上看到新的班。", "公佈後不能退回，也不能收回。"], "words": "收回 撤回 改錯" },
     { "id": "q-red", "group": "roster", "topic": "unmark", "q": "班表上的紅框是什麼？", "a": ["手動調整過的格子。自動排班時會保留，不會被重排。", "點那一格，看得到什麼時候改的、原本是誰。"], "words": "手排 顏色" },
     { "id": "q-owneronly", "group": "roster", "topic": "auto", "q": "店長為什麼沒有「藥師排班」和「退回」？", "a": ["自動排班、退回、補排年假和發佈，只有主管可以做。", "店長可以手動換人、拖曳、測試排班和列印。"], "words": "沒有按鈕 找不到" },
@@ -1434,7 +1435,7 @@ function whenHtml() {
   const [p] = current(), now = Date.now(), st = now < p.openAt ? 0 : now < p.closeAt ? 1 : 2;
   const text = st === 0 ? `${long(p.open).trim()}開放登記` : st === 1 ? `登記中，${long(p.close).trim()}截止` : `登記已截止，${long(p.pub).trim()}自動公佈`;
   const li = (n, label, ms) => `<li class="${st >= n ? 'done' : ''}${st === n ? ' run' : ''}">${label}<b>${st >= 1 && n === 1 ? '已開放' : `${md(ms)}（${wd(ms)}）`}</b>${n === 1 && st >= 1 ? '' : hourText(S.hour)}</li>`;
-  return `<div class="when"><p class="fine">${md(p.start)} 開始的那一期</p><p class="now">${text}</p><ol class="track">${li(1, '開放登記', p.open)}${li(2, '截止', p.close)}${li(3, '公佈班表', p.pub)}</ol><p class="fine">時間到了，班表由系統自動公佈。有人休假卻排了班，就會擋住。</p></div>`;
+  return `<div class="when"><p class="fine">${md(p.start)} 開始的那一期</p><p class="now">${text}</p><ol class="track">${li(1, '開放登記', p.open)}${li(2, '截止', p.close)}${li(3, '公佈班表', p.pub)}</ol><p class="fine">時間到了，班表由系統自動公佈。有人登記休假、休早班或休晚班，卻被排到那個班，就會擋住。</p></div>`;
 }
 let query = '', view = 'all';
 const VIEWS = [['all', '全部'], ['manager', '我是店長'], ['owner', '我是主管']];

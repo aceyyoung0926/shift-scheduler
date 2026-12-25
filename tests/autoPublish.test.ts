@@ -10,7 +10,7 @@ import { defaultRequirementRows } from '../src/app/requirements';
 import { buildSchedulerInput, getDraft, publishRoster } from '../src/app/rosterAdmin';
 import { BLOCKED_ACTION, SYSTEM_ACTOR, rolesNotPlannedSince } from '../src/app/rosterAudit';
 import { addDays } from '../src/domain/dates';
-import type { LeaveRequest, RosterEntry, Staff } from '../src/domain/types';
+import type { LeaveRequest, RosterEntry, ShiftCode, ShiftUnavailability, Staff } from '../src/domain/types';
 import { AUTO_PUBLISH_EFFECT, NO_ROSTER, autoPublishCheck } from '../src/scheduler/autoPublishCheck';
 import { Announcements, needsAction } from '../web/src/announcements';
 import { publishStatusText, rosterNotes } from '../web/src/autoPublishNote';
@@ -33,20 +33,22 @@ const fullRoster = (periodId: string): RosterEntry[] =>
 const leave = (staffId: string, date: string, status: LeaveRequest['status'] = 'active', type: LeaveRequest['type'] = 'designated'): LeaveRequest => ({
   id: `${staffId}-${date}`, periodId: NEXT, staffId, date, type, status, submittedAt: '2026-12-15T04:00:00Z', cancelledAt: null,
 });
+const off = (staffId: string, date: string, shift: ShiftCode): ShiftUnavailability => ({ periodId: NEXT, staffId, date, shift });
 const owner: Viewer = { email: 'owner@example.com', staffId: null, name: '主管', isAdmin: true, isOwner: true };
 const colleague: Viewer = { email: 'a1@example.com', staffId: 'a1', name: 'A1', isAdmin: false, isOwner: false };
 
-function setup(o: { rules?: Record<string, string>; roster?: RosterEntry[]; leaves?: LeaveRequest[]; at?: string; audit?: AuditEntry[] } = {}) {
+function setup(o: { rules?: Record<string, string>; roster?: RosterEntry[]; leaves?: LeaveRequest[]; marks?: ShiftUnavailability[]; staff?: Staff[]; at?: string; audit?: AuditEntry[] } = {}) {
   const clock = new FixedClock('2026-12-29');
   clock.at(o.at ?? DUE);
   const repo = new InMemoryRepository({
-    staff: STAFF,
+    staff: o.staff ?? STAFF,
     periods: [
       { id: CUR, startDate: CUR, endDate: '2027-01-10', status: 'published' },
       { id: NEXT, startDate: NEXT, endDate: '2027-02-21', status: 'scheduling' },
     ],
     roster: o.roster ?? fullRoster(NEXT),
     leaves: o.leaves ?? [],
+    unavailability: o.marks ?? [],
     requirements: defaultRequirementRows().map((r) => ({ ...r, min: 1, ideal: 1 })),
     audit: o.audit ?? [],
     rules: {
@@ -179,8 +181,21 @@ describe('publishDueRosters', () => {
     expect(publishDueRosters(deps).published).toEqual([NEXT]);
   });
 
-  it('the 主管 may still publish a stopped roster by hand', () => {
-    const { deps, period } = setup({ leaves: [leave('a1', '2027-01-16')] });
+  it('stops for 休早班 on 早班, says so once, and publishes on the run after the person moved to 晚班', () => {
+    const { deps, repo, clock, period } = setup({ marks: [off('a1', '2027-01-16', 'early')] });
+    const reason = 'A1 1/16（六）早班：這天已登記休早班';
+    expect(publishDueRosters(deps)).toEqual({ published: [], blocked: [{ periodId: NEXT, reasons: [reason] }] });
+    clock.at('2026-12-29T13:10:00+08:00');
+    expect(publishDueRosters(deps).blocked).toHaveLength(1);
+    expect(repo.listAudit().filter((a) => a.action === BLOCKED_ACTION).map((a) => a.detail)).toEqual([reason]);
+    expect(period()?.status).toBe('scheduling');
+    repo.replacePeriodRoster(NEXT, fullRoster(NEXT).map((e) => (e.staffId === 'a1' && e.date === '2027-01-16' ? { ...e, shift: 'late' } : e)));
+    clock.at('2026-12-29T13:20:00+08:00');
+    expect(publishDueRosters(deps).published).toEqual([NEXT]);
+  });
+
+  it.each([{ leaves: [leave('a1', '2027-01-16')] }, { marks: [off('a1', '2027-01-16', 'early')] }])('the 主管 may still publish a stopped roster by hand', (o) => {
+    const { deps, period } = setup(o);
     publishDueRosters(deps);
     publishRoster(deps, owner, NEXT);
     expect(period()?.status).toBe('published');
@@ -234,8 +249,8 @@ describe('autoPublishCheck', () => {
     return autoPublishCheck(input, repo.listRoster(NEXT, '2027-02-21'));
   };
 
-  it('only registered leave stops it', () => {
-    expect(Object.entries(AUTO_PUBLISH_EFFECT).filter(([, e]) => e === 'block').map(([r]) => r)).toEqual(['onLeave']);
+  it('only registered leave and a shift marked off stop it', () => {
+    expect(Object.entries(AUTO_PUBLISH_EFFECT).filter(([, e]) => e === 'block').map(([r]) => r)).toEqual(['onLeave', 'shiftUnavailable']);
   });
 
   it.each([['designated', '指定休假'], ['special', '特休'], ['annual', '年假']] as const)('%s leave stops it, named with person and day', (type, name) => {
@@ -254,10 +269,38 @@ describe('autoPublishCheck', () => {
     expect(c.gaps).toBe(1);
   });
 
-  it('休早班 on an early shift only reminds, named', () => {
-    const c = check({}, (i) => i.unavailability.push({ periodId: NEXT, staffId: 'a1', date: '2027-01-20', shift: 'early' }));
+  // a1 works every 早班, a2 every 晚班.
+  it.each([
+    ['休早班', 'early', 'a1', '早班', ['A1 1/20（三）早班：這天已登記休早班']],
+    ['休早班', 'early', 'a2', '晚班', []],
+    ['休晚班', 'late', 'a1', '早班', []],
+    ['休晚班', 'late', 'a2', '晚班', ['A2 1/20（三）晚班：這天已登記休晚班']],
+  ] as const)('%s (%s): %s on %s', (_name, shift, id, _on, reasons) => {
+    const c = check({ marks: [off(id, '2027-01-20', shift)] });
+    expect(c.reasons).toEqual(reasons);
+    expect(c.otherViolations).toBe(check({}).otherViolations); // never counted a second time as a reminder
+  });
+
+  it('whole-day leave and a mark on the same day are one line', () => {
+    expect(check({ leaves: [leave('a1', '2027-01-20')], marks: [off('a1', '2027-01-20', 'early')] }).reasons).toEqual(['A1 1/20（三）早班：這天已登記指定休假']);
+  });
+
+  it('a mark of another period, or of someone who left before the period or takes no part, does not stop it', () => {
+    const mark = off('a1', '2027-01-20', 'early');
+    expect(check({ marks: [{ ...mark, periodId: AFTER }] }).reasons).toEqual([]);
+    const a1 = (p: Partial<Staff>) => STAFF.map((s) => (s.id === 'a1' ? { ...s, ...p } : s));
+    expect(check({ marks: [mark], staff: a1({ endDate: '2026-12-31' }) }).reasons).toEqual([]);
+    const s = setup({ marks: [mark], staff: a1({ rostered: false }) });
+    expect(publishDueRosters(s.deps).published).toEqual([NEXT]);
+  });
+
+  it('a signed-up 加班 shift outranks the mark, as in 測試排班', () => {
+    const date = '2027-01-20';
+    const c = check({ marks: [off('a1', date, 'early')] }, (i) => {
+      i.specialDays = [{ date, kind: 'overtime', note: '', overtimeQuota: 1 }];
+      i.overtime = [{ date, shift: 'early', staffId: 'a1' }];
+    });
     expect(c.reasons).toEqual([]);
-    expect(c.shiftOff).toEqual(['A1 1/20（三）早班']);
   });
 
   it('an empty roster has its own reason', () => {
@@ -300,6 +343,18 @@ describe('what people read', () => {
     expect(p.html).toContain('沒有自動公佈（原定 12/29（二）13:00）');
     expect(p.html).toContain('A1 1/16（六）早班：這天已登記指定休假');
     expect(page(setup({ at: '2026-12-29T13:05:00+08:00', roster: [] })).html).toContain(NO_ROSTER);
+  });
+
+  it('排班 page and home: 休晚班 on 晚班 is named among what stops it, not among the reminders', () => {
+    const s = setup({ at: '2026-12-28T14:00:00+08:00', marks: [off('a2', '2027-01-16', 'late')] });
+    const line = 'A2 1/16（六）晚班：這天已登記休晚班';
+    const find = (kind: string) => rosterNotes(getDraft(s.deps, owner, NEXT), s.clock.now(), true).find((n) => n.kind === kind);
+    expect(find('willBlock')).toMatchObject({ todo: true, parts: [{ id: line }] });
+    expect(find('willBlock')?.html).toContain(line);
+    expect(find('reminder')?.html ?? '').not.toContain('休晚班');
+    s.clock.at('2026-12-29T13:05:00+08:00');
+    expect(find('blocked')?.html).toContain(line);
+    expect(getBanners(s.deps, owner).find((b) => b.kind === 'confirming')?.text).toContain(`沒有自動公佈：${line}`);
   });
 
   it('排班 page: the missing 藥師 is still named after publishing', () => {
