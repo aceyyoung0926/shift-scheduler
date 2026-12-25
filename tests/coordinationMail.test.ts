@@ -12,6 +12,7 @@ import { RULE_DEFAULTS, RULE_NOTES } from '../src/app/rules';
 import type { Staff } from '../src/domain/types';
 import { askedHtml, mineHtml } from '../web/src/coordinationHtml';
 import { splitCoLink } from '../web/src/mailLink';
+import { hiding } from './hiding';
 
 // No test here (or anywhere) sends real mail: every Mailer is a fake.
 
@@ -73,7 +74,7 @@ describe('協調詢問信', () => {
     expect(outbox.list()).toEqual([]);
   });
 
-  it('says who wants which day, until when, and links to the request; never the kind of leave', () => {
+  it('says who wants which day, until when, and the kind of leave, and links to the request', () => {
     const { ask, mailer, repo } = setup();
     ask('a3', { message: '家裡有事' });
     const mail = mailer.sent[0];
@@ -83,7 +84,14 @@ describe('協調詢問信', () => {
     expect(mail.body).toContain('請在 12/9（三）09:00 前');
     expect(mail.body).toContain(`${APP}?co=${repo.listCoordinations()[0].id}`);
     expect(mail.body.match(/https?:/g)).toHaveLength(1); // nothing to agree or refuse with outside the app
-    expect(mail.body).not.toContain('特休');
+    expect(mail.body).toContain('\n假別：特休\n');
+  });
+
+  it('leaves out a kind that rosters hide from colleagues', () => {
+    const { ask, mailer } = setup();
+    hiding('special', () => ask('a3'));
+    expect(mailer.sent[0].body).toContain('A3 想在 1/13（三）休假');
+    expect(mailer.sent[0].body).not.toMatch(/假別|特休|null|undefined/);
   });
 
   it('answers, results, and the 店長 / 主管 step send no mail', () => {

@@ -13,6 +13,7 @@ import type { LeaveRequest, Staff } from '../src/domain/types';
 import { announcementOf, needsAction } from '../web/src/announcements';
 import { askedHtml, escalatedHtml, mineHtml, ongoingOn, requestHtml } from '../web/src/coordinationHtml';
 import { isWriteAction } from '../web/src/offline';
+import { hiding } from './hiding';
 
 // Next period 2027-01-11 .. 2027-02-21; registration 12/7 12:00 – 12/21 12:00. Weekday caps: 1 藥師, 2 助理.
 const WED = '2027-01-13';
@@ -83,12 +84,23 @@ describe('發協調需求', () => {
     expect(actions().slice(-1)).toEqual(['協調：發出需求']);
   });
 
-  it('shows the asked colleague a name, a day and the words, never the kind of leave', () => {
+  it('shows the asked colleague a name, a day, the kind of leave and the words, nothing else', () => {
     const { ask, full, view } = setup();
     full();
     ask('a3', WED, { type: 'special', message: 'hi' });
-    expect(Object.keys(view('a1').asked[0]).sort()).toEqual(['date', 'expiresAt', 'free', 'id', 'message', 'name']);
-    expect(JSON.stringify(view('a1').asked)).not.toContain('special');
+    expect(Object.keys(view('a1').asked[0]).sort()).toEqual(['date', 'expiresAt', 'free', 'id', 'message', 'name', 'type']);
+    expect(view('a1').asked[0].type).toBe('special');
+  });
+
+  it('hides from the asked a kind that rosters hide, but not from the applicant', () => {
+    const { ask, full, view } = setup();
+    full();
+    ask('a3', WED, { type: 'special' });
+    hiding('special', () => {
+      expect(view('a1').asked[0].type).toBeNull();
+      expect(JSON.stringify(view('a1').asked)).not.toContain('special');
+      expect(view('a3').mine[0].type).toBe('special');
+    });
   });
 
   it('is refused while places are left, on an own leave day, outside the window, twice for a day, and for an account that is never stopped', () => {
@@ -413,6 +425,16 @@ describe('the pages', () => {
     expect(askedHtml({ ...view, asked: [{ ...asked, free: true }] }, '', false)).not.toContain('data-co-confirm');
   });
 
+  it('names the kind of leave; without one (hidden, older server) the request reads as before', () => {
+    const html = (type?: 'special' | null) => askedHtml({ hours: 24, mine: [], asked: [{ ...asked, type }] }, '', false);
+    expect(html('special')).toContain('假別：<small class="kind lv-special">特休</small>');
+    for (const none of [html(null), html(undefined), askedHtml({ hours: 24, mine: [], asked: [asked] }, '', false)]) {
+      expect(none).toContain('休假，但這天已額滿');
+      expect(none).toContain('data-co-confirm="agree:C1"');
+      expect(none).not.toMatch(/假別|undefined|null/);
+    }
+  });
+
   it('an older server (no field) shows nothing new', () => {
     expect([askedHtml(undefined, '', false), mineHtml(undefined, false), escalatedHtml(undefined, '', false)]).toEqual(['', '', '']);
     expect(ongoingOn(undefined, WED)).toBeUndefined();
@@ -424,6 +446,7 @@ describe('the pages', () => {
     const day = () => data<RegistrationView>(call('a3', 'registration')).days.find((d) => d.date === WED)!;
     const view = { hours: 24, mine: [], asked: [] };
     expect(requestHtml(day(), view, 'designated', '"x', false)).toContain('data-co-request="2027-01-13"');
+    expect(requestHtml(day(), view, 'special', '', false)).toContain('同事會看到你的名字、日期、假別和下面這句話');
     expect(requestHtml(day(), view, null, '', false)).not.toContain('data-co-request');
     expect(requestHtml(day(), { ...view, mine: [mine] }, 'designated', '', false)).toContain('你已經發出協調需求');
   });

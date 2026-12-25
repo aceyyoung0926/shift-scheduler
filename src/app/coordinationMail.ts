@@ -1,9 +1,10 @@
 import { weekdayIndex } from '../domain/dates';
 import type { Coordination, Staff } from '../domain/types';
 import type { Viewer } from './auth';
-import { when } from './notify';
+import { TYPE_NAME, when } from './notify';
 import type { AuditEntry, Deps, Mail, NoticeRecord } from './ports';
 import { coordinationMailOn, loadRules } from './rules';
+import { shownKind } from './shownLeave';
 
 // The one mail of 額滿協調 (docs/leave-coordination.md): each asked colleague is told, and answers in the app only.
 // It has its own switch, Rules 寄送協調 Email; 寄送 Email 通知 does not touch it.
@@ -18,8 +19,9 @@ const day = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 1
 /** Opens 休假登記 at this request, also when the person has to sign in first (web/src/mailLink.ts). */
 export const coordinationLink = (appUrl: string, id: string) => `${appUrl}?co=${encodeURIComponent(id)}`;
 
-/** Never names the kind of leave, as in the app. */
+/** Names the kind of leave by the rule of rosters (shownLeave.ts), as the app does. */
 export function coordinationMail(c: Coordination, to: { name: string; email: string }, applicant: string, appUrl: string): Mail {
+  const kind = shownKind(c.type, false);
   return {
     to: to.email,
     subject: `【藥局排班】${applicant} 想請你讓出 ${day(c.date)}的休假，請回覆`,
@@ -27,6 +29,7 @@ export function coordinationMail(c: Coordination, to: { name: string; email: str
       `${to.name} 你好：`,
       '',
       `${applicant} 想在 ${day(c.date)}休假，但這天已額滿。你這天已登記休假，想問你願不願意讓出來。`,
+      ...(kind ? [`假別：${TYPE_NAME[kind]}`] : []),
       ...(c.message ? [`${applicant} 說：「${c.message}」`] : []),
       '',
       `請在 ${when(Date.parse(c.expiresAt))} 前，進系統按「同意讓出」或「不同意」：`,

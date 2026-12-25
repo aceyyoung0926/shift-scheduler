@@ -479,7 +479,7 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - Agreeing is a swap (`LeaveTx.exchange`): one leave out, one in, same transaction, so the head count cannot grow, also on a day past its cap. If a place is free by then the swap is refused, else someone would lose their day for nothing.
 - Asked are the holders when the request is sent. Somebody who takes a freed place later is not asked.
 - A colleague cannot normally cancel an approved leave; agreeing to 協調 does cancel it.
-- The applicant sees counts, not who refused; the asked never see the kind of leave (the server does not send it).
+- The applicant sees counts, not who refused; the asked never see the kind of leave (superseded the same day, see "Asked colleagues see the kind" below).
 - The 店長本人's own request is decided by the 主管, as with 請假單.
 - LeaveCoordination tab: missing = no requests, first request creates it. One row per request, 詢問對象 = JSON; an unreadable row is skipped.
 - The message is typed by staff and lands in the Sheet: a leading `=` is stripped (setValues would make it a formula).
@@ -520,3 +520,9 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - The 排班 page (`adminDraft`) does not get these cells: its drag / edit rules read 'leave' as registered leave. Statistics do not count them either.
 - `away` on published week days is sent to colleagues only, like the rest of `upcoming=1`; the 店長 / 主管 phone week is unchanged.
 - 休假登記 day list: another person's `auto` 年假 is left out before publishing (its kind would give the draft away). The day's count still includes it, as before.
+
+## 2026-12-25 — Asked colleagues see the kind (額滿協調)
+- Owner: the colleagues asked to give up a day are told which kind of leave the applicant wants, as on the roster. Replaces "the asked never see the kind" of the same day. Only the name of the kind; reason and note stay private.
+- `AskedCoordination.type` and the mail both go through `shownKind(type, false)`: a kind put into `HIDDEN_FROM_COLLEAGUES` disappears from rosters, the request and the mail together.
+- `type` is optional and may be null: no 假別 line then (older server, cached answer, hidden kind). Old apps ignore the new field, so Pages and GAS can go live in either order. Requests already under way have a kind in the tab, so they show it at once; mail already sent is not sent again.
+- The home reminder / 公告 only counts requests (「有 N 筆協調需求等你回覆」), so it names no kind.
