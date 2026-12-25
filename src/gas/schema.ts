@@ -136,6 +136,8 @@ export const PERSONAL_NOTICE_KIND = codec<PersonalNotice['kind']>({
   formFiled: '請假單代填',
   formRejected: '請假單駁回',
   formCancelled: '取消請假',
+  attendanceRejected: '出勤異常駁回',
+  attendanceVoided: '出勤異常作廢',
 });
 export const SHIFT = codec<ShiftCode>({ early: '早', late: '晚' });
 export const PERIOD_STATUS = codec<PeriodStatus>({

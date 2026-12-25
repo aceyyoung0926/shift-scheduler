@@ -18,6 +18,9 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-25 (出勤異常 駁回 / 作廢 通知當事人)
+- Branch `aceyyoung0926/attendance-notices`: two more kinds in PersonalNotices (出勤異常駁回, 出勤異常作廢); the message opens 出勤異常申請. Only actions after the deploy. Both 說明頁 say so.
+
 ## 2026-12-25 (補排年假可退回、給當事人的通知; PR 2 of 2 of "five small fixes")
 - Live since 2026-12-25 (PR #155, GAS @107); follow-up PR #156 (GAS @108): no notice when a draft's 補排年假 is cancelled or changed before 發佈; both 說明頁 updated to match (`aceyyoung0926/faq-five-fixes`, web only). Branch `aceyyoung0926/undo-fill-and-notices`: 補排年假 is a version 退回 can undo; the person concerned sees on the home page what the 店長 / the 主管 changed. See DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (deploy:gas first). New tab PersonalNotices makes itself on the first notice; no setupSheets, no Rules, no new scope. To roll back: point the deployment at the old version AND push the old code (the triggers run HEAD); an old version's 退回 over a 補排年假 would leave the 年假. Not tested: real phones, a real Google login, the real Sheet.
 

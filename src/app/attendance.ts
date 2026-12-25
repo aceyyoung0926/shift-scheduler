@@ -28,6 +28,7 @@ import {
 import { taipeiInstant } from './leave';
 import { requireVisibleDate, visibleTo } from './visibility';
 import { canAttachProof, proofsByForm, type ProofInfo } from './proofs';
+import { tellPeople, type PersonalChange } from './personalNotices';
 import { attendanceTrail, proxyFiler, signOffNames, type SignOff, type SignOffNames } from './formPrint';
 import type { AuditEntry, Deps, ShiftTime } from './ports';
 import { loadRules, type Rules } from './rules';
@@ -269,12 +270,12 @@ function recentForms(deps: Deps): AttendanceForm[] {
   return deps.repo.listAttendance(addDays(today, -400), addDays(today, 62));
 }
 
-/** Runs `work` under the write lock with the form `id`, then saves it and its audit line. */
+/** Runs `work` under the write lock with the form `id`, then saves it and its audit line. `tell`: the applicant hears of it. */
 function changeForm(
   deps: Deps,
   viewer: Viewer,
   id: string | undefined,
-  work: (form: AttendanceForm, rules: Rules, now: string) => { form: AttendanceForm; action: string; detail?: string },
+  work: (form: AttendanceForm, rules: Rules, now: string) => { form: AttendanceForm; action: string; detail?: string; tell?: PersonalChange['kind'] },
 ): AttendanceForm {
   if (!id) throw new AppError('INVALID_INPUT', '缺少申請單 id');
   return deps.repo.runExclusive(() => {
@@ -287,6 +288,7 @@ function changeForm(
     const saved = { ...out.form, updatedAt: now > form.updatedAt ? now : isoSeconds(Date.parse(form.updatedAt) + 1000) };
     deps.repo.updateAttendance([saved]);
     deps.repo.appendAudits([audit(now, viewer, out.action, saved, out.detail)]);
+    if (out.tell) tellPeople(deps, viewer, [{ staffId: saved.staffId, kind: out.tell, date: saved.date, from: '', to: '', formId: saved.id }]);
     return saved;
   });
 }
@@ -497,6 +499,8 @@ export function decideAttendance(
       },
       action: `出勤異常${DECISION_LABEL[decision]}`,
       detail: `${summarize(form)}${decision === 'approve' && proofSeen ? '；已看過證明' : ''}${reason ? `；原因：${reason}` : ''}`,
+      // 退回修改 already has its own reminder on the home page.
+      ...(decision === 'reject' ? { tell: 'attendanceRejected' as const } : {}),
     };
   });
 }
@@ -533,6 +537,7 @@ export function voidAttendance(deps: Deps, viewer: Viewer, id: string | undefine
       form: { ...form, status: 'voided', decidedBy: viewer.email, decidedAt: now, note: reason },
       action: '出勤異常作廢',
       detail: `${summarize(form)}；原因：${reason}`,
+      tell: 'attendanceVoided',
     };
   });
 }
