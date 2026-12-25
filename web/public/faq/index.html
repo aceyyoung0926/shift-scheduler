@@ -390,7 +390,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
       "notes": [
         "只適用登記期間的全天休假。休早班、休晚班和請假單都不走協調。",
         "藥師、助理的名額分開算，只會問和你同組的人。",
-        "詢問時，同事只看得到你的名字、日期和你寫的話，看不到假別。登記成功後，班表上就看得到假別。",
+        "詢問時，同事看得到你的名字、日期、假別和你寫的話。",
         "24 小時內沒回覆，視為沒有同意。登記截止如果更早，就到截止為止。",
         "都沒有人同意，才會轉給店長或主管決定。那天沒有可以問的同事，會直接轉過去。",
         "有人同意後，特休、年假和超過 6 天的指定休假，還是要店長核准。",
@@ -613,7 +613,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
     { "id": "q-annual", "group": "leave", "topic": "leave", "q": "為什麼看不到年假剩幾天？", "a": ["只有春節前後那幾期，頁面上才會寫「年假（本季）：剩餘幾天」。"], "words": "年假 剩餘" },
     { "id": "q-notpublished", "group": "roster", "topic": "roster", "q": "時間到了，班表還寫「尚未公佈」？", "a": ["先按重新整理。還是一樣，就是班表還在確認，請晚一點再看。"], "words": "沒有出來 看不到班表 公佈" },
     { "id": "q-red", "group": "roster", "topic": "roster", "q": "整期班表上的紅字是什麼？", "a": ["那天加班的人。"], "words": "紅色 加班 顏色" },
-    { "id": "q-kind", "group": "roster", "topic": "roster", "q": "別人看得到我請什麼假嗎？", "a": ["看得到假別。預排休和班表都會顯示，包含請假單的病假、生理假等。", "原因、備註和證明，只有你自己、店長和主管看得到。", "請假單的假，要店長核准、班表改好後才會出現。以小時請的假不會標示。"], "words": "隱私 假別 病假 生理假 同事" },
+    { "id": "q-kind", "group": "roster", "topic": "roster", "q": "別人看得到我請什麼假嗎？", "a": ["看得到假別。預排休和班表都會顯示，包含請假單的病假、生理假等。", "發協調需求時，被詢問的同事也看得到假別。", "原因、備註和證明，只有你自己、店長和主管看得到。", "請假單的假，要店長核准、班表改好後才會出現。以小時請的假不會標示。"], "words": "隱私 假別 病假 生理假 同事" },
     { "id": "q-stats", "group": "roster", "topic": "roster", "q": "哪裡看我上了幾天班、休了幾天？", "a": ["在「☰」裡點「統計」看這一期，點「年度統計」看整年。", "手機轉橫時，統計在整期班表下面。"], "words": "統計 天數 年度" },
     { "id": "q-which", "group": "form", "topic": "form", "q": "休假登記和請假單，要用哪一個？", "a": ["- 班表還沒公佈，想先排休：用「休假登記」。", "- 班表公佈後才要請假：用「請假單」。", "- 遲到、早退、補時數：用「出勤異常申請」。"], "words": "差別 請假 哪個" },
     { "id": "q-decpay", "group": "form", "topic": "form", "until": "2027-01-31", "q": "12 月的請假單會自動算進薪資嗎？", "a": ["不會。12 月的事假、病假，仍由主管手動計算。"], "words": "薪水 薪資 12月" },
@@ -989,12 +989,12 @@ const scenes = {
       const head = pageHead(t, '休假登記', '1/11 – 2/21');
       const status = `<div class="pn"><p>登記中，<b>12/28 13:00</b> 截止</p>${ask ? `<div class="chips"><span class="f">全天</span><span class="chip fk c-designated on">指定休假</span><span class="chip fk c-special">特休</span><span class="chip fk c-annual">年假</span></div>` : ''}</div>`;
       if (!ask) {
-        const box = s.v === 2 ? '' : `<div class="pn co"><h4>等你回覆的協調需求（1）</h4><p><b>小兔</b> 想在 <b>${D}</b> 休假，但這天已額滿。</p>${q}<p class="f">同意的話，你這天的休假會取消。不同意不用寫理由。<br>請在 12/26 10:00 前回覆，沒回覆視為沒有同意。</p>`
+        const box = s.v === 2 ? '' : `<div class="pn co"><h4>等你回覆的協調需求（1）</h4><p><b>小兔</b> 想在 <b>${D}</b> 休假，但這天已額滿。</p><p class="f">假別：${kd('ds', '指定休假')}</p>${q}<p class="f">同意的話，你這天的休假會取消。不同意不用寫理由。<br>請在 12/26 10:00 前回覆，沒回覆視為沒有同意。</p>`
           + (s.sure ? `<p class="care">同意後，你 ${D}的休假會取消，改由 小兔 休這天。確定嗎？</p><div class="two"><button class="pb" style="background:#b83226" ${A('sure')}>確定，取消我的休假</button><button class="pb gray" ${A('back')}>先不要</button></div>` : `<div class="two"><button class="pb" ${A('agree')}>同意讓出</button><button class="pb gray" ${A('refuse')}>不同意</button></div>`) + '</div>';
         return head + (s.v === 2 ? `<p class="okline">已同意，你那天的休假已取消</p>` : '') + `<div class="pg">${box}${status}${cal}</div>`;
       }
       const mine = s.v ? `<div class="pn"><h4>我的協調需求</h4><p><b>${D}</b>　指定休假</p>${s.v === 1 ? `<p class="f">詢問同事中：問了 2 人，1 人不同意，1 人還沒回覆（12/26 10:00 前）</p><p style="margin-top:8px"><button class="pb gray" ${A('undo')}>撤回需求</button></p>` : '<p class="f">有同事同意，已幫你登記</p>'}</div>` : '';
-      const form = s.date && !s.v ? `<div class="pn"><h4>${D}　全天休 ${d.cap} / ${d.cap}</h4><p>1. 小貓${kd('ds', '指定休假')}　2. 小狗${kd('sp', '特休')}</p><hr class="hr"><p>這天已額滿。想休的話，先問這天已登記休假的同職務同事願不願意讓給你。</p>`
+      const form = s.date && !s.v ? `<div class="pn"><h4>${D}　全天休 ${d.cap} / ${d.cap}</h4><p>1. 小貓${kd('ds', '指定休假')}　2. 小狗${kd('sp', '特休')}</p><hr class="hr"><p>這天已額滿。想休的話，先問這天已登記休假的同職務同事願不願意讓給你。</p><p class="f" style="margin-top:6px">假別：指定休假（要換請在上方選）。同事會看到你的名字、日期、假別和下面這句話。</p>`
         + `<button class="ta one" ${A('msg')}>${s.msg ? say : '<span class="f">想跟同事說的話（可不填）</span>'}</button><button class="pb wide" style="margin-top:10px" ${A('ask')}>發協調需求</button>`
         + '<p class="f" style="margin-top:8px">有人同意就直接幫你登記；全部不同意，或 24 小時內（最晚到登記截止）沒有人同意，會轉給店長／主管決定。</p></div>' : s.v ? '' : '<div class="pn"><p class="f">點一天查看誰已登記。</p></div>';
       return head + (s.v === 1 ? `<p class="okline">${d.d} 協調需求已送出，詢問 2 位同事，已寄 Email 通知</p>` : '') + `<div class="pg">${s.v ? mine : status}${cal}${form}</div>`;
