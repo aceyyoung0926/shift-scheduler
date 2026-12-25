@@ -473,6 +473,21 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - The two rows are only under the dates of the UPPER table of the colleagues' grid: in both tables it no longer fits one screen at 1536x864. 預排休 has them in both, because 早班 / 晚班 can be shown alone.
 - Not on printed sheets / downloaded images.
 
+## 2026-12-25 — 額滿協調 (colleagues first, the 店長 / 主管 only when nobody agrees)
+- Owner: on a full day people must first ask the colleagues already off that day; only if all refuse does it reach the 店長 / 主管. Rules of the flow, and which of them are our defaults: docs/leave-coordination.md. Code: src/app/coordination.ts, web/src/coordinationHtml.ts.
+- State is WORKED OUT on every read (`Board.settle`: time, registration end, publishing, other people's leave). The existing leave / roster / publish code has no hook for it. The 10-minute trigger (`settleCoordinations`, after auto-publish) and every write only store the result + AuditLog. So a missed trigger, or a hand edit in LeaveRequests, never leaves a wrong answer. Do not add hooks to `LeaveTx`; keep each condition monotonic (e.g. asks are tied to a leave ID, not to person + day).
+- Agreeing is a swap (`LeaveTx.exchange`): one leave out, one in, same transaction, so the head count cannot grow, also on a day past its cap. If a place is free by then the swap is refused, else someone would lose their day for nothing.
+- Asked are the holders when the request is sent. Somebody who takes a freed place later is not asked.
+- A colleague cannot normally cancel an approved leave; agreeing to 協調 does cancel it.
+- The applicant sees counts, not who refused; the asked never see the kind of leave (the server does not send it).
+- The 店長本人's own request is decided by the 主管, as with 請假單.
+- LeaveCoordination tab: missing = no requests, first request creates it. One row per request, 詢問對象 = JSON; an unreadable row is skipped.
+- The message is typed by staff and lands in the Sheet: a leading `=` is stripped (setValues would make it a formula).
+- Mail to the asked (src/app/coordinationMail.ts), own switch Rules `寄送協調 Email`, default 是 also without the row; 寄送 Email 通知 stays 否 and is not read here. Never route this mail through `send` / `flushOutbox` / `deliver` with `isDryRun`: they follow the other switch.
+- Sent in the request, not by the outbox (unlike form notices): the applicant must read at once who got none. Also, one bad address in the outbox throws in `deliver` and holds up every mail behind it. Per-mail try/catch, after the row is stored, outside the lock; never retried. Sent once because only the request that created the row mails. Reached = key `co:<id>:<staffId>` in Notifications, read back for the page (so 變身, which records no key, truthfully reads "not mailed").
+- The unreached list ignores what they answered: dropping a name on answering would show who refused.
+- Mail link `?co=<id>` (web/src/mailLink.ts): taken off the address before anything else (redirect URI), kept in sessionStorage through the Google sign-in, dropped only once 休假登記 is drawn. The app started from a link re-checks the stored sign-in first, so an expired one goes to the login screen and still lands on the request. sw.js keeps no copy of pages with a query.
+
 ## 2026-12-25 — 常見問題 (web/public/faq/index.html)
 - The file is made outside this repo and replaced as a whole: never split its content into the app. The repo copy adds only the way back (`APP` / `appBtn` / `toApp`, `${appBtn()}` in `home()`, one line in the click handler), shown only under `/faq/`, so the same file still works by itself. tests/faqPage.test.ts fails when a new version lost it, the `ui-theme` key or the handed-out anchors.
 - Opened as a document in the same tab, not in an iframe or a sub-page: it has its own title bar and measures the window for scrolling, so embedding gives two bars / two scrollers.

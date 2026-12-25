@@ -1,6 +1,7 @@
 import { datesFrom, weekdayIndex } from '../domain/dates';
 import { BLOCKING_LEAVE_STATUSES, isRostered, type IsoDate, type LeaveStatus, type LeaveType, type Role } from '../domain/types';
 import type { Viewer } from './auth';
+import type { EscalatedCoordination } from './coordination';
 import { AppError } from './errors';
 import { dailyCap, inLeaveTx, managedWindow, type BatchResult, type RegistrationWindow } from './leave';
 import type { Deps } from './ports';
@@ -47,6 +48,8 @@ export interface LeaveOverview {
   people: OverviewPerson[];
   /** Colleagues with no leave at all in the period yet. */
   notRegistered: { staffId: string; name: string }[];
+  /** 協調不成 of any period, waiting for the viewer's decision (absent from an older server). */
+  coordination?: EscalatedCoordination[];
 }
 
 const ACTIVE: readonly LeaveStatus[] = BLOCKING_LEAVE_STATUSES;

@@ -2,6 +2,7 @@ import type {
   AnnualQuota,
   RosterWeekNote,
   AttendanceForm,
+  Coordination,
   IsoDate,
   LeaveForm,
   LeavePayrollRow,
@@ -65,6 +66,8 @@ export interface Repository {
   listPunches(from: IsoDate, to: IsoDate): Punch[];
   /** Every 預存時數 adjustment by the 店長. */
   listTimeBankAdjustments(): TimeBankAdjustment[];
+  /** Every 協調需求 (LeaveCoordination tab; none when the tab does not exist yet). */
+  listCoordinations(): Coordination[];
   /** Every proof photo row (ProofPhotos tab), deleted ones included. */
   listProofs(): ProofPhoto[];
   /** Every 主管不在 row (OwnerAway tab). */
@@ -103,6 +106,9 @@ export interface Repository {
   addLeaves(leaves: LeaveRequest[]): void;
   /** Overwrites the leave requests with the same ids. */
   updateLeaves(leaves: LeaveRequest[]): void;
+  addCoordination(item: Coordination): void;
+  /** Overwrites the 協調需求 with the same ids. */
+  updateCoordinations(items: Coordination[]): void;
   addOvertime(signups: OvertimeSignup[]): void;
   /** Overwrites the sign-ups with the same ids. */
   updateOvertime(signups: OvertimeSignup[]): void;

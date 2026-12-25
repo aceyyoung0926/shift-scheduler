@@ -544,3 +544,44 @@ export interface DeviceRevocation {
   /** "" when written here; the host does not write back. */
   status: string;
 }
+
+/**
+ * 協調需求 (LeaveCoordination tab): a colleague asks for a day whose leave places are all taken.
+ * asking = colleagues may still answer; escalated = nobody gave their day, the 店長 / 主管 decide;
+ * the rest are final: agreed (a colleague gave the day), approved / declined (店長 / 主管), withdrawn, ended.
+ */
+export type CoordinationStatus = 'asking' | 'escalated' | 'agreed' | 'approved' | 'declined' | 'withdrawn' | 'ended';
+/** Why it was escalated (nobody … gone) or ended (registered, published, past). */
+export type CoordinationReason = 'nobody' | 'refused' | 'expired' | 'gone' | 'registered' | 'published' | 'past';
+/** gone = no longer on leave that day; expired = never answered in time; closed = not needed any more. */
+export type CoordinationAnswer = 'waiting' | 'agreed' | 'refused' | 'gone' | 'expired' | 'closed';
+
+/** One colleague asked to give up their leave of the day. */
+export interface CoordinationAsk {
+  staffId: string;
+  /** Their LeaveRequest holding the place when they were asked. */
+  leaveId: string;
+  answer: CoordinationAnswer;
+  /** When they answered, ISO 8601. */
+  at: string | null;
+}
+
+export interface Coordination {
+  id: string;
+  periodId: string;
+  /** The applicant. */
+  staffId: string;
+  date: IsoDate;
+  type: LeaveType;
+  message: string;
+  status: CoordinationStatus;
+  reason: CoordinationReason | null;
+  submittedAt: string;
+  /** The last moment to answer, ISO 8601. */
+  expiresAt: string;
+  asks: CoordinationAsk[];
+  /** Email of whoever agreed / decided / withdrew. */
+  decidedBy: string | null;
+  /** When it reached a final status, ISO 8601. */
+  decidedAt: string | null;
+}

@@ -98,8 +98,21 @@ function worker(net: { body: string | null }) {
     on[type]({ ...extra, waitUntil: (x: Promise<Response>) => (p = x), respondWith: (x: Promise<Response>) => (p = x) });
     return p!;
   };
-  return { asked, install: () => run('install'), open: async (path: string) => (await run('fetch', { request: new Req(path, { mode: 'navigate' }) })).text() };
+  return { asked, kept: () => [...store.keys()], install: () => run('install'), open: async (path: string) => (await run('fetch', { request: new Req(path, { mode: 'navigate' }) })).text() };
 }
+
+describe('the link of a 協調 mail in the service worker', () => {
+  it('leaves no copy of the page per link, and still opens offline', async () => {
+    const net = { body: 'v1' as string | null };
+    const w = worker(net);
+    await w.install();
+    const before = w.kept();
+    expect(await w.open('?co=CO-1')).toBe('shell');
+    expect(w.kept()).toEqual(before);
+    net.body = null;
+    expect(await w.open('?co=CO-2')).toBe('shell');
+  });
+});
 
 describe('常見問題 in the service worker', () => {
   it('opens offline right after the first visit of the app, whatever the address looks like', async () => {

@@ -16,6 +16,7 @@ import {
 import type { Viewer } from './auth';
 import { annualRows, seasonFor } from './annualLeave';
 import { AppError } from './errors';
+import type { CoordinationView } from './coordination';
 import type { AuditEntry, Deps } from './ports';
 import { loadRules, shiftOffCaps, type Rules } from './rules';
 import { SHIFT_OFF_REMOVED, ShiftOffMarks, selfChosenDays } from './shiftOffMarks';
@@ -95,6 +96,14 @@ export function dailyCap(rules: Rules, role: Role, date: IsoDate): number {
   return weekdayIndex(date) >= 5 ? rules.num('每日休假上限：助理週末') : rules.num('每日休假上限：助理平日');
 }
 
+/** Leave of the day that uses up the role's daily places (an account that is 參與排班 = 否 never does). */
+export function placesTaken<L extends Pick<LeaveRequest, 'staffId' | 'date' | 'status'>>(leaves: L[], staff: Map<string, Staff>, role: Role, date: IsoDate): L[] {
+  return leaves.filter((l) => {
+    const s = l.date === date && ACTIVE.includes(l.status) ? staff.get(l.staffId) : undefined;
+    return !!s && s.role === role && isRostered(s);
+  });
+}
+
 export interface DayStatus {
   date: IsoDate;
   weekday: number;
@@ -149,6 +158,8 @@ export interface RegistrationView {
   annual: { remaining: number; scheduled: number; reserve: boolean } | null;
   /** Null for someone not on the roster; absent from an older server. */
   shiftOff?: ShiftOffAccount | null;
+  /** 協調需求 of the viewer, sent and received (absent from an older server). */
+  coordination?: CoordinationView;
   days: DayStatus[];
 }
 
@@ -380,6 +391,33 @@ export class LeaveTx {
    * manager (`byManager`) may register at any time, past full days, approved.
    */
   register(staffId: string, date: string | undefined, type: LeaveType, byManager = false): LeaveRequest {
+    return this.add(staffId, date, type, byManager, false);
+  }
+
+  /** No leave place left for the person's role that day (never so for a 參與排班 = 否 account). */
+  isFull(staffId: string, date: IsoDate): boolean {
+    const { role, ...person } = this.person(staffId);
+    return isRostered(person) && placesTaken(this.active, this.staff, role, date).length >= dailyCap(this.rules, role, date);
+  }
+
+  /**
+   * 協調 agreed: the holder of `leaveId` gives the day to `staffId`, one for one, so the number of people off
+   * does not change (also on a day the 店長 filled past its cap). Refused when a place is free by now: then
+   * nobody has to give anything up.
+   */
+  exchange(leaveId: string, staffId: string, type: LeaveType): LeaveRequest {
+    const given = this.active.find((l) => l.id === leaveId);
+    if (!given) throw new AppError('NOT_FOUND', '這天的休假已經不在了，不用再回覆');
+    if (this.window.state !== 'open') throw new AppError('CLOSED', '現在不是登記期間');
+    if (!this.isFull(staffId, given.date)) {
+      throw new AppError('INVALID_INPUT', `${md(given.date)} 現在有空名額，對方可以直接登記，你的休假不用取消`);
+    }
+    this.replace(given, { ...given, status: 'cancelled', cancelledAt: isoSeconds(this.now) });
+    this.audit('協調：讓出休假', given, `${TYPE_NAME[given.type]}（讓給 ${staffId}）${given.id}`);
+    return this.add(staffId, given.date, type, false, true);
+  }
+
+  private add(staffId: string, date: string | undefined, type: LeaveType, byManager: boolean, exchanged: boolean): LeaveRequest {
     const w = this.window;
     if (!byManager && w.state !== 'open') throw new AppError('CLOSED', '現在不是登記期間');
     if (!date || !isIsoDate(date) || date < w.startDate || date > w.endDate) {
@@ -392,13 +430,8 @@ export class LeaveTx {
       throw new AppError('ALREADY', `${md(date)} ${person.name} 已經登記過了`);
     }
     // A 參與排班 = 否 account neither uses up nor is stopped by the daily cap.
-    if (!byManager && isRostered(person)) {
-      const same = (l: LeaveRequest) => {
-        const s = this.staff.get(l.staffId);
-        return !!s && s.role === person.role && isRostered(s);
-      };
-      const taken = this.active.filter((l) => l.date === date && same(l)).length;
-      if (taken >= dailyCap(this.rules, person.role, date)) throw new AppError('FULL', `${md(date)} 已額滿，請找店長`);
+    if (!byManager && !exchanged && this.isFull(staffId, date)) {
+      throw new AppError('FULL', `${md(date)} 已額滿，要休請點這天「發協調需求」`);
     }
     const used = this.active.filter((l) => l.staffId === staffId && countsTowardCap(l.type)).length;
     const status: LeaveStatus = byManager
@@ -418,7 +451,7 @@ export class LeaveTx {
     };
     this.active.push(leave);
     this.added.push(leave);
-    this.audit(byManager ? '店長代登記' : '登記休假', leave, `${TYPE_NAME[type]}（${STATUS_NAME[status]}）`);
+    this.audit(byManager ? '店長代登記' : exchanged ? '協調：登記休假' : '登記休假', leave, `${TYPE_NAME[type]}（${STATUS_NAME[status]}）`);
     this.dropShiftOff(leave);
     return leave;
   }

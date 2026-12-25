@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SheetRepository } from '../src/gas/SheetRepository';
 import { SHEETS } from '../src/gas/schema';
-import type { LeaveRequest } from '../src/domain/types';
+import type { Coordination, LeaveRequest } from '../src/domain/types';
 import { TabCache, forgetTab, type SharedCache } from '../src/gas/tabCache';
 
 // A minimal in-memory stand-in for the parts of SpreadsheetApp the repository uses.
@@ -105,6 +105,23 @@ describe('SheetRepository read cache', () => {
     expect(repo.listLeaves('2027-01-01', '2027-12-31').find((l) => l.id === 'L1')?.status).toBe('cancelled');
     repo.replacePeriodLeaves('P1', [leave('L3', '2027-01-14')]);
     expect(repo.listLeaves('2027-01-01', '2027-12-31').map((l) => l.id)).toEqual(['L3']);
+  });
+
+  it('協調需求: no tab = none (and none is made by reading); the first one creates it; a row it cannot read is skipped', () => {
+    expect(repo.listCoordinations()).toEqual([]);
+    expect(ss.sheets.has(SHEETS.coordinations.name)).toBe(false);
+    const c: Coordination = {
+      id: 'CO-1', periodId: 'P1', staffId: 's01', date: '2027-01-12', type: 'special', message: '拜託', status: 'asking', reason: null,
+      submittedAt: '2026-12-20T01:00:00Z', expiresAt: '2026-12-21T01:00:00Z', asks: [{ staffId: 's02', leaveId: 'L1', answer: 'waiting', at: null }], decidedBy: null, decidedAt: null,
+    };
+    repo.addCoordination(c);
+    expect(repo.listCoordinations()).toEqual([c]);
+    const next: Coordination = { ...c, status: 'escalated', reason: 'expired', asks: [{ ...c.asks[0], answer: 'expired' }] };
+    repo.updateCoordinations([next]);
+    expect(repo.listCoordinations()).toEqual([next]);
+    const sheet = ss.sheets.get(SHEETS.coordinations.name)!;
+    sheet.data.push(sheet.data[1].map((v) => (v === JSON.stringify(next.asks) ? 'oops' : v)));
+    expect(repo.listCoordinations()).toEqual([next]);
   });
 
   it('adds and removes single 不排 rows without rewriting anyone else\'s (a row it cannot read included)', () => {

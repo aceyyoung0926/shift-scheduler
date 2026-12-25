@@ -14,6 +14,7 @@ import type { ErrorCode } from '../../src/app/errors';
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
 import type { ImportPayload, ImportResult } from '../../src/app/importPeriod';
 import type { BatchResult, DayEntry, RegistrationView } from '../../src/app/leave';
+import type { CoordinationResult } from '../../src/app/coordination';
 import type { LeaveOverview } from '../../src/app/leaveAdmin';
 import type { PreLeaveCell, PreLeaveMark, PreLeaveOvertime, PreLeaveView } from '../../src/app/preLeave';
 import type { AnnualFillPlan, AnnualFillResult, AnnualRow } from '../../src/app/annualLeave';
@@ -274,6 +275,12 @@ export const leaveApi = (session: Session) => ({
   signupOvertime: (date: string, shift: ShiftCode) =>
     call<OvertimeSignup>({ action: 'signupOvertime', token: session.token, date, shift }),
   cancelOvertime: (signupId: string) => call<OvertimeSignup>({ action: 'cancelOvertime', token: session.token, signupId }),
+  requestCoordination: (date: string, type: LeaveType, message: string) =>
+    call<CoordinationResult>({ action: 'requestCoordination', token: session.token, date, type, message }),
+  answerCoordination: (coordinationId: string, answer: 'agree' | 'refuse') =>
+    call<CoordinationResult>({ action: 'answerCoordination', token: session.token, coordinationId, answer }),
+  withdrawCoordination: (coordinationId: string) =>
+    call<CoordinationResult>({ action: 'withdrawCoordination', token: session.token, coordinationId }),
 });
 
 export const adminLeaveApi = (session: Session) => ({
@@ -283,6 +290,8 @@ export const adminLeaveApi = (session: Session) => ({
   registerFor: (staffId: string, dates: string[], type: LeaveType) =>
     call<BatchResult[]>({ action: 'adminRegisterLeaves', token: session.token, staffId, dates: dates.join(','), type }),
   cancelFor: (ids: string[]) => call<BatchResult[]>({ action: 'adminCancelLeaves', token: session.token, leaveIds: ids.join(',') }),
+  decideCoordination: (coordinationId: string, decision: 'approve' | 'decline') =>
+    call<CoordinationResult>({ action: 'adminDecideCoordination', token: session.token, coordinationId, decision }),
 });
 
 export const preLeaveApi = (session: Session) => ({

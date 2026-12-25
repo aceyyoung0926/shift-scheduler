@@ -17,6 +17,10 @@ _Avoid_: 休假 (as a type name), 例休
 **特休 / 年假** (paid leave):
 Paid leave types; registered through 休假登記 but only take effect once the manager approves.
 
+**額滿協調 / 協調需求** (leave coordination):
+What a colleague sends, during 休假登記, for a day whose places for their role are all taken: everyone of the role holding a place is asked to give up their day. One agrees = the day changes hands; nobody does = 協調不成, and the 店長 or the 主管 decides (approving = 店長代登記 past the cap). Only for 指定休假 / 特休 / 年假; not for 請假單 or 單班休.
+_Avoid_: 換班申請, 換假, 請店長加名額
+
 **單班休：休早班 / 休晚班** (single shift off):
 A colleague's own choice, during 休假登記, not to be put on one shift of a day; effective at once. 休早班 = 不排早班 (may still work 晚班). Not leave: it uses no 指定休假 day and no daily leave place. The same data as the 店長's 早班 / 晚班 marks on 預排休.
 _Avoid_: 半天假, 請半天

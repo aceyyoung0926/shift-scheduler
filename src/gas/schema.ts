@@ -2,6 +2,8 @@ import type { RequirementDay } from '../scheduler/types';
 import { DEFAULT_SHIFT_TIMES } from '../app/attendance';
 import type {
   AttendanceReason,
+  CoordinationReason,
+  CoordinationStatus,
   FormStatus,
   IssueCategory,
   IssueStatus,
@@ -34,6 +36,11 @@ export const SHEETS = {
     headers: ['id', '期別', '人員', '日期', '假別', '狀態', '送出時間', '取消時間', '來源'],
   },
 
+  // 協調需求 on a full day (docs/leave-coordination.md). 詢問對象 = JSON list of who was asked and what they said.
+  coordinations: {
+    name: 'LeaveCoordination',
+    headers: ['id', '期別', '人員', '日期', '假別', '留言', '狀態', '原因', '送出時間', '回覆期限', '詢問對象', '處理人', '處理時間'],
+  },
   annualQuota: { name: 'AnnualQuota', headers: ['期別', '人員', '天數', '本季保留'] },
   // Why a person-week is off its target (written by 自動排班; 週 = the Monday).
   rosterNotes: { name: 'RosterNotes', headers: ['期別', '人員', '週', '天數', '目標', '原因'] },
@@ -143,6 +150,25 @@ export const LEAVE_STATUS = codec<LeaveStatus>({
   approved: '已核准',
   rejected: '已退回',
   cancelled: '已取消',
+});
+
+export const COORDINATION_STATUS = codec<CoordinationStatus>({
+  asking: '詢問同事中',
+  escalated: '待店長／主管處理',
+  agreed: '同事同意',
+  approved: '店長／主管同意',
+  declined: '店長／主管不同意',
+  withdrawn: '已撤回',
+  ended: '已結束',
+});
+export const COORDINATION_REASON = codec<CoordinationReason>({
+  nobody: '沒有可以詢問的同事',
+  refused: '同事都不同意',
+  expired: '時限內沒有人同意',
+  gone: '被詢問的同事已不佔名額',
+  registered: '申請人已登記',
+  published: '班表已公佈',
+  past: '日期已過',
 });
 
 export const SPECIAL_KIND = codec<SpecialDayKind>({ holiday: '國定假日', earlyOnly: '只開早班', overtime: '加班日' });

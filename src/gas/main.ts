@@ -21,6 +21,7 @@ import { namedMailer, titleNames } from '../app/titleNames';
 import { DrivePhotoStore } from './DrivePhotoStore';
 import { PropertiesOutbox } from './PropertiesOutbox';
 import { noteNextDue, publishDueRosters, runIfNoted, type DueNote } from '../app/autoPublish';
+import { settleCoordinations } from '../app/coordination';
 import { flushOutbox as flushOutboxService } from '../app/formNotices';
 import { purgeExpiredProofs } from '../app/proofs';
 import { runSchedule as runScheduleService, sendTestNotice } from '../app/notify';
@@ -229,6 +230,7 @@ export function setupSheets(): string {
   const rulesSheet = ensure(SHEETS.rules);
   const requirementsSheet = ensure(SHEETS.requirements);
   ensure(SHEETS.leaves);
+  ensure(SHEETS.coordinations);
   ensure(SHEETS.annualQuota);
   ensure(SHEETS.rosterNotes);
   ensure(SHEETS.rosterSnapshots);
@@ -344,12 +346,12 @@ const dueNote: DueNote = {
   clear: () => void PropertiesService.getScriptProperties().deleteProperty('autoPublishAt'),
 };
 
-/** Publishes what is due. A failure is logged and tried again by a later run; it never stops the rest of the trigger. */
-function autoPublish(work: () => unknown): string {
+/** Runs one job of a trigger. A failure is logged and tried again by a later run; it never stops the rest of the trigger. */
+function guarded(what: string, work: () => unknown): string {
   try {
     return JSON.stringify(work()) ?? '';
   } catch (err) {
-    const message = `auto publish failed: ${err instanceof Error ? err.stack ?? err.message : String(err)}`;
+    const message = `${what} failed: ${err instanceof Error ? err.stack ?? err.message : String(err)}`;
     console.error(message);
     return message;
   }
@@ -364,15 +366,17 @@ function autoPublish(work: () => unknown): string {
 export function runSchedule(): string {
   const d = deps();
   flushOutboxService(d); // backup for the every-minute flushOutbox trigger
-  const published = autoPublish(() => {
+  const published = guarded('auto publish', () => {
     const done = publishDueRosters(d);
     noteNextDue(d, dueNote);
     return done;
   });
+  // After publishing, which ends the 協調需求 of that period.
+  const coordinations = guarded('coordination', () => settleCoordinations(d));
   const report = runScheduleService(d, mailer(d.repo), { appUrl: APP_URL });
   // Proof photos past Rules 證明照片保存（年） are deleted (the forms stay).
   const expiredProofs = purgeExpiredProofs(d);
-  const message = JSON.stringify({ ...report, expiredProofs, published });
+  const message = JSON.stringify({ ...report, expiredProofs, published, coordinations });
   console.log(message);
   return message;
 }
@@ -387,7 +391,7 @@ const OUTBOX_MINUTES = 1;
  * out within about a minute instead of up to ten.
  */
 export function flushOutbox(): string {
-  autoPublish(() =>
+  guarded('auto publish', () =>
     runIfNoted(dueNote, Date.now(), () => {
       console.log(JSON.stringify(publishDueRosters(deps())));
     }),

@@ -1,5 +1,6 @@
+import { coordinationNoticeKey } from '../app/coordinationMail';
 import { addDays, datesFrom, mondayOf, weekdayIndex } from '../domain/dates';
-import type { AttendanceForm, IsoDate, LeaveForm, LeaveKind, LeaveRequest, LeaveType, Period, Punch, RosterEntry, ShiftCode, ShiftUnavailability, SpecialDay, Staff } from '../domain/types';
+import type { AttendanceForm, Coordination, IsoDate, LeaveForm, LeaveKind, LeaveRequest, LeaveType, Period, Punch, RosterEntry, ShiftCode, ShiftUnavailability, SpecialDay, Staff } from '../domain/types';
 import type { MemoryData } from '../adapters/memory/InMemoryRepository';
 
 // Obviously fictional staff for demos and the T1 tracer bullet. The repo is
@@ -191,11 +192,22 @@ export function buildDemoData(anchor: IsoDate): MemoryData {
     // This period: roster days of that person are replaced by the leave cell in the grids.
     leave(period.id, id, addDays(start, 20 + i), kinds[i % 3]);
   });
+  // 協調需求 on full pharmacist days of the next period (cap 1): one waits for p1, one for the 店長 / 主管.
+  const coordination = (staffId: string, date: IsoDate, message: string, refused: boolean): Coordination => {
+    const held = leaves.find((l) => l.date === date && l.staffId.startsWith('p'))!;
+    return {
+      id: `CO-demo-${staffId}-${date}`, periodId: next, staffId, date, type: 'designated', message, status: refused ? 'escalated' : 'asking', reason: refused ? 'refused' : null,
+      submittedAt: `${addDays(start, 10)}T01:00:00Z`, expiresAt: `${addDays(start, 20)}T01:00:00Z`,
+      asks: [{ staffId: held.staffId, leaveId: held.id, answer: refused ? 'refused' : 'waiting', at: refused ? `${addDays(start, 10)}T02:00:00Z` : null }], decidedBy: null, decidedAt: null,
+    };
+  };
+  const coordinations = [coordination('p3', addDays(next, 8), '那天家裡有喜事，拜託了', false), coordination('p3', addDays(next, 16), '要陪家人回診', true)];
+  const notices = coordinations.flatMap((c) => c.asks.map((a) => ({ key: coordinationNoticeKey(c, a.staffId), at: c.submittedAt, subject: '' })));
   // 不排此班 (not leave), so the grids show it next to every kind of leave.
   const unavailability: ShiftUnavailability[] = [];
   for (const [id, n, shift] of [['a3', 4, 'late'], ['a4', 5, 'early'], ['p3', 6, 'late'], ['a7', 9, 'early']] as const) {
     unavailability.push({ periodId: next, staffId: id, date: addDays(next, n), shift });
     unavailability.push({ periodId: period.id, staffId: id, date: addDays(start, 24 + n), shift });
   }
-  return { staff, periods: [period], roster, leaves, unavailability, specialDays, punches, leaveForms, attendance, ownerAway, bindingRequests, rules: { '預存時數起算日': start } };
+  return { staff, periods: [period], roster, leaves, coordinations, notices, unavailability, specialDays, punches, leaveForms, attendance, ownerAway, bindingRequests, rules: { '預存時數起算日': start } };
 }
