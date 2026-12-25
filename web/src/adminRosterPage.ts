@@ -19,7 +19,8 @@ import { type PageHandle } from './refreshPage';
 import { NO_MEMORY, firstLoad, type PageMemory } from './routeMemory';
 import { statsTableHtml } from './stats';
 import { toTop, userBadge } from './ui';
-import { autoPublishNoticeHtml, publishStatusText } from './autoPublishNote';
+import { ALL_IN_FULL, pageNoteHtml, type PageNote, type PageNotes } from './announcements';
+import { rosterNotes } from './autoPublishNote';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const SHIFT_NAME: Record<ShiftCode, string> = { early: '早班', late: '晚班' };
@@ -67,10 +68,17 @@ export function showAdminRosterPage(
   /** Drag-and-drop moves (店長 / 主管 only; the caller decides with `canDragRoster`). */
   canDrag = false,
   mem: PageMemory = NO_MEMORY,
+  /** The messages at the top: in full once, then behind the 「公告」 button. */
+  pageNotes: PageNotes = ALL_IN_FULL,
 ): PageHandle {
   let view: DraftView | null = null;
   let periodId: string | undefined = mem.initial.period;
-  let notice = '';
+  /** Result (or error) of the last action, at the top; `at` tells two with the same text apart. */
+  let notice: { html: string; failed: boolean; at: number } | null = null;
+  const say = (html: string, failed = false) => {
+    notice = html ? { html, failed, at: Date.now() } : null;
+  };
+  const sayError = (err: unknown) => say(`<p class="error">${esc((err as Error).message)}</p>`, true);
   let busy = '';
   let selected: Selected | null = null;
   /** Two-step buttons: which one is waiting for the second tap. */
@@ -231,11 +239,6 @@ export function showAdminRosterPage(
     const prev = view.periods[idx - 1];
     const next = view.periods[idx + 1];
 
-    const w = view.window;
-    const reg = w.state === 'open' && !published ? `休假登記中（${taipei(w.closesAt)} 截止），現在排的班可能還會變。` : '';
-    const status = published
-      ? `已發佈（${p.publishedAt ? taipei(p.publishedAt) : ''}）。同事已看得到；修改會直接生效並留紀錄。`
-      : publishStatusText(view, Date.now());
     const hasRoster = view.grid.shifts.some((s) => s.rows.some((r) => r.cells.some((c) => c.kind === 'on')));
 
     const test = hasRoster ? runTest(view) : null;
@@ -265,6 +268,15 @@ export function showAdminRosterPage(
         <h4 class="rt-h">軟規則標記（${fs.length}）</h4>${fs.length ? `<ul class="issues soft">${flagLines(fs)}</ul>` : '<p class="fine">沒有。</p>'}</section>`;
     };
 
+    const notes: PageNote[] = rosterNotes(base ?? view, Date.now(), canSchedule);
+    if (notice) notes.push({ kind: 'result', tone: 'result', parts: [{ id: String(notice.at) }], html: notice.html, todo: notice.failed });
+    const inFull = pageNotes.show(`admin-roster|${p.id}`, notes);
+    const topLines = [
+      ...inFull.filter((n) => n.tone !== 'result').map(pageNoteHtml),
+      busy ? `<p class="ok">${esc(busy)}</p>` : '',
+      confirmNote ? `<p class="over-note">${esc(confirmNote)}</p>` : '',
+    ].join('');
+
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
         <button class="nav" ${prev ? `data-goto="${prev.id}"` : 'disabled'} aria-label="上一期">◀</button>
@@ -272,14 +284,8 @@ export function showAdminRosterPage(
         ${rosterToolsHtml(hasRoster, pendingToolHtml(pendingCount(), !!busy) + preLeaveToolHtml(!!onOpenPreLeave) + testToolHtml(hasRoster, !!busy) + scheduleActionsHtml(actionState))}
         ${userBadge()}
         <button class="nav" ${next ? `data-goto="${next.id}"` : 'disabled'} aria-label="下一期">▶</button></header>
-      <section class="panel"><p class="notice">${status}</p>
-        ${autoPublishNoticeHtml(base ?? view, Date.now())}
-        ${reg ? `<p class="over-note">${reg}</p>` : ''}
-        ${view.pendingLeaves ? `<p class="over-note">還有 ${view.pendingLeaves} 筆休假待核准：排班不會把它當成休假，請先到休假管理處理。</p>` : ''}
-        ${!canSchedule && !published ? '<p class="fine">自動排班與發佈只有主管可以做；店長可以查看、手動調整、列印。</p>' : ''}
-        ${busy ? `<p class="ok">${esc(busy)}</p>` : ''}
-        ${confirmNote ? `<p class="over-note">${esc(confirmNote)}</p>` : ''}</section>
-      ${notice ? `<section class="panel result">${notice}</section>` : ''}
+      ${topLines ? `<section class="panel page-notes">${topLines}</section>` : ''}
+      ${inFull.filter((n) => n.tone === 'result').map(pageNoteHtml).join('')}
       ${hasRoster ? `
         ${pendingCount() ? `<div class="pending-pill"><span>${pendingCount()} 項變更尚未儲存</span><button type="button" data-undo-move ${busy ? 'disabled' : ''}>復原</button><button type="button" data-save-pending ${busy ? 'disabled' : ''}>儲存</button><button type="button" data-discard-pending ${busy ? 'disabled' : ''}>放棄</button></div>` : ''}
         ${gridTableHtml(view.grid, { editable: true, selected })}
@@ -313,14 +319,14 @@ export function showAdminRosterPage(
   const run = async (label: string, fn: () => Promise<string>) => {
     if (busy) return;
     busy = label;
-    notice = '';
+    notice = null;
     toast = '';
     confirming = null;
     render(); // while it runs the screen stays put
     try {
-      notice = await fn();
+      say(await fn());
     } catch (err) {
-      notice = `<p class="error">${esc((err as Error).message)}</p>`;
+      sayError(err);
       busy = '';
       await reload(true).catch(() => render(true));
       return;
@@ -605,11 +611,12 @@ export function showAdminRosterPage(
       periodId = t.dataset.goto;
       selected = null;
       testedAt = null;
-      notice = '';
+      notice = null;
+      pageNotes.settle();
       confirming = null;
       toast = '';
       void reload(true).catch((err) => {
-        notice = `<p class="error">${esc((err as Error).message)}</p>`;
+        sayError(err);
         render(true);
       });
     } else if (t.hasAttribute('data-auto')) {
@@ -697,7 +704,7 @@ export function showAdminRosterPage(
           render();
         })
         .catch((err) => {
-          notice = `<p class="error">${esc((err as Error).message)}</p>`;
+          sayError(err);
           render(true);
         });
     } else if (t.hasAttribute('data-fill-close')) {

@@ -12,8 +12,8 @@ import { BLOCKED_ACTION, SYSTEM_ACTOR, rolesNotPlannedSince } from '../src/app/r
 import { addDays } from '../src/domain/dates';
 import type { LeaveRequest, RosterEntry, Staff } from '../src/domain/types';
 import { AUTO_PUBLISH_EFFECT, NO_ROSTER, autoPublishCheck } from '../src/scheduler/autoPublishCheck';
-import { needsAction } from '../web/src/announcements';
-import { autoPublishNoticeHtml, publishStatusText } from '../web/src/autoPublishNote';
+import { Announcements, needsAction } from '../web/src/announcements';
+import { publishStatusText, rosterNotes } from '../web/src/autoPublishNote';
 
 // The live timetable: 登記 day 14–28, 預定公佈 day 29, 13:00.
 // 1/11 期: closes 12/28 13:00, due 12/29 13:00. 2/22 期: closes 2/8 13:00, due 2/9 13:00.
@@ -282,7 +282,7 @@ describe('截止後重新排班', () => {
 describe('what people read', () => {
   const page = (s: ReturnType<typeof setup>) => {
     const v = getDraft(s.deps, owner, NEXT);
-    return { status: publishStatusText(v, s.clock.now()), html: autoPublishNoticeHtml(v, s.clock.now()), v };
+    return { status: publishStatusText(v, s.clock.now()), html: rosterNotes(v, s.clock.now(), true).slice(1).map((n) => n.html).join(''), v };
   };
 
   it('排班 page: the time before it, and a reminder to plan again after 截止', () => {
@@ -315,7 +315,52 @@ describe('what people read', () => {
     expect(p.html).not.toContain('沒有自動公佈');
     const old = { ...p.v, autoPublish: undefined };
     expect(publishStatusText(old, 0)).toContain('預定公佈 12/29（二）13:00。');
-    expect(autoPublishNoticeHtml(old, 0)).toBe('');
+    expect(rosterNotes(old, 0, true).map((n) => n.kind)).toEqual(['status']);
+  });
+
+  /** The notes as the page hands them over; `at` moves the clock first. */
+  const notesAt = (s: ReturnType<typeof setup>, at?: string, canSchedule = true) => {
+    if (at) s.clock.at(at);
+    return rosterNotes(getDraft(s.deps, owner, NEXT), s.clock.now(), canSchedule);
+  };
+  const kinds = (notes: ReturnType<typeof notesAt>, only: (n: (typeof notes)[number]) => unknown = () => true) => notes.filter(only).map((n) => n.kind);
+
+  it('the owner\'s screenshot (2026-12-25): status, 提醒 and 登記中 are notes; another day without 藥師 brings the 提醒 back', () => {
+    const without = (...dates: string[]) => fullRoster(NEXT).filter((e) => !(e.staffId === 'p1' && dates.includes(e.date)));
+    const before = notesAt(setup({ at: '2026-12-25T14:00:00+08:00', roster: without('2027-02-06') }));
+    expect(kinds(before)).toEqual(['status', 'reminder', 'registering']);
+    expect(kinds(before, (n) => n.todo)).toEqual([]);
+    const a = new Announcements(() => null);
+    a.setOwner('x|');
+    a.setNotes('p', before);
+    a.markAllSeen();
+    a.settle();
+    expect(a.notesInFull()).toEqual([]);
+    a.setNotes('p', notesAt(setup({ at: '2026-12-25T15:00:00+08:00', roster: without('2027-02-05', '2027-02-06') })));
+    expect(a.notesInFull().map((n) => n.kind)).toEqual(['reminder']);
+  });
+
+  it('says what colleagues really see before the publishing (since #138)', () => {
+    expect(notesAt(setup({ at: '2026-12-25T14:00:00+08:00' }))[0].html).toContain('發佈前同事只看得到日曆和已登記的預排休，看不到班表。');
+  });
+
+  it('what somebody has to do is marked: blocked, not planned again, waiting leave, 發佈 by hand once due', () => {
+    const leaves = [leave('a1', '2027-01-16')];
+    const todo = (n: { todo?: boolean }) => n.todo;
+    const s = setup({ at: '2026-12-28T14:00:00+08:00', leaves });
+    expect(kinds(notesAt(s), todo)).toEqual(['willBlock', 'notReplanned']);
+    expect(kinds(notesAt(s, '2026-12-29T13:05:00+08:00'), todo)).toEqual(['blocked', 'notReplanned']);
+    const draft = { ...getDraft(s.deps, owner, NEXT), pendingLeaves: 2 };
+    expect(rosterNotes(draft, s.clock.now(), true).find((n) => n.kind === 'pendingLeaves')).toMatchObject({ todo: true, parts: [{ n: 2 }] });
+    const off = setup({ at: '2026-12-29T12:00:00+08:00', rules: { '到時自動公佈': '否' } });
+    expect(kinds(notesAt(off), todo)).not.toContain('status');
+    expect(kinds(notesAt(off, '2026-12-29T13:05:00+08:00'), todo)).toContain('status');
+  });
+
+  it('the 店長 reads who plans and publishes, the 主管 does not', () => {
+    const s = setup({ at: '2026-12-25T14:00:00+08:00' });
+    expect(kinds(notesAt(s, undefined, false))).toContain('role');
+    expect(kinds(notesAt(s))).not.toContain('role');
   });
 
   it('home banner and week note, before and after the time', () => {
@@ -323,6 +368,7 @@ describe('what people read', () => {
     const text = (v: Viewer) => getBanners(s.deps, v).find((b) => b.kind === 'confirming')?.text;
     const week = () => getWeekRoster(s.deps, { week: NEXT, me: 'a1' }).notice;
     expect(text(owner)).toBe('下期（1/11 起）班表尚未發佈，12/29（二）13:00 自動公佈；截止後還沒有重新排班');
+    expect(getBanners(s.deps, owner).filter(needsAction)).toHaveLength(1); // marked on every page, as on the 排班 page
     expect(text(colleague)).toBe('下期（1/11 起）班表確認中，預計 12/29（二）13:00 公佈');
     expect(week()).toContain('預計 12/29（二）13:00 公佈');
     s.clock.at('2026-12-29T13:05:00+08:00');
