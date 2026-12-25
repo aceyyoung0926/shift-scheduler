@@ -19,6 +19,7 @@ import type {
   ProofPhoto,
   Role,
   RosterEntry,
+  PersonalNotice,
   RosterSnapshot,
   ShiftCode,
   ShiftUnavailability,
@@ -38,6 +39,10 @@ export interface Repository {
   listLeaves(from: IsoDate, to: IsoDate): LeaveRequest[];
   /** RosterNotes rows of one period: why a person-week is off its target, as the last 自動排班 explained it. */
   listRosterNotes(periodId: string): RosterWeekNote[];
+  /** PersonalNotices of one person, oldest first ([] while the tab does not exist). */
+  listPersonalNotices(staffId: string): PersonalNotice[];
+  /** Appends to PersonalNotices; the tab is created on the first write. */
+  addPersonalNotices(items: PersonalNotice[]): void;
   /** RosterSnapshots of one period, oldest first. */
   listRosterSnapshots(periodId: string): RosterSnapshot[];
   /** 年假 settings rows of one 年假季 (AnnualQuota tab). */

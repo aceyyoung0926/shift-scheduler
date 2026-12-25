@@ -13,6 +13,7 @@ import type {
   LeaveType,
   OvertimeStatus,
   PeriodStatus,
+  PersonalNotice,
   Role,
   RosterSource,
   ShiftCode,
@@ -47,6 +48,9 @@ export const SHEETS = {
   // A copy of a period's draft taken before each 自動排班 / 手動調整 / 儲存拖曳, for 「退回上一個版本」
   // (at most 10 per period; 內容 = compact JSON, see src/app/rosterSnapshot.ts).
   rosterSnapshots: { name: 'RosterSnapshots', headers: ['期別', '快照時間', '動作', '操作人', '內容'] },
+  // What the 店長 / the 主管 changed for one person, for that person's home page (src/app/personalNotices.ts). Created by
+  // the first such change. A 請假單's reason is not here: it stays on the form (單號).
+  personalNotices: { name: 'PersonalNotices', headers: ['時間', '人員', '種類', '日期', '原本', '改成', '操作者', '單號'] },
   unavailability: { name: 'Unavailable', headers: ['期別', '人員', '日期', '班別'] },
   audit: { name: 'AuditLog', headers: ['時間', '操作者', '動作', '對象', '內容'] },
   requirements: { name: 'Requirements', headers: ['日別', '班別', '職務', '最少', '理想'] },
@@ -125,6 +129,14 @@ function codec<D extends string>(pairs: Record<D, string>) {
 }
 
 export const ROLE = codec<Role>({ pharmacist: '藥師', assistant: '藥師助理' });
+export const PERSONAL_NOTICE_KIND = codec<PersonalNotice['kind']>({
+  leave: '休假登記',
+  leaveRejected: '退回休假',
+  shift: '班表',
+  formFiled: '請假單代填',
+  formRejected: '請假單駁回',
+  formCancelled: '取消請假',
+});
 export const SHIFT = codec<ShiftCode>({ early: '早', late: '晚' });
 export const PERIOD_STATUS = codec<PeriodStatus>({
   notOpen: '未開放',

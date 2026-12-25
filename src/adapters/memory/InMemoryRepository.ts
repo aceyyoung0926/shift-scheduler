@@ -24,6 +24,7 @@ import type {
   OwnerAway,
   AnnualQuota,
   RosterWeekNote,
+  PersonalNotice,
   RosterSnapshot,
   BindingRequest,
   BindingDecision,
@@ -61,6 +62,7 @@ export interface MemoryData {
   annualQuota?: AnnualQuota[];
   rosterNotes?: RosterWeekNote[];
   rosterSnapshots?: RosterSnapshot[];
+  personalNotices?: PersonalNotice[];
   bindingRequests?: BindingRequest[];
   bindingDecisions?: BindingDecision[];
   boundDevices?: BoundDevice[];
@@ -112,6 +114,14 @@ export class InMemoryRepository implements Repository {
 
   replaceRosterNotes(periodId: string, notes: RosterWeekNote[]): void {
     this.data.rosterNotes = [...(this.data.rosterNotes ?? []).filter((n) => n.periodId !== periodId), ...notes.map((n) => ({ ...n }))];
+  }
+
+  listPersonalNotices(staffId: string): PersonalNotice[] {
+    return (this.data.personalNotices ?? []).filter((n) => n.staffId === staffId).map((n) => ({ ...n }));
+  }
+
+  addPersonalNotices(items: PersonalNotice[]): void {
+    this.data.personalNotices = [...(this.data.personalNotices ?? []), ...items.map((n) => ({ ...n }))];
   }
 
   listRosterSnapshots(periodId: string): RosterSnapshot[] {

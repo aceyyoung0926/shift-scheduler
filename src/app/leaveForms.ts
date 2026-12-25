@@ -36,6 +36,7 @@ import {
   type Decision,
 } from './forms';
 import { taipeiInstant } from './leave';
+import { shiftChanges, tellPeople, type PersonalChange } from './personalNotices';
 import { requireVisibleDate, visibleTo } from './visibility';
 import { leaveSpan, leaveTrail, proxyFiler, signOffNames, type SignOff } from './formPrint';
 import type { AuditEntry, Deps } from './ports';
@@ -309,12 +310,13 @@ export function summarize(f: Pick<LeaveForm, 'kind' | 'days' | 'from' | 'to' | '
  * Applies the 店長's approval to the published roster: on every whole-shift
  * day the applicant's slot goes to the 職務代理人 (marked manual, the applicant
  * recorded as the original) or is removed. Slots the applicant is no longer
- * on are skipped and reported. Partial hours change nothing.
+ * on are skipped and reported. Partial hours change nothing. `moved` = the other people's shifts it changed.
  */
-function applyToRoster(deps: Deps, form: LeaveForm, at: string): { changes: RosterChange[]; notes: string[] } {
+function applyToRoster(deps: Deps, form: LeaveForm, at: string): { changes: RosterChange[]; notes: string[]; moved: PersonalChange[] } {
   const changes: RosterChange[] = [];
   const notes: string[] = [];
-  if (form.from) return { changes, notes };
+  const moved: PersonalChange[] = [];
+  if (form.from) return { changes, notes, moved };
   const staff = deps.repo.listStaff();
   const nameOf = (id: string) => staff.find((s) => s.id === id)?.name ?? id;
   const rosters = new Map<string, { period: Period; entries: RosterEntry[] }>();
@@ -345,8 +347,11 @@ function applyToRoster(deps: Deps, form: LeaveForm, at: string): { changes: Rost
       changes.push({ date: day.date, shift, substitute: day.substitute, entry, at });
     }
   }
-  for (const { period, entries } of rosters.values()) deps.repo.replacePeriodRoster(period.id, entries);
-  return { changes, notes };
+  for (const { period, entries } of rosters.values()) {
+    moved.push(...shiftChanges(periodRoster(deps, period), entries));
+    deps.repo.replacePeriodRoster(period.id, entries);
+  }
+  return { changes, notes, moved: moved.filter((m) => m.staffId !== form.staffId) }; // the applicant asked for it
 }
 
 /**
@@ -354,7 +359,7 @@ function applyToRoster(deps: Deps, form: LeaveForm, at: string): { changes: Rost
  * by hand since (or one the applicant is already back on) is left alone and
  * reported, never overwritten.
  */
-function revertRoster(deps: Deps, form: LeaveForm): string[] {
+function revertRoster(deps: Deps, form: LeaveForm): { warnings: string[]; moved: PersonalChange[] } {
   const warnings: string[] = [];
   const periods = new Map(deps.repo.listPeriods().map((p) => [p.id, p]));
   const rosters = new Map<string, RosterEntry[]>();
@@ -377,8 +382,13 @@ function revertRoster(deps: Deps, form: LeaveForm): string[] {
     }
     rosters.set(period.id, [...entries.filter((e) => e !== sub), { ...c.entry }]);
   }
-  for (const [periodId, entries] of rosters) deps.repo.replacePeriodRoster(periodId, entries);
-  return warnings;
+  const moved: PersonalChange[] = [];
+  for (const [periodId, entries] of rosters) {
+    const period = periods.get(periodId)!;
+    if (period.status === 'published') moved.push(...shiftChanges(periodRoster(deps, period), entries));
+    deps.repo.replacePeriodRoster(periodId, entries);
+  }
+  return { warnings, moved };
 }
 
 const changesText = (changes: RosterChange[], nameOf: (id: string) => string) =>
@@ -496,8 +506,8 @@ function changeForm<T = undefined>(
 }
 
 /** The 店長's approval: roster changed, then on to the 主管. proofSeen: 已看過證明 ticked. */
-function managerApprove(deps: Deps, viewer: Viewer, form: LeaveForm, now: string, proofSeen = false): { form: LeaveForm; detail: string } {
-  const { changes, notes } = applyToRoster(deps, form, now);
+function managerApprove(deps: Deps, viewer: Viewer, form: LeaveForm, now: string, proofSeen = false): { form: LeaveForm; detail: string; moved: PersonalChange[] } {
+  const { changes, notes, moved } = applyToRoster(deps, form, now);
   const names = staffNames(deps);
   const roster = changes.length ? `；班表：${changesText(changes, (id) => names.get(id) ?? id)}` : '';
   return {
@@ -513,6 +523,7 @@ function managerApprove(deps: Deps, viewer: Viewer, form: LeaveForm, now: string
       proofSeen,
     },
     detail: `${summarize(form)}${proofSeen ? '；已看過證明' : ''}${roster}${notes.length ? `；${notes.join('；')}` : ''}`,
+    moved,
   };
 }
 
@@ -559,9 +570,11 @@ function create(deps: Deps, viewer: Viewer, staffId: string, input: LeaveFormInp
     };
     let detail: string | undefined;
     // A form the 店長 fills in counts as approved by the 店長 (the 店長本人's own still goes to the 主管 first).
-    if (proxy && authority === 'manager') ({ form, detail } = managerApprove(deps, viewer, form, now));
+    let moved: PersonalChange[] = [];
+    if (proxy && authority === 'manager') ({ form, detail, moved } = managerApprove(deps, viewer, form, now));
     deps.repo.addLeaveForms([form]);
     deps.repo.appendAudits([audit(now, viewer, proxy ? '請假單代填' : '請假單送出', form, detail)]);
+    if (proxy) tellPeople(deps, viewer, [{ staffId, kind: 'formFiled', date: form.date, from: '', to: '', formId: form.id }, ...moved]);
     return form;
   });
 }
@@ -712,8 +725,10 @@ export function decideLeaveForm(
     }
     if (decision === 'approve') {
       const out = who === 'owner' ? ownerApprove(deps, viewer, rules, form, choice, now) : managerApprove(deps, viewer, form, now, proofSeen);
+      tellPeople(deps, viewer, out.moved);
       return { form: { ...out.form, note: reason }, action: who === 'owner' ? '請假單主管核准' : '請假單核准', detail: out.detail };
     }
+    if (decision === 'reject') tellPeople(deps, viewer, [{ staffId: form.staffId, kind: 'formRejected', date: form.date, from: '', to: '', formId: form.id }]);
     return {
       form: { ...form, status: statusAfter(decision), returnedBy: decision === 'return' ? who : null, decidedBy: viewer.email, decidedAt: now, note: reason },
       action: `請假單${who === 'owner' ? '主管' : ''}${DECISION_LABEL[decision]}`,
@@ -752,12 +767,15 @@ function ownerApprove(
   form: LeaveForm,
   choice: OwnerChoiceInput,
   now: string,
-): { form: LeaveForm; detail: string } {
+): { form: LeaveForm; detail: string; moved: PersonalChange[] } {
   const fields = ownerFields(rules, form, choice);
   let rosterChanges = form.rosterChanges;
   let roster = '';
+  let moved: PersonalChange[] = [];
   if (!form.managerApprovedAt) {
-    const { changes, notes } = applyToRoster(deps, form, now);
+    const applied = applyToRoster(deps, form, now);
+    const { changes, notes } = applied;
+    moved = applied.moved;
     const names = staffNames(deps);
     rosterChanges = changes;
     roster = `${changes.length ? `；班表：${changesText(changes, (id) => names.get(id) ?? id)}` : ''}${notes.length ? `；${notes.join('；')}` : ''}`;
@@ -776,6 +794,7 @@ function ownerApprove(
       rosterChanges,
     },
     detail: `${summarize(form)}；${payText(fields)}${kindChange}${roster}`,
+    moved,
   };
 }
 
@@ -898,15 +917,25 @@ export function cancelLeaveForm(
     const nowMs = deps.clock.now();
     const now = isoSeconds(nowMs);
     const offChanges = form.rosterChanges.filter((c) => off.has(c.date));
-    const warnings = revertRoster(deps, { ...form, rosterChanges: offChanges });
+    const { warnings, moved } = revertRoster(deps, { ...form, rosterChanges: offChanges });
     const tail = `${reason ? `；原因：${reason}` : ''}${warnings.length ? `；未改回：${warnings.join('；')}` : ''}`;
     const voided = (f: LeaveForm): LeaveForm => ({ ...f, status: 'voided', decidedBy: viewer.email, decidedAt: now, note: reason, updatedAt: now });
+
+    // The applicant hears it with the form itself, what they work again included; the 代理人 as a change of shift.
+    const tell = (f: LeaveForm) => {
+      const back = moved.filter((m) => m.staffId === form.staffId && m.to).map((m) => `${md(m.date)} ${m.to}`).join('、');
+      tellPeople(deps, viewer, [
+        { staffId: form.staffId, kind: 'formCancelled', date: f.date, from: '', to: back, formId: f.id },
+        ...moved.filter((m) => m.staffId !== form.staffId),
+      ]);
+    };
 
     if (off.size === form.days.length) {
       const saved = voided(form);
       deps.repo.updateLeaveForms([saved]);
       deps.repo.appendAudits([audit(now, viewer, '取消請假', saved, `${summarize(form)}${tail}`)]);
       if (form.status === 'approved') syncLeavePayroll(deps);
+      tell(saved);
       return { form: saved, split: null, warnings };
     }
 
@@ -936,6 +965,7 @@ export function cancelLeaveForm(
       audit(now, viewer, '取消請假（拆單）', split, `${summarize(split)}，拆自 ${form.id}，保留 ${summarize(kept)}${tail}`),
     ]);
     if (form.status === 'approved') syncLeavePayroll(deps);
+    tell(split);
     return { form: kept, split, warnings };
   });
 }

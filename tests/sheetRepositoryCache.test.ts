@@ -207,6 +207,16 @@ describe('SheetRepository shared cache (between requests)', () => {
     cache = new FakeCache();
   });
 
+  it('PersonalNotices: nothing while the tab is missing; the first write makes it, and only the own rows come back', () => {
+    const item = { at: '2027-01-11T01:00:00.000Z', staffId: 's01', kind: 'shift' as const, date: '2027-01-12', from: '早班', to: '', by: 'owner' as const, formId: '' };
+    expect(request().listPersonalNotices('s01')).toEqual([]);
+    expect(ss.sheets.has(SHEETS.personalNotices.name)).toBe(false); // reading creates nothing
+    request().addPersonalNotices([item, { ...item, staffId: 's02', kind: 'formRejected', by: 'manager', formId: 'F1' }]);
+    expect(ss.sheets.get(SHEETS.personalNotices.name)!.data[0]).toEqual([...SHEETS.personalNotices.headers]);
+    expect(request().listPersonalNotices('s01')).toEqual([item]);
+    expect(request().listPersonalNotices('s02')).toEqual([{ ...item, staffId: 's02', kind: 'formRejected', by: 'manager', formId: 'F1' }]);
+  });
+
   it('a later request reads the tab from the cache, not the Sheet', () => {
     request().getRules();
     const second = request();

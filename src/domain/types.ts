@@ -79,6 +79,24 @@ export interface RosterSnapshot {
   fill?: AnnualFillRecord;
 }
 
+/**
+ * Something the 店長 / the 主管 did that one person must hear about (PersonalNotices tab). `from` / `to` are the words
+ * shown (休假 or 班別; '' = nothing that day). The reason of a 請假單 is not copied here: it stays on the form (`formId`).
+ */
+export interface PersonalNotice {
+  /** ISO 8601 with milliseconds. */
+  at: string;
+  staffId: string;
+  /** leave: 代登記 / 代取消 / 改假別; leaveRejected: 退回休假; shift: published roster; form…: 請假單. */
+  kind: 'leave' | 'leaveRejected' | 'shift' | 'formFiled' | 'formRejected' | 'formCancelled';
+  /** The day concerned (a form: its first day). */
+  date: IsoDate;
+  from: string;
+  to: string;
+  by: 'manager' | 'owner';
+  formId: string;
+}
+
 /** The 年假 one 補排年假 registered and the 休早班 / 休晚班 marks they replaced, so 退回 undoes exactly these. */
 export interface AnnualFillRecord {
   leaves: { id: string; staffId: string; date: IsoDate }[];

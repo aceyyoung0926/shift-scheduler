@@ -14,6 +14,7 @@ import { deliver, isDryRun, publishNotices } from './notify';
 import { activeOvertime } from './overtime';
 import type { AuditEntry, Deps } from './ports';
 import { loadRequirements } from './requirements';
+import { isOut, shiftChanges, tellPeople } from './personalNotices';
 import { hiddenRoster, periodRoster, restoreNewest, snapshotDraft, undoInfo, type AnnualUndo, type UndoInfo } from './rosterUndo';
 import { PUBLISH_ACTION, autoPublishedSince, rolesNotPlannedSince } from './rosterAudit';
 import { autoPublishOn, lateShiftCap, loadRules, periodDeductsDesignated, showWeekNotes, periodWorkDays, weekendShiftCaps, weekMinDays } from './rules';
@@ -446,6 +447,7 @@ function editCore(deps: Deps, viewer: Viewer, req: EditInput): { t: Target; warn
       detail: warnings.length ? `${what}（警告：${warnings.map((w) => w.message).join('；')}）` : what,
     };
     deps.repo.appendAudits([audit]);
+    if (isOut(deps, period, t.window.publishesAt)) tellPeople(deps, viewer, shiftChanges(roster, next));
     const nameOf = (id: string) => staff.find((x) => x.id === id)?.name ?? id;
     const cells = [from, to].flatMap((id) =>
       id ? [{ shift, staffId: id, date, cell: cellOf(next.find((e) => e.staffId === id && e.date === date && e.shift === shift), nameOf, viewer) }] : [],
@@ -542,6 +544,8 @@ export function applyRosterChanges(deps: Deps, viewer: Viewer, req: ChangesInput
         detail: warnings.length ? `${detail}（警告：${warnings.map((w) => w.message).join('；')}）` : detail,
       },
     ]);
+
+    if (isOut(deps, period, t.window.publishesAt)) tellPeople(deps, viewer, shiftChanges(roster, next));
 
     const touched = new Map<string, { shift: ShiftCode; staffId: string; date: string }>();
     for (const o of ops) for (const id of [o.from, o.to]) if (id) touched.set(`${o.shift}|${id}|${o.date}`, { shift: o.shift, staffId: id, date: o.date });
