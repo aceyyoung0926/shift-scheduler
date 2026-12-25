@@ -147,6 +147,10 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
 .lb.e { background:var(--early); color:#1d2329; } .lb.l { background:var(--late); color:#fff; } .lb.r { background:#5f6973; color:#fff; }
 .nm { display:flex; flex-wrap:wrap; gap:5px; }
 .nm span { padding:1px 8px; border-radius:6px; background:var(--card2); }
+/* 假別小標 */
+.kd { display:inline-block; padding:0 6px; border-radius:5px; font-size:.78rem; font-weight:600; line-height:1.5; color:#1d2329; background:#d9dce1; }
+.kd.sp { background:var(--special); } .kd.an { background:var(--annual); } .kd.fm { background:#f48fb1; }
+.lgd { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:8px; font-size:.83rem; }
 .nm .me { background:var(--me); } .nm .ph { font-weight:700; }
 .tag { display:inline-block; margin-left:6px; padding:0 8px; border-radius:12px; font-size:.74rem; font-weight:600; border:1px dashed var(--muted); color:var(--muted); }
 .tag.now { border:0; background:var(--green); color:#fff; }
@@ -190,7 +194,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
 .gd th, .gd td { border:1px solid var(--line); height:32px; padding:0; }
 .gd th:first-child { width:46px; }
 .gd .an { background:var(--annual); color:#1d2329; } .gd .otx { color:#b3140a; font-weight:800; }
-.gd .rest { background:var(--day); color:#1d2329; } .gd tr.me th, .gd tr.me td:not(.an,.rest) { background:var(--me); }
+.gd .rest { background:var(--day); color:#1d2329; } .gd .sp { background:var(--special); } .gd .fm { background:#f48fb1; color:#1d2329; font-weight:700; } .gd tr.me th, .gd tr.me td:not(.an,.rest,.sp,.fm) { background:var(--me); }
 .ban.news { background:#1f6fb2; }
 .urgent { background:#b83226; color:#fff; border-radius:10px; padding:10px 12px; margin-bottom:10px; line-height:1.45; }
 .st { display:inline-block; margin-right:6px; padding:1px 9px; border-radius:12px; font-size:.78rem; font-weight:700; color:#fff; }
@@ -351,7 +355,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
         "**指定休假：**每期 6 天。超過的天數要店長核准。",
         "**特休、年假：**不算在 6 天裡，但會佔當天的名額，送出後要店長核准。",
         "**每天全天休的名額：**藥師 1 人；助理平日 2 人、週末 3 人。以畫面上的數字為準。",
-        "點某一天，下面會列出誰已經登記。",
+        "點某一天，下面會列出誰已經登記、休哪一種假，也看得到誰選了休早班、休晚班。",
         "想休的那天已額滿，可以發協調需求，請同事讓給你。"
       ],
       "more": ["coord", "leave-cancel", "shift-off", "overtime"]
@@ -386,7 +390,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
       "notes": [
         "只適用登記期間的全天休假。休早班、休晚班和請假單都不走協調。",
         "藥師、助理的名額分開算，只會問和你同組的人。",
-        "同事只看得到你的名字、日期和你寫的話，看不到假別。",
+        "詢問時，同事只看得到你的名字、日期和你寫的話，看不到假別。登記成功後，班表上就看得到假別。",
         "24 小時內沒回覆，視為沒有同意。登記截止如果更早，就到截止為止。",
         "都沒有人同意，才會轉給店長或主管決定。那天沒有可以問的同事，會直接轉過去。",
         "有人同意後，特休、年假和超過 6 天的指定休假，還是要店長核准。",
@@ -452,7 +456,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
     },
     {
       "id": "roster", "name": "看班表", "sub": "這週和下一期", "icon": "list", "updated": "2026-12-25",
-      "words": "班表 這週 下週 公佈 發佈 尚未公佈 額滿 日曆 紅字",
+      "words": "班表 這週 下週 公佈 發佈 尚未公佈 額滿 日曆 紅字 假別 顏色 底色 粉紅",
       "scene": "roster",
       "steps": [
         { "t": "打開首頁就是這週的班表", "n": "最上面是你這週的班，下面你的名字有底色。", "a": "next" },
@@ -460,11 +464,13 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
         { "t": "還沒公佈的那一期，先看得到大家的預排休", "n": "「藥師額滿」「助理額滿」是那天全天休的名額滿了。", "a": "next" },
         { "t": "把手機轉橫，看整期 6 週", "a": "rotate" }
       ],
-      "done": "整期班表上，紅字是那天加班的人。",
+      "done": "整期班表上，底色是假別，紅字是那天加班的人。",
       "notes": [
         "班表時間到了由系統自動公佈。這一期是 {本期公佈}。",
         "再之後幾期也能先翻日曆，內容還是空的。",
-        "別人的休假只顯示「休」，看不到假別。",
+        "看得到自己和同事的假別，包含請假單的病假、生理假等。原因、備註和證明，只有本人、店長和主管看得到。",
+        "**整期班表的顏色：**灰白是指定休假，黃色是特休，綠色是年假。粉紅底加一個字，是請假單的假，例如「病」是病假。",
+        "請假單的假，要店長核准、班表改好後才會出現。以小時請的假不會標示。",
         "整期班表上，春節初一、初二的底色和年假一樣，不代表大家都請年假。"
       ],
       "more": ["leave", "form", "app"]
@@ -486,7 +492,8 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
         "請在班開始前送出，最晚在開始後 24 小時內。再晚也能送，但會標「逾期申請」。",
         "店長核准前可以按「撤回」。被退回的單，改好按「修改後重送」。",
         "部分時數不換人，班表也不會變。",
-        "證明照片最多 3 張，只有你、店長和主管看得到。",
+        "證明照片最多 3 張。事由和證明，只有你、店長和主管看得到。",
+        "整班的假核准後，同事在班表上看得到假別。",
         "已經用「休假登記」排好的休假，不用再填請假單。"
       ],
       "more": ["abnormal", "leave", "roster"]
@@ -590,7 +597,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
     { "id": "q-issue-result", "group": "app", "topic": "issue", "q": "回報後，怎麼知道結果？", "a": ["店長或主管回覆後，首頁會出現提醒。", "也可以打開「問題回報」，在「我的回報」看進度：未處理、處理中或已解決。", "只有你、店長和主管看得到。"], "words": "進度 回覆 我的回報 未處理 處理中 已解決 隱私" },
     { "id": "q-issue-urgent", "group": "app", "topic": "issue", "q": "現在打不了卡，也用問題回報嗎？", "a": ["請直接找店長。問題回報不會馬上通知店長。"], "words": "急事 緊急 打卡失敗 通知" },
     { "id": "q-issue-login", "group": "app", "topic": "issue", "q": "登入不了，怎麼回報？", "a": ["請直接找店長。問題回報要登入後才能用。"], "words": "登入失敗 進不去 帳號" },
-    { "id": "q-issue-photo", "group": "app", "topic": "issue", "q": "回報忘了附截圖，可以補嗎？", "a": ["送出後 30 分鐘內，在「我的回報」按「補傳照片」，總共最多 3 張。超過時間，請另外回報一筆。", "請不要拍到病人姓名、處方箋、健保卡。已經送出的，按照片旁邊的「刪除」。"], "words": "補傳 截圖 相片 病人 處方箋 健保卡 刪除" },
+    { "id": "q-issue-photo", "group": "app", "topic": "issue", "q": "回報忘了附截圖，可以補嗎？", "a": ["送出後 30 分鐘內，在「我的回報」按「＋ 補傳截圖或照片」，總共最多 3 張。超過時間，請另外回報一筆。", "請不要拍到病人姓名、處方箋、健保卡。已經送出的，按照片旁邊的「刪除」。"], "words": "補傳 截圖 相片 病人 處方箋 健保卡 刪除" },
     { "id": "q-when", "group": "leave", "topic": "leave", "q": "什麼時候可以登記休假？", "a": ["**{本期} 開始的這一期：**{本期截止}截止，{本期公佈}公佈。", "**{下期} 開始的下一期：**{下期開放}開放，{下期截止}截止，{下期公佈}公佈。", "以後都一樣：每期班表的第三週週一下午 1 點，開放登記下一期，開放兩週。"], "words": "時間 開放 截止 幾點 時程" },
     { "id": "q-full", "group": "leave", "topic": "coord", "q": "想休的那天「已額滿」，怎麼辦？", "a": ["先看看別天。有人取消的話，名額會讓出來。", "一定要那天休，就在「休假登記」點那天，按「發協調需求」，問當天已登記休假的同組同事。", "- 有人同意：對方那天的休假取消，改由你休。", "- 都沒有人同意：轉給店長或主管決定。", "只適用登記期間的全天休假。"], "words": "額滿 名額 滿了 協調 讓出" },
     { "id": "q-co-wait", "group": "leave", "topic": "coord", "q": "發了協調需求，要等多久？", "a": ["同事有 24 小時可以回覆，最晚到登記截止。", "時間到了沒回覆，視為沒有同意。都沒有人同意，才轉給店長或主管決定。"], "words": "協調 等待 沒回覆 24 小時" },
@@ -606,7 +613,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
     { "id": "q-annual", "group": "leave", "topic": "leave", "q": "為什麼看不到年假剩幾天？", "a": ["只有春節前後那幾期，頁面上才會寫「年假（本季）：剩餘幾天」。"], "words": "年假 剩餘" },
     { "id": "q-notpublished", "group": "roster", "topic": "roster", "q": "時間到了，班表還寫「尚未公佈」？", "a": ["先按重新整理。還是一樣，就是班表還在確認，請晚一點再看。"], "words": "沒有出來 看不到班表 公佈" },
     { "id": "q-red", "group": "roster", "topic": "roster", "q": "整期班表上的紅字是什麼？", "a": ["那天加班的人。"], "words": "紅色 加班 顏色" },
-    { "id": "q-kind", "group": "roster", "topic": "roster", "q": "別人看得到我請什麼假嗎？", "a": ["同事只看到「休」。假別只有你自己、店長和主管看得到。"], "words": "隱私 假別" },
+    { "id": "q-kind", "group": "roster", "topic": "roster", "q": "別人看得到我請什麼假嗎？", "a": ["看得到假別。預排休和班表都會顯示，包含請假單的病假、生理假等。", "原因、備註和證明，只有你自己、店長和主管看得到。", "請假單的假，要店長核准、班表改好後才會出現。以小時請的假不會標示。"], "words": "隱私 假別 病假 生理假 同事" },
     { "id": "q-stats", "group": "roster", "topic": "roster", "q": "哪裡看我上了幾天班、休了幾天？", "a": ["在「☰」裡點「統計」看這一期，點「年度統計」看整年。", "手機轉橫時，統計在整期班表下面。"], "words": "統計 天數 年度" },
     { "id": "q-which", "group": "form", "topic": "form", "q": "休假登記和請假單，要用哪一個？", "a": ["- 班表還沒公佈，想先排休：用「休假登記」。", "- 班表公佈後才要請假：用「請假單」。", "- 遲到、早退、補時數：用「出勤異常申請」。"], "words": "差別 請假 哪個" },
     { "id": "q-decpay", "group": "form", "topic": "form", "until": "2027-01-31", "q": "12 月的請假單會自動算進薪資嗎？", "a": ["不會。12 月的事假、病假，仍由主管手動計算。"], "words": "薪水 薪資 12月" },
@@ -718,11 +725,12 @@ const headTop = (o = {}) => icon('menu', '選單', '☰') + (o.ann === false ? '
 const headEnd = (t) => `<span class="who">小鹿</span>${icon('theme', '切換淺色／深色', svg(t === 'light' ? 'moon' : 'sun', 17), 'bare')}${icon('refresh', '重新整理這一頁', svg('again', 18))}`;
 const MENU = [['go-home', '首頁'], ['go-leave', '休假登記'], ['go-form', '請假單'], ['go-abn', '出勤異常申請'], ['go-stats', '統計'], ['go-year', '年度統計'], ['go-issue', '問題回報'], ['go-faq', '常見問題'], ['go-out', '登出']];
 const menuHtml = () => `<div class="menu"><p>前往</p>${MENU.map(([a, l]) => `<button ${A(a)}>${l}</button>`).join('')}</div>`;
+const kd = (cls, x) => ` <small class="kd ${cls}">${x}</small>`;
 const shift = (cls, l, names) => `<div class="sh"><span class="lb ${cls}">${l}</span><div class="nm">${names}</div></div>`;
 const dayCard = (title, body, cls = '') => `<div class="pn day ${cls}"><h4>${title}</h4>${body}</div>`;
 const homeWeek = () => `<p class="sum">你本週：一早 二早 五晚 六早 日早（5 天）</p>`
-  + dayCard('12/25（五）<span class="tag now">今天</span>', shift('e', '早', ['白熊', '小兔', '小貓'].map(n => person(n)).join('')) + shift('l', '晚', ['灰狼', '小鹿', '小羊'].map(n => person(n)).join('')), 'today')
-  + dayCard('12/26（六）', shift('e', '早', ['灰狼', '小鹿', '小馬'].map(n => person(n)).join('')) + shift('l', '晚', ['白熊', '小狗'].map(n => person(n)).join('')), 'we');
+  + dayCard('12/25（五）<span class="tag now">今天</span>', shift('e', '早', ['白熊', '小兔', '小貓'].map(n => person(n)).join('')) + shift('l', '晚', ['灰狼', '小鹿', '小羊'].map(n => person(n)).join('')) + shift('r', '休', person('小馬', kd('sp', '特休'))), 'today')
+  + dayCard('12/26（六）', shift('e', '早', ['灰狼', '小鹿', '小馬'].map(n => person(n)).join('')) + shift('l', '晚', ['白熊', '小狗'].map(n => person(n)).join('')) + shift('r', '休', person('小兔', kd('fm', '病假'))), 'we');
 const homeHead = (t, title = '12/21 – 12/27', small = '本週') => `<div class="hd">${headTop()}${icon('prev', '上一週', '◀', 'o')}<span class="sp"></span>${headEnd(t)}${icon('week', '下一週', '▶', 'o')}<div class="full">${title} <small>${small}</small></div>`;
 const pageHead = (t, title, small, tools = '') => `<div class="hd">${headTop()}${icon('close', '返回', '✕', 'o')}<div class="ttl">${title}<small>${small}</small></div>${headEnd(t)}${tools ? `<div class="row">${tools}</div>` : ''}</div>`;
 const success = (time) => `<div class="blk"><div class="tick">${svg('check', 74, 3)}</div><p class="big">打卡成功</p><p class="f">已紀錄</p><p class="clock">${time}</p><p>2026/12/25 星期五</p><p class="big">小鹿</p></div>`;
@@ -841,7 +849,7 @@ const scenes = {
         const mine = s.ot.includes(d.date + k), l = k === 'early' ? '早班' : '晚班', taken = (k === 'early' ? 1 : 0) + mine;
         return `<h4>${l}　<span class="f">名額 ${taken} / 3</span></h4>${mine ? `<button class="pb" style="background:#b83226" ${A('otx', d.date + k)}>取消${l}報名</button>` : `<button class="pb" ${A('ot', k)}>報名${l}</button>`}`;
       }).join('');
-      else if (d) det = `<h4>${d.d}（${WD[d.w]}）　全天休 ${d.taken} / ${d.cap}</h4>${d.taken ? ['小貓', '小狗', '小羊'].slice(0, d.taken).map((n, i) => `<p>${i + 1}. ${n} <span class="f">登記時間 10:0${i + 2}</span></p>`).join('') : '<p class="f">還沒有其他人登記。</p>'}`;
+      else if (d) det = `<h4>${d.d}（${WD[d.w]}）　全天休 ${d.taken} / ${d.cap}</h4>${d.taken ? ['小貓', '小狗', '小羊'].slice(0, d.taken).map((n, i) => `<p>${i + 1}. ${n} <span class="f">登記時間 10:0${i + 2}</span>${[kd('ds', '指定休假'), kd('sp', '特休'), kd('an', '年假')][i]}</p>`).join('') : '<p class="f">還沒有其他人登記。</p>'}`;
       return pageHead(t, '休假登記', '1/11 – 2/21', tools) + (s.ok ? `<p class="okline">${s.ok}</p>` : '')
         + `<div class="pg"><div class="pn"><p>登記中，<b>12/28 13:00</b> 截止</p><p class="f">指定休假已登記 ${this.used(s)} / 6 天。休早班＋休晚班已用 ${this.offs(s)} / 3 次。</p>`
         + `<div class="chips" data-hit="type" style="border-radius:8px"><span class="f">全天</span>${['designated', 'special', 'annual'].map(chip).join('')}</div><div class="chips" data-hit="type" style="border-radius:8px"><span class="f">單班</span>${['early', 'late'].map(chip).join('')}</div></div>`
@@ -861,12 +869,14 @@ const scenes = {
     html(s, t, want) {
       if (s.v === 0) return homeHead(t) + `</div><div class="pg">${homeWeek()}</div>`;
       if (s.v === 1) return homeHead(t, '1/11 – 1/17', '') + `</div><div class="pg"><p class="ban" style="background:var(--late)">1/11 起的班表尚未公佈，預計 12/29（二）13:00 公佈</p><p class="sum">你本週的預排休：三 指定休假</p>`
-        + dayCard('1/12（二）<span class="tag">尚未公佈</span>', `<span class="tag fu">藥師額滿</span>` + shift('r', '休', person('白熊')))
-        + dayCard('1/13（三）<span class="tag">尚未公佈</span>', `<span class="tag fu">助理額滿</span>` + shift('r', '休', person('小鹿', ' <small>指定休假</small>') + person('小貓')) + shift('r', '休晚班', person('小羊'))) + '</div>'
+        + dayCard('1/12（二）<span class="tag">尚未公佈</span>', `<span class="tag fu">藥師額滿</span>` + shift('r', '休', person('白熊', kd('ds', '指定休假'))))
+        + dayCard('1/13（三）<span class="tag">尚未公佈</span>', `<span class="tag fu">助理額滿</span>` + shift('r', '休', person('小鹿', kd('ds', '指定休假')) + person('小貓', kd('sp', '特休'))) + shift('r', '休晚班', person('小羊'))) + '</div>'
         + (want === 'rotate' ? `<div class="pg" style="padding-top:0"><button class="pb wide" ${A('rotate')}>把手機轉橫</button></div>` : '');
-      const rows = [['白熊', '熊', '熊', '休', '', '', '熊', '熊'], ['灰狼', '', '狼', '狼', '!狼', '!狼', '', '狼'], ['小鹿', '鹿', '', '鹿', '!鹿', '', '鹿', '鹿'], ['小兔', '兔', '兔', '', '', '!兔', '休', '兔'], ['小貓', '休', '貓', '貓', '!貓', '', '貓', '']];
-      const cell = (x, i) => i === 3 || i === 4 ? `<td class="an${x ? ' otx' : ''}">${x.slice(1)}${x ? '<span class="sr">加班</span>' : ''}</td>` : `<td class="${x === '休' ? 'rest' : ''}">${x}</td>`;
-      return `<div class="hd">${icon('menu', '選單', '☰')}<div class="ttl">1/11 – 2/21<small>六週班表（示範只列一週的早班）</small></div>${headEnd(t)}</div><div class="pg"><table class="gd"><tr><th>日期</th>${['2/3', '2/4', '2/5', '2/6', '2/7', '2/8', '2/9'].map(x => `<th>${x}</th>`).join('')}</tr><tr><th>週</th>${[...'三四五六日一二'].map(x => `<th>${x}</th>`).join('')}</tr>${rows.map(r => `<tr class="${r[0] === '小鹿' ? 'me' : ''}"><th>${r[0]}</th>${r.slice(1).map(cell).join('')}</tr>`).join('')}</table><p class="f" style="margin-top:8px">紅字＝加班。初一、初二＝年假底色。</p></div>`;
+      const rows = [['白熊', '熊', '熊', '#指定休假', '', '', '熊', '熊'], ['灰狼', '#年假', '狼', '狼', '!狼', '!狼', '', '狼'], ['小鹿', '鹿', '', '鹿', '!鹿', '', '鹿', '鹿'], ['小兔', '兔', '兔', '', '', '!兔', '#特休', '兔'], ['小貓', '#病假', '貓', '貓', '!貓', '', '貓', '']];
+      const off = (c, x, one = '') => `<td class="${c}">${one ? `<span aria-hidden="true">${one}</span>` : ''}<span class="sr">${x}</span></td>`;
+      const OFF = { 指定休假: off('rest', '指定休假'), 特休: off('sp', '特休'), 年假: off('an', '年假'), 病假: off('fm', '病假', '病') };
+      const cell = (x, i) => i === 3 || i === 4 ? `<td class="an${x ? ' otx' : ''}">${x.slice(1)}${x ? '<span class="sr">加班</span>' : ''}</td>` : x[0] === '#' ? OFF[x.slice(1)] : `<td>${x}</td>`;
+      return `<div class="hd">${icon('menu', '選單', '☰')}<div class="ttl">1/11 – 2/21<small>六週班表（示範只列一週的早班）</small></div>${headEnd(t)}</div><div class="pg"><table class="gd"><tr><th>日期</th>${['2/3', '2/4', '2/5', '2/6', '2/7', '2/8', '2/9'].map(x => `<th>${x}</th>`).join('')}</tr><tr><th>週</th>${[...'三四五六日一二'].map(x => `<th>${x}</th>`).join('')}</tr>${rows.map(r => `<tr class="${r[0] === '小鹿' ? 'me' : ''}"><th>${r[0]}</th>${r.slice(1).map(cell).join('')}</tr>`).join('')}</table><p class="lgd">${kd('ds', '指定休假')}${kd('sp', '特休')}${kd('an', '年假')}${kd('fm', '病')} 病假</p><p class="f" style="margin-top:6px">紅字＝加班。初一、初二＝年假底色。</p></div>`;
     },
   },
   form: {
@@ -984,7 +994,7 @@ const scenes = {
         return head + (s.v === 2 ? `<p class="okline">已同意，你那天的休假已取消</p>` : '') + `<div class="pg">${box}${status}${cal}</div>`;
       }
       const mine = s.v ? `<div class="pn"><h4>我的協調需求</h4><p><b>${D}</b>　指定休假</p>${s.v === 1 ? `<p class="f">詢問同事中：問了 2 人，1 人不同意，1 人還沒回覆（12/26 10:00 前）</p><p style="margin-top:8px"><button class="pb gray" ${A('undo')}>撤回需求</button></p>` : '<p class="f">有同事同意，已幫你登記</p>'}</div>` : '';
-      const form = s.date && !s.v ? `<div class="pn"><h4>${D}　全天休 ${d.cap} / ${d.cap}</h4><p>1. 小貓　2. 小狗</p><hr class="hr"><p>這天已額滿。想休的話，先問這天已登記休假的同職務同事願不願意讓給你。</p>`
+      const form = s.date && !s.v ? `<div class="pn"><h4>${D}　全天休 ${d.cap} / ${d.cap}</h4><p>1. 小貓${kd('ds', '指定休假')}　2. 小狗${kd('sp', '特休')}</p><hr class="hr"><p>這天已額滿。想休的話，先問這天已登記休假的同職務同事願不願意讓給你。</p>`
         + `<button class="ta one" ${A('msg')}>${s.msg ? say : '<span class="f">想跟同事說的話（可不填）</span>'}</button><button class="pb wide" style="margin-top:10px" ${A('ask')}>發協調需求</button>`
         + '<p class="f" style="margin-top:8px">有人同意就直接幫你登記；全部不同意，或 24 小時內（最晚到登記截止）沒有人同意，會轉給店長／主管決定。</p></div>' : s.v ? '' : '<div class="pn"><p class="f">點一天查看誰已登記。</p></div>';
       return head + (s.v === 1 ? `<p class="okline">${d.d} 協調需求已送出，詢問 2 位同事，已寄 Email 通知</p>` : '') + `<div class="pg">${s.v ? mine : status}${cal}${form}</div>`;
@@ -1006,7 +1016,7 @@ const scenes = {
     html(s, t) {
       if (s.v === 0 || s.v === 3) return homeHead(t) + (s.open ? menuHtml() : '') + `</div><div class="pg tall">${s.v ? `<button class="ban news" ${A('news')}>有 1 筆問題回報有新回覆或新進度 ›</button>` : ''}${homeWeek()}</div>`;
       const eg = '按了送出沒有反應，畫面一直轉圈。', urgent = '<p class="urgent"><b>急事請直接找店長</b><br>例如現在打不了卡。這裡不會馬上通知店長。</p>';
-      const mine = `<div class="pn"><h4>我的回報</h4><p><span class="st ${s.v === 4 ? 'doing' : 'open'}">${s.v === 4 ? '處理中' : '未處理'}</span>${s.v === 4 ? '<span class="st new">新回覆</span>' : ''}<b>${s.cat}</b> <span class="f">12/25 12:08</span></p><p style="margin-top:6px">${eg}</p><div class="chips"><span class="chip fk">照片 1</span><span class="chip fk">＋ 補傳照片</span></div>`
+      const mine = `<div class="pn"><h4>我的回報</h4><p><span class="st ${s.v === 4 ? 'doing' : 'open'}">${s.v === 4 ? '處理中' : '未處理'}</span>${s.v === 4 ? '<span class="st new">新回覆</span>' : ''}<b>${s.cat}</b> <span class="f">12/25 12:08</span></p><p style="margin-top:6px">${eg}</p><div class="chips"><span class="chip fk">照片 1</span><span class="chip fk">＋ 補傳截圖或照片</span></div>`
         + (s.v === 4 ? '<div class="rp"><p class="f">店長／主管回覆（12/25 12:30）</p><p>收到，已請人檢查。明天再試一次。</p></div>' : '') + '</div>';
       const head = pageHead(t, '問題回報', '回報問題、看處理進度');
       if (s.v === 2) return head + `<p class="okline">已送出回報</p><div class="pg">${urgent}${mine}</div>`;
