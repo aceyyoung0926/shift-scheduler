@@ -167,13 +167,14 @@ export function buildDemoData(anchor: IsoDate): MemoryData {
     { ...exception('AT-demo-3', 'a1', 3, { late: 15 }), status: 'managerPending' as const, decidedBy: null, decidedAt: null },
   ];
 
-  // 主管不在: one past day, a whole day and an afternoon ahead.
+  // 主管不在: one past day, this morning (the demo's today is 10 days after `anchor`), an afternoon and a whole day later.
   const away = (date: string, from: string | null, to: string | null, note: string, n: number) =>
     ({ id: `away-${date}-${n}`, date, from, to, note, updatedAt: `${start}T00:00:00Z` });
   const ownerAway = [
     away(addDays(start, 5), null, null, '進修課程', 1),
-    away(addDays(start, 12), null, null, '', 1),
-    away(addDays(start, 15), '14:00', '17:30', '拜訪廠商', 1),
+    away(addDays(anchor, 10), '09:00', '12:00', '', 1),
+    away(addDays(start, 15), '14:00', '17:30', '拜訪廠商', 2),
+    away(addDays(start, 17), null, null, '', 1),
   ];
   // 手機核准: a first phone, the 店長本人's own first phone (the 主管 decides it), a change of phone
   // (主管 only), and one already approved.

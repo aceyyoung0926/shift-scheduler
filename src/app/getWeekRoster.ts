@@ -4,6 +4,7 @@ import { managedWindow } from './leave';
 import { publishDueText } from './notify';
 import { AppError } from './errors';
 import { formLeaveBetween, shownKind, type ShownLeave } from './shownLeave';
+import { awaySpansByDate, type AwaySpan } from './ownerAway';
 import type { Deps } from './ports';
 import { calendarPeriods, isRegisteredLeave, isShownLeave, roleFullOn, unpublishedInfo, type RoleFull, type UnpublishedInfo } from './upcoming';
 import { loadRules } from './rules';
@@ -52,6 +53,8 @@ export interface DayRoster {
   away?: DayAway;
   /** Colleagues, when asked for: the roster of this day is not out (early / late are then empty). */
   unpublished?: UnpublishedDay;
+  /** When the 主管 is out that day, for every viewer, also on days before the cutoffs (absent = not out). */
+  ownerAway?: AwaySpan[];
 }
 
 export interface MyWeek {
@@ -127,6 +130,7 @@ export function getWeekRoster(deps: Deps, input: GetWeekRosterInput = {}): WeekR
       .map((s) => ({ id: s.id, name: s.name, role: s.role, isMe: s.id === meStaff?.id, ...(makeup.has(s.id) ? { makeup: true as const } : {}) }));
   };
 
+  const ownerAway = awaySpansByDate(deps);
   const days: DayRoster[] = datesFrom(weekStart, 7).map((date) => ({
     date,
     weekday: weekdayIndex(date),
@@ -134,6 +138,7 @@ export function getWeekRoster(deps: Deps, input: GetWeekRosterInput = {}): WeekR
     ...(input.visibleFrom && date < input.visibleFrom ? { hidden: true as const } : {}),
     early: peopleOn(date, 'early'),
     late: peopleOn(date, 'late'),
+    ...(ownerAway.has(date) ? { ownerAway: ownerAway.get(date) } : {}),
   }));
 
   let me: MyWeek | null = null;

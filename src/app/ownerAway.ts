@@ -1,5 +1,5 @@
 import { isIsoDate } from '../domain/dates';
-import type { OwnerAway } from '../domain/types';
+import type { IsoDate, OwnerAway } from '../domain/types';
 import { AppError } from './errors';
 import type { Deps } from './ports';
 import type { Viewer } from './auth';
@@ -31,8 +31,23 @@ const byTime = (a: OwnerAway, b: OwnerAway) =>
   a.date.localeCompare(b.date) || (a.from ?? '').localeCompare(b.from ?? '') || a.id.localeCompare(b.id);
 
 /** "整天" or "09:00–12:00". */
-export function awaySpan(a: Pick<OwnerAway, 'from' | 'to'>): string {
+export function awaySpan(a: AwaySpan): string {
   return a.from && a.to ? `${a.from}–${a.to}` : '整天';
+}
+
+/** What everybody may read of an entry: when, never the note (or the id). Both null = the whole day. */
+export type AwaySpan = Pick<OwnerAway, 'from' | 'to'>;
+
+/**
+ * The 主管's absences by day, for the rosters everybody opens (owner 2026-12-25). The one way entries leave the
+ * 主管's own page: fields are picked one by one so nothing added to an entry later goes out by itself.
+ */
+export function awaySpansByDate(deps: Deps): Map<IsoDate, AwaySpan[]> {
+  const days = new Map<IsoDate, AwaySpan[]>();
+  for (const a of deps.repo.listOwnerAway().sort(byTime)) {
+    days.set(a.date, [...(days.get(a.date) ?? []), { from: a.from, to: a.to }]);
+  }
+  return days;
 }
 
 /** "HH:MM" (also accepts "9:00"); null when malformed. */

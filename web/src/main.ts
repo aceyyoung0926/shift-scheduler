@@ -56,6 +56,7 @@ import { canDragRoster } from './rosterMove';
 import { showAdminAttendancePage, showAttendancePage } from './attendancePage';
 import { showTimeBankPage } from './timeBankPage';
 import { showOwnerAwayPage } from './ownerAwayPage';
+import { ownerAwayDayHtml } from './ownerAwayTag';
 import { showActAsPage } from './actAsPage';
 import { showAppearancePage } from './appearancePage';
 import { syncAppearance } from './appearanceStore';
@@ -246,7 +247,7 @@ function renderRoster(week: WeekRoster, keepScroll = false): void {
     .map(
       (d) => `
       <section class="day${d.isToday ? ' today' : ''}${d.weekday >= 5 ? ' weekend' : ''}" data-date="${d.date}">
-        <h2>${mmdd(d.date)}（${WEEKDAYS[d.weekday]}）${d.isToday ? '<span class="badge">今天</span>' : ''}${unpublishedTagsHtml(d)}</h2>
+        <h2>${mmdd(d.date)}（${WEEKDAYS[d.weekday]}）${d.isToday ? '<span class="badge">今天</span>' : ''}${unpublishedTagsHtml(d)}</h2>${ownerAwayDayHtml(d.ownerAway)}
         ${
           d.hidden
             ? '<p class="fine">這天的班表不開放查看</p>'
@@ -533,7 +534,7 @@ function renderGrid(grid: PeriodGrid, keepScroll: boolean): void {
   // 店長 / 主管: 列印 and 下載圖片 sit in the title bar; Ctrl+P prints this roster.
   const tools = session?.viewer.isAdmin;
   setPageCtrlPrint(tools ? () => (shownGrid && isWide() && !importing ? gridSource(shownGrid) : null) : null);
-  app.innerHTML = syncHtml() + bannersHtml() + gridHtml(grid, tools ? rosterToolsHtml(true, preLeaveToolHtml(true)) : '') + statsTableHtml(grid);
+  app.innerHTML = syncHtml() + bannersHtml() + gridHtml(grid, tools ? rosterToolsHtml(true, preLeaveToolHtml(true)) : '', taipeiToday()) + statsTableHtml(grid);
   const wrap = app.querySelector<HTMLElement>('.grid-wrap');
   fitMainGrid();
   if (keepScroll) {

@@ -34,7 +34,7 @@ A record of working time missed without leave (遲到, 早退) or made up afterw
 _Avoid_: 遲到早退原因申請表, 遲到單
 
 **主管不在** (owner away):
-A time the 主管 is out of the pharmacy, logged so staff (and later visitor bookings) can plan around it. Not leave: no approval, no payroll.
+A time the 主管 is out of the pharmacy, logged so staff (and later visitor bookings) can plan around it. Everybody sees the date and time, only the 主管 the note. Not leave: no approval, no payroll.
 _Avoid_: 主管休假, 主管請假
 
 ### People

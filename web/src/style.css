@@ -114,6 +114,16 @@ button { font: inherit; cursor: pointer; }
 .empty { color: var(--muted); line-height: 28px; }
 /* week view, roster not published: registered leave only */
 .label.rest { background: #6b7580; }
+/* 主管不在: a quiet line under the date (phone) or under the title (six-week grid), and a row under the grid's dates. */
+.owner-away { margin: 0 0 4px; font-size: 0.8rem; line-height: 1.5; color: var(--muted); }
+.owner-away.home { margin: 8px 12px 0; }
+.grid-wrap.fit .grid tr.hd-away th { height: 18px; line-height: 1.1; }
+.grid-wrap.fit .grid tr.hd-away th:not(.name) { padding: 1px 0; font-size: 0.6rem; font-weight: 400; color: var(--muted); }
+/* The 主管's name stands in for the title here: it wraps instead of widening the column. */
+.grid-wrap.fit .grid tr.hd-away .name { white-space: normal; word-break: keep-all; line-height: 1.15; }
+.grid .away > span { display: block; }
+.grid .away > span + span { margin-top: 2px; border-top: 1px solid rgb(127 127 127 / 0.4); }
+@media print { .owner-away, .grid tr.hd-away { display: none; } }
 .label.half { width: auto; padding: 0 6px; font-size: 0.8rem; }
 .person small.kind { margin-left: 4px; font-weight: 400; font-size: 0.8em; }
 .kind[class*='lv-'] { padding: 1px 5px; border-radius: 4px; }

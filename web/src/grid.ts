@@ -4,6 +4,7 @@ import { OFF_NAME } from '../../src/domain/shiftOff';
 import { shiftTitle } from './shiftTitle';
 import { aliasOf, cellLook, countLabel, isOvertimeWork, isShiftClosed, legendItems, specialMark, wearsAnnual, wearsClosed, CLOSED_NAME, FULL_TAG, ROLE_NAME, LEAVE_HATCH, LEAVE_NAME, SPECIAL_TITLE, TBD_MARK, type LegendItem } from './rosterCell';
 
+import { ownerAwayRowHtml, ownerAwayTodayHtml } from './ownerAwayTag';
 import { userBadge } from './ui';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
@@ -101,6 +102,8 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
   // Whole-day leave, so once is enough: under the dates of the upper table (twice would not fit one screen).
   const fullRows = grid.dates.some((d) => d.full) ? (['pharmacist', 'assistant'] as const).map(fullRow).join('') : '';
 
+  const awayRow = ownerAwayRowHtml(grid.dates, noWe); // upper table only, for the same reason
+
   const sections = grid.shifts
     .map((s, si) => {
       const rows = s.rows
@@ -131,7 +134,7 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
         .join('')}</tr>`;
       return `<tbody class="${s.shift}">
           <tr class="section"><th class="name" colspan="${grid.dates.length + 1}">${shiftTitle(s.shift, s.times)}</th></tr>
-          ${head}${si === 0 ? fullRows : ''}${rows}${counts}
+          ${head}${si === 0 ? awayRow + fullRows : ''}${rows}${counts}
         </tbody>`;
     })
     .join('');
@@ -139,8 +142,8 @@ export function gridTableHtml(grid: PeriodGrid, opts: GridOptions = {}): string 
   return `<div class="grid-wrap fit"><table class="grid${opts.editable ? ' editable' : ''}">${sections}</table></div>`;
 }
 
-/** Six-week grid for wide screens: early table on top, late table below. */
-export function gridHtml(grid: PeriodGrid, tools = ''): string {
+/** Six-week grid for wide screens: early table on top, late table below. `today` = this device's date in Taipei. */
+export function gridHtml(grid: PeriodGrid, tools = '', today = ''): string {
   const idx = grid.periods.findIndex((p) => p.id === grid.period.id);
   const prev = grid.periods[idx - 1];
   const next = grid.periods[idx + 1];
@@ -153,6 +156,7 @@ export function gridHtml(grid: PeriodGrid, tools = ''): string {
       <button class="nav" ${next ? `data-period="${next.id}"` : 'disabled'} aria-label="下一期">▶</button>
     </header>
     ${grid.unpublished ? `<p class="week-notice">${esc(grid.unpublished.text)}。目前只看得到已登記的預排休。</p>` : ''}
+    ${ownerAwayTodayHtml(grid, today)}
     ${gridTableHtml(grid)}
     ${legendHtml([...(grid.dates.some((d) => d.full) ? [FULL_LEGEND] : []), ...legendItems(grid, { showManual: false })])}`;
 }

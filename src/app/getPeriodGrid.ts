@@ -3,6 +3,7 @@ import { isRegular, isRostered, type IsoDate, type LeaveStatus, type Period, typ
 import type { Viewer } from './auth';
 import { shiftTimesFor } from './attendance';
 import { AppError } from './errors';
+import { awaySpansByDate, type AwaySpan } from './ownerAway';
 import type { Deps } from './ports';
 import { cutoffsFor } from './visibility';
 import { formLeaveBetween, shownKind, type ShownLeave } from './shownLeave';
@@ -65,7 +66,11 @@ export interface PeriodGrid {
     special: { kind: SpecialDayKind; note: string } | null;
     /** Only with `unpublished`, from the leave cutoff on: no leave place left (absent from an older server). */
     full?: RoleFull;
+    /** When the 主管 is out that day (absent = not out). Home grid only, not the 排班 page. */
+    ownerAway?: AwaySpan[];
   }[];
+  /** The 主管 is out today, whatever period is shown. `date` lets a stored copy tell that it is from another day. */
+  ownerAwayToday?: { date: IsoDate; spans: AwaySpan[] };
   /** Early grid on top, late grid below. */
   shifts: ShiftGrid[];
   /** Fairness table, the same for every viewer. No rows while the roster is not published. */
@@ -117,10 +122,23 @@ export function getPeriodGrid(deps: Deps, viewer: Viewer, input: { periodId?: st
   const period = input.periodId ? list.find((p) => p.id === input.periodId) : current;
   if (!period) throw new AppError('NOT_FOUND', '找不到這一期班表');
   const withForms = !!input.forms && period.status === 'published';
-  if (!upcoming) return buildPeriodGrid(deps, viewer, period, list.map(summary), undefined, withForms);
+  if (!upcoming) return withOwnerAway(deps, buildPeriodGrid(deps, viewer, period, list.map(summary), undefined, withForms));
   const told = (p: Period): Period => ({ ...p, status: publicStatus(deps, p) });
   const unpublished = period.status === 'published' ? undefined : unpublishedInfo(deps, period);
-  return buildPeriodGrid(deps, viewer, told(period), list.map((p) => summary(told(p))), unpublished, withForms);
+  return withOwnerAway(deps, buildPeriodGrid(deps, viewer, told(period), list.map((p) => summary(told(p))), unpublished, withForms));
+}
+
+/** Adds when the 主管 is out: dates and times only, the same for every viewer. Counts and statistics are made without it. */
+function withOwnerAway(deps: Deps, grid: PeriodGrid): PeriodGrid {
+  const away = awaySpansByDate(deps);
+  if (!away.size) return grid;
+  const today = deps.clock.today();
+  const spans = away.get(today);
+  return {
+    ...grid,
+    dates: grid.dates.map((d) => (away.has(d.date) ? { ...d, ownerAway: away.get(d.date) } : d)),
+    ...(spans ? { ownerAwayToday: { date: today, spans } } : {}),
+  };
 }
 
 /**
