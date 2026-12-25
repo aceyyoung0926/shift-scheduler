@@ -197,6 +197,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
 .gd .an { background:var(--annual); color:#1d2329; } .gd .otx { color:#b3140a; font-weight:800; }
 .gd .rest { background:var(--day); color:#1d2329; } .gd .sp { background:var(--special); } .gd .fm { background:#f48fb1; color:#1d2329; font-weight:700; } .gd tr.me th, .gd tr.me td:not(.an,.rest,.sp,.fm) { background:var(--me); }
 .ban.news { background:#1f6fb2; }
+.ban.told, .menu p.ban.told { background:#24384d; }
 .urgent { background:#b83226; color:#fff; border-radius:10px; padding:10px 12px; margin-bottom:10px; line-height:1.45; }
 .st { display:inline-block; margin-right:6px; padding:1px 9px; border-radius:12px; font-size:.78rem; font-weight:700; color:#fff; }
 .st.open { background:#b83226; } .st.doing { background:#a84a08; } .st.new { background:#1f6fb2; }
@@ -469,6 +470,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
       "notes": [
         "班表時間到了由系統自動公佈。這一期是 {本期公佈}。",
         "再之後幾期也能先翻日曆，內容還是空的。",
+        "公佈後，店長或主管改了你的班，你的首頁會看到通知。",
         "**看主管在不在：**手機看日期下面的灰色小字，例如「主管不在 14:00–17:30」。用電腦或手機橫放看整期時，看早班表上面「主管不在」那一列。沒寫就是沒有登記。",
         "「主管」的地方，可能會直接顯示主管的名字。",
         "看得到自己和同事的假別，包含請假單的病假、生理假等。原因、備註和證明，只有本人、店長和主管看得到。",
@@ -538,15 +540,18 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
     },
     {
       "id": "app", "name": "公告和深淺色", "sub": "標題列的按鈕", "icon": "bell", "updated": "2026-12-25",
-      "words": "公告 喇叭 深色 淺色 黑底 白底 重新整理 更新 通知",
+      "words": "公告 喇叭 深色 淺色 黑底 白底 重新整理 更新 通知 班表被改 換班 休假被改 駁回",
       "scene": "app",
       "steps": [
-        { "t": "新公告會完整顯示一次。看過後，點「重新整理」", "n": "換頁或下次打開也一樣，看過的公告會收起來。", "a": "refresh" },
+        { "t": "新公告會完整顯示一次。看過後，點「重新整理」", "n": "深色那則是通知：店長改了你的班。換頁或下次打開，看過的也會收起來。", "a": "refresh" },
         { "t": "想再看公告，點標題列的喇叭按鈕", "n": "旁邊的數字是有幾則公告。", "a": "ann" },
         { "t": "點名字旁邊的太陽或月亮，切換深色、淺色", "a": "theme" }
       ],
       "done": "每支手機會記住自己選的深色或淺色。",
       "notes": [
+        "**店長或主管改了你的事，首頁會通知你：**已公佈的班表換了你的班；代登記、代取消或退回你的休假；代填、駁回或取消你的請假單。",
+        "通知看過一次，會收進喇叭的「公告」，保留 14 天。不會寄信。",
+        "通知只有你自己看得到，包含請假單被駁回的原因。",
         "在頁面最上面往下拉，也可以重新整理。",
         "重新整理只會更新這一頁，不會跳走。"
       ],
@@ -594,8 +599,9 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
     { "id": "q-notlist", "group": "app", "topic": "login", "q": "登入時說我「不在同事名單上」？", "a": ["按「換一個帳號登入」，選你給店長登記的那個 Google 帳號。", "還是不行，就請店長把這個帳號加進名單。"], "words": "帳號 email 登入失敗" },
     { "id": "q-expired", "group": "app", "topic": "login", "q": "為什麼又要我登入？", "a": ["登入一次可以用 30 天。看到「登入已過期，請重新登入」，再登入一次就好。"], "words": "過期 登出" },
     { "id": "q-offline", "group": "app", "topic": "roster", "q": "沒有網路，能看班表嗎？", "a": ["能看上次載入過的班表，畫面會寫「離線中」和最後更新的時間。", "登記休假、報名加班、請假單和出勤異常申請，都要有網路。"], "words": "離線 斷網 連線" },
-    { "id": "q-email", "group": "app", "topic": "app", "q": "登記開放或班表公佈，會寄信通知我嗎？", "a": ["目前不會寄 Email。打開排班系統，首頁的公告會寫開放、截止和公佈的時間。", "只有同事發協調需求，想請你讓出休假時，才會寄 Email 問你。"], "words": "通知 信件 LINE 公告" },
-    { "id": "q-anngone", "group": "app", "topic": "app", "q": "首頁的公告怎麼不見了？", "a": ["看過一次後，公告會收進標題列的喇叭按鈕。點喇叭就能再看。"], "words": "消失 喇叭" },
+    { "id": "q-email", "group": "app", "topic": "app", "q": "登記開放或班表公佈，會寄信通知我嗎？", "a": ["目前不會寄 Email。打開排班系統，首頁的公告會寫開放、截止和公佈的時間。", "店長或主管改了你的班表或休假，也是在首頁通知，不寄 Email。", "只有同事發協調需求，想請你讓出休假時，才會寄 Email 問你。"], "words": "通知 信件 LINE 公告" },
+    { "id": "q-anngone", "group": "app", "topic": "app", "q": "首頁的公告怎麼不見了？", "a": ["看過一次後，公告會收進標題列的喇叭按鈕。點喇叭就能再看。", "班表、休假、請假單被改的通知，保留 14 天。"], "words": "消失 喇叭" },
+    { "id": "q-told", "group": "app", "topic": "app", "q": "我的班或休假被改了，會通知我嗎？", "a": ["會。打開排班系統，首頁會寫誰改的、哪一天、改成什麼。", "**會通知：**", "- 已公佈的班表：你被換下、換上或換班，包含當別人的職務代理人。", "- 休假：店長或主管幫你登記、改掉、取消，或退回你的申請。", "- 請假單：店長或主管幫你代填，或駁回、取消。駁回會寫原因。", "**不會通知：**", "- 休假或請假單被核准。請自己看日曆或「請假單」。", "- 出勤異常申請被核准、駁回或作廢。請自己看「出勤異常申請」。", "- 10 分鐘內改了又改回來。", "看過一次，就到喇叭的「公告」找，保留 14 天。不會寄信。"], "words": "通知 公告 換班 改班 代登記 代取消 代填 駁回 取消 喇叭 提醒" },
     { "id": "q-issue", "group": "app", "topic": "issue", "q": "App 有問題，要怎麼回報？", "a": ["點左上角的「☰」→「問題回報」，選類別，寫發生什麼事，再按「送出」。", "請盡量附上出問題那個畫面的截圖，會比較快找到原因。截圖或照片最多 3 張，不附也能送出。", "類別有排班、打卡、請假／休假、登入、其他。"], "words": "故障 壞掉 當機 錯誤 沒反應 轉圈 問題回報 截圖 照片" },
     { "id": "q-issue-result", "group": "app", "topic": "issue", "q": "回報後，怎麼知道結果？", "a": ["店長或主管回覆後，首頁會出現提醒。", "也可以打開「問題回報」，在「我的回報」看進度：未處理、處理中或已解決。", "只有你、店長和主管看得到。"], "words": "進度 回覆 我的回報 未處理 處理中 已解決 隱私" },
     { "id": "q-issue-urgent", "group": "app", "topic": "issue", "q": "現在打不了卡，也用問題回報嗎？", "a": ["請直接找店長。問題回報不會馬上通知店長。"], "words": "急事 緊急 打卡失敗 通知" },
@@ -952,8 +958,8 @@ const scenes = {
       return false;
     },
     html(s, t) {
-      const b = '<p class="ban">下期（1/11 起）休假登記開放中，剩 3 天截止（12/28（一）13:00）</p>';
-      return homeHead(t) + (s.open ? `<div class="menu" style="width:auto;right:8px"><p>公告</p>${b.replace('margin-bottom', '')}</div>` : '') + `</div><div class="pg tall">${s.full ? b : ''}${homeWeek()}</div>`;
+      const b = '<p class="ban">下期（1/11 起）休假登記開放中，剩 3 天截止（12/28（一）13:00）</p><p class="ban told">店長 12/25 改了你的班表：12/27（日）換上早班</p>';
+      return homeHead(t).replace('公告 1 則', '公告 2 則').replace('<i>1</i>', '<i>2</i>') + (s.open ? `<div class="menu" style="width:auto;right:8px"><p>公告</p>${b.replace('margin-bottom', '')}</div>` : '') + `</div><div class="pg tall">${s.full ? b : ''}${homeWeek()}</div>`;
     },
     theme: s => s.light === null ? null : s.light ? 'light' : 'dark',
   },
