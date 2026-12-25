@@ -162,7 +162,10 @@ export function buildDemoData(anchor: IsoDate): MemoryData {
       reasonKind: 'traffic', reason: '示範', ...decided,
     };
   };
-  const attendance = [exception('AT-demo-1', 'a1', 2, { late: 10 }), exception('AT-demo-2', 'a3', 0, { early: 30, makeup: 20 })];
+  const attendance = [exception('AT-demo-1', 'a1', 2, { late: 10 }), exception('AT-demo-2', 'a3', 0, { early: 30, makeup: 20 }),
+    // Waits for the 店長 or the 主管.
+    { ...exception('AT-demo-3', 'a1', 3, { late: 15 }), status: 'managerPending' as const, decidedBy: null, decidedAt: null },
+  ];
 
   // 主管不在: one past day, a whole day and an afternoon ahead.
   const away = (date: string, from: string | null, to: string | null, note: string, n: number) =>

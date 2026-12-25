@@ -366,12 +366,14 @@ export const bindingApprovalApi = (session: Session) => ({
 export const adminAttendanceApi = (session: Session) => ({
   day: (date: string, staffId: string) => call<DayShift>({ action: 'adminAttendanceDay', token: session.token, date, staffId }),
   list: (month?: string) => call<AttendanceAdminView>({ action: 'adminAttendance', token: session.token, month }),
-  review: (formId: string, decision: 'approve' | 'return' | 'reject', note: string, proofSeen = false) =>
-    call<AttendanceForm>({ action: 'reviewAttendance', token: session.token, formId, decision, note, proofSeen: proofSeen ? 'yes' : '' }),
+  review: (formId: string, decision: 'approve' | 'return' | 'reject', note: string, proofSeen: boolean, seenUpdate: string) =>
+    call<AttendanceForm>({ action: 'reviewAttendance', token: session.token, formId, decision, note, proofSeen: proofSeen ? 'yes' : '', seenUpdate }),
   fileFor: (staffId: string, f: AttendanceFields) =>
     call<AttendanceForm>({ action: 'adminFileAttendance', token: session.token, staffId, ...f }),
-  edit: (formId: string, f: AttendanceFields) => call<AttendanceForm>({ action: 'editAttendance', token: session.token, formId, ...f }),
-  void: (formId: string, note: string) => call<AttendanceForm>({ action: 'voidAttendance', token: session.token, formId, note }),
+  edit: (formId: string, f: AttendanceFields, seenUpdate: string) =>
+    call<AttendanceForm>({ action: 'editAttendance', token: session.token, formId, ...f, seenUpdate }),
+  void: (formId: string, note: string, seenUpdate: string) =>
+    call<AttendanceForm>({ action: 'voidAttendance', token: session.token, formId, note, seenUpdate }),
 });
 
 export const leaveFormApi = (session: Session) => ({

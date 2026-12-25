@@ -9,17 +9,17 @@ import {
   type Reviewer,
   type ShiftCode,
 } from '../domain/types';
-import type { Viewer } from './auth';
+import { accountEmails, type Viewer } from './auth';
 import { AppError } from './errors';
 import {
+  ATTENDANCE_STATUS_LABEL,
   DECISION_LABEL,
-  FORM_STATUS_LABEL,
   authorityFor,
   isLive,
   isOverdue,
   isPending,
   pendingStatusFor,
-  requireReviewer,
+  refuseAttendanceReview,
   reviewerOf,
   statusAfter,
   waitingFor,
@@ -33,8 +33,8 @@ import type { AuditEntry, Deps, ShiftTime } from './ports';
 import { loadRules, type Rules } from './rules';
 
 // 出勤異常申請 (plan §10 points 24–28): 遲到 / 早退 / 補時數 in minutes, one
-// reviewer (the 店長; the 主管 for the 店長本人's own). Never changes the
-// roster or pay. Notifications (V6), photos (V5), stats (V7), print (V8) come later.
+// decision (by the 店長 or the 主管, whoever is first; by the 主管 for the
+// 店長本人's own). Never changes the roster, pay or the 預存時數 account. Notifications (V6), photos (V5), stats (V7), print (V8) come later.
 
 /** Shifts tab defaults, used for any shift the tab does not list. */
 export const DEFAULT_SHIFT_TIMES: ShiftTime[] = [
@@ -218,7 +218,7 @@ export function summarize(f: Pick<AttendanceForm, 'date' | 'lateMinutes' | 'earl
 export interface AttendanceView extends AttendanceForm {
   name: string;
   statusLabel: string;
-  /** Who it waits for (pending) or who may edit / void it (approved). */
+  /** 'owner' = only the 主管 decides (the 店長本人's own); 'manager' = the 店長 or the 主管. */
   authority: Reviewer;
   /** Proof photos (no bytes; fetch each with proofPhoto). */
   proofs: ProofInfo[];
@@ -238,21 +238,21 @@ function viewOf(
   signOff: SignOffNames,
 ): AttendanceView {
   const authority = waitingFor(f.status) ?? authorityFor(rules, f.staffId);
-  const me = reviewerOf(viewer);
+  const reviews = !refuseAttendanceReview(viewer, rules, f);
   const own = viewer.staffId === f.staffId;
   return {
     ...f,
     name: names.get(f.staffId) ?? f.staffId,
-    statusLabel: FORM_STATUS_LABEL[f.status],
+    statusLabel: ATTENDANCE_STATUS_LABEL[f.status],
     authority,
     proofs: proofs.get(f.id) ?? [],
     can: {
       proof: canAttachProof(viewer, 'attendance', f, nowMs),
       withdraw: own && (isPending(f.status) || f.status === 'returned'),
       resubmit: own && f.status === 'returned',
-      decide: isPending(f.status) && me === authority,
-      edit: f.status === 'approved' && me === authority,
-      void: f.status === 'approved' && me === authority,
+      decide: isPending(f.status) && reviews,
+      edit: f.status === 'approved' && reviews,
+      void: f.status === 'approved' && reviews,
     },
     trail: attendanceTrail(f, signOff, rules),
   };
@@ -280,11 +280,29 @@ function changeForm(
     const rules = loadRules(deps.repo);
     const now = isoSeconds(deps.clock.now());
     const out = work(form, rules, now);
-    const saved = { ...out.form, updatedAt: now };
+    // Always later than the change before: `seenUpdate` tells two changes within one second apart.
+    const saved = { ...out.form, updatedAt: now > form.updatedAt ? now : isoSeconds(Date.parse(form.updatedAt) + 1000) };
     deps.repo.updateAttendance([saved]);
     deps.repo.appendAudits([audit(now, viewer, out.action, saved, out.detail)]);
     return saved;
   });
+}
+
+/** Throws unless the viewer may decide / edit / void the form, and still sees it as it is now. */
+function requireReview(viewer: Viewer, rules: Rules, form: AttendanceForm, seenUpdate: string | undefined): void {
+  const why = refuseAttendanceReview(viewer, rules, form);
+  if (why) throw new AppError('FORBIDDEN', why);
+  // Older pages do not send it.
+  if (seenUpdate && seenUpdate !== form.updatedAt) throw new AppError('ALREADY', '這張申請單已處理過或剛改過，請看最新內容再操作');
+}
+
+/** For the one who came second: who handled the form, and how. */
+function alreadyHandled(deps: Deps, form: AttendanceForm): AppError {
+  if (form.status === 'withdrawn') return new AppError('ALREADY', '這張申請單申請人已撤回，不用再審核');
+  const { manager, owner } = accountEmails(deps.repo.getRules());
+  const by = (form.decidedBy ?? '').trim().toLowerCase();
+  const role = by && by === owner ? '主管' : by && by === manager ? '店長' : '';
+  return new AppError('ALREADY', `這張申請單已處理（${role ? `${role}・` : ''}${ATTENDANCE_STATUS_LABEL[form.status]}），請看最新內容`);
 }
 
 function audit(at: string, viewer: Viewer, action: string, f: AttendanceForm, detail?: string): AuditEntry {
@@ -303,7 +321,7 @@ function refuseDuplicate(deps: Deps, staffId: string, fields: Fields, exceptId?:
         isLive(f.status) &&
         ((fields.lateArrival && f.lateArrival) || (fields.earlyLeave && f.earlyLeave)),
     );
-  if (clash) throw new AppError('ALREADY', `${md(fields.date)} 已經有一張遲到／早退申請（${FORM_STATUS_LABEL[clash.status]}）`);
+  if (clash) throw new AppError('ALREADY', `${md(fields.date)} 已經有一張遲到／早退申請（${ATTENDANCE_STATUS_LABEL[clash.status]}）`);
 }
 
 function create(
@@ -399,7 +417,7 @@ export function withdrawAttendance(deps: Deps, viewer: Viewer, id: string | unde
   return changeForm(deps, viewer, id, (form) => {
     if (form.staffId !== me) throw new AppError('FORBIDDEN', '只能撤回自己的申請單');
     if (!isPending(form.status) && form.status !== 'returned') {
-      throw new AppError('INVALID_INPUT', `${FORM_STATUS_LABEL[form.status]}的申請單不能撤回`);
+      throw new AppError('INVALID_INPUT', `${ATTENDANCE_STATUS_LABEL[form.status]}的申請單不能撤回`);
     }
     return { form: { ...form, status: 'withdrawn' }, action: '出勤異常撤回' };
   });
@@ -408,7 +426,7 @@ export function withdrawAttendance(deps: Deps, viewer: Viewer, id: string | unde
 // ---- 店長 / 主管 ----
 
 export interface AttendanceAdminView {
-  /** Waiting for this viewer, oldest first. */
+  /** What this viewer may decide now, oldest first. */
   pending: AttendanceView[];
   /** Month shown (YYYY-MM) and every form dated in it, newest first. */
   month: string;
@@ -419,8 +437,7 @@ export interface AttendanceAdminView {
 
 /** The review page: forms waiting for the viewer, and one month's forms (default this month). */
 export function getAttendanceAdmin(deps: Deps, viewer: Viewer, month?: string): AttendanceAdminView {
-  const me = reviewerOf(viewer);
-  if (!me) throw new AppError('FORBIDDEN', '只有店長或主管可以查看');
+  if (!reviewerOf(viewer)) throw new AppError('FORBIDDEN', '只有店長或主管可以查看');
   const m = month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : deps.clock.today().slice(0, 7);
   const rules = loadRules(deps.repo);
   const staff = deps.repo.listStaff();
@@ -430,7 +447,7 @@ export function getAttendanceAdmin(deps: Deps, viewer: Viewer, month?: string): 
   const signOff = signOffNames(deps, rules);
   const view = (f: AttendanceForm) => viewOf(viewer, rules, f, names, proofs, nowMs, signOff);
   const pending = recentForms(deps)
-    .filter((f) => waitingFor(f.status) === me)
+    .filter((f) => isPending(f.status) && !refuseAttendanceReview(viewer, rules, f))
     .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt))
     .map(view);
   const forms = deps.repo.listAttendance(`${m}-01`, `${m}-31`).sort(newest).map(view);
@@ -444,8 +461,9 @@ export function getAttendanceAdmin(deps: Deps, viewer: Viewer, month?: string): 
 }
 
 /**
- * 核准 / 退回修改 / 駁回 by the reviewer the form waits for. Returning needs a
- * reason. proofSeen: 已看過證明 ticked with the approval.
+ * 核准 / 退回修改 / 駁回 by whoever may (the first one decides). Returning needs a
+ * reason. proofSeen: 已看過證明 ticked with the approval. seenUpdate: `updatedAt`
+ * as the page showed it; anything newer is refused.
  */
 export function decideAttendance(
   deps: Deps,
@@ -454,19 +472,21 @@ export function decideAttendance(
   decision: Decision,
   note: string | undefined,
   proofSeen = false,
+  seenUpdate?: string,
 ): AttendanceForm {
   const reason = (note ?? '').trim().slice(0, 500);
   if (decision === 'return' && !reason) throw new AppError('INVALID_INPUT', '退回時請寫原因，讓同事知道要改什麼');
-  return changeForm(deps, viewer, id, (form, _rules, now) => {
-    const who = waitingFor(form.status);
-    if (!who) throw new AppError('INVALID_INPUT', `這張申請單${FORM_STATUS_LABEL[form.status]}，不用再審核`);
-    requireReviewer(viewer, who, '審核');
+  return changeForm(deps, viewer, id, (form, rules, now) => {
+    // The level it goes back to when resent (not who acted: that is decidedBy).
+    const level = waitingFor(form.status);
+    if (!level) throw alreadyHandled(deps, form);
+    requireReview(viewer, rules, form, seenUpdate);
     const status: FormStatus = statusAfter(decision);
     return {
       form: {
         ...form,
         status,
-        returnedBy: decision === 'return' ? who : null,
+        returnedBy: decision === 'return' ? level : null,
         decidedBy: viewer.email,
         decidedAt: now,
         note: reason,
@@ -485,11 +505,12 @@ export function fileAttendanceFor(deps: Deps, viewer: Viewer, staffId: string | 
   return create(deps, viewer, staffId, input, true);
 }
 
-/** Changes an approved form (店長; the 主管 for the 店長本人's own). Stays approved. */
-export function editAttendance(deps: Deps, viewer: Viewer, id: string | undefined, input: AttendanceInput): AttendanceForm {
+/** Changes an approved form (店長 or 主管; only the 主管 for the 店長本人's own). Stays approved. */
+export function editAttendance(deps: Deps, viewer: Viewer, id: string | undefined, input: AttendanceInput, seenUpdate?: string): AttendanceForm {
   return changeForm(deps, viewer, id, (form, rules) => {
+    if (form.status === 'voided') throw alreadyHandled(deps, form);
     if (form.status !== 'approved') throw new AppError('INVALID_INPUT', '只有已核准的申請單可以修改；待審的請用退回');
-    requireReviewer(viewer, authorityFor(rules, form.staffId), '修改');
+    requireReview(viewer, rules, form, seenUpdate);
     const { fields } = buildFields(deps, form.staffId, input);
     refuseDuplicate(deps, form.staffId, fields, form.id);
     const next = { ...form, ...fields };
@@ -497,13 +518,14 @@ export function editAttendance(deps: Deps, viewer: Viewer, id: string | undefine
   });
 }
 
-/** Voids an approved form (店長; the 主管 for the 店長本人's own). */
-export function voidAttendance(deps: Deps, viewer: Viewer, id: string | undefined, note: string | undefined): AttendanceForm {
+/** Voids an approved form (店長 or 主管; only the 主管 for the 店長本人's own). */
+export function voidAttendance(deps: Deps, viewer: Viewer, id: string | undefined, note: string | undefined, seenUpdate?: string): AttendanceForm {
   const reason = (note ?? '').trim().slice(0, 500);
   if (!reason) throw new AppError('INVALID_INPUT', '作廢時請寫原因');
   return changeForm(deps, viewer, id, (form, rules, now) => {
+    if (form.status === 'voided') throw alreadyHandled(deps, form);
     if (form.status !== 'approved') throw new AppError('INVALID_INPUT', '只有已核准的申請單可以作廢；待審的請用駁回');
-    requireReviewer(viewer, authorityFor(rules, form.staffId), '作廢');
+    requireReview(viewer, rules, form, seenUpdate);
     return {
       form: { ...form, status: 'voided', decidedBy: viewer.email, decidedAt: now, note: reason },
       action: '出勤異常作廢',
@@ -512,10 +534,11 @@ export function voidAttendance(deps: Deps, viewer: Viewer, id: string | undefine
   });
 }
 
-/** How many forms wait for the viewer (店長 / 主管), for the home banner. */
+/** How many forms the viewer (店長 / 主管) may decide now, for the home banner. */
 export function countWaiting(deps: Deps, viewer: Viewer): number {
-  const me = reviewerOf(viewer);
-  return me ? recentForms(deps).filter((f) => waitingFor(f.status) === me).length : 0;
+  if (!reviewerOf(viewer)) return 0;
+  const rules = loadRules(deps.repo);
+  return recentForms(deps).filter((f) => isPending(f.status) && !refuseAttendanceReview(viewer, rules, f)).length;
 }
 
 /** How many of the colleague's own forms were returned for fixing. */

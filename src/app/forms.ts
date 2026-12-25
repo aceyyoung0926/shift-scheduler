@@ -6,6 +6,7 @@ import type { Rules } from './rules';
 // The "fill in → review → record" workflow shared by v2 forms (出勤異常申請
 // now, 請假單 later). A form waits for one reviewer at a time:
 //   colleague submits → 待店長核准 (or 待主管核准 when it is the 店長本人's own)
+//   (出勤異常申請: 待店長核准 may be decided by the 店長 or the 主管, see refuseAttendanceReview)
 //   reviewer: 核准 (final) / 退回修改 (applicant fixes and resends to the same reviewer) / 駁回
 //   applicant may withdraw until it is approved; after that the reviewer may edit or void it.
 
@@ -18,6 +19,9 @@ export const FORM_STATUS_LABEL: Record<FormStatus, string> = {
   withdrawn: '已撤回',
   voided: '已作廢',
 };
+
+/** 出勤異常申請: a colleague's form waits for the 店長 or the 主管 (owner 2026-12-25). The Sheet keeps 待店長核准. */
+export const ATTENDANCE_STATUS_LABEL: Record<FormStatus, string> = { ...FORM_STATUS_LABEL, managerPending: '待店長或主管核准' };
 
 export const REVIEWER_LABEL: Record<Reviewer, string> = { manager: '店長', owner: '主管' };
 
@@ -57,6 +61,18 @@ export function reviewerOf(viewer: Viewer): Reviewer | null {
 /** Throws unless the viewer is `who`. */
 export function requireReviewer(viewer: Viewer, who: Reviewer, what: string): void {
   if (reviewerOf(viewer) !== who) throw new AppError('FORBIDDEN', `這張單要由${REVIEWER_LABEL[who]}${what}`);
+}
+
+/**
+ * 出勤異常申請: why the viewer may not decide, edit or void this form, or null. A colleague's: the 店長 or the 主管,
+ * whoever is first. The 店長本人's: the 主管 only. Never one's own.
+ */
+export function refuseAttendanceReview(viewer: Viewer, rules: Rules, form: { staffId: string; status: FormStatus }): string | null {
+  const me = reviewerOf(viewer);
+  if (!me) return '只有店長或主管可以審核';
+  const ownerOnly = waitingFor(form.status) === 'owner' || authorityFor(rules, form.staffId) === 'owner';
+  if (ownerOnly && me !== 'owner') return '店長本人的單要由主管審核';
+  return viewer.staffId === form.staffId ? '不能審核自己的單' : null;
 }
 
 export type Decision = 'approve' | 'return' | 'reject';

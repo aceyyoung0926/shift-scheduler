@@ -235,7 +235,7 @@ export function notifyAttendanceDecided(deps: Deps, viewer: Viewer, form: Attend
 
 /**
  * Once a day, from Rules 主管摘要時間 on: forms waiting for the 主管, and the
- * 出勤異常 the 店長 approved the day before. Nothing to say: no email (a later
+ * 出勤異常 approved the day before (by the 店長 or the 主管). Nothing to say: no email (a later
  * run that day may still send one).
  */
 export function ownerDigest(deps: Deps, appUrl: string): Outgoing[] {
@@ -270,7 +270,7 @@ export function ownerDigest(deps: Deps, appUrl: string): Outgoing[] {
       ? ['', `待你核准的出勤異常申請（店長本人）：${attPending.length} 張`, ...attPending.map((f) => `・${name(f.staffId)} ${summarizeAttendance(f)}`)]
       : []),
     '',
-    `昨天（${md(yesterday)}）店長核准的出勤異常：${approved.length} 張`,
+    `昨天（${md(yesterday)}）核准的出勤異常：${approved.length} 張`,
     ...approved.map((f) => `・${name(f.staffId)} ${summarizeAttendance(f)}${f.proxy ? '（店長代填）' : ''}`),
     '',
     `到 App 查看：${appUrl}`,

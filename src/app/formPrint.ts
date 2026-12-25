@@ -115,8 +115,8 @@ export function leaveTrail(f: LeaveForm, n: SignOffNames, rules: Rules): SignOff
 }
 
 /**
- * 出勤異常 sign-offs: applicant; the one decision (店長, or the 主管 for the
- * 店長本人's own form), 代填 counting as approved; withdrawn last.
+ * 出勤異常 sign-offs: applicant; the one decision, in the box of whoever made it
+ * (店長 or 主管; the 主管 for the 店長本人's own form), 代填 counting as approved; withdrawn last.
  */
 export function attendanceTrail(f: AttendanceForm, n: SignOffNames, rules: Rules): SignOff[] {
   const out: SignOff[] = [applicantLine(n, f)];

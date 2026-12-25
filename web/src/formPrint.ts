@@ -150,6 +150,10 @@ export function leaveFormPage(f: LeaveFormView): string {
 const hm = (minutes: number) => `共計 ${Math.floor(minutes / 60)} 小時 ${minutes % 60} 分`;
 const REASON_LABEL = { traffic: '交通', family: '家庭', health: '身體不適', other: '其他' } as const;
 
+/** Who ticked 已看過證明: whoever approved (an approved form voided since keeps only the last decision). */
+export const proofSeenBy = (f: Pick<AttendanceView, 'trail' | 'status'>): string =>
+  (f.status === 'approved' && f.trail.find((t) => t.level !== 'applicant' && t.action.includes('核准'))?.role) || '審核人';
+
 /** Page 1 of a printed 出勤異常（遲到／早退／補時數）申請表. */
 export function attendanceFormPage(f: AttendanceView): string {
   const sent = taipeiParts(f.submittedAt);
@@ -178,11 +182,11 @@ export function attendanceFormPage(f: AttendanceView): string {
     <p class="pf-small">當天班別：${f.shifts.length ? `${f.shifts.map((s) => SHIFT_NAME[s]).join('＋')}${f.shiftStart ? ` ${f.shiftStart}–${f.shiftEnd}` : ''}` : '未排班'}</p>
     <h2 class="pf-h2">二、具體事由說明</h2>
     <div class="pf-reason pf-boxed">${REASON_LABEL[f.reasonKind]}${f.reason ? `：${esc(f.reason)}` : ''}</div>
-    <p>證明文件隨附：${proofLine(f.proofs, f.hasProof)}${f.proofSeen ? '　（店長已看過證明）' : ''}</p>
+    <p>證明文件隨附：${proofLine(f.proofs, f.hasProof)}${f.proofSeen ? `　（${proofSeenBy(f)}已看過證明）` : ''}</p>
     <h2 class="pf-h2">三、簽核紀錄</h2>
     <table class="pf-table pf-signs">
       <tr><th>申請同仁</th><th>店長簽核</th><th>主管核准</th></tr>
-      <tr><td>${signBox(f.trail, 'applicant')}</td><td>${signBox(f.trail, 'manager')}</td><td>${signBox(f.trail, 'owner', '—（主管於每日摘要查閱）')}</td></tr>
+      <tr><td>${signBox(f.trail, 'applicant')}</td><td>${signBox(f.trail, 'manager', f.trail.some((t) => t.level === 'owner') ? '—（由主管審核）' : undefined)}</td><td>${signBox(f.trail, 'owner', '—（主管於每日摘要查閱）')}</td></tr>
     </table>
     <p class="pf-foot">電子簽核，以上紀錄取代紙本簽名；核准即建檔，計入年度出勤統計。列印 ${stamp(new Date().toISOString())}</p>
   </section>`;

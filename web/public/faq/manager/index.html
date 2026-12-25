@@ -785,12 +785,12 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
       "more": ["form", "cancel", "abn"]
     },
     {
-      "id": "abn", "group": "punch", "role": "manager", "name": "審核出勤異常", "sub": "遲到、早退、補時數", "icon": "clock", "updated": "2026-12-25",
+      "id": "abn", "group": "punch", "role": "both", "name": "審核出勤異常", "sub": "遲到、早退、補時數", "icon": "clock", "updated": "2026-12-25",
       "words": "出勤異常 遲到 早退 補時數 作廢 修改 核准",
       "scene": "abn",
       "steps": [
         { "t": "點首頁的「有 1 張出勤異常申請待審核」", "a": "go" },
-        { "t": "內容沒問題，按「核准」", "n": "核准就完成，不用再等主管。", "a": "ok" },
+        { "t": "內容沒問題，按「核准」", "n": "店長或主管一個人核准就完成，沒有第二關。", "a": "ok" },
         { "t": "發現核准錯了，按「作廢」", "n": "只是時間寫錯，可以按「修改」。", "a": "void" },
         { "t": "寫作廢原因", "n": "一定要寫。練習時點一下空格會填好。", "a": "why" },
         { "t": "按「確定作廢」", "a": "sure" },
@@ -801,8 +801,8 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
       "staff": ["在「出勤異常申請」看得到狀態：已核准、退回修改、已駁回或已作廢。", "核准不會改班表。"],
       "undo": ["已核准的單，可以「修改」或「作廢」。", "作廢錯了：請同事重新填一張，或你按「代填申請」。"],
       "notes": [
-        "**同事的單由店長審核，店長自己的單由主管審核。**",
-        "主管看得到同事的單，但不能核准、修改或作廢。主管可以代填。",
+        "**店長、主管都可以審核同事的單，任一人處理就算完成。**",
+        "店長自己的單只有主管能審核，不能審自己的單。",
         "代填的單直接算已核准。"
       ],
       "more": ["back", "bank", "fill"]
@@ -920,18 +920,18 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
     }
   ],
   "can": [
-    { "role": "manager", "items": ["核准、修改、作廢同事的出勤異常申請", "自己的休假登記、請假單、出勤異常申請（店長也是同事）"] },
-    { "role": "owner", "items": ["自動排班、退回上一個版本、移除手排、補排年假、發佈", "請假單最後核准：工資和全勤", "核准換手機、移除主管的手機", "審核店長自己的出勤異常、請假單和協調需求", "設定剩餘年假和「本季保留」", "主管不在", "顏色與格線設定", "變身：用同事的畫面操作", "下載年度統計的表格檔"] },
-    { "role": "both", "items": ["手動換人、拖曳、測試排班、列印和下載圖片", "核准休假、額滿協調、代登記、代取消、預排休", "請假單第一關核准、退回、駁回、取消、代填", "代填出勤異常申請", "調整預存時數", "核准第一支手機、移除同事的手機（要被設定為核准人）", "處理問題回報", "看統計和年度統計（店長看不到工資和全勤）", "匯入班表"] }
+    { "role": "manager", "items": ["自己的休假登記、請假單、出勤異常申請（店長也是同事）"] },
+    { "role": "owner", "items": ["自動排班、退回上一個版本、移除手排、補排年假、發佈", "匯入班表", "請假單最後核准：工資和全勤", "核准換手機、移除主管的手機", "審核店長自己的出勤異常、請假單和協調需求", "設定剩餘年假和「本季保留」", "主管不在", "顏色與格線設定", "變身：用同事的畫面操作", "下載年度統計的表格檔"] },
+    { "role": "both", "items": ["手動換人、拖曳、測試排班、列印和下載圖片", "核准休假、額滿協調、代登記、代取消、預排休", "請假單第一關核准、退回、駁回、取消、代填", "同事的出勤異常申請：核准、退回、駁回、修改、作廢、代填", "調整預存時數", "核准第一支手機、移除同事的手機（要被設定為核准人）", "處理問題回報", "看統計和年度統計（店長看不到工資和全勤）"] }
   ],
   "faqs": [
-    { "id": "q-away", "group": "other", "topic": "away", "q": "主管不在時，店長可以做什麼？", "a": ["照常可以核准休假、請假單第一關、出勤異常、第一支手機，也可以手動換人。", "要等主管的：自動排班、手動發佈、換手機、請假單最後核准。", "班表時間到會自動公佈，不用等主管。"], "words": "代理 權限 主管請假" },
+    { "id": "q-away", "group": "other", "topic": "away", "q": "主管不在時，店長可以做什麼？", "a": ["照常可以核准休假、請假單第一關、出勤異常、第一支手機，也可以手動換人。", "要等主管的：自動排班、手動發佈、換手機、請假單最後核准，還有店長自己的單。", "班表時間到會自動公佈，不用等主管。"], "words": "代理 權限 主管請假" },
     { "id": "q-autotime", "group": "roster", "topic": "publish-auto", "q": "班表什麼時候自動公佈？", "a": ["**{本期} 開始的這一期：**{本期公佈}。", "在那之前，請先排好班並按「測試排班」檢查。"], "words": "公佈 時間 幾點" },
     { "id": "q-block", "group": "roster", "topic": "publish-auto", "q": "什麼情況不會自動公佈？", "a": ["- 有人已登記休假，那天卻排了班。", "- 有人登記「休早班」卻排了早班，或登記「休晚班」卻排了晚班。", "- 這一期完全沒有排班。", "- 這一期已經開始了。", "人數不夠、沒有藥師，只會提醒，還是會公佈。"], "words": "擋住 沒公佈 休早班 休晚班" },
     { "id": "q-wrongpub", "group": "roster", "topic": "edit", "q": "公佈後才發現排錯，怎麼辦？", "a": ["直接在排班頁手動換人。存檔後同事馬上看到新的班。", "公佈後不能退回，也不能收回。"], "words": "收回 撤回 改錯" },
     { "id": "q-red", "group": "roster", "topic": "unmark", "q": "班表上的紅框是什麼？", "a": ["手動調整過的格子。自動排班時會保留，不會被重排。", "點那一格，看得到什麼時候改的、原本是誰。"], "words": "手排 顏色" },
-    { "id": "q-owneronly", "group": "roster", "topic": "auto", "q": "店長為什麼沒有「藥師排班」和「退回」？", "a": ["自動排班、退回、補排年假和發佈，只有主管可以做。", "店長可以手動換人、拖曳、測試排班和列印。"], "words": "沒有按鈕 找不到" },
-    { "id": "q-import", "group": "roster", "topic": "edit", "q": "「匯入班表」是做什麼的？", "a": ["把店長用 Excel 排好的班表放進系統。會先預覽，按「確認匯入」才會寫入。", "**匯入後直接算已公佈，同事馬上看得到。**", "同一期再匯入一次，會整期蓋掉，不能退回。平常用系統排班就不需要匯入。"], "words": "Excel 檔案 覆蓋" },
+    { "id": "q-owneronly", "group": "roster", "topic": "auto", "q": "店長為什麼沒有「藥師排班」和「退回」？", "a": ["自動排班、退回、補排年假、發佈和匯入班表，只有主管可以做。", "店長可以手動換人、拖曳、測試排班和列印。"], "words": "沒有按鈕 找不到" },
+    { "id": "q-import", "group": "roster", "topic": "edit", "q": "「匯入班表」是做什麼的？", "a": ["**只有主管看得到，也只有主管能用。**", "把用 Excel 排好的班表放進系統。會先預覽，按「確認匯入」才會寫入。", "**匯入後直接算已公佈，同事馬上看得到。**", "同一期再匯入一次，會整期蓋掉，不能退回。平常用系統排班就不需要匯入。"], "words": "Excel 檔案 覆蓋" },
     { "id": "q-escalate", "group": "leave", "topic": "coord", "q": "協調不成的，可以不理嗎？", "a": ["班表公佈後，需求會自動結束，那天不會登記。", "請盡量在公佈前決定，同事才知道結果。"], "words": "沒處理 過期" },
     { "id": "q-notreg", "group": "leave", "topic": "proxy", "q": "怎麼知道誰還沒登記休假？", "a": ["打開「休假管理」，看「尚未登記」。"], "words": "沒登記 名單 提醒" },
     { "id": "q-two", "group": "form", "topic": "final", "q": "請假單為什麼要核准兩次？", "a": ["第一關決定准不准假，核准後班表就會改。店長或主管都可以。", "第二關只有主管，決定工資和全勤。"], "words": "兩關 初核 終核" },
@@ -1099,7 +1099,7 @@ const monthCal = (mark, hot) => `<div class="cal">${[...WD].map(x => `<span>${x}
 const ck = (a, on, x) => `<button class="ck" role="checkbox" aria-checked="${!!on}" ${A(a)}><i>${on ? '✓' : ''}</i><span>${x}</span></button>`;
 const leaveState = `<div class="pn"><p>登記中，<b>12/28 13:00</b> 截止</p></div>`;
 const formCard = (name, when, kind, st, lines, ctl = '') => `<div class="pn"><p><b>${name ? name + '　' : ''}${when}</b> ${kind} ${st}</p>${lines}${ctl}</div>`;
-const ST = { m: () => stat('待店長核准', 'open'), o: () => stat('待主管核准', 'doing'), ok: () => stat('已核准', 'done'), back: () => stat('退回修改', 'open'), void: () => stat('已作廢', 'gone'), no: () => stat('已駁回', 'gone') };
+const ST = { mo: () => stat('待店長或主管核准', 'open'), m: () => stat('待店長核准', 'open'), o: () => stat('待主管核准', 'doing'), ok: () => stat('已核准', 'done'), back: () => stat('退回修改', 'open'), void: () => stat('已作廢', 'gone'), no: () => stat('已駁回', 'gone') };
 const month = (l = '12') => `<div class="mon">${off('◀ 上月')}<b>${l === '1' ? '2027 年 1 月' : '2026 年 12 月'}</b>${off('下月 ▶')}</div>`;
 
 const scenes = {
@@ -1287,7 +1287,7 @@ const scenes = {
       if (!v) return hm(s, t, ban('有 1 張出勤異常申請待審核') + thisWeek('白熊'));
       if (v > 5) return page(s, t, '出勤異常申請', '遲到・早退・補時數', [['send', '送出', 'p']], `<h4 class="gh">我的申請</h4>${formCard('', '12/24（四）', '', ST.void(), line + f(`作廢原因：${why}`))}`);
       const box = v === 3 || v === 4 ? `<div style="margin-top:10px">${blank('why', '作廢原因（必填）', v > 3, why)}<div class="two">${btn('sure', '確定作廢', 'bad')}${off('取消')}</div></div>` : '';
-      const c = formCard('小鹿', '12/24（四）', '', v < 2 ? ST.m() : v < 5 ? ST.ok() : ST.void(), line + (v === 5 ? f(`作廢原因：${why}`) : ''), v < 2 ? `<div class="two">${btn('ok', '核准')}${off('退回修改', 'bad')}${off('駁回', 'bad')}</div>` : v < 5 ? `<div class="two">${off('修改', '')}${btn('void', '作廢', 'bad')}</div>${box}` : '');
+      const c = formCard('小鹿', '12/24（四）', '', v < 2 ? ST.mo() : v < 5 ? ST.ok() : ST.void(), line + (v === 5 ? f(`作廢原因：${why}`) : ''), v < 2 ? `<div class="two">${btn('ok', '核准')}${off('退回修改', 'bad')}${off('駁回', 'bad')}</div>` : v < 5 ? `<div class="two">${off('修改', '')}${btn('void', '作廢', 'bad')}</div>${box}` : '');
       return page(s, t, '出勤異常審核', '遲到・早退・補時數', [['proxy', '代填申請']], v < 2 ? `<h4 class="gh">待審核（1）</h4>${c}` : `<h4 class="gh">待審核（0）</h4>${month()}${c}`, v === 2 ? '已核准' : v === 5 ? '已作廢' : '');
     },
   },
@@ -1365,7 +1365,7 @@ const replay = (topic, to) => {
 const goStep = (i, state) => { clearInterval(tick); G.i = i; G.s = state || replay(G.t, i); G.hint = ''; draw(true); };
 const forward = () => { const x = G.t.steps[G.i]; if (x) { scenes[G.t.scene].act(G.s, x.a, x.v); goStep(G.i + 1, G.s); } };
 
-const ROLE_TEXT = { manager: '店長做。主管的權限不同，請看下面。', owner: '只有主管可以。', both: '店長、主管都可以。' };
+const ROLE_TEXT = { manager: '只有店長可以。', owner: '只有主管可以。', both: '店長、主管都可以。' };
 const badge = r => `<span class="rl ${r}">${C.roles[r]}</span>`;
 const lines = a => a.length > 1 ? `<ul>${a.map(x => `<li>${fmt(x)}</li>`).join('')}</ul>` : fmt(a[0]);
 function guide(t) {

@@ -508,12 +508,12 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
         { "t": "選事由", "n": "選「其他」時，要另外寫原因。", "a": "reason", "v": "交通" },
         { "t": "點上面的「送出」", "a": "send" }
       ],
-      "done": "看到「已送出，等店長審核」就完成了。",
+      "done": "看到「已送出，等店長或主管審核」就完成了。",
       "notes": [
-        "店長核准就算完成，不會改班表。",
+        "店長或主管核准就算完成，不會改班表。",
         "沒有排班的那天，只能申請補時數。",
         "請在 24 小時內送出。再晚也能送，但會標「逾期申請」。",
-        "店長核准前可以撤回，也可以補傳照片。"
+        "核准前可以撤回，也可以補傳照片。"
       ],
       "more": ["form", "punch"]
     },
@@ -916,7 +916,7 @@ const scenes = {
     },
     html(s, t) {
       const min = s.time ? Number(s.time.slice(3)) : 0;
-      if (s.ok) return pageHead(t, '出勤異常申請', '遲到・早退・補時數') + `<p class="okline">已送出，等店長審核</p><div class="pg"><div class="pn"><h4>我的申請</h4><p><b>12/25（五）</b> <span class="tag">待店長核准</span></p><p>遲到 ${min} 分（${s.time} 到）</p><p class="f">早班 08:00–16:00・事由：${s.reason}</p></div></div>`;
+      if (s.ok) return pageHead(t, '出勤異常申請', '遲到・早退・補時數') + `<p class="okline">已送出，等店長或主管審核</p><div class="pg"><div class="pn"><h4>我的申請</h4><p><b>12/25（五）</b> <span class="tag">待店長或主管核准</span></p><p>遲到 ${min} 分（${s.time} 到）</p><p class="f">早班 08:00–16:00・事由：${s.reason}</p></div></div>`;
       const ck = (l, on, a) => `<button class="ck" role="checkbox" aria-checked="${on}" ${a ? A(a) : 'data-a="other"'}><i aria-hidden="true">${on ? '✓' : ''}</i>${l}</button>`;
       return pageHead(t, '出勤異常申請', '遲到・早退・補時數', `<button class="tool p" ${A('send')}>送出</button>`)
         + `<div class="pg"><div class="pn"><div class="fld">日期 <span class="fake">2026/12/25</span></div><p class="f" style="margin-top:6px">12/25（五）早班 08:00–16:00</p>${ck('遲到', s.late, 'late')}`

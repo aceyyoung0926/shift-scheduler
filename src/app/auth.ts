@@ -173,7 +173,7 @@ export function requireAdmin(viewer: Viewer): void {
   if (!viewer.isAdmin) throw new AppError('FORBIDDEN', '只有店長或主管可以執行這個動作');
 }
 
-/** Changes on the 店長's pages (manual roster edit, import, leave, 預存時數, 代填): the 店長 and the 主管. */
+/** Changes on the 店長's pages (manual roster edit, leave, 預存時數, 代填): the 店長 and the 主管. */
 export function requireManager(viewer: Viewer): void {
   requireAdmin(viewer);
 }
@@ -184,7 +184,7 @@ export function requireScheduler(viewer: Viewer): void {
   if (!viewer.isOwner) throw new AppError('FORBIDDEN', '自動排班與發佈班表只有主管可以執行');
 }
 
-/** The 主管's own pages (主管不在): the 主管 only. */
+/** The 主管's own pages (主管不在, 匯入班表, …): the 主管 only. */
 export function requireOwner(viewer: Viewer): void {
   if (!viewer.isOwner) throw new AppError('FORBIDDEN', '只有主管可以執行這個動作');
 }

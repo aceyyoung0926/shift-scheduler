@@ -73,7 +73,7 @@ export async function shrinkPhoto(file: File, rule: ShrinkRule = PROOF_RULE): Pr
 }
 
 /** Editor block: thumbnails of the picked photos and a picker (room = how many more fit). */
-export function pickerHtml(pending: PendingPhoto[], room = MAX_PROOFS): string {
+export function pickerHtml(formType: ProofFormType, pending: PendingPhoto[], room = MAX_PROOFS): string {
   const thumbs = pending
     .map(
       (p, i) => `<span class="proof-thumb"><img src="${dataUrl(p)}" alt="照片 ${i + 1}">
@@ -85,7 +85,7 @@ export function pickerHtml(pending: PendingPhoto[], room = MAX_PROOFS): string {
     <div class="proof-row">${thumbs}${
       more ? `<label class="chip proof-pick">＋ 拍照或選照片<input type="file" accept="image/*" multiple hidden data-photo-pick></label>` : ''
     }</div>
-    <p class="fine">可不附；最多 ${MAX_PROOFS} 張（${room < MAX_PROOFS ? `這張單已有 ${MAX_PROOFS - room} 張，` : ''}送出時上傳）。店長核准前可以補傳或刪除，核准後鎖住。只有你、店長、主管看得到。</p>`;
+    <p class="fine">可不附；最多 ${MAX_PROOFS} 張（${room < MAX_PROOFS ? `這張單已有 ${MAX_PROOFS - room} 張，` : ''}送出時上傳）。${formType === 'leave' ? '店長' : ''}核准前可以補傳或刪除，核准後鎖住。只有你、店長、主管看得到。</p>`;
 }
 
 /** A form's photos in a list line: open each; add / remove while the viewer may. */

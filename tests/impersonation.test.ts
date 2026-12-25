@@ -123,6 +123,7 @@ describe('模擬使用者: permissions are exactly the target’s', () => {
     expect(code(call('owner', 'adminListStaff', { actAs: 'manager' }))).toBe('OK');
     expect(code(call('owner', 'adminAutoSchedule', { actAs: 'manager' }))).toBe('FORBIDDEN');
     expect(code(call('owner', 'adminPublishRoster', { actAs: 'manager' }))).toBe('FORBIDDEN');
+    expect(code(call('owner', 'adminImportPeriod', { actAs: 'manager', payload: '{}' }))).toBe('FORBIDDEN');
     expect(code(call('owner', 'ownerAway', { actAs: 'manager' }))).toBe('FORBIDDEN');
   });
 
