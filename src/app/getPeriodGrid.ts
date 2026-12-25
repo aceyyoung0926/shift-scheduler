@@ -1,10 +1,11 @@
 import { datesFrom, weekdayIndex } from '../domain/dates';
-import { isRegular, isRostered, type IsoDate, type LeaveStatus, type LeaveType, type Period, type PeriodStatus, type Role, type ShiftCode, type SpecialDayKind, type Staff } from '../domain/types';
+import { isRegular, isRostered, type IsoDate, type LeaveStatus, type Period, type PeriodStatus, type Role, type ShiftCode, type SpecialDayKind, type Staff } from '../domain/types';
 import type { Viewer } from './auth';
 import { shiftTimesFor } from './attendance';
 import { AppError } from './errors';
 import type { Deps } from './ports';
 import { cutoffsFor } from './visibility';
+import { formLeaveBetween, shownKind, type ShownLeave } from './shownLeave';
 import { computePeriodStats, type PeriodStats } from './periodStats';
 import { calendarPeriods, isRegisteredLeave, publicStatus, roleFullOn, unpublishedInfo, type RoleFull, type UnpublishedInfo } from './upcoming';
 import { loadRequirements } from './requirements';
@@ -18,8 +19,8 @@ export type GridCell =
    */
   | { kind: 'on'; manual?: { at: string; originalName: string | null }; makeup?: true; /** Client only: staged (unsaved) move onto this cell. */ pending?: 'to' }
   | { kind: 'off'; /** Client only: a staged move left this cell. */ pending?: 'from' }
-  /** On leave. `leaveType` is null when the viewer may not see which kind ("休" only). */
-  | { kind: 'leave'; leaveType: LeaveType | null }
+  /** On leave, by 休假登記 or 請假單. `leaveType` is null when the viewer may not see which kind ("休" only, see shownLeave.ts). */
+  | { kind: 'leave'; leaveType: ShownLeave | null }
   /** Not available for this shift on this day (not leave). */
   | { kind: 'unavailable' };
 
@@ -102,28 +103,32 @@ function visiblePeriods(deps: Deps, viewer: Viewer, upcoming: boolean): { list: 
 
 /**
  * The whole-period grid shown on wide screens: for each shift, people × dates,
- * plus daily headcounts. Colleagues see someone else's leave only as "休";
- * the kind of leave is visible to the person themself and to the manager.
+ * plus daily headcounts. Everybody sees the kind of everybody's leave (owner 2026-12-25; shownLeave.ts).
  *
  * `upcoming` (sent by app versions that can show it): colleagues may also open periods whose roster is not
  * published, as a calendar with the registered leave. Without it they get published periods only.
+ *
+ * `forms` (likewise): whole shifts off by 請假單 are leave cells too. An app from before 2026-12-25 cannot draw them
+ * and keeps getting an empty cell.
  */
-export function getPeriodGrid(deps: Deps, viewer: Viewer, input: { periodId?: string; upcoming?: boolean } = {}): PeriodGrid {
+export function getPeriodGrid(deps: Deps, viewer: Viewer, input: { periodId?: string; upcoming?: boolean; forms?: boolean } = {}): PeriodGrid {
   const upcoming = !!input.upcoming && !viewer.isAdmin;
   const { list, current } = visiblePeriods(deps, viewer, upcoming);
   const period = input.periodId ? list.find((p) => p.id === input.periodId) : current;
   if (!period) throw new AppError('NOT_FOUND', '找不到這一期班表');
-  if (!upcoming) return buildPeriodGrid(deps, viewer, period, list.map(summary));
+  const withForms = !!input.forms && period.status === 'published';
+  if (!upcoming) return buildPeriodGrid(deps, viewer, period, list.map(summary), undefined, withForms);
   const told = (p: Period): Period => ({ ...p, status: publicStatus(deps, p) });
   const unpublished = period.status === 'published' ? undefined : unpublishedInfo(deps, period);
-  return buildPeriodGrid(deps, viewer, told(period), list.map((p) => summary(told(p))), unpublished);
+  return buildPeriodGrid(deps, viewer, told(period), list.map((p) => summary(told(p))), unpublished, withForms);
 }
 
 /**
  * The grid of one period, whatever its status (callers decide who may see it). With `unpublished` the roster is
  * never read: no working cell, head count or statistic, and nobody is listed because of a draft.
+ * `withForms`: see getPeriodGrid; the 店長's / 主管's working grid does without.
  */
-export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, periods: PeriodSummary[], unpublished?: UnpublishedInfo): PeriodGrid {
+export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, periods: PeriodSummary[], unpublished?: UnpublishedInfo, withForms = false): PeriodGrid {
   const today = deps.clock.today();
   const dayCount =
     Math.round((Date.parse(period.endDate) - Date.parse(period.startDate)) / 86_400_000) + 1;
@@ -152,6 +157,10 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
     .listUnavailability(period.startDate, period.endDate)
     .filter((u) => u.periodId === period.id && rosteredIds.has(u.staffId) && shown(u.date) && (!cut || u.date >= cut.leave));
 
+  const formLeaves = withForms && !unpublished
+    ? formLeaveBetween(deps, dates[0], dates[dates.length - 1]).filter((f) => rosteredIds.has(f.staffId) && shown(f.date) && (!cut || f.date >= cut.leave))
+    : [];
+
   const employedDuring = (s: Staff) =>
     (!s.startDate || s.startDate <= period.endDate) && (!s.endDate || s.endDate >= period.startDate);
 
@@ -173,6 +182,7 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
       .filter(
         (s) =>
           onShift.some((e) => e.staffId === s.id) ||
+          formLeaves.some((f) => f.staffId === s.id && f.shifts.includes(shift)) ||
           (employedDuring(s) && s.allowedShifts.includes(shift)),
       )
       .sort((a, b) => ROLE_ORDER[a.role] - ROLE_ORDER[b.role] || sheetOrder.get(a.id)! - sheetOrder.get(b.id)!);
@@ -183,11 +193,17 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
       for (const l of leaves) {
         if (l.staffId !== s.id) continue;
         const i = dateIndex.get(l.date)!;
-        cells[i] = { kind: 'leave', leaveType: viewer.isAdmin || isMe ? l.type : null };
+        cells[i] = { kind: 'leave', leaveType: shownKind(l.type, viewer.isAdmin || isMe) };
       }
       for (const u of unavailable) {
         if (u.staffId === s.id && u.shift === shift) cells[dateIndex.get(u.date)!] = { kind: 'unavailable' };
       }
+      for (const f of formLeaves) {
+        if (f.staffId !== s.id || !f.shifts.includes(shift)) continue;
+        const i = dateIndex.get(f.date)!;
+        if (cells[i].kind !== 'leave') cells[i] = { kind: 'leave', leaveType: shownKind(f.kind, viewer.isAdmin || isMe) };
+      }
+      // Work comes last: whoever is on the shift after all is shown working.
       for (const e of onShift) {
         if (e.staffId !== s.id) continue;
         if (!isRegular(e)) {

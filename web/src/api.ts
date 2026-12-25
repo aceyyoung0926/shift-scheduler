@@ -228,7 +228,7 @@ export async function refreshViewer(session: Session): Promise<Session> {
   return next;
 }
 
-/** `upcoming`: this version shows unpublished periods as a calendar (an older server ignores it). */
+/** `upcoming`: this version shows unpublished periods as a calendar; `forms`: and 請假單 leave (an older server ignores both). */
 export function fetchWeekRoster(session: Session, week: string | undefined): Promise<WeekRoster> {
   return call<WeekRoster>({ action: 'weekRoster', token: session.token, week, upcoming: '1' });
 }
@@ -238,7 +238,7 @@ export function fetchBanners(session: Session): Promise<Banner[]> {
 }
 
 export function fetchPeriodGrid(session: Session, periodId: string | undefined): Promise<PeriodGrid> {
-  return call<PeriodGrid>({ action: 'periodGrid', token: session.token, periodId, upcoming: '1' });
+  return call<PeriodGrid>({ action: 'periodGrid', token: session.token, periodId, upcoming: '1', forms: '1' });
 }
 
 export function fetchYearStats(session: Session, year: number | undefined, month: number | null): Promise<YearStats> {

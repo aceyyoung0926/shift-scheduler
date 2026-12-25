@@ -511,3 +511,12 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - Not folded: busy line and 「再按一次」 question (they end by themselves), 「N 項變更尚未儲存」 pill (holds 儲存 / 放棄), the offline bar (ends by itself, saving is impossible meanwhile), bottom bar results (had 關閉 already).
 - 「發佈前同事看到班表確認中」 was out of date since #138: now 「只看得到日曆和已登記的預排休，看不到班表」.
 - Pitfall when checking in headless Chrome: a window covered by another counts as not visible, so nothing is ever "seen". One window at a time, or `--disable-backgrounding-occluded-windows`.
+
+## 2026-12-25 — Colleagues see every kind of leave
+- Owner: 「在預排休跟實際班表中，員工變成可以看到自己跟別人的假別」, then: 請假單 kinds too, all of them. Replaces "同事只看到休" and "who chose 休早班／休晚班 is not shown". docs/staff-visibility.md; the one switch is `HIDDEN_FROM_COLLEAGUES` (src/app/shownLeave.ts).
+- 請假單 never writes LeaveRequests: approval only takes the shift off the roster, so until now such a cell was BLANK for everybody, not 「休」. `formLeaveBetween` adds the cell: only `rosterApplied` forms, whole shifts, published days. Answers for ownerPending / returned-by-主管 / approved are identical on purpose, so the state cannot be read off.
+- 請假單 kinds have no colour each: one fill (the former 看不到假別 pink, still set on 顏色與格線設定, no lines) + one character (`LEAVE_KIND_CHAR`, all different).
+- Opt-in `forms=1`: an old app would index its palette with an unknown kind. Front end and GAS can go live in either order.
+- The 排班 page (`adminDraft`) does not get these cells: its drag / edit rules read 'leave' as registered leave. Statistics do not count them either.
+- `away` on published week days is sent to colleagues only, like the rest of `upcoming=1`; the 店長 / 主管 phone week is unchanged.
+- 休假登記 day list: another person's `auto` 年假 is left out before publishing (its kind would give the draft away). The day's count still includes it, as before.

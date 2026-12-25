@@ -21,6 +21,9 @@
 ## 2026-12-25 (主管通知收進公告)
 - Branch `aceyyoung0926/manager-notices`: the messages at the top of the 排班 page are shown once, can be closed (✕), then live behind 「公告」. Web only: Pages on merge, no GAS deploy, no setupSheets. Owner authorised merge + Pages. See DECISIONS. Not tested: real phones, a real Google login.
 
+## 2026-12-25 (同事看得到假別)
+- Branch `aceyyoung0926/show-leave-kinds`: every kind of leave, 請假單 included, is visible to colleagues; see DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (either order works). No setupSheets, no Rules, no new scope. The FAQ still says colleagues only see 「休」 (updated separately). Not tested: real phones, a real Google login, the real Sheet.
+
 ## 2026-12-25 (額滿協調)
 - Branch `aceyyoung0926/leave-coordination`: 協調需求 on full days, see DECISIONS + docs/leave-coordination.md. Owner authorised going live on 2026-12-25, real mail to the asked colleagues included. Order: `npm run deploy:gas`, then merge (Pages). setupSheets optional (adds the Rules row 協調回覆時限（小時） and the LeaveCoordination tab; default 24 and tab-on-first-request without it). Not tested: real phones, a real Google login, the real Sheet.
 - Same branch: mail to the asked colleagues + deep link (see DECISIONS). No new scope, so no re-authorisation (send_mail since 2026-11-29, test mail received then). As soon as this GAS is live a 協調需求 sends REAL mail, though 寄送 Email 通知 = 否; to go live without mail, add the Rules row 寄送協調 Email = 否 first. Not tested: real MailApp. Outdated texts left alone: the FAQ answers q-full / q-fullnobody and the (switched-off) opening mail still say 請找店長 for a full day.

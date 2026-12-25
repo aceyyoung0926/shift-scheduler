@@ -131,7 +131,19 @@ export function buildDemoData(anchor: IsoDate): MemoryData {
       pay, deductAttendance: deduct, ownerApprovedBy: 'owner@example.com', ownerApprovedAt: stamp,
     };
   };
-  const leaveForms = [hourly('LF-demo-1', 'a1', 0, 'personal', 4, 'none', true), hourly('LF-demo-2', 'a1', 1, 'sick', 3, 'half', true), hourly('LF-demo-3', 'p2', 0, 'compTime', 2, 'full', false)];
+  // Whole shifts off by 請假單 in the third week: the person is off the roster and the cell says which kind.
+  const wholeDay = (id: string, staffId: string, kind: LeaveKind, from: number, pay: LeaveForm['pay']): LeaveForm => {
+    const i = roster.findIndex((e) => e.staffId === staffId && e.source !== 'makeup' && e.date >= addDays(start, from));
+    const [entry] = roster.splice(i, 1);
+    return {
+      id, staffId, kind, date: entry.date, days: [{ date: entry.date, shifts: [entry.shift], substitute: null }], from: null, to: null, hours: 0, dayCount: 1, reason: '示範',
+      ...decided, managerApprovedBy: 'manager@example.com', managerApprovedAt: stamp, rosterChanges: [{ date: entry.date, shift: entry.shift, substitute: null, entry, at: stamp }],
+      pay, deductAttendance: false, ownerApprovedBy: 'owner@example.com', ownerApprovedAt: stamp,
+    };
+  };
+  const leaveForms = [
+    wholeDay('LF-demo-4', 'a5', 'sick', 14, 'half'), wholeDay('LF-demo-5', 'a7', 'prenatal', 15, 'full'), wholeDay('LF-demo-6', 'a8', 'personal', 16, 'none'), wholeDay('LF-demo-7', 'a6', 'menstrual', 19, 'half'),
+    hourly('LF-demo-1', 'a1', 0, 'personal', 4, 'none', true), hourly('LF-demo-2', 'a1', 1, 'sick', 3, 'half', true), hourly('LF-demo-3', 'p2', 0, 'compTime', 2, 'full', false)];
   const exception = (id: string, staffId: string, nth: number, m: { late?: number; early?: number; makeup?: number }): AttendanceForm => {
     const e = firstDay(staffId, nth);
     // Default 時段組 times; "HH:MM" plus minutes.
@@ -181,7 +193,7 @@ export function buildDemoData(anchor: IsoDate): MemoryData {
     ask('99', 'a2', 1, 'first', 'Android · Chrome', '2206', true),
   ];
   // One of every kind of leave, in this period and the next, so every table shows each colour
-  // (指定休假 / 特休 / 年假). Colleagues see only 休 for someone else's leave, the manager sees the kind.
+  // (指定休假 / 特休 / 年假). Everybody sees the kind.
   const leaves: LeaveRequest[] = [];
   const leave = (periodId: string, staffId: string, date: IsoDate, type: LeaveType) =>
     leaves.push({ id: `L-demo-${leaves.length + 1}`, periodId, staffId, date, type, status: 'approved', submittedAt: `${start}T01:00:00Z`, cancelledAt: null });

@@ -17,6 +17,7 @@ import {
   type ShiftCode,
   type Staff,
 } from '../domain/types';
+import { LEAVE_KIND_LABEL } from '../domain/leaveKinds';
 import { checkRoster } from '../scheduler/checker';
 import { dayShift, shiftTimesFor, type DayShift } from './attendance';
 import type { Viewer } from './auth';
@@ -41,6 +42,7 @@ import type { AuditEntry, Deps } from './ports';
 import { canAttachProof, proofsByForm, type ProofInfo } from './proofs';
 import { buildSchedulerInput } from './rosterAdmin';
 import { loadRules, type RuleName, type Rules } from './rules';
+import { rosterApplied } from './shownLeave';
 
 // 請假單 (plan §10 points 2, 7, 8–14, 16, 18, 20): absence after the roster is
 // published, or of a type 休假登記 does not offer. Two levels (店長 → 主管).
@@ -50,24 +52,7 @@ import { loadRules, type RuleName, type Rules } from './rules';
 // (defaults per type in Rules) and puts the form on the LeavePayroll tab that
 // payroll-calculator reads. 取消請假 puts the roster back while the time is still ahead.
 
-export const LEAVE_KIND_LABEL: Record<LeaveKind, string> = {
-  business: '公差',
-  official: '公假',
-  personal: '事假',
-  sick: '病假',
-  bereavement: '喪假',
-  marriage: '婚假',
-  maternity: '產假',
-  compTime: '補休',
-  special: '特休',
-  familyCare: '家庭照顧假',
-  menstrual: '生理假',
-  occupational: '公傷病假',
-  prenatal: '產檢假',
-  paternity: '陪產檢及陪產假',
-  pregnancyRest: '安胎休養',
-  other: '其他',
-};
+export { LEAVE_KIND_LABEL };
 
 export const LEAVE_PAY_LABEL: Record<LeavePay, string> = { full: '發給', half: '折半', none: '不給' };
 
@@ -304,14 +289,6 @@ function daysAhead(deps: Deps, form: LeaveForm): IsoDate[] {
   const now = deps.clock.now();
   return [...dayStarts(deps, form)].filter(([, start]) => start > now).map(([date]) => date);
 }
-
-/**
- * The roster already reflects the form (店長已核准, or 主管已核准 for the 店長本人's
- * own), and it is not cancelled: 取消請假 applies. A form the 主管 returned
- * after the 店長 approved it counts too: the roster stays changed meanwhile.
- */
-const rosterApplied = (f: LeaveForm) =>
-  f.status === 'approved' || (!!f.managerApprovedAt && (f.status === 'ownerPending' || f.status === 'returned'));
 
 /** The applicant may still withdraw: nobody has approved it yet. */
 const withdrawable = (f: LeaveForm) =>

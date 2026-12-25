@@ -19,11 +19,13 @@ export interface UnpublishedInfo {
 /** Leave in effect, as on the published roster. */
 const SHOWN: readonly LeaveStatus[] = ['active', 'approved'];
 
+export const isShownLeave = (l: LeaveRequest): boolean => SHOWN.includes(l.status);
+
 /**
  * Leave a colleague may see before the roster is out: entered by a person and in effect. 年假 placed by 補排年假
  * (`auto`) belongs to the draft: its days are chosen from the draft's head counts.
  */
-export const isRegisteredLeave = (l: LeaveRequest): boolean => SHOWN.includes(l.status) && !l.auto;
+export const isRegisteredLeave = (l: LeaveRequest): boolean => isShownLeave(l) && !l.auto;
 
 /** Whether the leave places of a day are taken, per role. Yes / no only: never how many, who or which kind. */
 export type RoleFull = Record<Role, boolean>;

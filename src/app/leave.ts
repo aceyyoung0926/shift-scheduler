@@ -19,6 +19,7 @@ import { AppError } from './errors';
 import type { CoordinationView } from './coordination';
 import type { AuditEntry, Deps } from './ports';
 import { loadRules, shiftOffCaps, type Rules } from './rules';
+import { shownKind } from './shownLeave';
 import { SHIFT_OFF_REMOVED, ShiftOffMarks, selfChosenDays } from './shiftOffMarks';
 import { requireVisibleDate, visibleTo } from './visibility';
 
@@ -117,7 +118,7 @@ export interface DayStatus {
   special: { kind: SpecialDayKind; note: string } | null;
   /** Overtime days only: sign-up places per shift. */
   overtime: OvertimeDay | null;
-  /** 休早班 / 休晚班 that day (absent from an older server). Counts only, never who. */
+  /** 休早班 / 休晚班 that day (absent from an older server). */
   shiftOff?: DayShiftOff;
 }
 
@@ -127,6 +128,14 @@ export interface DayShiftOff {
   /** People of the viewer's role not put on each shift, and the cap per shift. */
   taken: Record<ShiftCode, number>;
   cap: number;
+  /** Who is not put on each shift, both roles, in Staff tab order (absent from an older server). */
+  who?: Record<ShiftCode, ShiftOffPerson[]>;
+}
+
+export interface ShiftOffPerson {
+  name: string;
+  role: Role;
+  isMe: boolean;
 }
 
 /** The viewer's 單班休 account of the period (休早班 + 休晚班 together). */
@@ -192,6 +201,9 @@ export function getRegistration(deps: Deps, viewer: Viewer): RegistrationView {
     staff,
   );
   const offCaps = shiftOffCaps(rules);
+  const rostered = staff.filter(isRostered);
+  const whoIsOff = (date: IsoDate, shift: ShiftCode): ShiftOffPerson[] =>
+    rostered.filter((s) => marks.of(s.id, date).includes(shift)).map((s) => ({ name: s.name, role: s.role, isMe: s.id === viewer.staffId }));
 
   const len = Math.round((Date.parse(window.endDate) - Date.parse(window.startDate)) / DAY_MS) + 1;
   // Read the AuditLog only when there is a mark to tell apart.
@@ -228,6 +240,7 @@ export function getRegistration(deps: Deps, viewer: Viewer): RegistrationView {
         mine: off.length ? { off, own: own.has(date) } : null,
         taken: { early: marks.taken(role, date, 'early'), late: marks.taken(role, date, 'late') },
         cap: offCaps.perDay[role],
+        who: { early: whoIsOff(date, 'early'), late: whoIsOff(date, 'late') },
       },
     };
   });
@@ -256,12 +269,15 @@ export interface DayEntry {
   /** Server receipt time, ISO 8601. */
   submittedAt: string;
   status: LeaveStatus;
-  /** Kind of leave: only for the viewer's own entries and the manager. */
+  /** Kind of leave; null = the viewer may not see it (shownLeave.ts). */
   type: LeaveType | null;
   isMe: boolean;
 }
 
-/** Who has registered leave on a day of the period being registered, first come first. */
+/**
+ * Who has registered leave on a day of the period being registered, first come first. 年假 placed by 補排年假 comes
+ * from a draft (see upcoming.ts): colleagues do not get somebody else's before the roster is out.
+ */
 export function getDayRegistrations(deps: Deps, viewer: Viewer, date: string | undefined): DayEntry[] {
   const window = currentWindow(deps);
   if (!date || !isIsoDate(date) || date < window.startDate || date > window.endDate) {
@@ -269,9 +285,11 @@ export function getDayRegistrations(deps: Deps, viewer: Viewer, date: string | u
   }
   requireVisibleDate(deps, viewer, date, 'leave');
   const staff = new Map(deps.repo.listStaff().map((s) => [s.id, s]));
+  const published = deps.repo.listPeriods().some((p) => p.id === window.periodId && p.status === 'published');
   return deps.repo
     .listLeaves(date, date)
     .filter((l) => l.periodId === window.periodId && ACTIVE.includes(l.status))
+    .filter((l) => !l.auto || published || viewer.isAdmin || l.staffId === viewer.staffId)
     .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt))
     .map((l) => {
       const s = staff.get(l.staffId);
@@ -281,7 +299,7 @@ export function getDayRegistrations(deps: Deps, viewer: Viewer, date: string | u
         role: s?.role ?? 'assistant',
         submittedAt: l.submittedAt,
         status: l.status,
-        type: isMe || viewer.isAdmin ? l.type : null,
+        type: shownKind(l.type, isMe || viewer.isAdmin),
         isMe,
       };
     });

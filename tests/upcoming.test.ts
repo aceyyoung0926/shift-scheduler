@@ -215,11 +215,11 @@ describe('unpublished periods as a calendar', () => {
     expect(s.repo.listPeriods().map((p) => p.id)).toEqual([NOW, NEXT]);
   });
 
-  it('shows registered leave (kind only to its owner), 不排 marks and when the roster is due', () => {
+  it('shows registered leave with its kind, 不排 marks and when the roster is due', () => {
     const g = setup().grid('a1', NEXT);
     expect(g.unpublished!.text).toMatch(/^班表尚未公佈，預計 12\/\d+（.）\d\d:\d\d 公佈$/);
     expect(cell(g, 0, 'a1', '2027-01-12')).toEqual({ kind: 'leave', leaveType: 'special' });
-    expect(cell(g, 0, 'a2', '2027-01-12')).toEqual({ kind: 'leave', leaveType: null });
+    expect(cell(g, 0, 'a2', '2027-01-12')).toEqual({ kind: 'leave', leaveType: 'designated' });
     expect(cell(g, 0, 'a1', '2027-01-13')).toEqual({ kind: 'unavailable' });
     expect(cell(g, 1, 'a1', '2027-01-13')).toEqual({ kind: 'off' });
     expect(cell(g, 0, 'p1', '2027-01-13')).toEqual({ kind: 'off' }); // still waiting for approval
@@ -231,7 +231,7 @@ describe('unpublished periods as a calendar', () => {
     const g = setup().grid('a1', LATER);
     expect(g.dates).toHaveLength(42);
     expect(g.dates.find((d) => d.date === '2027-02-28')!.special?.note).toBe('示範假日');
-    expect(cell(g, 0, 'a2', '2027-02-23')).toEqual({ kind: 'leave', leaveType: null });
+    expect(cell(g, 0, 'a2', '2027-02-23')).toEqual({ kind: 'leave', leaveType: 'annual' });
     expect(g.unpublished!.text).toMatch(/休假登記 .+ 開放/);
     const kinds = setup().grid('a1', LAST).shifts.flatMap((x) => x.rows.flatMap((r) => r.cells.map((c) => c.kind)));
     expect(new Set(kinds)).toEqual(new Set(['off']));
@@ -251,7 +251,7 @@ describe('unpublished periods as a calendar', () => {
     expect(w.unpublished!.publishesAt).toBeGreaterThan(0);
     expect(w.me!.shifts).toEqual([]);
     const tue = w.days[1].unpublished!;
-    expect(tue.leave.map((p) => [p.id, p.leaveType])).toEqual([['a1', 'special'], ['a2', null]]);
+    expect(tue.leave.map((p) => [p.id, p.leaveType])).toEqual([['a1', 'special'], ['a2', 'designated']]);
     expect(w.days[2].unpublished!.shiftOff.early.map((p) => p.id)).toEqual(['a1']);
     const late = setup({ at: '2027-01-09T09:00:00+08:00' }).week('a1', NEXT);
     expect(late.notice).toBe('1/11 起的班表尚未公佈，請稍後再看');
@@ -263,9 +263,10 @@ describe('unpublished periods as a calendar', () => {
 });
 
 describe('nothing changes elsewhere', () => {
-  it('published weeks and periods answer the same with and without the new parameter', () => {
+  it('published weeks and periods answer the same with and without the new parameter, but for who is off', () => {
     const s = setup({ status: 'published' });
-    expect(s.week('a1', NEXT)).toEqual(s.get('a1', 'weekRoster', { week: NEXT }));
+    const week = s.week('a1', NEXT);
+    expect({ ...week, days: week.days.map(({ away: _, ...d }) => d) }).toEqual(s.get('a1', 'weekRoster', { week: NEXT }));
     const { periods: _a, ...now } = s.grid('a1', NEXT);
     const { periods: _b, ...before } = s.get<PeriodGrid>('a1', 'periodGrid', { periodId: NEXT });
     expect(now).toEqual(before);
@@ -304,9 +305,10 @@ describe('the pages', () => {
     expect(gridHtml(setup().grid('a1'))).not.toContain('班表未公佈');
   });
 
-  it('week: names of those on leave, own kind, and a summary that does not claim zero days', () => {
+  it('week: names of those on leave, their kind, and a summary that does not claim zero days', () => {
     const w = setup().week('a1', NEXT);
-    expect(unpublishedDayHtml(w.days[1])).toContain('A1<small class="kind">特休</small>');
+    expect(unpublishedDayHtml(w.days[1])).toContain('A1<small class="kind lv-special">特休</small>');
+    expect(unpublishedDayHtml(w.days[1])).toContain('A2<small class="kind lv-designated">指定休假</small>');
     expect(unpublishedDayHtml(w.days[2])).toContain('休早班');
     expect(unpublishedDayHtml(w.days[0])).toContain('目前沒有人預排休');
     expect(weekSummaryHtml(w)).toBe('<p class="summary">你本週的預排休：二 特休；三 休早班</p>');

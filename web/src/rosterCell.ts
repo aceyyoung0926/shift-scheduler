@@ -6,12 +6,15 @@
 //  - A leave cell shows NO text: its background says which kind of leave it is
 //    (colours from leavePalette.ts, the one palette of every table), 特休 and 年假 always
 //    plain, no hatch: owner 2026-12-24). Grey is only for 不排此班.
+//  - Leave by 請假單 (病假, 事假 …) has no colour per kind: one colour for all, and one character that says which.
 //  - Nothing else is drawn inside a cell except a ring (補班 / 手動調整).
 
 import type { GridCell, GridRow, PeriodGrid } from '../../src/app/getPeriodGrid';
+import type { ShownLeave } from '../../src/app/shownLeave';
+import { LEAVE_KIND_CHAR, LEAVE_KIND_LABEL } from '../../src/domain/leaveKinds';
 import type { ShiftCode, SpecialDayKind } from '../../src/domain/types';
 import { countFlag } from '../../src/scheduler/days';
-import { CLOSED_SHIFT, COUNT_ALERT, UNAVAILABLE, LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, overtimeInk, type Hatch, type LeaveKey } from './leavePalette';
+import { CLOSED_SHIFT, COUNT_ALERT, UNAVAILABLE, LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, leaveInk, overtimeInk, type Hatch, type LeaveKey } from './leavePalette';
 
 export { LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, type Hatch, type LeaveKey } from './leavePalette';
 
@@ -85,9 +88,19 @@ export function holidayNames(dates: { special: { kind: SpecialDayKind; note: str
 /** What an empty cell says while the roster is not published: not known yet (a blank cell would read as a day off). */
 export const TBD_MARK = '·';
 
+/** Name of a kind of leave from either source; null = the viewer may not see it. */
+export const leaveName = (kind: ShownLeave | null): string =>
+  kind === null ? LEAVE_NAME.unknown : kind === 'designated' || kind === 'annual' ? LEAVE_NAME[kind] : LEAVE_KIND_LABEL[kind];
+
+export type FormKind = keyof typeof LEAVE_KIND_CHAR;
+/** The 請假單 kinds without a colour of their own (特休 has one). */
+export const isFormKind = (kind: ShownLeave | null): kind is FormKind => kind !== null && kind in LEAVE_KIND_CHAR;
+
 export type CellLook =
   | { kind: 'on'; text: string; ring: 'makeup' | 'manual' | null }
   | { kind: 'leave'; leave: LeaveKey }
+  /** 請假單: the 'unknown' colour without its lines, and the character of the kind. */
+  | { kind: 'form'; text: string; name: string }
   | { kind: 'unavailable' }
   | { kind: 'off' };
 
@@ -97,7 +110,10 @@ export function cellLook(cell: GridCell, alias: string, opts: { showManual: bool
     const ring = cell.makeup ? 'makeup' : cell.manual && opts.showManual ? 'manual' : null;
     return { kind: 'on', text: alias, ring };
   }
-  if (cell.kind === 'leave') return { kind: 'leave', leave: cell.leaveType ?? 'unknown' };
+  if (cell.kind === 'leave') {
+    const t = cell.leaveType;
+    return isFormKind(t) ? { kind: 'form', text: LEAVE_KIND_CHAR[t], name: leaveName(t) } : { kind: 'leave', leave: t ?? 'unknown' };
+  }
   if (cell.kind === 'unavailable') return { kind: 'unavailable' };
   return { kind: 'off' };
 }
@@ -123,7 +139,11 @@ export function legendItems(grid: PeriodGrid, opts: { showManual: boolean }): Le
   if (cells.some((c) => c.kind === 'leave' && !c.leaveType)) {
     items.push({ label: LEAVE_NAME.unknown, swatch: { fill: LEAVE_FILL.unknown, cls: 'lv-unknown' } });
   }
-  if (cells.some((c) => c.kind === 'unavailable')) items.push({ label: UNAVAILABLE.name, swatch: { fill: UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch, cls: 'unavailable' } });
+  const forms = new Set(cells.flatMap((c) => (c.kind === 'leave' && isFormKind(c.leaveType) ? [c.leaveType] : [])));
+  for (const k of Object.keys(LEAVE_KIND_CHAR) as FormKind[]) {
+    if (forms.has(k)) items.push({ label: leaveName(k), swatch: { fill: LEAVE_FILL.unknown, char: LEAVE_KIND_CHAR[k], charColor: leaveInk('unknown'), cls: 'lv-form' } });
+  }
+  if (cells.some((c) => c.kind === 'unavailable')) items.push({ label: `${UNAVAILABLE.name}（休早班／休晚班）`, swatch: { fill: UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch, cls: 'unavailable' } });
   if (cells.some((c) => c.kind === 'on' && c.makeup)) {
     items.push({ label: '補班（預存時數，不計天數）', swatch: { ring: MAKEUP_RING, char: '字' } });
   }

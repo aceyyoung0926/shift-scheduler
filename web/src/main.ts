@@ -75,7 +75,7 @@ import { navItems, navSectionHtml, type NavKey } from './navMenu';
 import { actingBarHtml, morphLabel, setMorphProvider, setUserName, toTop, userBadge } from './ui';
 import { setTitleNames } from './titleNames';
 import { freshenWeek, gridKey, gridKeysFor, lastUpdatedText, oldUnpublishedNote, shouldRecheck, weekKey } from './offline';
-import { unpublishedDayHtml, unpublishedTagsHtml, weekSummaryHtml } from './unpublishedView';
+import { awayHtml, unpublishedDayHtml, unpublishedTagsHtml, weekSummaryHtml } from './unpublishedView';
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
 
 /** 常見問題: a document of its own (web/public/faq/index.html), also offline (sw.js). */
@@ -251,7 +251,7 @@ function renderRoster(week: WeekRoster, keepScroll = false): void {
             : d.unpublished
               ? unpublishedDayHtml(d)
               : `<div class="shift"><span class="label early">早</span><div class="names">${people(d.early)}</div></div>
-        <div class="shift"><span class="label late">晚</span><div class="names">${people(d.late)}</div></div>`
+        <div class="shift"><span class="label late">晚</span><div class="names">${people(d.late)}</div></div>${awayHtml(d)}`
         }
       </section>`,
     )

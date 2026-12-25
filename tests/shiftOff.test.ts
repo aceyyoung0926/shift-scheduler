@@ -188,12 +188,14 @@ describe('who may choose what', () => {
     expect(cancel('a1', `${THU}:early`)).toBe('OK');
   });
 
-  it('colleagues see counts of their role, never who', () => {
+  it('colleagues see counts of their role, and who (owner 2026-12-25), not when or by whom it was set', () => {
     const { off, call } = setup();
     off('a2', WED, 'early');
-    const raw = JSON.stringify(call('a1', 'registration'));
-    expect(raw).not.toContain('a2');
-    expect(raw).not.toContain('A2');
+    const res = call('a1', 'registration') as { data: RegistrationView };
+    expect(res.data.days.find((d) => d.date === WED)!.shiftOff).toEqual({
+      mine: null, taken: { early: 1, late: 0 }, cap: 2, who: { early: [{ name: 'A2', role: 'assistant', isMe: false }], late: [] },
+    });
+    expect(JSON.stringify(res)).not.toContain('a2');
     expect(call('a1', 'dayRegistrations', { date: WED })).toMatchObject({ data: [] });
   });
 
