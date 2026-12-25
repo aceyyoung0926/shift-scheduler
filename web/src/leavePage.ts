@@ -550,11 +550,12 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
     toTop();
     if (!linked) return;
     onLinkShown();
-    const item = app.querySelector('.co-linked');
-    if (item) return item.scrollIntoView({ block: 'center' });
-    notice = '<p>信裡的那筆協調需求不用回覆了：已經結束、你已經回覆過，或問的不是這個帳號。</p>';
-    render();
-    app.querySelector('.result')?.scrollIntoView({ block: 'center' });
+    if (!app.querySelector('.co-linked')) {
+      notice = '<p>信裡的那筆協調需求不用回覆了：已經結束、你已經回覆過，或問的不是這個帳號。</p>';
+      render();
+    }
+    // After toTop, which goes to the top once more on the next frame.
+    requestAnimationFrame(() => requestAnimationFrame(() => app.querySelector('.co-linked, .result')?.scrollIntoView({ block: 'center' })));
   };
   first().catch((err) => {
     app.innerHTML = `<div class="center"><p class="error">${esc((err as Error).message)}</p><button class="primary" data-back>返回</button></div>`;
