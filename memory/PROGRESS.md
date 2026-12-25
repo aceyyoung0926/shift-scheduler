@@ -443,3 +443,6 @@
 
 ## 2026-12-25 (常見問題)
 - Branch `aceyyoung0926/faq-page` (PR open, NOT merged or deployed): 常見問題 in ☰ for every role and on both signed-out screens; the page is `web/public/faq/index.html`. Web only: Pages deploy after merge, no GAS / Sheet / setupSheets. Tests: tests/faqPage.test.ts (also runs sw.js with fake globals). Not tested: real phones (iOS / Android installed app).
+
+## 2026-12-25 (問題回報)
+- Branch `aceyyoung0926/add-issue-reporting`: 問題回報 for everyone + 問題回報處理 for 店長 / 主管, see DECISIONS + docs/issue-reports.md. NOT authorised to merge or deploy yet. To go live: `npm run deploy:gas`, then merge for Pages. No setupSheets, no new scope, no Rules row. Not tested: real phones, the real Sheet / Drive.

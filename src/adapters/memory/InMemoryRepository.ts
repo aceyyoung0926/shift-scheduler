@@ -32,6 +32,7 @@ import type {
   OvertimeSignup,
   Period,
   ProofPhoto,
+  IssueReport,
   Punch,
   RosterEntry,
   ShiftUnavailability,
@@ -65,6 +66,7 @@ export interface MemoryData {
   punches?: Punch[];
   timeBank?: TimeBankAdjustment[];
   proofs?: ProofPhoto[];
+  issues?: IssueReport[];
   audit?: AuditEntry[];
   notices?: NoticeRecord[];
 }
@@ -184,6 +186,19 @@ export class InMemoryRepository implements Repository {
   updateProofs(items: ProofPhoto[]): void {
     const byId = new Map(items.map((p) => [p.id, p]));
     this.data.proofs = (this.data.proofs ?? []).map((p) => ({ ...(byId.get(p.id) ?? p) }));
+  }
+
+  listIssues(): IssueReport[] {
+    return (this.data.issues ?? []).map((r) => ({ ...r }));
+  }
+
+  addIssue(item: IssueReport): void {
+    this.data.issues = [...(this.data.issues ?? []), { ...item }];
+  }
+
+  updateIssues(items: IssueReport[]): void {
+    const byId = new Map(items.map((r) => [r.id, r]));
+    this.data.issues = (this.data.issues ?? []).map((r) => ({ ...(byId.get(r.id) ?? r) }));
   }
 
   listOwnerAway(): OwnerAway[] {

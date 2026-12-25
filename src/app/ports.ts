@@ -10,6 +10,7 @@ import type {
   BindingDecision,
   BoundDevice,
   DeviceRevocation,
+  IssueReport,
   LeaveRequest,
   OvertimeSignup,
   Period,
@@ -76,6 +77,8 @@ export interface Repository {
   listBoundDevices(): BoundDevice[];
   /** Every row of the DeviceRevocations tab (this app's own, append only). */
   listDeviceRevocations(): DeviceRevocation[];
+  /** Every 問題回報 (IssueReports tab; none when the tab does not exist yet). */
+  listIssues(): IssueReport[];
 
   /** Inserts or replaces the period with the same id. */
   savePeriod(period: Period): void;
@@ -121,6 +124,9 @@ export interface Repository {
   appendBindingDecisions(items: BindingDecision[]): void;
   /** Appends revocations to the DeviceRevocations tab; nothing is ever changed or removed. */
   appendDeviceRevocations(items: DeviceRevocation[]): void;
+  addIssue(item: IssueReport): void;
+  /** Overwrites the 問題回報 with the same ids. */
+  updateIssues(items: IssueReport[]): void;
   appendAudits(entries: AuditEntry[]): void;
   /** AuditLog rows about any of `targets` (exact 對象 text), oldest first. */
   listAuditsOf(targets: string[]): AuditEntry[];

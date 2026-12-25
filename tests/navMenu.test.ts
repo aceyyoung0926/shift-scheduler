@@ -14,22 +14,22 @@ const menuItems = (html: string) => [...html.matchAll(/<button [^>]*role="menuit
 
 describe('前往 entries per role (same labels, order and gating as the old bottom row)', () => {
   it('員工: own requests, 年度統計, 登出; no management pages, no 匯入班表', () => {
-    expect(labels(staff)).toEqual(['首頁', '休假登記', '請假單', '出勤異常申請', '年度統計', '常見問題', '登出']);
+    expect(labels(staff)).toEqual(['首頁', '休假登記', '請假單', '出勤異常申請', '年度統計', '問題回報', '常見問題', '登出']);
   });
 
   it('員工 with 預存時數 gets that entry after 出勤異常申請', () => {
-    expect(labels({ ...staff, timeBank: true })).toEqual(['首頁', '休假登記', '請假單', '出勤異常申請', '預存時數', '年度統計', '常見問題', '登出']);
+    expect(labels({ ...staff, timeBank: true })).toEqual(['首頁', '休假登記', '請假單', '出勤異常申請', '預存時數', '年度統計', '問題回報', '常見問題', '登出']);
   });
 
   it('portrait phones add 統計 before 年度統計 (wide screens show it under the grid)', () => {
-    expect(labels(staff, false)).toEqual(['首頁', '休假登記', '請假單', '出勤異常申請', '統計', '年度統計', '常見問題', '登出']);
+    expect(labels(staff, false)).toEqual(['首頁', '休假登記', '請假單', '出勤異常申請', '統計', '年度統計', '問題回報', '常見問題', '登出']);
   });
 
   it('店長 (also a Staff row): both groups with headings, 匯入班表 and 登出 at the end', () => {
     expect(labels(manager)).toEqual([
       '首頁', '休假登記', '請假單', '出勤異常申請',
-      '排班', '休假管理', '預排休', '請假單審核', '出勤異常審核', '預存時數', '年度統計',
-      '匯入班表', '常見問題', '登出',
+      '排班', '休假管理', '預排休', '請假單審核', '出勤異常審核', '問題回報處理', '預存時數', '年度統計',
+      '匯入班表', '問題回報', '常見問題', '登出',
     ]);
     const groups = navItems(manager, true).map((i) => i.group);
     expect(groups).toContain('我的申請');
@@ -38,8 +38,8 @@ describe('前往 entries per role (same labels, order and gating as the old bott
 
   it('主管 (no Staff row): management pages only, plus 主管不在 / 顏色與格線設定 / 手機核准', () => {
     expect(labels(owner)).toEqual([
-      '首頁', '排班', '休假管理', '預排休', '請假單審核', '出勤異常審核', '預存時數', '手機核准', '主管不在', '顏色與格線設定', '年度統計',
-      '匯入班表', '常見問題', '登出',
+      '首頁', '排班', '休假管理', '預排休', '請假單審核', '出勤異常審核', '問題回報處理', '預存時數', '手機核准', '主管不在', '顏色與格線設定', '年度統計',
+      '匯入班表', '問題回報', '常見問題', '登出',
     ]);
     expect(navItems(owner, true).every((i) => i.group === '')).toBe(true); // one group: no sub-headings
   });

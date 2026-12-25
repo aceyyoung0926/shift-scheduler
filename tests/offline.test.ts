@@ -129,8 +129,8 @@ describe('lastUpdatedText', () => {
 
 describe('isWriteAction', () => {
   it('reads may run from cache; anything that changes data needs the network', () => {
-    for (const a of ['weekRoster', 'periodGrid', 'registration', 'adminDraft', 'banners']) expect(isWriteAction(a)).toBe(false);
-    for (const a of ['registerLeaves', 'cancelLeaves', 'signupOvertime', 'adminPublishRoster', 'adminEditRoster', 'adminImportPeriod'])
+    for (const a of ['weekRoster', 'periodGrid', 'registration', 'adminDraft', 'banners', 'myIssues', 'adminIssues', 'issuePhoto']) expect(isWriteAction(a)).toBe(false);
+    for (const a of ['registerLeaves', 'cancelLeaves', 'signupOvertime', 'adminPublishRoster', 'adminEditRoster', 'adminImportPeriod', 'submitIssue', 'adminHandleIssue', 'addIssuePhoto'])
       expect(isWriteAction(a)).toBe(true);
   });
 });
