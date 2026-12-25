@@ -19,7 +19,7 @@
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
 ## 2026-12-25 (主管不在 on everybody's roster)
-- Branch `owner-away-on-roster`: the 店長 and all colleagues see 主管不在 (date + time) on the phone week and the six-week grid; see DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (either order works; deploy:gas first). No setupSheets, no Rules, no new scope. The 說明 pages follow later. Not tested: real phones, a real Google login.
+- Branch `owner-away-on-roster`: the 店長 and all colleagues see 主管不在 (date + time) on the phone week and the six-week grid; see DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (either order works; deploy:gas first). No setupSheets, no Rules, no new scope. Live since 2026-12-25 (PR #152, GAS @105). Next: the 說明 files, once the coordinator sends them (branch `owner-away-faq`). Not tested: real phones, a real Google login.
 
 ## 2026-12-25 (主管審核出勤異常、匯入班表只限主管)
 - Branch `owner-reviews-attendance`: the 主管 decides / edits / voids colleagues' 出勤異常 like the 店長; 匯入班表 is the 主管's only. See DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (deploy:gas first). Both 說明 files go out with it. No setupSheets, no Rules, no new scope.
