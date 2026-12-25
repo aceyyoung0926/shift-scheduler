@@ -69,7 +69,7 @@ import { dropCoLink, keepCoLink, pendingCoLink } from './mailLink';
 import { NO_MEMORY, ROUTE_KEY, canOpen, isComingBack, ownerKey, parseRoute, routeToRestore, type PageKey, type PageMemory, type ViewState } from './routeMemory';
 import { installToolsMenu, setNavProvider } from './toolsMenu';
 import { installThemeToggle } from './theme';
-import { Announcements, installAnnouncements } from './announcements';
+import { Announcements, installAnnouncements, type PageNotes } from './announcements';
 import { bannersHtml as bannersHtmlFor } from './bannerHtml';
 import { navItems, navSectionHtml, type NavKey } from './navMenu';
 import { actingBarHtml, morphLabel, setMorphProvider, setUserName, toTop, userBadge } from './ui';
@@ -137,6 +137,16 @@ function dropAnnouncements(): void {
   announcements.setOwner('');
   announcementUi.refresh();
 }
+
+/** For a sub-page drawn into `el` whose own messages are announcements too, as long as it is open. */
+const pageNotesFor = (el: HTMLElement): PageNotes => ({
+  show: (scope, notes) => {
+    if (!importing || !app.contains(el)) return []; // left meanwhile: a late answer must not bring them back
+    announcements.setNotes(scope, notes);
+    return announcements.notesInFull();
+  },
+  settle: () => announcements.settle(),
+});
 
 /** Re-fetches the banners and patches them into the current view. */
 async function loadBanners(): Promise<void> {
@@ -318,6 +328,7 @@ function leaveSubPage(): void {
   importing = false;
   pageKey = 'home';
   subPage = null;
+  announcements.clearNotes();
   stopRefresh();
   document.body.classList.remove('subpage');
 }
@@ -334,6 +345,7 @@ function openSubPage(show: (el: HTMLElement, done: () => void, mem: PageMemory) 
   importing = true;
   pageKey = key;
   announcements.settle();
+  announcements.clearNotes();
   announcementUi.close();
   stopRefresh();
   document.body.classList.add('subpage');
@@ -847,7 +859,7 @@ function openPage(key: PageKey, s: Session, view: ViewState = {}): void {
     case 'pre-leave': return openPreLeave(s, view);
     case 'admin-roster':
       return openSubPage(
-        (el, done, mem) => showAdminRosterPage(el, adminRosterApi(s), done, s.viewer.isOwner, () => openPreLeave(s), canDragRoster(s.viewer), mem),
+        (el, done, mem) => showAdminRosterPage(el, adminRosterApi(s), done, s.viewer.isOwner, () => openPreLeave(s), canDragRoster(s.viewer), mem, pageNotesFor(el)),
         key,
         view,
       );

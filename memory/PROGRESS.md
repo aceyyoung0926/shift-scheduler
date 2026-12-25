@@ -18,6 +18,9 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-25 (主管通知收進公告)
+- Branch `aceyyoung0926/manager-notices`: the messages at the top of the 排班 page are shown once, can be closed (✕), then live behind 「公告」. Web only: Pages on merge, no GAS deploy, no setupSheets. Owner authorised merge + Pages. See DECISIONS. Not tested: real phones, a real Google login.
+
 ## 2026-12-25 (同事看得到假別)
 - Branch `aceyyoung0926/show-leave-kinds`: every kind of leave, 請假單 included, is visible to colleagues; see DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (either order works). No setupSheets, no Rules, no new scope. Live since 2026-12-25 (PR #144, GAS @101); the FAQ was updated to match right after (web only). Not tested: real phones, a real Google login, the real Sheet.
 

@@ -293,12 +293,21 @@ body.subpage { overflow-anchor: none; }
 .cal-day.picked.over { background: #c0392b; border-color: #c0392b; }
 .cal-day.picked.over .s { font-size: 0.6rem; line-height: 1.2; }
 .over-note { font-size: 0.8rem; color: #e74c3c; }
-/* 自動公佈 notices at the top of the 排班 page */
+/* The notes at the top of the 排班 page (page notes of announcements.ts), in full or in the 公告 list */
 .pub-note { margin: 8px 0; padding: 8px 12px; border-left: 4px solid var(--muted); border-radius: 6px; background: color-mix(in srgb, currentColor 6%, transparent); font-size: 0.9rem; line-height: 1.5; overflow-wrap: anywhere; }
 .pub-note ul { margin: 4px 0; padding-left: 20px; }
 .pub-note p { margin: 4px 0 0; }
 .pub-stop { border-left-color: #e74c3c; }
 .pub-warn { border-left-color: #e0a100; }
+.pub-note > p:first-child, .page-notes > :first-child { margin-top: 0; }
+.page-notes > :last-child { margin-bottom: 0; }
+.closable, .panel.result.closable { position: relative; padding-right: 52px; }
+.ann-close { position: absolute; top: 0; right: 0; width: 44px; height: 40px; padding: 0; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 1rem; line-height: 1; opacity: 0.75; cursor: pointer; touch-action: manipulation; }
+.ann-close:hover { opacity: 1; background: color-mix(in srgb, currentColor 14%, transparent); }
+.ann-close:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; opacity: 1; }
+.panel.result.closable:has(> p.ok) { padding-right: 0; }
+.panel.result.closable > p.ok { padding: 22px 52px; }
+.panel.result > p.ok ~ .ann-close { color: #fff; opacity: 1; }
 
 /* Full days: solid dark grey (chosen by the manager), clearly not selectable. */
 .cal-day.full { background: #4b4b4b; border-color: #4b4b4b; }
@@ -452,6 +461,10 @@ button.banner:focus-visible { outline: 3px solid #fff; outline-offset: -5px; box
 .ann-panel[hidden] { display: none; }
 .ann-panel .banner { flex: none; }
 .ann-panel .banner.todo { box-shadow: inset 5px 0 0 #ffc14d; padding-left: 16px; }
+.ann-panel .pub-note { flex: none; margin: 0; }
+.ann-panel .pub-note.todo { border-left-color: #e74c3c; }
+.ann-panel .pub-note .ok { color: inherit; }
+.ann-group { flex: none; margin: 2px 4px 0; font-size: 0.78rem; font-weight: 600; color: var(--muted); }
 .ann-panel .banner[aria-current="page"] { cursor: default; }
 header:has(.ann-panel:not([hidden])) { z-index: 60; }
 @media (max-width: 899px) { .ann-label { display: none; } }

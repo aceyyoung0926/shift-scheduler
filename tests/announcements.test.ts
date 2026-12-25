@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Banner } from '../src/app/banners';
-import { Announcements, announcementButtonHtml, announcementOf, needsAction } from '../web/src/announcements';
+import { Announcements, announcementButtonHtml, announcementOf, needsAction, pageNoteHtml, type PageNote } from '../web/src/announcements';
 
 const reg = (left: string): Banner => ({ kind: 'registering', text: `下期（1/11 起）休假登記開放中，${left}（12/28（一）13:00）`, opens: 'leave' });
 const phones = (n: number): Banner => ({ kind: 'approval', text: `有 ${n} 筆打卡手機待核准`, opens: 'bindingApproval' });
@@ -99,6 +99,92 @@ describe('Announcements', () => {
       a.settle();
       expect(a.inFull()).toEqual([]);
     }
+  });
+});
+
+const missing = (...days: string[]): PageNote => ({ kind: 'reminder', parts: days.map((id) => ({ id })), html: `<p>${days.join('、')}</p>`, tone: 'warn' });
+const waiting = (n: number): PageNote => ({ kind: 'pendingLeaves', parts: [{ id: '', n }], html: `<p>${n}</p>`, todo: true });
+const shown = (a: Announcements) => a.notesInFull().map((n) => n.kind);
+
+describe('notes of the open page', () => {
+  it('fold like the others, per period, and stay folded on the next opening', () => {
+    const store = memory();
+    const a = open(store, 'x|', [due]);
+    a.setNotes('r|1', [missing('2/6'), waiting(1)]);
+    expect(shown(a)).toEqual(['reminder', 'pendingLeaves']);
+    a.markSeen(a.notes[0].id);
+    expect(shown(a)).toEqual(['reminder', 'pendingLeaves']); // stays during this visit
+    a.settle();
+    expect(shown(a)).toEqual(['pendingLeaves']);
+    a.setNotes('r|2', [missing('2/6')]);
+    expect(shown(a)).toEqual(['reminder']); // another period
+    const later = open(store, 'x|', [due]);
+    later.setNotes('r|1', [missing('2/6')]);
+    expect(shown(later)).toEqual([]);
+  });
+
+  it('✕ folds at once, and only that one', () => {
+    const a = open(memory(), 'x|');
+    a.setNotes('r|1', [missing('2/6'), waiting(1)]);
+    a.markAllSeen();
+    a.dismiss(a.notes[0].id);
+    expect(shown(a)).toEqual(['pendingLeaves']);
+    expect(a.notes).toHaveLength(2); // still in the list
+  });
+
+  it('something more is news, something less is not, something that came back is', () => {
+    const a = open(memory(), 'x|');
+    const see = (...notes: PageNote[]) => (a.setNotes('r|1', notes), shown(a));
+    see(missing('2/6'), waiting(2));
+    a.markAllSeen();
+    a.settle();
+    expect(see(missing('2/6', '2/7'), waiting(2))).toEqual(['reminder']);
+    a.markAllSeen();
+    a.settle();
+    expect(see(missing('2/7'), waiting(1))).toEqual([]);
+    expect(see(missing('2/6', '2/7'), waiting(1))).toEqual(['reminder']);
+    expect(see(missing('2/7'), waiting(2))).toEqual(['pendingLeaves']);
+  });
+
+  it('do not disturb what is known of the banners, and the other way round', () => {
+    const a = open(memory(), 'x|', [due]);
+    a.setNotes('r|1', [missing('2/6')]);
+    a.markAllSeen();
+    a.settle();
+    a.setList([due]);
+    a.setNotes('r|1', [missing('2/6')]);
+    expect([a.inFull(), shown(a)]).toEqual([[], []]);
+  });
+
+  it('are gone with the page and with the person; one that is the same everywhere is seen once', () => {
+    const a = open(memory(), 'x|');
+    const role: PageNote = { kind: 'role', parts: [{ id: '' }], html: '<p>r</p>', everywhere: true };
+    a.setNotes('r|1', [role]);
+    a.markAllSeen();
+    a.settle();
+    a.setNotes('r|2', []);
+    a.setNotes('r|3', [role]);
+    expect(shown(a)).toEqual([]);
+    a.clearNotes();
+    expect(a.notes).toEqual([]);
+    a.setNotes('r|1', [waiting(1)]);
+    a.setOwner('y|');
+    expect([a.notes, a.hasNews()]).toEqual([[], false]);
+  });
+
+  it('mark the button while folded, listed with the to-do ones first', () => {
+    const html = announcementButtonHtml([due], false, false, 'admin-roster', [missing('2/6'), waiting(1)]);
+    expect(html).toContain('class="ann urgent"');
+    expect(html).toContain('<span class="ann-count">3!</span>');
+    expect(html.indexOf('<p>1</p>')).toBeLessThan(html.indexOf('<p>2/6</p>'));
+    expect(announcementButtonHtml([], false, false, '', [missing('2/6')])).toContain('class="ann"');
+  });
+
+  it('in full: a real close button, the id escaped', () => {
+    const html = pageNoteHtml({ ...missing('2/6'), id: 'a"b' });
+    expect(html).toContain('data-ann="a&quot;b"');
+    expect(html).toMatch(/<button type="button" class="ann-close" data-ann-close aria-label="[^"]+"/);
+    expect(pageNoteHtml({ ...missing('2/6'), id: 'x', tone: 'result' })).toMatch(/^<section class="panel result closable"/);
   });
 });
 

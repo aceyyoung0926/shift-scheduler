@@ -503,6 +503,15 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - AuditLog must not get the report text: it may name patients.
 - Photos have their own shrink rule (`ISSUE_RULE`, issuePage.ts): short side 1440, 8 MP, then smaller until it fits `MAX_BASE64`. Measured: the 1600 px long side of 證明照片 leaves a 1170x7800 scrolled screenshot 240 px wide, its text is unreadable. 證明照片 keep 1600; both go through `shrinkPhoto`, so pass a rule, do not change the default.
 
+## 2026-12-25 — 排班 page: its messages are announcements too (主管通知收進公告)
+- Owner (問題回報): the card at the top of the 排班 page must be closable, or go to 公告 after being seen once. #137 left it out on purpose (these texts are made by the page, not by the server's `banners`). Now a page can hand its messages over while it is open: `PageNote` / `PageNotes` in web/src/announcements.ts; same store, same seen rule, same button. `rosterNotes` (autoPublishNote.ts) makes them. Do not build a second mechanism for another page: give it `pageNotesFor(el)`.
+- What is seen is kept per PART (each missing-藥師 day, each reason, a count): one more line brings the note back, a line less does not. Kept per period.
+- ✕ = seen + folded now. Nothing is ever only deleted: it stays in the list while it is true. `todo` keeps the 「!」: blocked / will not be published, not planned again, waiting leave, 發佈 by hand once due, a failed action. 提醒（不影響自動公佈）is not a todo.
+- Page notes leave the button with the page (they could go stale elsewhere). Outside the page the server's banners carry the same warnings; 「還沒有重新排班」 there is marked 「!」 too since now.
+- Not folded: busy line and 「再按一次」 question (they end by themselves), 「N 項變更尚未儲存」 pill (holds 儲存 / 放棄), the offline bar (ends by itself, saving is impossible meanwhile), bottom bar results (had 關閉 already).
+- 「發佈前同事看到班表確認中」 was out of date since #138: now 「只看得到日曆和已登記的預排休，看不到班表」.
+- Pitfall when checking in headless Chrome: a window covered by another counts as not visible, so nothing is ever "seen". One window at a time, or `--disable-backgrounding-occluded-windows`.
+
 ## 2026-12-25 — Colleagues see every kind of leave
 - Owner: 「在預排休跟實際班表中，員工變成可以看到自己跟別人的假別」, then: 請假單 kinds too, all of them. Replaces "同事只看到休" and "who chose 休早班／休晚班 is not shown". docs/staff-visibility.md; the one switch is `HIDDEN_FROM_COLLEAGUES` (src/app/shownLeave.ts).
 - 請假單 never writes LeaveRequests: approval only takes the shift off the roster, so until now such a cell was BLANK for everybody, not 「休」. `formLeaveBetween` adds the cell: only `rosterApplied` forms, whole shifts, published days. Answers for ownerPending / returned-by-主管 / approved are identical on purpose, so the state cannot be read off.
