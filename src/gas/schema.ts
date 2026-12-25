@@ -5,6 +5,8 @@ import type {
   CoordinationReason,
   CoordinationStatus,
   FormStatus,
+  IssueCategory,
+  IssueStatus,
   LeaveKind,
   LeavePay,
   LeaveStatus,
@@ -81,6 +83,14 @@ export const SHEETS = {
   proofs: {
     name: 'ProofPhotos',
     headers: ['id', '表單類型', '表單id', '人員', '雲端檔案id', '上傳時間', '上傳者', '刪除時間', '刪除原因'],
+  },
+  // 問題回報 (docs/issue-reports.md). The first report creates the tab: setupSheets is not needed.
+  issues: {
+    name: 'IssueReports',
+    headers: [
+      'id', '人員', '姓名', '類別', '內容', '當時頁面', '裝置', '狀態', '回覆', '處理人',
+      '送出時間', '更新時間', '已讀時間', '送出識別',
+    ],
   },
   // Written by the app on every change of a 主管-approved 請假單; read by payroll-calculator
   // (docs/leave-payroll.md). One row per form per calendar month.
@@ -174,7 +184,10 @@ export const FORM_STATUS = codec<FormStatus>({
 });
 export const REVIEWER = codec<'manager' | 'owner'>({ manager: '店長', owner: '主管' });
 
-export const PROOF_FORM = codec<'attendance' | 'leave'>({ attendance: '出勤異常', leave: '請假單' });
+export const PROOF_FORM = codec<'attendance' | 'leave' | 'issue'>({ attendance: '出勤異常', leave: '請假單', issue: '問題回報' });
+
+export const ISSUE_CATEGORY = codec<IssueCategory>({ roster: '排班', punch: '打卡', leave: '請假／休假', login: '登入', other: '其他' });
+export const ISSUE_STATUS = codec<IssueStatus>({ open: '未處理', doing: '處理中', done: '已解決' });
 
 export const PROOF_DELETED = codec<'removed' | 'expired'>({ removed: '申請人刪除', expired: '保存期滿' });
 export const LEAVE_PAY = codec<LeavePay>({ full: '發給', half: '折半', none: '不給' });

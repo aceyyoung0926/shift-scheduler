@@ -169,6 +169,9 @@ export function lastUpdatedText(savedAt: number): string {
 
 /** Actions that only read; everything else changes data and needs the network. */
 const READ_ACTIONS = new Set([
+  'myIssues',
+  'adminIssues',
+  'issuePhoto',
   'login',
   'me',
   'adminListStaff',

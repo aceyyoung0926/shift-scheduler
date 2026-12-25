@@ -494,3 +494,10 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - The app page is left open (no `closeSubPage`), so back returns to the same page and `beforeunload` protects unsent changes. The return button goes back in history through the Navigation API when it can; older iPhones follow a plain link, and `isComingBack` accepts the FAQ as referrer to restore the page.
 - Pitfall: a page kept alive by the browser (bfcache) gets no `storage` event; theme.ts re-reads the theme on `pageshow`.
 - Service worker: precached at install; always fetched with `no-cache` (GitHub Pages sends max-age=600); one cache entry for `faq/`, `faq/index.html` and queries. `vite dev` serves only `faq/index.html`, so links use that form.
+
+## 2026-12-25 — 問題回報 (docs/issue-reports.md)
+- src/app/issues.ts; one row per report in IssueReports (made by the first report). One answer field, the latest wins; `seenUpdate` refuses a save over somebody else's.
+- Photos reuse PhotoStore + the ProofPhotos tab with 表單類型 = 問題回報 (`formType: 'issue'`), so scope, privacy and the retention purge are the existing ones. proofs.ts refuses such rows; only issues.ts reads them.
+- `plainText` / `readPlainText` (SheetRepository.ts): use them for any free text staff type. The '@' number format is not relied on to stop setValues from making a formula.
+- Reminder for the reporter = `updatedAt > seenAt` in the Sheet (not on the device), so it is right on every phone. Never marked seen while the 主管 acts as them.
+- AuditLog must not get the report text: it may name patients.

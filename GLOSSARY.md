@@ -50,3 +50,7 @@ _Avoid_: 老闆, 人資, 負責人
 **剩餘年假天數** (remaining 年假):
 Per person, seen from one period: 2 per 年假季 minus the 年假 the system already holds in the season outside that period (自動), plus the 主管's signed adjustment (調整 ＋／−, AnnualQuota 天數, 期別 = `年假季:<初一>`). 補排年假 places up to 剩餘 − 已預排 (待補) on the days with the most people working; those rows are marked 來源 = 自動分配年假.
 _Avoid_: 年假配額
+
+**問題回報** (issue report):
+A problem with the app or the punch clock that anybody signed in tells the 店長 / 主管, who set its status (未處理 / 處理中 / 已解決) and answer. Not a 請假單 or 出勤異常申請.
+_Avoid_: 報修, 客訴, ticket

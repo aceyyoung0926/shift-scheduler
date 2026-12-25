@@ -29,6 +29,7 @@ import {
   timeBankApi,
   ownerAwayApi,
   bindingApprovalApi,
+  issueApi,
   isDemo,
   isOffline,
   loadSession,
@@ -59,6 +60,8 @@ import { showActAsPage } from './actAsPage';
 import { showAppearancePage } from './appearancePage';
 import { syncAppearance } from './appearanceStore';
 import { showBindingApprovalPage } from './bindingApprovalPage';
+import { showAdminIssuePage, showIssuePage } from './issuePage';
+import { readDevice } from './deviceSummary';
 import { showAdminLeaveFormPage, showLeaveFormPage } from './leaveFormPage';
 import { installPullToRefresh } from './pullRefresh';
 import { askBeforeRefresh, clearRefreshUi, refreshToast, setRefreshBusy, type PageHandle } from './refreshPage';
@@ -808,11 +811,11 @@ document.addEventListener('click', (e) => {
 
 // ---- 前往 menu (replaces the bottom button row) ----
 
-const OFFLINE_PAGE_NOTE = '離線中：休假登記、加班報名、請假單、出勤異常申請與排班都需要網路，連上後再試。';
+const OFFLINE_PAGE_NOTE = '離線中：休假登記、加班報名、請假單、出勤異常申請、問題回報與排班都需要網路，連上後再試。';
 /** Pages that need the network to open (the same set the old bottom row refused while offline). */
 const ONLINE_ONLY: ReadonlySet<PageKey> = new Set<PageKey>([
   'leave', 'admin-leave', 'pre-leave', 'admin-roster', 'import', 'attendance', 'admin-attendance', 'time-bank',
-  'leave-forms', 'admin-leave-forms', 'owner-away', 'binding-approval', 'act-as',
+  'leave-forms', 'admin-leave-forms', 'owner-away', 'binding-approval', 'issues', 'admin-issues', 'act-as',
 ]);
 const needsNetwork = (page: PageKey): boolean => ONLINE_ONLY.has(page);
 
@@ -859,6 +862,12 @@ function openPage(key: PageKey, s: Session, view: ViewState = {}): void {
     case 'owner-away': return openSubPage((el, done) => showOwnerAwayPage(el, ownerAwayApi(s), done), key);
     case 'appearance': return openSubPage((el, done) => showAppearancePage(el, appearanceApi(s), done), key);
     case 'binding-approval': return openSubPage((el, done, mem) => showBindingApprovalPage(el, bindingApprovalApi(s), done, mem), key, view);
+    case 'issues': {
+      // view.from = the page they came from, part of the report (kept over a browser reload).
+      const about = { from: view.from ?? '', device: readDevice() };
+      return openSubPage((el, done) => showIssuePage(el, issueApi(s), done, about, () => void loadBanners()), key, view);
+    }
+    case 'admin-issues': return openSubPage((el, done) => showAdminIssuePage(el, issueApi(s), done, () => void loadBanners()), key);
     case 'stats': return openSubPage((el, done, mem) => showStatsPage(el, statsLoader(s), done, mem), key, view);
     case 'year-stats':
       return openSubPage(
@@ -903,8 +912,9 @@ document.addEventListener('click', (e) => {
     return;
   }
   const s = session;
+  const from = key === 'issues' ? navItems(s.viewer, isWide()).find((i) => i.key === (importing ? pageKey : 'home'))?.label : undefined;
   if (!closeSubPage()) return;
-  if (key !== 'home') openPage(key, s);
+  if (key !== 'home') openPage(key, s, from ? { from } : {});
 });
 
 function step(days: number): void {

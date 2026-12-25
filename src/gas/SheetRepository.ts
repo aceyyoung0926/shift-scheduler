@@ -18,6 +18,7 @@ import type {
   BindingDecision,
   BoundDevice,
   DeviceRevocation,
+  IssueReport,
   LeaveRequest,
   OvertimeSignup,
   Period,
@@ -34,6 +35,8 @@ import {
   COORDINATION_STATUS,
   DAY_TYPE,
   FORM_STATUS,
+  ISSUE_CATEGORY,
+  ISSUE_STATUS,
   LEAVE_KIND,
   LEAVE_PAY,
   LEAVE_STATUS,
@@ -89,6 +92,14 @@ function toRows(values: unknown[][]): Row[] {
   const keys = header.map((h) => String(h).trim());
   return body.map((cells) => Object.fromEntries(keys.map((k, i) => [k, cells[i]])));
 }
+
+/**
+ * Free text typed by staff, safe to write: setValues turns a leading = into a formula whatever the cell's format,
+ * and + - @ are formulas for whoever opens an export in Excel. The apostrophe is the Sheet's own "this is text"
+ * mark; it is taken off again when reading, whether or not the Sheet kept it.
+ */
+export const plainText = (s: string): string => (/^'*\s*[=+\-@＝＋－＠]/.test(s) ? `'${s}` : s);
+export const readPlainText = (s: string): string => (/^'+\s*[=+\-@＝＋－＠]/.test(s) ? s.slice(1) : s);
 
 /**
  * Per-tab read counters for the request log: reads that went to the Sheet and
@@ -778,6 +789,61 @@ export class SheetRepository implements Repository {
       上傳者: p.uploadedBy,
       刪除時間: p.deletedAt ?? '',
       刪除原因: p.deletedReason ? PROOF_DELETED.label(p.deletedReason) : '',
+    };
+  }
+
+  listIssues(): IssueReport[] {
+    const free = (v: unknown) => readPlainText(this.text(v));
+    return this.rows(SHEETS.issues.name).flatMap((r) => {
+      const id = this.text(r['id']);
+      const reporter = this.text(r['人員']);
+      if (!id || !reporter) return [];
+      return [
+        {
+          id,
+          reporter,
+          name: free(r['姓名']),
+          // A label changed by hand must not hide the report: it counts as 其他 / 未處理.
+          category: ISSUE_CATEGORY.parse(this.text(r['類別'])) ?? 'other',
+          text: free(r['內容']),
+          page: free(r['當時頁面']),
+          device: free(r['裝置']),
+          status: ISSUE_STATUS.parse(this.text(r['狀態'])) ?? 'open',
+          reply: free(r['回覆']),
+          handledBy: this.text(r['處理人']) || null,
+          submittedAt: this.isoStamp(r['送出時間']),
+          updatedAt: this.isoStamp(r['更新時間']) || null,
+          seenAt: this.isoStamp(r['已讀時間']) || null,
+          requestId: this.text(r['送出識別']),
+        },
+      ];
+    });
+  }
+
+  addIssue(item: IssueReport): void {
+    this.appendRows(SHEETS.issues, [this.issueRow(item)]);
+  }
+
+  updateIssues(items: IssueReport[]): void {
+    this.updateById(SHEETS.issues, items.map((r) => ({ id: r.id, row: this.issueRow(r) })));
+  }
+
+  private issueRow(r: IssueReport): Row {
+    return {
+      id: r.id,
+      人員: r.reporter,
+      姓名: plainText(r.name),
+      類別: ISSUE_CATEGORY.label(r.category),
+      內容: plainText(r.text),
+      當時頁面: plainText(r.page),
+      裝置: plainText(r.device),
+      狀態: ISSUE_STATUS.label(r.status),
+      回覆: plainText(r.reply),
+      處理人: r.handledBy ?? '',
+      送出時間: r.submittedAt,
+      更新時間: r.updatedAt ?? '',
+      已讀時間: r.seenAt ?? '',
+      送出識別: r.requestId,
     };
   }
 

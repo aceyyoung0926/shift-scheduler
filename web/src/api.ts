@@ -35,6 +35,8 @@ import type { LeaveFormFields, OwnerChoice } from './leaveFormPage';
 import type { Deps, StoredPhoto } from '../../src/app/ports';
 import type { ProofInfo } from '../../src/app/proofs';
 import type { ProofApi } from './proofPhotos';
+import type { AdminIssuesView, MyIssuesView } from '../../src/app/issues';
+import type { IssueApi } from './issuePage';
 import { addDays } from '../../src/domain/dates';
 import type { LeaveType, OvertimeSignup, ShiftCode } from '../../src/domain/types';
 import type { OvertimeEntry } from '../../src/app/overtime';
@@ -398,6 +400,18 @@ export const proofApi = (session: Session): ProofApi => ({
     call<ProofInfo>({ action: 'addProof', token: session.token, formType, formId, mimeType: photo.mimeType, data: photo.data }),
   remove: (proofId) => call<unknown>({ action: 'removeProof', token: session.token, proofId }),
   photo: (proofId) => call<StoredPhoto>({ action: 'proofPhoto', token: session.token, proofId }),
+});
+
+export const issueApi = (session: Session): IssueApi => ({
+  mine: () => call<MyIssuesView>({ action: 'myIssues', token: session.token }),
+  submit: (p) => call<{ id: string }>({ action: 'submitIssue', token: session.token, ...p }),
+  seen: (upTo) => call<unknown>({ action: 'markIssuesSeen', token: session.token, upTo }),
+  all: () => call<AdminIssuesView>({ action: 'adminIssues', token: session.token }),
+  handle: (p) => call<AdminIssuesView>({ action: 'adminHandleIssue', token: session.token, ...p }),
+  addPhoto: (issueId, photo) =>
+    call<ProofInfo>({ action: 'addIssuePhoto', token: session.token, issueId, mimeType: photo.mimeType, data: photo.data }),
+  photo: (photoId) => call<StoredPhoto>({ action: 'issuePhoto', token: session.token, photoId }),
+  removePhoto: (photoId) => call<unknown>({ action: 'removeIssuePhoto', token: session.token, photoId }),
 });
 
 /** Demo only: which fictional colleague to "sign in" as (?me=a2, default a1). */

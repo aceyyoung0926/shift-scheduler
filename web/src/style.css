@@ -747,6 +747,32 @@ button.banner.returned { background: #c0392b; }
 .proof-viewer img { max-width: 100%; max-height: calc(100% - 40px); object-fit: contain; }
 .proof-viewer .fine { color: #ddd; }
 
+/* 問題回報 (issuePage.ts) */
+.iss-urgent { margin: 12px; padding: 12px 16px; border-radius: 12px; background: #c0392b; color: #fff; line-height: 1.6; }
+.iss-urgent strong { font-size: 1.1rem; }
+.iss-form .chip, .iss-edit .chip, .iss-item .chip { min-height: 44px; display: inline-flex; align-items: center; }
+.iss-form .chips, .iss-edit .chips { margin: 6px 0 14px; }
+.iss-item .link { min-height: 44px; }
+.iss-form textarea, .iss-edit textarea {
+  width: 100%; box-sizing: border-box; margin: 6px 0 12px; padding: 10px; border: 1px solid rgb(127 127 127 / 0.5); border-radius: 8px;
+  font: inherit; font-size: max(1rem, 16px); line-height: 1.5; background: var(--bg); color: inherit; resize: vertical;
+}
+.iss-warn { margin: 6px 0; padding: 8px 12px; border-left: 4px solid #e67e22; border-radius: 6px; background: rgb(230 126 34 / 0.15); font-weight: 600; }
+.iss-about { margin: 10px 0; overflow-wrap: anywhere; }
+.iss-send { width: 100%; min-height: 48px; margin: 4px 0 8px; }
+.iss-item { padding: 12px 0; border-bottom: 1px solid rgb(127 127 127 / 0.2); }
+.iss-item:last-of-type { border-bottom: 0; }
+.iss-head { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.iss-head .tag { margin: 0; font-size: 0.8rem; font-weight: 600; color: #fff; }
+.tag.iss-open { background: #c0392b; }
+.tag.iss-doing { background: #b9500b; }
+.tag.iss-done { background: var(--accent); }
+.tag.iss-new { background: #2c6fa8; }
+.iss-text { margin: 6px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.iss-reply { margin: 8px 0; padding: 8px 12px; border-left: 4px solid var(--accent); border-radius: 6px; background: rgb(127 127 127 / 0.1); }
+.iss-edit { margin-top: 10px; }
+.iss-foot { margin: 0 16px 16px; }
+
 /* year / month stats (V7): month and tab chips */
 .year-months, .year-tabs { margin: 12px 12px 0; }
 .year-months { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }

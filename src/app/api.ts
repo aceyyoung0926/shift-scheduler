@@ -60,6 +60,7 @@ import {
 } from './leaveForms';
 import { adjustTimeBank, getMyTimeBank, getTimeBankAdmin } from './timeBank';
 import { addProof, getProof, removeProof } from './proofs';
+import { addIssuePhoto, getAdminIssues, getIssuePhoto, getMyIssues, handleIssue, markIssuesSeen, removeIssuePhoto, submitIssue } from './issues';
 import { getAppearance, saveAppearance } from './appearance';
 import { deleteOwnerAway, getOwnerAway, saveOwnerAway } from './ownerAway';
 import { decideBindingApproval, getBindingApprovals, getBoundDevices, revokeBoundDevice } from './bindingApproval';
@@ -152,6 +153,17 @@ const staffActions: Record<string, Handler> = {
     addProof(deps, viewer, { formType: req.formType, formId: req.formId, mimeType: req.mimeType, data: req.data }),
   removeProof: (deps, viewer, req) => removeProof(deps, viewer, req.proofId),
   proofPhoto: (deps, viewer, req) => getProof(deps, viewer, req.proofId),
+  // 問題回報 (docs/issue-reports.md): own reports only. requestId: made by the page, one per report (twice = one report);
+  // category: roster | punch | leave | login | other. Who sends it is the signed-in person, never a parameter.
+  myIssues: (deps, viewer) => getMyIssues(deps, viewer),
+  submitIssue: (deps, viewer, req) =>
+    submitIssue(deps, viewer, { requestId: req.requestId, category: req.category, text: req.text, page: req.page, device: req.device }),
+  // upTo: the newest updatedAt the page showed.
+  markIssuesSeen: (deps, viewer, req) => markIssuesSeen(deps, viewer, req.upTo),
+  // Photos of a report: the service checks who may (the reporter, 店長, 主管).
+  addIssuePhoto: (deps, viewer, req) => addIssuePhoto(deps, viewer, { issueId: req.issueId, mimeType: req.mimeType, data: req.data }),
+  issuePhoto: (deps, viewer, req) => getIssuePhoto(deps, viewer, req.photoId),
+  removeIssuePhoto: (deps, viewer, req) => removeIssuePhoto(deps, viewer, req.photoId),
 };
 
 const attendanceInput = (req: ApiRequest): AttendanceInput => ({
@@ -196,6 +208,7 @@ const adminViewActions: Record<string, Handler> = {
   adminLeaveForms: (deps, viewer, req) => getLeaveFormAdmin(deps, viewer, req.month || undefined),
   adminLeaveFormDay: (deps, viewer, req) =>
     getLeaveDay(deps, viewer, req.date, { staffId: req.staffId || undefined, formId: req.formId || undefined }),
+  adminIssues: (deps, viewer) => getAdminIssues(deps, viewer),
 };
 
 /**
@@ -272,6 +285,9 @@ const adminActions: Record<string, Handler> = {
   // 預存時數 manual change. minutes: signed integer; reason required; date defaults to today.
   adminAdjustTimeBank: (deps, viewer, req) =>
     adjustTimeBank(deps, viewer, { staffId: req.staffId, minutes: req.minutes, reason: req.reason, date: req.date }),
+  // 問題回報: status = open | doing | done; seenUpdate = updatedAt as the page showed it (refused when somebody was faster).
+  adminHandleIssue: (deps, viewer, req) =>
+    handleIssue(deps, viewer, { issueId: req.issueId, status: req.status, reply: req.reply, seenUpdate: req.seenUpdate }),
 };
 
 /** The 主管's own pages (refused to everyone else, the 店長 included). */

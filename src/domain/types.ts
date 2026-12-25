@@ -436,7 +436,8 @@ export type ProofFormType = 'attendance' | 'leave';
  */
 export interface ProofPhoto {
   id: string;
-  formType: ProofFormType;
+  /** issue = a photo of a 問題回報 (issues.ts), not a proof of a form. */
+  formType: ProofFormType | 'issue';
   formId: string;
   /** The applicant. */
   staffId: string;
@@ -449,6 +450,37 @@ export interface ProofPhoto {
   deletedAt: string | null;
   /** removed (by the applicant before approval) | expired (retention). */
   deletedReason: 'removed' | 'expired' | null;
+}
+
+// ---- 問題回報 (docs/issue-reports.md) ----
+
+export type IssueCategory = 'roster' | 'punch' | 'leave' | 'login' | 'other';
+export type IssueStatus = 'open' | 'doing' | 'done';
+
+/** One row of the IssueReports tab. */
+export interface IssueReport {
+  id: string;
+  /** Staff id of the reporter; 'manager' / 'owner' for an account without a Staff row. */
+  reporter: string;
+  /** Their name when they sent it. */
+  name: string;
+  category: IssueCategory;
+  text: string;
+  /** Page and phone / browser as the app told them (for finding the cause; not verified). */
+  page: string;
+  device: string;
+  status: IssueStatus;
+  reply: string;
+  /** Email of whoever handled it last. */
+  handledBy: string | null;
+  /** ISO 8601 with milliseconds, like the two below. */
+  submittedAt: string;
+  /** Last status change or answer. */
+  updatedAt: string | null;
+  /** The updatedAt the reporter has seen. */
+  seenAt: string | null;
+  /** Made by the page, one per report: the same one twice is one report. */
+  requestId: string;
 }
 
 // ---- 手機核准 (punch-clock approval sync, docs/binding-approval.md) ----

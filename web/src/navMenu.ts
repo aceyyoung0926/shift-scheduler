@@ -5,7 +5,7 @@
 export type NavKey =
   | 'home' | 'leave' | 'leave-forms' | 'attendance' | 'time-bank' | 'admin-roster' | 'admin-leave' | 'pre-leave'
   | 'admin-leave-forms' | 'admin-attendance' | 'binding-approval' | 'owner-away' | 'appearance'
-  | 'stats' | 'year-stats' | 'import' | 'faq' | 'logout';
+  | 'stats' | 'year-stats' | 'import' | 'issues' | 'admin-issues' | 'faq' | 'logout';
 
 export interface NavViewer {
   staffId?: string | null;
@@ -25,7 +25,7 @@ export interface NavItem {
 /**
  * Same entries, labels, order and role gating as the old footer row:
  * 我的申請 (colleagues, and the 店長 as a Staff row) → 管理功能 (店長 / 主管) → 統計 (narrow screens) / 年度統計
- * → 匯入班表 (店長 / 主管) → 常見問題 (everyone) → 登出. 首頁 comes first.
+ * → 匯入班表 (店長 / 主管) → 問題回報, 常見問題 (everyone) → 登出. 首頁 comes first.
  */
 export function navItems(v: NavViewer, wide: boolean): NavItem[] {
   const own: [NavKey, string][] = v.staffId
@@ -39,6 +39,7 @@ export function navItems(v: NavViewer, wide: boolean): NavItem[] {
         ['pre-leave', '預排休'],
         ['admin-leave-forms', '請假單審核'],
         ['admin-attendance', '出勤異常審核'],
+        ['admin-issues', '問題回報處理'],
         ['time-bank', '預存時數'],
         ...(v.approverId ? ([['binding-approval', '手機核准']] as [NavKey, string][]) : []),
         ...(v.isOwner ? ([['owner-away', '主管不在'], ['appearance', '顏色與格線設定']] as [NavKey, string][]) : []),
@@ -53,6 +54,7 @@ export function navItems(v: NavViewer, wide: boolean): NavItem[] {
     ...mk(own, both ? '我的申請' : ''),
     ...mk(manage, both ? '管理功能' : ''),
     ...(v.isAdmin ? [{ key: 'import' as NavKey, label: '匯入班表', group: '' }] : []),
+    { key: 'issues', label: '問題回報', group: '' },
     { key: 'faq', label: '常見問題', group: '' },
     { key: 'logout', label: '登出', group: '' },
   ];

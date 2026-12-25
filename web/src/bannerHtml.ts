@@ -16,6 +16,8 @@ const BANNER_NAV: Record<NonNullable<Banner['opens']>, NavKey> = {
   leaveForms: 'leave-forms',
   adminLeaveForms: 'admin-leave-forms',
   bindingApproval: 'binding-approval',
+  issues: 'issues',
+  adminIssues: 'admin-issues',
 };
 
 export function bannerNavKey(opens: Banner['opens']): NavKey | null {
