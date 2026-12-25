@@ -198,6 +198,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
 .gd .an { background:var(--annual); color:#1d2329; } .gd .otx { color:#b3140a; font-weight:800; }
 .gd .rest { background:var(--day); color:#1d2329; } .gd .sp { background:var(--special); } .gd .fm { background:#f48fb1; color:#1d2329; font-weight:700; } .gd tr.me th, .gd tr.me td:not(.an,.rest,.sp,.fm) { background:var(--me); }
 .ban.news { background:#1f6fb2; }
+.ban.told, .menu p.ban.told { background:#24384d; }
 .urgent { background:#b83226; color:#fff; border-radius:10px; padding:10px 12px; margin-bottom:10px; line-height:1.45; }
 .st { display:inline-block; margin-right:6px; padding:1px 9px; border-radius:12px; font-size:.78rem; font-weight:700; color:#fff; }
 .st.open { background:#b83226; } .st.doing { background:#a84a08; } .st.new { background:#1f6fb2; }
@@ -362,7 +363,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
         { "t": "點小兔 1/15（五）的早班", "a": "cell", "v": "小兔4" },
         { "t": "在「換成…」選小貓", "a": "sub", "v": "小貓" },
         { "t": "按「換人」", "n": "按了就存檔，不用再按儲存。", "a": "replace" },
-        { "t": "換好了，看同事的手機", "n": "這一期已經公佈，所以同事馬上看得到。", "a": "next" },
+        { "t": "換好了，看同事的手機", "n": "這一期已經公佈，所以同事馬上看得到，首頁也有通知。", "a": "next" },
         { "t": "發現換錯了，回到排班頁", "n": "已公佈的班表沒有「退回」，要自己換回來。", "a": "next" },
         { "t": "點剛才那一格，現在是小貓", "n": "紅框代表手動調整過。", "a": "cell", "v": "小貓4" },
         { "t": "在「換成…」選小兔", "a": "sub", "v": "小兔" },
@@ -370,7 +371,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
       ],
       "done": "換回來了，同事也會看到換回來的班表。",
       "where": "☰ → 排班 → 點班表上的格子",
-      "staff": ["已公佈的班表：存檔後，同事一更新畫面就看到新的班。", "還沒公佈的草稿：同事看不到。", "系統不會特別通知換班，請自己跟當事人說。"],
+      "staff": ["已公佈的班表：存檔後，同事一更新畫面就看到新的班。", "還沒公佈的草稿：同事看不到。", "**已公佈的班表：**換下、換上、換班的人，首頁都會看到通知。10 分鐘內又換回來，就不會通知。", "不會寄信。急事仍請直接聯絡。"],
       "undo": ["照同樣的方法換回來。", "還沒公佈的草稿，也可以請主管按「退回」。"],
       "notes": [
         "點空格可以「排上」；點有人的格子可以「換人」或「移除」。",
@@ -393,7 +394,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
       ],
       "done": "存好了。按了「儲存」才會真的換。",
       "where": "☰ → 排班 → 直接拖班表上的格子",
-      "staff": ["按「儲存」前：什麼都不會變。", "儲存後：已公佈的班表，同事馬上看得到。"],
+      "staff": ["按「儲存」前：什麼都不會變。", "儲存後：已公佈的班表，同事馬上看得到，被改到的人首頁會有通知。"],
       "undo": ["還沒儲存：按「復原」退一步，按「放棄」全部不要。", "已儲存：再拖回去。草稿也可以請主管按「退回」。"],
       "notes": [
         "只能拖到同一個人的空白日。要換成別人，請用「手動換人」。",
@@ -441,7 +442,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
         "一次退一步，可以連續退。最多留最近 10 個版本。",
         "店長改的也算一個版本，會一起退。",
         "有還沒儲存的變更時不能退回，請先「儲存」或「放棄」。",
-        "**補排年假不算一個版本。**補排後按「退回」，會退掉補排前的那一次變更，年假還會留著。要取消補排，請看「補排年假」。",
+        "**補排年假也可以退回。**班表和那次補的年假會一起退回，天數還給同事。","**12/25 下午以前補排的年假，不能用「退回」取消。**請看「補排年假」。",
         "班表公佈後就不能退回。"
       ],
       "more": ["auto", "annual", "unmark"]
@@ -469,24 +470,32 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
     },
     {
       "id": "annual", "group": "roster", "role": "owner", "name": "補排年假", "sub": "春節前後那幾期", "icon": "cal", "updated": "2026-12-25",
-      "words": "年假 春節 過年 剩餘 待補 本季保留",
+      "words": "年假 春節 過年 剩餘 待補 本季保留 退回補排",
       "scene": "annual",
       "steps": [
         { "t": "按「補排年假」", "a": "fill" },
         { "t": "小狗這期先不補，把 1 改成 0", "n": "練習時點一下數字就會變成 0。", "a": "days" },
         { "t": "按「確定補排」", "a": "ok" },
-        { "t": "看補到哪幾天", "n": "沒補滿的人，下面會寫原因。", "a": "next" }
+        { "t": "看補到哪幾天", "n": "沒補滿的人，下面會寫原因。看完按「下一步」，看同事的手機。", "a": "next" },
+        { "t": "其他同事看不到補排的年假", "n": "想取消這次補排，按「下一步」回到排班頁。", "a": "next" },
+        { "t": "按「退回」", "a": "undo" },
+        { "t": "看清楚會取消幾天年假，再按「確定退回？」", "a": "undo" }
       ],
-      "done": "年假排好了。公佈前，其他同事看不到。",
+      "done": "退回了。班表回到補排前，這次補的年假也取消了。",
       "where": "☰ → 排班 → 標題列的「補排年假」",
-      "staff": ["公佈前：其他同事看不到補排的年假。", "公佈後：班表上那天會標「年假」。"],
+      "staff": ["公佈前：其他同事看不到補排的年假。", "公佈後：班表上那天會標「年假」。", "補排和退回補排，首頁都不會通知。"],
       "undo": [
-        "**不要用「退回」。**「退回」會退掉補排前的那一次變更，年假還會留著。",
-        "到「休假管理」點那一天，勾選那筆年假，按「代取消」。",
-        "再回到排班頁，把人排回那一天。"
+        "按「退回」，再按「確定退回？」。班表和這次補的年假會一起退回，天數還給同事。",
+        "**12/25 下午以前補排的，不能用「退回」。**按了會退掉別的變更，年假還會留著。請到「休假管理」點那一天，勾選那筆年假，按「代取消」，再回到排班頁把人排回那一天。"
       ],
       "notes": [
-        "要先有草稿才能補排。公佈後不能補排。",
+        "退回時，同事自己登記和代登記的休假都不會動。",
+        "補排後有人改過的不會退。畫面會列出名字和日期，請自己確認。",
+        "補排後又改了別的，「退回」會先退最近的那一次。要多按幾次，才會退到補排。",
+        "公佈前，用「代取消」取消補排的年假，或在「預排休」改掉它，當事人不會收到通知。公佈後才會通知。",
+        "同事自己登記或代登記的年假，被取消或改掉，公佈前後都會通知當事人。",
+        "登記期間，當事人在自己的「休假登記」頁看得到被補排的年假，所以還是可能發現不見了。",
+        "要先有草稿才能補排。公佈後不能補排，也不能退回。",
         "系統會挑上班人數最多的日子，避開週一，也不會讓當天低於最少人數。",
         "只改被補的人那一天，其他人的班不動。",
         "「本季保留」的人不會補。要改剩餘天數或「本季保留」，請到「年度統計」的年假那一區，只有主管能改。"
@@ -543,7 +552,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
       "scene": "publish",
       "steps": [
         { "t": "按「發佈」", "n": "平常不用按，時間到系統會自動公佈。", "a": "pub" },
-        { "t": "看清楚說明，再按「確定發佈？」", "a": "pub" },
+        { "t": "看清楚說明，再按「確定發佈？」", "n": "說明會寫這次會不會寄信。", "a": "pub" },
         { "t": "已發佈", "n": "看完按「下一步」，看同事的手機。", "a": "next" }
       ],
       "done": "同事看得到班表了。",
@@ -552,7 +561,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
       "undo": ["發佈後不能收回，也不能再自動排班或退回。", "發現錯誤，請直接手動調整。"],
       "notes": [
         "還有「違反規則」沒修好時，會多問一次「仍要發佈？」。再按還是會發佈，請先按「測試排班」看清單。",
-        "發佈後的畫面會寫有沒有寄信通知同事。"
+        "會不會寄信，照目前的設定。不寄信時寫「不會寄信，同事在首頁看得到班表。」；會寄信時寫「會寄信給全體同事」和封數。"
       ],
       "more": ["publish-auto", "test"]
     },
@@ -567,7 +576,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
       ],
       "done": "到了要處理的那一頁。",
       "where": "標題列的喇叭按鈕（每一頁都有）",
-      "staff": ["同事也有喇叭按鈕，但只看得到自己的公告，看不到你的。"],
+      "staff": ["同事也有喇叭按鈕，但只看得到自己的公告，看不到你的。", "你改了同事的班表、休假或請假單，當事人的首頁會有通知。看過一次收進「公告」，保留 14 天。"],
       "undo": ["按了「✕」不會刪掉。按喇叭就能再看。"],
       "notes": [
         "公告看過一次後，換頁或重新整理，就會收進喇叭。",
@@ -589,9 +598,9 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
         { "t": "按「退回 1」", "a": "no" },
         { "t": "處理完了", "n": "看完按「下一步」，看同事的手機。", "a": "next" }
       ],
-      "done": "核准的休假，同事在日曆上看得到。",
+      "done": "核准的，日曆上看得到。退回的，小狗的首頁有通知。",
       "where": "首頁的公告，或 ☰ → 休假管理 → 待核准",
-      "staff": ["核准：日曆上會出現名字和假別。", "退回：那天不算登記。首頁不會特別提醒，請自己跟當事人說。"],
+      "staff": ["核准：日曆上會出現名字和假別。", "退回：那天不算登記，當事人的首頁會看到通知。", "核准不會另外通知。不會寄信，急事仍請直接聯絡。"],
       "undo": [
         "核准錯了：在「每日狀況」點那一天，勾選，按「代取消」。",
         "退回錯了：請同事在截止前重新登記，或你幫忙「代登記」。"
@@ -637,13 +646,15 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
         { "t": "選假別：特休", "a": "kind", "v": "特休" },
         { "t": "點月曆上的 1/20", "a": "day" },
         { "t": "按「代登記 1 天」", "a": "send" },
-        { "t": "登記錯了，再點 1/20", "a": "day" },
+        { "t": "登記好了", "n": "看完按「下一步」，看同事的手機。", "a": "next" },
+        { "t": "小羊的首頁有通知", "n": "如果登記錯了，按「下一步」回到休假管理。", "a": "next" },
+        { "t": "再點 1/20", "a": "day" },
         { "t": "勾選小羊", "a": "tick" },
         { "t": "按「代取消 1 筆」", "a": "cancel" }
       ],
-      "done": "取消了。登記和取消，同事都會在休假登記頁看到。",
+      "done": "取消了。10 分鐘內取消，小羊的通知也會消失。",
       "where": "☰ → 休假管理 → 每日狀況",
-      "staff": ["代登記：直接算已核准，日曆上會出現。", "代取消：那天的休假會不見。", "系統不會特別通知，請自己跟當事人說。"],
+      "staff": ["代登記：直接算已核准，日曆上會出現。", "代取消：那天的休假會不見。", "兩種都會在當事人的首頁通知。10 分鐘內登記又取消，就不會通知。", "不會寄信。急事仍請直接聯絡。"],
       "undo": ["登記錯：代取消。", "取消錯：再代登記一次。"],
       "notes": [
         "代登記可以超過當天名額。請先看當天人數。",
@@ -664,7 +675,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
       ],
       "done": "填好了，不用另外存檔。",
       "where": "☰ → 預排休",
-      "staff": ["和同事自己登記一樣，日曆上會出現名字和假別。"],
+      "staff": ["和同事自己登記一樣，日曆上會出現名字和假別。", "填上、改掉或清除，當事人的首頁都會看到通知。加班標記不會通知。"],
       "undo": ["再點一下那一格就清除。", "還有一個加班標記時，點一下會先清除加班。"],
       "notes": [
         "休、特休、年假是整天，早班表和晚班表都會標。",
@@ -685,9 +696,9 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
         { "t": "按「核准（改班表）」", "n": "班表會馬上改，由小狗代班。", "a": "ok" },
         { "t": "接著等主管做最後核准", "n": "看完按「下一步」，看同事的手機。", "a": "next" }
       ],
-      "done": "同事看得到新的班表和假別。",
+      "done": "代班的小狗，首頁有通知，也看得到新的班表。",
       "where": "首頁的公告，或 ☰ → 請假單審核",
-      "staff": ["請假單的狀態變成「待主管核准」。", "班表上，請假的人改成「休」，代理人排上那一班。"],
+      "staff": ["請假單的狀態變成「待主管核准」。", "班表上，請假的人改成「休」，代理人排上那一班。", "代理人的首頁會看到換班通知。請假的人不會收到核准通知，要自己看請假單。"],
       "undo": ["核准錯了：在同一頁找到那張單，按「取消請假」。班表會改回來。", "請假時間已經開始，就不能取消，請主管改假別。"],
       "notes": [
         "沒有選代理人時，核准後那一班會缺人。請到排班頁補人。",
@@ -709,7 +720,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
       ],
       "done": "同事改好重送後，會再回到你的待審核。",
       "where": "☰ → 請假單審核，或出勤異常審核 → 待審核",
-      "staff": ["退回：首頁寫「有 1 張請假單被退回，請修改後重送」，看得到原因。", "駁回：單子的狀態變成「已駁回」，首頁不會提醒。請自己跟當事人說。"],
+      "staff": ["退回：首頁寫「有 1 張請假單被退回，請修改後重送」，看得到原因。", "駁回請假單：首頁會通知，也看得到原因。只有本人看得到。", "駁回出勤異常：狀態變成「已駁回」，首頁不會提醒。請自己跟當事人說。"],
       "undo": ["退回錯了：請同事按「重送」，你再核准。", "駁回錯了：請同事重新填一張，或你幫忙「代填」。"],
       "notes": [
         "退回和駁回，班表都不會變。主管最後核准時的退回，班表已經改了，也不會改回來。",
@@ -752,7 +763,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
       ],
       "done": "1/21 的班改回來了，1/20 還是請假。",
       "where": "☰ → 請假單審核 → 找到那張已核准的單",
-      "staff": ["取消的那天，班表改回原本的班，代理人會移除。", "沒取消的日子不變。"],
+      "staff": ["取消的那天，班表改回原本的班，代理人會移除。", "請假的人和代理人，首頁都會看到通知。取消原因只有請假的人看得到。", "沒取消的日子不變。"],
       "undo": ["取消錯了，要重新填一張請假單，或由你「代填」。"],
       "notes": [
         "已經開始的日子不能取消。請主管改假別。",
@@ -771,17 +782,17 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
         { "t": "選假別：病假", "a": "kind", "v": "病假" },
         { "t": "選好日期，按「加入這天」", "a": "add" },
         { "t": "按標題列的「代填送出」", "n": "可以順便選代理人。不選的話，那一班會缺人。", "a": "send" },
-        { "t": "班表已經改好", "n": "看完按「下一步」，看同事的手機。", "a": "next" }
+        { "t": "班表已經改好", "n": "看完按「下一步」，看同事的手機。", "a": "next" },
+        { "t": "小貓的首頁有通知，點它", "a": "go" }
       ],
-      "done": "接著等主管做最後核准。",
+      "done": "單子上寫「由店長代填」。接著等主管做最後核准。",
       "where": "☰ → 請假單審核 → 標題列的「代填請假單」",
-      "staff": ["同事的請假單會出現這一張，標示「由店長代填」。", "班表馬上改成請假。"],
+      "staff": ["首頁會看到「代填了你的請假單」。", "單子上，店長代填寫「由店長代填」，主管代填寫「由主管代填」。", "班表馬上改成請假。有選代理人的話，代理人也會看到換班通知。"],
       "undo": ["找到那張單，按「取消請假」。班表會改回來。"],
       "notes": [
         "代填就等於店長已核准，請先跟同事確認。",
-        "主管代填，單子上一樣寫「由店長代填」。",
         "幫店長代填的單，要等主管核准才會改班表。",
-        "「出勤異常審核」也可以代填：按「代填申請」，選同事和日期，填遲到、早退或補時數。"
+        "「出勤異常審核」也可以代填：按「代填申請」，選同事和日期，填遲到、早退或補時數。單子上一樣會寫由誰代填，但首頁不會通知。"
       ],
       "more": ["form", "cancel", "abn"]
     },
@@ -799,12 +810,12 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
       ],
       "done": "同事看得到狀態和原因。",
       "where": "首頁的公告，或 ☰ → 出勤異常審核",
-      "staff": ["在「出勤異常申請」看得到狀態：已核准、退回修改、已駁回或已作廢。", "核准不會改班表。"],
+      "staff": ["在「出勤異常申請」看得到狀態：已核准、退回修改、已駁回或已作廢。", "核准不會改班表。", "被退回時，首頁會提醒。代填、駁回和作廢不會，請自己跟當事人說。"],
       "undo": ["已核准的單，可以「修改」或「作廢」。", "作廢錯了：請同事重新填一張，或你按「代填申請」。"],
       "notes": [
         "**店長、主管都可以審核同事的單，任一人處理就算完成。**",
         "店長自己的單只有主管能審核，不能審自己的單。",
-        "代填的單直接算已核准。"
+        "代填的單直接算已核准，會寫「由店長代填」或「由主管代填」。"
       ],
       "more": ["back", "bank", "fill"]
     },
@@ -938,13 +949,14 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
     { "id": "q-wrongpub", "group": "roster", "topic": "edit", "q": "公佈後才發現排錯，怎麼辦？", "a": ["直接在排班頁手動換人。存檔後同事馬上看到新的班。", "公佈後不能退回，也不能收回。"], "words": "收回 撤回 改錯" },
     { "id": "q-red", "group": "roster", "topic": "unmark", "q": "班表上的紅框是什麼？", "a": ["手動調整過的格子。自動排班時會保留，不會被重排。", "點那一格，看得到什麼時候改的、原本是誰。"], "words": "手排 顏色" },
     { "id": "q-owneronly", "group": "roster", "topic": "auto", "q": "店長為什麼沒有「藥師排班」和「退回」？", "a": ["自動排班、退回、補排年假、發佈和匯入班表，只有主管可以做。", "店長可以手動換人、拖曳、測試排班和列印。"], "words": "沒有按鈕 找不到" },
-    { "id": "q-import", "group": "roster", "topic": "edit", "q": "「匯入班表」是做什麼的？", "a": ["**只有主管看得到，也只有主管能用。**", "把用 Excel 排好的班表放進系統。會先預覽，按「確認匯入」才會寫入。", "**匯入後直接算已公佈，同事馬上看得到。**", "同一期再匯入一次，會整期蓋掉，不能退回。平常用系統排班就不需要匯入。"], "words": "Excel 檔案 覆蓋" },
+    { "id": "q-import", "group": "roster", "topic": "edit", "q": "「匯入班表」是做什麼的？", "a": ["**只有主管看得到，也只有主管能用。**", "把用 Excel 排好的班表放進系統。會先預覽，按「確認匯入」才會寫入。", "**匯入後直接算已公佈，同事馬上看得到。**", "同一期再匯入一次，會整期蓋掉，不能退回。班有變的人，首頁會看到通知。平常用系統排班就不需要匯入。"], "words": "Excel 檔案 覆蓋" },
     { "id": "q-escalate", "group": "leave", "topic": "coord", "q": "協調不成的，可以不理嗎？", "a": ["班表公佈後，需求會自動結束，那天不會登記。", "請盡量在公佈前決定，同事才知道結果。"], "words": "沒處理 過期" },
     { "id": "q-notreg", "group": "leave", "topic": "proxy", "q": "怎麼知道誰還沒登記休假？", "a": ["打開「休假管理」，看「尚未登記」。"], "words": "沒登記 名單 提醒" },
     { "id": "q-two", "group": "form", "topic": "final", "q": "請假單為什麼要核准兩次？", "a": ["第一關決定准不准假，核准後班表就會改。店長或主管都可以。", "第二關只有主管，決定工資和全勤。"], "words": "兩關 初核 終核" },
     { "id": "q-punch", "group": "punch", "topic": "bank", "q": "同事忘記打卡，可以幫忙補嗎？", "a": ["不行。系統目前沒有補打卡的功能。", "使用預存時數的同事，可以手動調整分鐘。", "遲到或早退，用出勤異常申請。"], "words": "補打卡 補登 漏打" },
     { "id": "q-nomenu", "group": "punch", "topic": "phone", "q": "選單裡沒有「手機核准」？", "a": ["被設定為核准人才會出現。請找主管。"], "words": "找不到 核准人" },
-    { "id": "q-view", "group": "other", "topic": "notes", "q": "怎麼知道有事情要處理？", "a": ["看首頁的公告，和標題列的喇叭。喇叭上有「!」，就是還有事要處理。"], "words": "通知 提醒 待辦" }
+    { "id": "q-view", "group": "other", "topic": "notes", "q": "怎麼知道有事情要處理？", "a": ["看首頁的公告，和標題列的喇叭。喇叭上有「!」，就是還有事要處理。"], "words": "通知 提醒 待辦" },
+    { "id": "q-told", "group": "other", "topic": "notes", "q": "我改了同事的班或休假，對方會知道嗎？", "a": ["**這些事，當事人的首頁會通知：**", "- 已公佈的班表：被換下、換上或換班，包含請假單的代理人。", "- 休假：代登記、代取消、退回，或在「預排休」改了格子。", "- 請假單：代填、駁回、取消。", "**這些事不會通知：**", "- 還沒公佈的草稿。", "- 補排年假，和退回補排。", "- 公佈前，代取消補排的年假，或在「預排休」改掉它。", "- 核准休假、核准請假單。", "- 出勤異常的核准、代填、駁回、作廢。", "- 10 分鐘內改了又改回來。", "通知看過一次會收進「公告」，保留 14 天。不會寄信，急事仍請直接聯絡。"], "words": "通知 公告 告訴 當事人 寄信 不知道 提醒" }
   ]
 }
 </script>
@@ -1058,6 +1070,8 @@ const tools = list => list.length ? `<div class="row">${list.map(([a, l, c = '']
 const page = (s, t, title, small, list, body, ok) => `<div class="hd">${left(s.n)}${icon('close', '返回', '✕', 'o')}${title.length > 4 || small.length > 11 ? '<span class="sp"></span>' : `<div class="ttl">${title}<small>${small}</small></div>`}${right(s, t)}${title.length > 4 || small.length > 11 ? `<div class="full">${title} <small>${small}</small></div>` : ''}${tools(list)}</div>${ok ? `<p class="okline" role="note">${ok}</p>` : ''}<div class="pg">${body}</div>`;
 const hm = (s, t, body, title = '12/21 – 12/27', small = '本週') => `<div class="hd">${left(s.n)}${icon('prev', '上一週', '◀', 'o')}<span class="sp"></span>${right(s, t)}${icon('week', '下一週', '▶', 'o')}<div class="full">${title} <small>${small}</small></div></div><div class="pg tall">${body}</div>`;
 const ban = (x, cls = 'todo') => `<button class="ban ${cls}" ${A('go')}>${x} ›</button>`;
+/* 同事首頁的通知。go：可以點進去的（休假、請假單） */
+const told = (x, go) => go ? ban(x, 'news') : `<p class="ban told">${x}</p>`;
 const info = x => `<p class="ban" style="background:var(--late)">${x}</p>`;
 const thisWeek = me => `<p class="sum">你本週：一早 二早 五早 六晚（4 天）</p>` + card('12/25（五）<span class="tag now">今天</span>', shift('e', '早', ['白熊', '小兔', '小貓'].map(n => nameTag(n, me)).join('')) + shift('l', '晚', ['灰狼', '小狗', '小羊'].map(n => nameTag(n, me)).join('')), 'today') + card('12/26（六）', shift('e', '早', ['灰狼', '小鹿'].map(n => nameTag(n, me)).join('')) + shift('l', '晚', ['白熊', '小兔'].map(n => nameTag(n, me)).join('')), 'we');
 const btn = (a, l, c = '', v) => `<button class="pb ${c}" ${A(a, v)}>${l}</button>`;
@@ -1125,7 +1139,7 @@ const scenes = {
     staff: s => s.v === 4 && '小貓',
     html(s, t) {
       const G0 = put(WEEK, ['小貓', 4, '-']), G1 = put(G0, ['小兔', 4, '-'], ['小貓', 4, 'E']);
-      if (s.v === 4) return hm(s, t, `<p class="sum">你本週：一晚 二晚 三晚 五早 日晚（5 天）</p>` + cards(G1, [4, 5], '小貓'), '1/11 – 1/17', '');
+      if (s.v === 4) return hm(s, t, told('店長 12/30 改了你的班表：1/15（五）換上早班') + `<p class="sum">你本週：一晚 二晚 三晚 五早 日晚（5 天）</p>` + cards(G1, [4, 5], '小貓'), '1/11 – 1/17', '');
       const a = s.v < 4, g = s.v < 3 || s.v === 8 ? G0 : G1, k = a ? '小兔4' : '小貓4', from = a ? '小兔' : '小貓', to = a ? '小貓' : '小兔', open = [1, 2, 6, 7].includes(s.v), chosen = [2, 7].includes(s.v);
       const bar = open ? sheet(`1/15（五） 早班・${from}`, `<div class="fld">${select('sub', '換成哪一位', '換成…', [to, '小羊'], chosen ? to : '')}${btn('replace', '換人')}${off('移除', 'bad')}${off('取消')}</div>`) : '';
       return roster(s, t, (s.v ? '' : note(`已發佈（${PUB}）。同事已看得到；修改會直接生效並留紀錄。`)) + early(g, { red: s.v < 3 ? [] : s.v === 8 ? ['小兔4'] : ['小貓4'], sel: open ? k : '', hot: { [k]: ['cell', k] } }) + legend + bar, { pubd: true, state: '已發佈', ok: s.v === 3 ? '已儲存：1/15（五） 早班 小兔 → 小貓' : s.v === 8 ? '已儲存：1/15（五） 早班 小貓 → 小兔' : '' });
@@ -1164,12 +1178,12 @@ const scenes = {
     },
   },
   annual: {
-    staff: s => s.v > 3 && '小兔',
+    staff: s => s.v === 4 && '小兔',
     html(s, t) {
-      if (s.v > 3) return hm(s, t, info(`1/11 起的班表尚未公佈，預計 ${PUB} 公佈`) + card('1/26（二）<span class="tag">尚未公佈</span>', f('還沒有人登記休假')) + card('1/27（三）<span class="tag">尚未公佈</span>', shift('r', '休', nameTag('白熊', '小兔', kd('ds', '指定休假')))), '1/25 – 1/31', '');
-      const g = s.v === 3 ? put(WEEK, ['小羊', 1, 'a']) : WEEK, row = (n, a, b, c, d) => `<tr><th scope="row">${n}</th><td>${a}</td><td>${b}</td><td>${c}</td><td>${d}</td></tr>`;
+      if (s.v === 4) return hm(s, t, info(`1/11 起的班表尚未公佈，預計 ${PUB} 公佈`) + card('1/26（二）<span class="tag">尚未公佈</span>', f('還沒有人登記休假')) + card('1/27（三）<span class="tag">尚未公佈</span>', shift('r', '休', nameTag('白熊', '小兔', kd('ds', '指定休假')))), '1/25 – 1/31', '');
+      const at = '12/28（一）15:40「補排年假」（主管）之前的版本', g = s.v > 2 && s.v < 7 ? put(WEEK, ['小羊', 1, 'a']) : WEEK, row = (n, a, b, c, d) => `<tr><th scope="row">${n}</th><td>${a}</td><td>${b}</td><td>${c}</td><td>${d}</td></tr>`;
       const box = `<div class="edit"><h4>補排年假</h4>${f('只動這份草稿，不重排班表')}<table class="gd dlg"><tr><th scope="col"><span class="sr">姓名</span></th><th scope="col">剩餘</th><th scope="col">已預排</th><th scope="col">待補</th><th scope="col">這期補幾天</th></tr>${row('灰狼', 2, 0, '保留', 0)}${row('小貓', 2, 2, 0, 0)}${row('小狗', 2, 1, 1, `<button class="num" ${A('days')} aria-label="小狗這期補幾天，現在是 ${s.v === 1 ? 1 : 0}">${s.v === 1 ? 1 : 0}</button>`)}${row('小羊', 2, 1, 1, '<span class="num">1</span>')}</table><div class="two">${off('取消')}${btn('ok', '確定補排')}</div></div>`;
-      return roster(s, t, (s.v === 1 || s.v === 2 ? box : '') + (s.v === 3 ? `<div class="pn"><p>小羊：1/26（二）</p></div>` : '') + early(g, { first: 25 }), { has: true, ok: s.v === 3 ? '已補排 1 天年假。' : '' });
+      return roster(s, t, (s.v === 1 || s.v === 2 ? box : '') + (s.v === 3 ? `<div class="pn">${f('要復原請按「退回上一個版本」：班表和這次補的年假會一起退回。')}<p>小羊：1/26（二）</p></div>` : '') + (s.v === 6 ? note(`確定退回？會回到 ${at}，之後的變更會消失。這次補排的 1 天年假會一起取消，天數還給同事；同事自己登記和代登記的休假不會動。之後還可以再退 2 次。`, 'warn') : '') + early(g, { first: 25 }), { has: true, undo: s.v === 6 && '確定退回？', ok: s.v === 3 ? '已補排 1 天年假。' : s.v === 7 ? `已退回到 ${at}。這次補排的 1 天年假已一起取消，天數已還給同事。還可以再退 2 次。` : '' });
     },
   },
   print: {
@@ -1191,7 +1205,7 @@ const scenes = {
     staff: s => s.v > 2 && '小鹿',
     html(s, t) {
       if (s.v > 2) return hm(s, t, cards(WEEK, [0, 1], '小鹿'), '1/11 – 1/17', '');
-      return roster(s, t, (s.v === 0 ? note(STATUS) : s.v === 1 ? note('確定發佈？會寄信給全體。', 'warn') : '') + early(WEEK), { has: true, pub: s.v === 1 && '確定發佈？', pubd: s.v === 2, state: s.v === 2 ? '已發佈' : '排班中', ok: s.v === 2 ? '已發佈，同事現在看得到這一期班表。' : '' });
+      return roster(s, t, (s.v === 0 ? note(STATUS) : s.v === 1 ? note('確定發佈？不會寄信，同事在首頁看得到班表。', 'warn') : '') + early(WEEK), { has: true, pub: s.v === 1 && '確定發佈？', pubd: s.v === 2, state: s.v === 2 ? '已發佈' : '排班中', ok: s.v === 2 ? '已發佈這一期班表。<br>沒有寄信，同事在首頁看得到班表。' : '' });
     },
   },
   notes: {
@@ -1203,10 +1217,10 @@ const scenes = {
     },
   },
   leave: {
-    staff: s => s.v > 5 && '小兔',
+    staff: s => s.v > 5 && '小狗',
     html(s, t) {
       if (!s.v) return hm(s, t, ban('有 2 筆休假待核准') + thisWeek('白熊'));
-      if (s.v > 5) return hm(s, t, info(`1/11 起的班表尚未公佈，預計 ${PUB} 公佈`) + card('1/20（三）<span class="tag">尚未公佈</span>', shift('r', '休', nameTag('小兔', '小兔', kd('sp', '特休')))) + card('1/22（五）<span class="tag">尚未公佈</span>', f('小狗的休假被退回，所以沒有出現')), '1/18 – 1/24', '');
+      if (s.v > 5) return hm(s, t, told('店長 12/25 改了你的休假登記：1/22（五）退回指定休假申請', 1) + info(`1/11 起的班表尚未公佈，預計 ${PUB} 公佈`) + card('1/20（三）<span class="tag">尚未公佈</span>', shift('r', '休', nameTag('小兔', '小狗', kd('sp', '特休')))) + card('1/22（五）<span class="tag">尚未公佈</span>', f('還沒有人登記休假')), '1/18 – 1/24', '');
       const n = s.v < 3 ? 2 : s.v < 5 ? 1 : 0, on = s.v === 2 || s.v === 4;
       const items = (s.v < 3 ? ck('tick1', s.v === 2, `<b>小兔</b> 1/20（三）${kd('sp', '特休')}`) : '') + (s.v < 5 ? ck('tick2', s.v === 4, `<b>小狗</b> 1/22（五）${kd('ds', '指定休假')}<br><small class="f">第 7 天，超過 6 天</small>`) : '');
       return page(s, t, '休假管理', '1/11 – 2/21', n ? [['all', '全選待核准'], ['ok', `核准${on ? ' 1' : ''}`, on ? 'p' : 'x'], ['no', `退回${on ? ' 1' : ''}`, on ? 'd' : 'x']] : [], leaveState + `<div class="pn">${h4('待核准', n)}${items || f('沒有待核准的申請。')}</div><div class="pn">${h4('尚未登記', 2)}<p class="nm"><span>小貓</span><span>小羊</span></p></div>`, s.v === 3 ? '核准成功 1 筆' : s.v === 5 ? '退回成功 1 筆' : '');
@@ -1222,10 +1236,12 @@ const scenes = {
     },
   },
   proxy: {
+    staff: s => s.v === 5 && '小羊',
     html(s, t) {
-      const v = s.v, list = v === 3 ? [['clear', '清除代登記'], ['send', '代登記 1 天', 'p']] : v === 6 ? [['cancel', '代取消 1 筆', 'd']] : [];
+      if (s.v === 5) return hm(s, t, told('店長 12/25 改了你的休假登記：1/20（三）登記特休', 1) + thisWeek('小羊'));
+      const v = s.v > 5 ? s.v - 2 : s.v, list = v === 3 ? [['clear', '清除代登記'], ['send', '代登記 1 天', 'p']] : v === 6 ? [['cancel', '代取消 1 筆', 'd']] : [];
       const detail = v === 5 || v === 6 ? `<h4>1/20（三）　藥師 0/1・助理 1/2</h4>${ck('tick', v === 6, `<b>小羊</b>${kd('sp', '特休')} 已核准`)}` : f('點一天看當天名單，可勾選代取消。');
-      return page(s, t, '休假管理', '1/11 – 2/21', list, `<div class="pn">${h4('每日狀況')}<div class="fld">${select('who', '代登記：選同事', '代登記：選同事…', ['小羊', '小貓'], v > 0 && v < 4 ? '小羊' : '')}</div>${v > 0 && v < 4 ? `<div class="chips">${chip('指定休假', v === 1, 'other')}${chip('特休', v > 1, 'kind')}${chip('年假', false)}</div>${f('在月曆點選日期，再按上方標題列的「代登記」。可超過額滿，直接算已核准。')}` : ''}<div style="margin-top:10px">${monthCal(v === 3 ? { '1/20': ['pk', '✓ 代登記'] } : v > 3 && v < 7 ? { '1/20': ['', '藥0<br>助1'] } : {}, '1/20')}</div><div style="margin-top:10px">${detail}</div></div>`, v === 4 ? '代登記成功 1 筆' : v === 7 ? '代取消成功 1 筆' : '');
+      return page(s, t, '休假管理', '1/11 – 2/21', list, `<div class="pn">${h4('每日狀況')}<div class="fld">${select('who', '代登記：選同事', '代登記：選同事…', ['小羊', '小貓'], v > 0 && v < 4 ? '小羊' : '')}</div>${v > 0 && v < 4 ? `<div class="chips">${chip('指定休假', v === 1, 'other')}${chip('特休', v > 1, 'kind')}${chip('年假', false)}</div>${f('在月曆點選日期，再按上方標題列的「代登記」。可超過額滿，直接算已核准。')}` : ''}<div style="margin-top:10px">${monthCal(v === 3 ? { '1/20': ['pk', '✓ 代登記'] } : v > 3 && v < 7 ? { '1/20': ['', '藥0<br>助1'] } : {}, '1/20')}</div><div style="margin-top:10px">${detail}</div></div>`, s.v === 4 ? '代登記成功 1 筆' : v === 7 ? '代取消成功 1 筆' : '');
     },
   },
   pre: {
@@ -1241,7 +1257,7 @@ const scenes = {
     html(s, t) {
       if (!s.v) return hm(s, t, ban('有 1 張請假單待審核') + thisWeek('白熊'));
       const G = put(WEEK, ['小兔', 0, 'f'], ['小狗', 0, 'E']);
-      if (s.v > 3) return hm(s, t, card('1/11（一）', shift('e', '早', ['白熊', '小鹿', '小狗'].map(n => nameTag(n, '小狗')).join('')) + shift('l', '晚', ['灰狼', '小貓', '小羊'].map(n => nameTag(n, '小狗')).join('')) + shift('r', '休', nameTag('小兔', '小狗', kd('fm', '病假')))) + cards(WEEK, [1], '小狗'), '1/11 – 1/17', '');
+      if (s.v > 3) return hm(s, t, told('店長 1/10 改了你的班表：1/11（一）換上早班') + card('1/11（一）', shift('e', '早', ['白熊', '小鹿', '小狗'].map(n => nameTag(n, '小狗')).join('')) + shift('l', '晚', ['灰狼', '小貓', '小羊'].map(n => nameTag(n, '小狗')).join('')) + shift('r', '休', nameTag('小兔', '小狗', kd('fm', '病假')))) + cards(WEEK, [1], '小狗'), '1/11 – 1/17', '');
       const lines = `<p>整班 1 天</p>${f('1/11 早班・代理：小狗')}${f('事由：發燒看醫生・送出 1/10 20:15')}<div class="chips">${chip('照片 1')}</div>`;
       const c = formCard('小兔', '1/11（一）', '病假', s.v < 3 ? ST.m() : ST.o(), lines, s.v < 3 ? `${ck('seen', s.v === 2, '已看過證明')}<div class="two">${btn('ok', '核准（改班表）')}${off('退回修改', 'bad')}${off('駁回', 'bad')}</div>` : `<div class="two">${off('取消請假', 'bad')}</div>`);
       return page(s, t, '請假單審核', '核准即改班表', [['proxy', '代填請假單']], s.v < 3 ? `<h4 class="gh">待審核（1）</h4>${c}` : `<h4 class="gh">待審核（0）</h4>${month('1')}${c}`, s.v === 3 ? '已核准，班表已更新；接著等主管核准' : '');
@@ -1271,7 +1287,7 @@ const scenes = {
   cancel: {
     staff: s => s.v > 3 && '小兔',
     html(s, t) {
-      if (s.v > 3) return hm(s, t, card('1/20（三）', shift('e', '早', ['紅狐', '小貓', '小鹿'].map(n => nameTag(n, '小兔')).join('')) + shift('r', '休', nameTag('小兔', '小兔', kd('fm', '事假')))) + card('1/21（四）', shift('e', '早', ['紅狐', '小兔', '小鹿'].map(n => nameTag(n, '小兔')).join('')) + shift('l', '晚', ['白熊', '小狗'].map(n => nameTag(n, '小兔')).join(''))), '1/18 – 1/24', '');
+      if (s.v > 3) return hm(s, t, told('店長 1/19 取消你的請假：1/21 事假 1 天，班表改回 1/21 早班', 1) + card('1/20（三）', shift('e', '早', ['紅狐', '小貓', '小鹿'].map(n => nameTag(n, '小兔')).join('')) + shift('r', '休', nameTag('小兔', '小兔', kd('fm', '事假')))) + card('1/21（四）', shift('e', '早', ['紅狐', '小兔', '小鹿'].map(n => nameTag(n, '小兔')).join('')) + shift('l', '晚', ['白熊', '小狗'].map(n => nameTag(n, '小兔')).join(''))), '1/18 – 1/24', '');
       const box = s.v && s.v < 3 ? `<div style="margin-top:10px">${f('勾選要取消的日子。取消的日子班表改回：申請人回到原本的班，代理人移除。')}${ck('day', s.v < 2, '1/20（三）')}${ck('other', true, '1/21（四）')}${blank('other', '取消原因（可不填）')}<div class="two">${btn('sure', '確定取消請假', 'bad')}${off('不要')}</div></div>` : '';
       const c = s.v < 3 ? formCard('小兔', '1/20–1/21', '事假', ST.ok(), `<p>整班 2 天</p>${f('1/20 早班・代理：小貓；1/21 早班・代理：小貓')}`, s.v ? box : `<div class="two">${btn('open', '取消請假', 'bad')}</div>`)
         : formCard('小兔', '1/20（三）', '事假', ST.ok(), '<p>整班 1 天</p>') + formCard('小兔', '1/21（四）', '事假', stat('拆單取消', 'gone'), '<p>整班 1 天</p>');
@@ -1282,7 +1298,8 @@ const scenes = {
     staff: s => s.v > 5 && '小貓',
     html(s, t) {
       const v = s.v, mark = '<span class="tag">由店長代填</span>', card1 = n => formCard(n, '1/12（二）', '病假', ST.o() + mark, `<p>整班 1 天</p>${f('1/12 晚班・代理：無')}`);
-      if (v > 5) return page(s, t, '請假單', '班表發佈後的請假', [['send', '送出', 'p']], `<h4 class="gh">我的請假單</h4>${card1('')}`);
+      if (v === 6) return hm(s, t, told('店長 1/11 代填了你的請假單：1/12 病假 1 天', 1) + card('1/12（二）', shift('e', '早', ['白熊', '小鹿', '小狗', '小羊'].map(n => nameTag(n, '小貓')).join('')) + shift('l', '晚', nameTag('灰狼', '小貓')) + shift('r', '休', nameTag('小貓', '小貓', kd('fm', '病假')))), '1/11 – 1/17', '本週');
+      if (v > 6) return page(s, t, '請假單', '班表發佈後的請假', [['send', '送出', 'p']], `<h4 class="gh">我的請假單</h4>${card1('')}`);
       const ed = `<div class="pn">${h4('代填請假單')}<div class="fld"><span class="f">同事</span>${select('who', '同事', '選同事…', ['小貓', '小羊'], v > 1 ? '小貓' : '')}</div>${v > 1 ? `<p class="f" style="margin-top:10px">假別</p><div class="chips">${['事假', '病假', '特休', '補休', '公假'].map(k => chip(k, v > 2 && k === '病假', 'kind')).join('')}</div><p class="f" style="margin-top:10px">請假方式</p><div class="chips">${chip('整班', true)}${chip('部分時數')}</div><p class="f" style="margin-top:10px">日期</p><div class="fld"><span class="fake">2027/01/12</span>${btn('add', '加入這天')}</div>${v > 3 ? `<p style="margin-top:8px"><b>1/12（二）</b> 晚班</p><div class="fld"><span class="f">職務代理人</span><span class="fake">不指定（班表出現缺口）</span></div>` : ''}` : ''}</div>`;
       return page(s, t, '請假單審核', '核准即改班表', v && v < 5 ? [['cancel', '取消'], ...(v > 1 ? [['send', '代填送出', 'p']] : [])] : [['open', '代填請假單']], (v && v < 5 ? ed : '') + (v === 5 ? month('1') + card1('小貓') : `<h4 class="gh">待審核（0）</h4>${f('沒有待審核的請假單。')}`), v === 5 ? '已代填，班表已更新' : '');
     },
