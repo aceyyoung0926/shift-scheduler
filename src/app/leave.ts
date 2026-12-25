@@ -360,6 +360,8 @@ export class LeaveTx {
   private readonly overtimeDays: Set<IsoDate>;
   /** What the 店長 / the 主管 did for others, to tell them. */
   private readonly changes: PersonalChange[] = [];
+  /** Days (staffId/date) whose 年假 came from a draft nobody has seen: nothing about them is told. */
+  private readonly draftDays = new Set<string>();
 
   constructor(
     private readonly deps: Deps,
@@ -375,6 +377,10 @@ export class LeaveTx {
     this.overtimeDays = new Set(
       deps.repo.listSpecialDays(window.startDate, window.endDate).filter((d) => d.kind === 'overtime').map((d) => d.date),
     );
+  }
+
+  private isPublished(): boolean {
+    return this.deps.repo.listPeriods().some((p) => p.id === this.window.periodId && p.status === 'published');
   }
 
   private person(staffId: string): Staff {
@@ -395,6 +401,7 @@ export class LeaveTx {
 
   /** The 店長 / the 主管 changed someone's day: `from` / `to` = the leave or 休早班 / 休晚班 there, '' = none. */
   changed(staffId: string, date: IsoDate, from: string, to: string): void {
+    if (this.draftDays.has(`${staffId}/${date}`)) return;
     this.changes.push({ staffId, kind: 'leave', date, from, to });
   }
 
@@ -512,7 +519,11 @@ export class LeaveTx {
     const next: LeaveRequest = { ...leave, status: 'cancelled', cancelledAt: isoSeconds(this.now) };
     this.replace(leave, next);
     this.audit(byManager ? '店長代取消' : '取消休假', leave, leave.id);
-    if (byManager) this.changed(leave.staffId, leave.date, TYPE_NAME[leave.type], '');
+    if (byManager) {
+      // 年假 placed by 補排年假 belongs to the draft: taking it away, or putting another mark in its place, stays quiet.
+      if (leave.auto && !this.isPublished()) this.draftDays.add(`${leave.staffId}/${leave.date}`);
+      this.changed(leave.staffId, leave.date, TYPE_NAME[leave.type], '');
+    }
     return next;
   }
 

@@ -142,6 +142,39 @@ describe('休假登記', () => {
   });
 });
 
+describe('補排年假 of a draft', () => {
+  const annual = (id: string, periodId: string, date: string, auto: boolean): LeaveRequest => ({ id, periodId, staffId: 'a1', date, type: 'annual', status: 'approved', submittedAt: '2027-01-10T00:00:00Z', cancelledAt: null, ...(auto ? { auto } : {}) });
+
+  it('代取消 or another mark in its place tells nobody, and nothing is written down', () => {
+    const days = ['2027-03-01', '2027-03-02', '2027-03-03', '2027-03-04'];
+    const s = setup({ leaves: days.map((d, i) => annual(`f${i}`, DRAFT, d, true)) });
+    const write = vi.spyOn(s.repo, 'addPersonalNotices');
+    s.does('owner', 'adminCancelLeaves', { periodId: DRAFT, leaveIds: 'f0' });
+    s.does('owner', 'adminSetPreLeave', { periodId: DRAFT, staffId: 'a1', date: days[1], mark: '' });
+    s.does('boss', 'adminSetPreLeave', { periodId: DRAFT, staffId: 'a1', date: days[2], mark: 'special' });
+    s.does('boss', 'adminSetPreLeave', { periodId: DRAFT, staffId: 'a1', date: days[3], mark: 'lateOnly' });
+    const active = s.repo.listLeaves(days[0], days[3]).filter((l) => l.status === 'approved');
+    expect(active.map((l) => [l.date, l.type])).toEqual([[days[2], 'special']]);
+    expect(write).not.toHaveBeenCalled();
+    expect(s.texts('a1')).toEqual([]);
+    // A 代登記 afterwards is a registration like any other.
+    s.does('boss', 'adminRegisterLeaves', { periodId: DRAFT, staffId: 'a1', dates: days[0], type: 'special' });
+    expect(s.texts('a1')).toEqual(['店長 1/11 改了你的休假登記：3/1（一）登記特休']);
+  });
+
+  it('in one batch, only the 年假 somebody registered is told', () => {
+    const s = setup({ leaves: [annual('f0', DRAFT, '2027-03-01', true), annual('r0', DRAFT, '2027-03-02', false)] });
+    s.does('owner', 'adminCancelLeaves', { periodId: DRAFT, leaveIds: 'f0,r0' });
+    expect(s.texts('a1')).toEqual(['主管 1/11 改了你的休假登記：3/2（二）取消年假']);
+  });
+
+  it('once the period is published it is told', () => {
+    const s = setup({ leaves: [annual('f0', OUT, '2027-01-19', true)] });
+    s.does('owner', 'adminCancelLeaves', { periodId: OUT, leaveIds: 'f0' });
+    expect(s.texts('a1')).toEqual(['主管 1/11 改了你的休假登記：1/19（二）取消年假']);
+  });
+});
+
 describe('請假單', () => {
   it('駁回: with the reason, to the applicant only', () => {
     const s = setup();
