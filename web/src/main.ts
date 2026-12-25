@@ -74,6 +74,10 @@ import { freshenWeek, gridKey, gridKeysFor, lastUpdatedText, oldUnpublishedNote,
 import { unpublishedDayHtml, unpublishedTagsHtml, weekSummaryHtml } from './unpublishedView';
 import type { PeriodGrid } from '../../src/app/getPeriodGrid';
 
+/** 常見問題: a document of its own (web/public/faq/index.html), also offline (sw.js). */
+const FAQ_URL = `${import.meta.env.BASE_URL}faq/index.html`;
+const faqLinkHtml = `<a class="help-link" href="${FAQ_URL}">常見問題（怎麼登入、怎麼打卡）</a>`;
+
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
@@ -194,6 +198,7 @@ function showLogin(notice = ''): void {
     <h1 class="brand">藥局排班</h1>
     ${notice ? `<p class="notice">${esc(notice)}</p>` : ''}
     <button class="primary" data-login>用 Google 帳號登入</button>
+    ${faqLinkHtml}
     <p class="fine">只會取得你的 email，用來確認你在同事名單上。<br>
     <a href="${import.meta.env.BASE_URL}privacy.html">隱私權政策</a></p>`);
 }
@@ -204,7 +209,8 @@ function showNotOnList(email: string): void {
   showMessage(`
     <h1 class="brand">藥局排班</h1>
     <p class="notice">${email ? `<strong>${esc(email)}</strong> ` : ''}不在同事名單上。<br>請找店長把這個 Google 帳號加進名單。</p>
-    <button class="primary" data-login>換一個帳號登入</button>`);
+    <button class="primary" data-login>換一個帳號登入</button>
+    ${faqLinkHtml}`);
 }
 
 function people(list: RosterPerson[]): string {
@@ -701,7 +707,7 @@ async function start(): Promise<void> {
   }
   const back = routeToRestore(parseRoute(raw), {
     owner: routeOwner(),
-    comingBack: isComingBack(nav?.type, (document as { wasDiscarded?: boolean }).wasDiscarded),
+    comingBack: isComingBack(nav?.type, (document as { wasDiscarded?: boolean }).wasDiscarded, document.referrer),
     viewer: session.viewer,
     wide: isWide(),
     canActAs: mayOpen('act-as', session),
@@ -866,6 +872,8 @@ document.addEventListener('click', (e) => {
   if (!item || !key || !session) return;
   if (item.getAttribute('aria-current') === 'page') return; // already here
   if (key === 'logout') return logout();
+  // Same tab, page left open: the browser's back returns to it (and asks first when something is not sent yet).
+  if (key === 'faq') return location.assign(FAQ_URL);
   if (needsNetwork(key) && (offline || isOffline())) {
     setOffline(true);
     offlineNote = OFFLINE_PAGE_NOTE;

@@ -472,3 +472,10 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - 預排休: `leaveLevelOn` (preLeave.ts) from the same `leaveCountOn` as the red warning, so unsaved changes count at once; 額滿 = at the cap (neutral chip), 超額 = past it (red chip + the old red count). `auto` counts here.
 - The two rows are only under the dates of the UPPER table of the colleagues' grid: in both tables it no longer fits one screen at 1536x864. 預排休 has them in both, because 早班 / 晚班 can be shown alone.
 - Not on printed sheets / downloaded images.
+
+## 2026-12-25 — 常見問題 (web/public/faq/index.html)
+- The file is made outside this repo and replaced as a whole: never split its content into the app. The repo copy adds only the way back (`APP` / `appBtn` / `toApp`, `${appBtn()}` in `home()`, one line in the click handler), shown only under `/faq/`, so the same file still works by itself. tests/faqPage.test.ts fails when a new version lost it, the `ui-theme` key or the handed-out anchors.
+- Opened as a document in the same tab, not in an iframe or a sub-page: it has its own title bar and measures the window for scrolling, so embedding gives two bars / two scrollers.
+- The app page is left open (no `closeSubPage`), so back returns to the same page and `beforeunload` protects unsent changes. The return button goes back in history through the Navigation API when it can; older iPhones follow a plain link, and `isComingBack` accepts the FAQ as referrer to restore the page.
+- Pitfall: a page kept alive by the browser (bfcache) gets no `storage` event; theme.ts re-reads the theme on `pageshow`.
+- Service worker: precached at install; always fetched with `no-cache` (GitHub Pages sends max-age=600); one cache entry for `faq/`, `faq/index.html` and queries. `vite dev` serves only `faq/index.html`, so links use that form.
