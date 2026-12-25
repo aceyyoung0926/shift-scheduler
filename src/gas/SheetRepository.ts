@@ -290,7 +290,7 @@ export class SheetRepository implements Repository {
 
   addRosterSnapshot(snapshot: RosterSnapshot, keep: number): void {
     this.appendRows(SHEETS.rosterSnapshots, [
-      { 期別: snapshot.periodId, 快照時間: snapshot.at, 動作: snapshot.action, 操作人: snapshot.actor, 內容: encodeSnapshot(snapshot.roster, snapshot.notes) },
+      { 期別: snapshot.periodId, 快照時間: snapshot.at, 動作: snapshot.action, 操作人: snapshot.actor, 內容: encodeSnapshot(snapshot.roster, snapshot.notes, snapshot.fill) },
     ]);
     // Rows are appended in time order: the period's first rows are its oldest.
     const mine = this.rows(SHEETS.rosterSnapshots.name)

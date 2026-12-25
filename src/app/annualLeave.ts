@@ -10,6 +10,7 @@ import {
   type Staff,
 } from '../domain/types';
 import { planAnnualFill, type AnnualShortfallReason } from '../scheduler/annualFill';
+import { snapshotDraft } from './rosterUndo';
 import { loadRequirements } from './requirements';
 import type { Viewer } from './auth';
 import { AppError } from './errors';
@@ -312,16 +313,23 @@ export function fillAnnual(deps: Deps, viewer: Viewer, period: Period, fill: Rec
       auto: true,
     }));
     const taken = new Set(plan.placements.map((x) => `${x.staffId}/${x.date}`));
-    deps.repo.replacePeriodRoster(
-      p.id,
-      allRoster.filter((e) => !(isRegular(e) && taken.has(`${e.staffId}/${e.date}`))),
-    );
-    if (newLeaves.length) deps.repo.addLeaves(newLeaves);
-    // One day holds one mark: 年假 replaces a 休早班 / 休晚班 of that day.
-    const unblocked = deps.repo
-      .listUnavailability(p.startDate, p.endDate)
-      .filter((u) => u.periodId === p.id && taken.has(`${u.staffId}/${u.date}`));
-    if (unblocked.length) deps.repo.removeUnavailability(unblocked);
+    if (newLeaves.length) {
+      // One day holds one mark: 年假 replaces a 休早班 / 休晚班 of that day.
+      const unblocked = deps.repo
+        .listUnavailability(p.startDate, p.endDate)
+        .filter((u) => u.periodId === p.id && taken.has(`${u.staffId}/${u.date}`));
+      // A version of its own: 退回 takes back this 補排, these 年假 included.
+      snapshotDraft(deps, viewer, p, '補排年假', {
+        leaves: newLeaves.map(({ id, staffId, date }) => ({ id, staffId, date })),
+        marks: unblocked.map(({ staffId, date, shift }) => ({ staffId, date, shift })),
+      });
+      deps.repo.replacePeriodRoster(
+        p.id,
+        allRoster.filter((e) => !(isRegular(e) && taken.has(`${e.staffId}/${e.date}`))),
+      );
+      deps.repo.addLeaves(newLeaves);
+      if (unblocked.length) deps.repo.removeUnavailability(unblocked);
+    }
     const name = (id: string) => rows.get(id)?.name ?? id;
     const asked = [...wanted].map(([id, n]) => `${name(id)} ${n}`).join('、');
     const short = plan.shortfalls.map((x) => `${name(x.staffId)} 要 ${x.wanted} 補 ${x.placed}（${SHORTFALL_TEXT[x.reason]}）`).join('；');

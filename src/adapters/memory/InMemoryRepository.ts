@@ -83,6 +83,7 @@ const cloneSnapshot = (x: RosterSnapshot): RosterSnapshot => ({
   ...x,
   roster: x.roster.map((e) => ({ ...e })),
   notes: x.notes.map((n) => ({ ...n })),
+  ...(x.fill ? { fill: { leaves: x.fill.leaves.map((l) => ({ ...l })), marks: x.fill.marks.map((m) => ({ ...m })) } } : {}),
 });
 
 /** Repository backed by plain arrays: used by tests and the offline demo. */

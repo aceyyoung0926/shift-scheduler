@@ -63,7 +63,7 @@ export interface RosterWeekNote {
 
 /**
  * A copy of one period's draft (its roster rows of rostered staff + RosterNotes) taken right BEFORE a change
- * (自動排班 / 重新自動排班 / 手動調整 / 儲存拖曳), so 「退回上一個版本」 can put it back (RosterSnapshots tab;
+ * (自動排班 / 重新自動排班 / 手動調整 / 儲存拖曳 / 補排年假), so 「退回上一個版本」 can put it back (RosterSnapshots tab;
  * owner 2026-12-21). `at` = ISO 8601 with milliseconds; it also identifies the snapshot within the period.
  */
 export interface RosterSnapshot {
@@ -75,6 +75,14 @@ export interface RosterSnapshot {
   actor: string;
   roster: RosterEntry[];
   notes: RosterWeekNote[];
+  /** Only before a 補排年假: what it wrote besides the roster. */
+  fill?: AnnualFillRecord;
+}
+
+/** The 年假 one 補排年假 registered and the 休早班 / 休晚班 marks they replaced, so 退回 undoes exactly these. */
+export interface AnnualFillRecord {
+  leaves: { id: string; staffId: string; date: IsoDate }[];
+  marks: { staffId: string; date: IsoDate; shift: ShiftCode }[];
 }
 
 export const isRegular = (e: { source: RosterSource }): boolean => e.source !== 'makeup';

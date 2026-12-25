@@ -3,7 +3,9 @@ import { FakeIdentityVerifier, FixedClock, InMemoryRepository, MemoryTokenServic
 import { handleRequest, type ApiResponse } from '../src/app/api';
 import { getAnnualSection, seasonFor, type AnnualFillResult, type AnnualSection } from '../src/app/annualLeave';
 import { MANAGER_EMAIL_RULE, OWNER_EMAIL_RULE, type LoginResult } from '../src/app/auth';
-import { autoSchedule } from '../src/app/rosterAdmin';
+import { autoSchedule, type DraftView, type RestoreResult } from '../src/app/rosterAdmin';
+import { SNAPSHOT_MAX_CHARS, decodeSnapshot, encodeSnapshot } from '../src/app/rosterSnapshot';
+import { annualUndoneText, scheduleConfirmNote } from '../web/src/rosterTools';
 import { getRegistration } from '../src/app/leave';
 import type { Deps, RequirementRow } from '../src/app/ports';
 import { RULE_DEFAULTS } from '../src/app/rules';
@@ -529,5 +531,103 @@ describe('年假 counting window = whole periods from the period containing the 
     expect(res.placed).toHaveLength(1);
     for (const x of res.placed) expect(x.date >= '2026-12-26' && x.date >= NEXT && x.date <= END).toBe(true);
     expect(annualOn().every((l) => l.date >= NEXT)).toBe(true);
+  });
+});
+
+describe('補排年假 is a version: 退回上一個版本 takes back exactly that', () => {
+  const rosterOf = (repo: InMemoryRepository) => repo.listRoster(NEXT, END).map((e) => `${e.date}|${e.shift}|${e.staffId}|${e.source}`).sort();
+  const undoOf = (s: ReturnType<typeof setup>) => data<DraftView>(s.call('owner', 'adminDraft', { periodId: NEXT })).undo;
+  const restore = (s: ReturnType<typeof setup>) => s.call('owner', 'adminRestoreRoster', { periodId: NEXT, at: undoOf(s)?.at ?? '' });
+  const placedOf = (s: ReturnType<typeof setup>, map: Record<string, number>) => data<AnnualFillResult>(s.fill(map)).placed;
+
+  it('one 退回 = before the 補排: roster, 年假 and 待補 together; what people registered stays', () => {
+    const s = setup({ leaves: [manualAnnual('a2', '2027-01-20')], roster: draft([], ['a2/2027-01-20']) });
+    data(s.call('owner', 'adminApplyRosterChanges', { periodId: NEXT, ops: JSON.stringify([{ date: '2027-01-12', shift: 'early', from: 'a3' }]) }));
+    const before = { roster: rosterOf(s.repo), leaves: s.annualOn().map((l) => l.id), toFill: s.row('a1').toFill };
+    expect(before.toFill).toBe(2);
+    expect(placedOf(s, { a1: 2, a2: 1 })).toHaveLength(3);
+    expect(s.row('a1').toFill).toBe(0);
+    expect(undoOf(s)).toMatchObject({ action: '補排年假', count: 2, annual: { days: 3, kept: [] } });
+
+    const d = data<RestoreResult>(restore(s));
+    expect(d.annual).toEqual({ days: 3, kept: [] });
+    expect(rosterOf(s.repo)).toEqual(before.roster); // the drag before the 補排 is still there
+    expect(s.annualOn().map((l) => l.id)).toEqual(before.leaves);
+    expect(s.row('a1').toFill).toBe(2);
+    expect(d.undo).toMatchObject({ action: '拖曳後儲存', count: 1 });
+    expect(d.undo!.annual).toBeUndefined();
+    expect(s.repo.listAudit().filter((a) => a.action === '補排年假：退回')).toHaveLength(3);
+  });
+
+  it('leaves alone what was changed since, says so before and after, and restores the rest', () => {
+    const s = setup();
+    const placed = placedOf(s, { a1: 2, a2: 1 });
+    const [first, second] = placed.filter((x) => x.staffId === 'a1');
+    const third = placed.find((x) => x.staffId === 'a2')!;
+    const idOf = (x: { staffId: string; date: string }) => s.annualOn().find((l) => l.staffId === x.staffId && l.date === x.date)!.id;
+    // a1's first day becomes 特休, a2's day is cancelled by hand.
+    data(s.call('boss', 'adminCancelLeaves', { periodId: NEXT, leaveIds: idOf(first) }));
+    data(s.call('boss', 'adminRegisterLeaves', { periodId: NEXT, staffId: 'a1', dates: first.date, type: 'special' }));
+    data(s.call('boss', 'adminCancelLeaves', { periodId: NEXT, leaveIds: idOf(third) }));
+    const kept = [{ name: 'A1', date: first.date, why: '已改登記特休' }, { name: 'A2', date: third.date, why: '年假已取消' }];
+    const sort = (x: { date: string; name: string }[]) => [...x].sort((a, b) => a.name.localeCompare(b.name));
+    const info = undoOf(s)!;
+    expect(info.annual!.days).toBe(1);
+    expect(sort(info.annual!.kept)).toEqual(kept);
+    const text = scheduleConfirmNote({ confirming: 'restore', gaps: 0, violations: 0, undo: info });
+    expect(text).toContain('「補排年假」');
+    expect(text).toContain('這次補排的 1 天年假會一起取消');
+    expect(text).toContain('（已改登記特休）');
+
+    const out = data<RestoreResult>(restore(s)).annual!;
+    expect(out.days).toBe(1);
+    expect(sort(out.kept)).toEqual(kept);
+    expect(annualUndoneText(out)).toContain('補排後改過的沒有動，請自己確認');
+    const works = (x: { staffId: string; date: string }) => s.repo.listRoster(x.date, x.date).some((e) => e.staffId === x.staffId);
+    expect([works(first), works(second), works(third)]).toEqual([false, true, false]); // only the untouched day goes back
+    expect(s.repo.listLeaves(first.date, first.date).filter((l) => l.staffId === 'a1' && l.status === 'approved').map((l) => l.type)).toEqual(['special']);
+  });
+
+  it('puts a 休早班 / 休晚班 mark the 年假 replaced back', () => {
+    const s = setup();
+    const days = placedOf(s, { a1: 1 });
+    data(restore(s));
+    s.clock.at('2026-12-22T09:05:00+08:00');
+    s.repo.addUnavailability([{ periodId: NEXT, staffId: 'a1', date: days[0].date, shift: 'late' }]);
+    expect(placedOf(s, { a1: 1 })).toEqual(days); // same draft, same choice
+    expect(s.repo.listUnavailability(NEXT, END)).toEqual([]);
+    data(restore(s));
+    expect(s.repo.listUnavailability(NEXT, END)).toEqual([{ periodId: NEXT, staffId: 'a1', date: days[0].date, shift: 'late' }]);
+  });
+
+  it('a later change is undone first; nothing placed = no version', () => {
+    const s = setup();
+    data(s.fill({ a1: 0 }));
+    expect(undoOf(s)).toBeNull();
+    placedOf(s, { a1: 1 });
+    const filled = rosterOf(s.repo);
+    data(s.call('owner', 'adminApplyRosterChanges', { periodId: NEXT, ops: JSON.stringify([{ date: '2027-01-12', shift: 'late', from: 'p1' }]) }));
+    data(restore(s));
+    expect(rosterOf(s.repo)).toEqual(filled);
+    expect(s.annualOn()).toHaveLength(1); // the 年假 belong to the version before
+    data(restore(s));
+    expect(s.annualOn()).toHaveLength(0);
+  });
+
+  it('is refused rather than written without a version', () => {
+    const s = setup();
+    s.repo.replaceRosterNotes(NEXT, [{ periodId: NEXT, staffId: 'a1', weekStart: NEXT, days: 5, target: 5, reason: 'x'.repeat(SNAPSHOT_MAX_CHARS) }]);
+    const before = rosterOf(s.repo);
+    expect(code(s.fill({ a1: 1 }))).toBe('INVALID_INPUT');
+    expect(rosterOf(s.repo)).toEqual(before);
+    expect(s.annualOn()).toEqual([]);
+  });
+
+  it('the snapshot cell carries the list; code from before reads the rest, a damaged list is not a version', () => {
+    const fill = { leaves: [{ id: 'x', staffId: 'a1', date: '2027-01-12' }], marks: [{ staffId: 'a1', date: '2027-01-12', shift: 'late' as const }] };
+    const text = encodeSnapshot([entry('a1', '2027-01-12')], [], fill);
+    expect(decodeSnapshot(NEXT, text)?.fill).toEqual(fill);
+    expect(decodeSnapshot(NEXT, encodeSnapshot([], []))).toEqual({ roster: [], notes: [] });
+    expect(decodeSnapshot(NEXT, JSON.stringify({ ...JSON.parse(text), f: { l: [['x']], m: [] } }))).toBeNull();
   });
 });
