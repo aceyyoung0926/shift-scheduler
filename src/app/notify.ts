@@ -16,7 +16,7 @@ import { autoPublishOn, loadRules } from './rules';
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
-const TYPE_NAME: Record<LeaveType, string> = { designated: '指定休假', special: '特休', annual: '年假' };
+export const TYPE_NAME: Record<LeaveType, string> = { designated: '指定休假', special: '特休', annual: '年假' };
 
 /** Taipei calendar date of an instant. */
 export const taipeiDate = (ms: number): IsoDate => new Date(ms + 8 * HOUR_MS).toISOString().slice(0, 10);

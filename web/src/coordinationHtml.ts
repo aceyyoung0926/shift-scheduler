@@ -26,6 +26,8 @@ export function askedHtml(view: CoordinationView | undefined, confirming: string
   if (!view?.asked.length) return '';
   const items = view.asked.map((c) => {
     const head = `<strong>${esc(c.name)}</strong> 想在 <strong>${day(c.date)}</strong> 休假，但這天已額滿。`;
+    // null = a kind colleagues may not read, missing = an older server or a cached answer: no line then.
+    const kind = c.type ? `<p class="fine">假別：<small class="kind lv-${c.type}">${LEAVE_NAME[c.type]}</small></p>` : '';
     const actions =
       confirming === `agree:${c.id}`
         ? `<p class="co-warn" role="alert">同意後，你 ${day(c.date)}的休假會取消，改由 ${esc(c.name)} 休這天。確定嗎？</p>
@@ -34,7 +36,7 @@ export function askedHtml(view: CoordinationView | undefined, confirming: string
     const hint = c.free
       ? `<p class="fine">這天剛好有空名額，${esc(c.name)} 可以直接登記，你不用讓。</p>`
       : `<p class="fine">同意的話，你這天的休假會取消。不同意不用寫理由。</p>`;
-    return `<div class="co-item${c.id === linked ? ' co-linked' : ''}"><p>${head}</p>${quote(c.message)}${hint}<p class="fine">請在 ${taipeiTime(c.expiresAt)} 前回覆，沒回覆視為沒有同意。</p>${actions}</div>`;
+    return `<div class="co-item${c.id === linked ? ' co-linked' : ''}"><p>${head}</p>${kind}${quote(c.message)}${hint}<p class="fine">請在 ${taipeiTime(c.expiresAt)} 前回覆，沒回覆視為沒有同意。</p>${actions}</div>`;
   });
   return `<section class="panel co-asked"><h2>等你回覆的協調需求（${view.asked.length}）</h2>${items.join('')}</section>`;
 }
@@ -80,7 +82,7 @@ export function requestHtml(d: DayStatus, view: CoordinationView, type: LeaveTyp
   if (now) return `<p class="fine">你已經發出協調需求。${stateText(now)}</p>`;
   if (!type) return '<p class="fine">這天全天休已額滿。要休全天，請先在上方「全天」選假別，再點這天發協調需求。</p>';
   return `<div class="co-form"><p>這天已額滿。想休的話，先問這天已登記休假的同職務同事願不願意讓給你。</p>
-    <p class="fine">假別：${LEAVE_NAME[type]}（要換請在上方選）。同事只會看到你的名字、日期和下面這句話。</p>
+    <p class="fine">假別：${LEAVE_NAME[type]}（要換請在上方選）。同事會看到你的名字、日期、假別和下面這句話。</p>
     <input type="text" maxlength="100" data-co-message aria-label="想跟同事說的話（可不填）" placeholder="想跟同事說的話（可不填）" value="${esc(message)}">
     ${button(`data-co-request="${d.date}"`, '發協調需求', busy)}
     <p class="fine">有人同意就直接幫你登記；全部不同意，或 ${view.hours} 小時內（最晚到登記截止）沒有人同意，會轉給店長／主管決定。</p></div>`;

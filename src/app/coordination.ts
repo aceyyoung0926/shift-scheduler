@@ -20,6 +20,7 @@ import { AppError } from './errors';
 import { currentWindow, dailyCap, LeaveTx, placesTaken, windowsAround, type RegistrationWindow } from './leave';
 import type { AuditEntry, Deps } from './ports';
 import { coordinationHours, loadRules, type Rules } from './rules';
+import { shownKind } from './shownLeave';
 import { requireVisibleDate } from './visibility';
 
 // 額滿協調 (owner 2026-12-25; docs/leave-coordination.md): on a day whose leave places are all taken a colleague
@@ -346,11 +347,13 @@ export interface MyCoordination {
   free: boolean;
 }
 
-/** A request the viewer is asked about: who, which day, their words. Never the kind of leave. */
+/** A request the viewer is asked about: who, which day, the kind of leave, their words. */
 export interface AskedCoordination {
   id: string;
   date: IsoDate;
   name: string;
+  /** The rule of rosters (shownLeave.ts): null = a kind colleagues may not read. Missing = an older server. */
+  type?: LeaveType | null;
   message: string;
   expiresAt: string;
   /** A place is free now: nobody has to give up their day. */
@@ -400,7 +403,8 @@ export function getCoordinations(deps: Deps, viewer: Viewer): CoordinationView {
     asked: me
       ? byDate(
           askedOf(board, me).map((c) => ({
-            id: c.id, date: c.date, name: board.staff.get(c.staffId)?.name ?? c.staffId, message: c.message, expiresAt: c.expiresAt, free: board.isFree(c),
+            id: c.id, date: c.date, name: board.staff.get(c.staffId)?.name ?? c.staffId, type: shownKind(c.type, false),
+            message: c.message, expiresAt: c.expiresAt, free: board.isFree(c),
           })),
         )
       : [],

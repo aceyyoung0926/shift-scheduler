@@ -69,4 +69,4 @@ Colleagues see the kind of everybody's leave, 請假單 kinds included. The one 
   listed to others before the roster is out.
 - Never sent: reason, note, proof, pay, reviewer, form id or state. Forms on unpublished days are not read at all.
   `tests/shownLeave.test.ts` compares whole answers.
-- 額滿協調 is unchanged: the asked colleagues are not told the applicant's kind.
+- 額滿協調: the asked colleagues read the applicant's kind too, in the app and in the mail, by the same rule (`null` = no kind line).
