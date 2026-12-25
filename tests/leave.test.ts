@@ -165,14 +165,14 @@ describe('registration calendar and day list', () => {
     expect(view).toMatchObject({ designatedUsed: 1, designatedCap: 6 });
   });
 
-  it('lists who registered a day in time order, hiding the kind of leave from others', () => {
+  it('lists who registered a day in time order, with the kind of leave', () => {
     const { clock, call, register } = setup();
     register('p1', WED);
     clock.at('2026-12-08T09:00:05+08:00');
     register('a1', WED);
     const list = (call('a1', 'dayRegistrations', { date: WED }) as { data: DayEntry[] }).data;
     expect(list).toEqual([
-      { name: 'P1', role: 'pharmacist', submittedAt: '2026-12-08T01:00:00Z', status: 'active', type: null, isMe: false },
+      { name: 'P1', role: 'pharmacist', submittedAt: '2026-12-08T01:00:00Z', status: 'active', type: 'designated', isMe: false },
       { name: 'A1', role: 'assistant', submittedAt: '2026-12-08T01:00:05Z', status: 'active', type: 'designated', isMe: true },
     ]);
   });

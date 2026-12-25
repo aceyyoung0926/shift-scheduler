@@ -97,6 +97,7 @@ const staffActions: Record<string, Handler> = {
   appearance: (deps) => getAppearance(deps),
   // upcoming = 1: colleagues also get periods whose roster is not published, as a calendar with the registered leave
   // (upcoming.ts). An app from before 2026-12-24 does not send it and gets published periods only, as it expects.
+  // Its published days then also say who is off (`away`).
   weekRoster: (deps, viewer, req) => {
     const cut = cutoffsFor(deps, viewer);
     return getWeekRoster(deps, {
@@ -106,7 +107,8 @@ const staffActions: Record<string, Handler> = {
       leaveFrom: cut && req.upcoming === '1' ? cut.leave : undefined,
     });
   },
-  periodGrid: (deps, viewer, req) => getPeriodGrid(deps, viewer, { periodId: req.periodId || undefined, upcoming: req.upcoming === '1' }),
+  // forms = 1: the app can draw 請假單 leave in a cell.
+  periodGrid: (deps, viewer, req) => getPeriodGrid(deps, viewer, { periodId: req.periodId || undefined, upcoming: req.upcoming === '1', forms: req.forms === '1' }),
   // year: YYYY, default this year; month: 1–12, blank = whole year.
   // Colleagues get their own rows, the 店長 everyone without pay / 全勤, the 主管 everything.
   yearStats: (deps, viewer, req) => getYearStats(deps, viewer, { year: req.year || undefined, month: req.month || undefined }),

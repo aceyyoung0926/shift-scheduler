@@ -29,7 +29,7 @@ const KIND_LABEL: Record<KindKey, { title: string; note: string }> = {
   designated: { title: LEAVE_NAME.designated, note: '預排休的「休」，平常最多，建議淡一點' },
   special: { title: LEAVE_NAME.special, note: '' },
   annual: { title: LEAVE_NAME.annual, note: '' },
-  unknown: { title: '看不到假別', note: '同事看班表時，別人的休假只顯示「休」，不知道是哪一種' },
+  unknown: { title: '請假單的假', note: '班表上病假、事假等請假單的假：一律這個顏色、不畫紋路，格子裡寫一個字（病、事…）。紋路只用在看不到假別的休假' },
   unavailable: { title: UNAVAILABLE.name, note: '不是請假：這個班不排（淡色加線）' },
 };
 const HATCH_LABEL: Record<Hatch, string> = { none: '無紋路', diagonal: '斜線', cross: '交叉線', horizontal: '橫線', vertical: '直線' };

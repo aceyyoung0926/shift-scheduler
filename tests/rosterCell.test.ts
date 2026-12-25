@@ -70,12 +70,12 @@ describe('legendItems', () => {
     const plain = legendItems(grid([{ kind: 'on' }, { kind: 'off' }]), { showManual: true }).map((i) => i.label);
     expect(plain).toEqual(expect.arrayContaining([LEAVE_NAME.designated, LEAVE_NAME.special, LEAVE_NAME.annual, '假＝國定假日']));
     expect(plain).not.toContain('手動調整');
-    expect(plain).not.toContain('不排此班');
+    expect(plain).not.toContain('不排此班（休早班／休晚班）');
     const rich = legendItems(
       grid([{ kind: 'on', manual: { at: 'x', originalName: null } }, { kind: 'unavailable' }, { kind: 'leave', leaveType: null }, { kind: 'on', makeup: true }]),
       { showManual: true },
     ).map((i) => i.label);
-    expect(rich).toEqual(expect.arrayContaining(['手動調整', '不排此班', LEAVE_NAME.unknown, '補班（預存時數，不計天數）']));
+    expect(rich).toEqual(expect.arrayContaining(['手動調整', '不排此班（休早班／休晚班）', LEAVE_NAME.unknown, '補班（預存時數，不計天數）']));
   });
 });
 

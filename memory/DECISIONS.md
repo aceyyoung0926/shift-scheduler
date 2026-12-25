@@ -502,3 +502,12 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - Reminder for the reporter = `updatedAt > seenAt` in the Sheet (not on the device), so it is right on every phone. Never marked seen while the 主管 acts as them.
 - AuditLog must not get the report text: it may name patients.
 - Photos have their own shrink rule (`ISSUE_RULE`, issuePage.ts): short side 1440, 8 MP, then smaller until it fits `MAX_BASE64`. Measured: the 1600 px long side of 證明照片 leaves a 1170x7800 scrolled screenshot 240 px wide, its text is unreadable. 證明照片 keep 1600; both go through `shrinkPhoto`, so pass a rule, do not change the default.
+
+## 2026-12-25 — Colleagues see every kind of leave
+- Owner: 「在預排休跟實際班表中，員工變成可以看到自己跟別人的假別」, then: 請假單 kinds too, all of them. Replaces "同事只看到休" and "who chose 休早班／休晚班 is not shown". docs/staff-visibility.md; the one switch is `HIDDEN_FROM_COLLEAGUES` (src/app/shownLeave.ts).
+- 請假單 never writes LeaveRequests: approval only takes the shift off the roster, so until now such a cell was BLANK for everybody, not 「休」. `formLeaveBetween` adds the cell: only `rosterApplied` forms, whole shifts, published days. Answers for ownerPending / returned-by-主管 / approved are identical on purpose, so the state cannot be read off.
+- 請假單 kinds have no colour each: one fill (the former 看不到假別 pink, still set on 顏色與格線設定, no lines) + one character (`LEAVE_KIND_CHAR`, all different).
+- Opt-in `forms=1`: an old app would index its palette with an unknown kind. Front end and GAS can go live in either order.
+- The 排班 page (`adminDraft`) does not get these cells: its drag / edit rules read 'leave' as registered leave. Statistics do not count them either.
+- `away` on published week days is sent to colleagues only, like the rest of `upcoming=1`; the 店長 / 主管 phone week is unchanged.
+- 休假登記 day list: another person's `auto` 年假 is left out before publishing (its kind would give the draft away). The day's count still includes it, as before.

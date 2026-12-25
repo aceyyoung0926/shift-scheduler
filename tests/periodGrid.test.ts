@@ -124,17 +124,17 @@ describe('getPeriodGrid', () => {
     expect(grid.shifts[1].counts[1]).toEqual({ pharmacist: 0, assistant: 1 });
   });
 
-  it("shows someone else's leave only as 休, in every row of that person", () => {
+  it("shows the kind of someone else's leave, in every row of that person", () => {
     const grid = getPeriodGrid(setup(), colleague('a3'));
-    expect(cell(grid, 'early', 'a1', '2027-01-12')).toEqual({ kind: 'leave', leaveType: null });
-    expect(cell(grid, 'late', 'a1', '2027-01-12')).toEqual({ kind: 'leave', leaveType: null });
-    expect(cell(grid, 'early', 'a2', '2027-01-13')).toEqual({ kind: 'leave', leaveType: null });
+    expect(cell(grid, 'early', 'a1', '2027-01-12')).toEqual({ kind: 'leave', leaveType: 'special' });
+    expect(cell(grid, 'late', 'a1', '2027-01-12')).toEqual({ kind: 'leave', leaveType: 'special' });
+    expect(cell(grid, 'early', 'a2', '2027-01-13')).toEqual({ kind: 'leave', leaveType: 'designated' });
   });
 
   it('shows my own kind of leave to me', () => {
     const grid = getPeriodGrid(setup(), colleague('a1'));
     expect(cell(grid, 'late', 'a1', '2027-01-12')).toEqual({ kind: 'leave', leaveType: 'special' });
-    expect(cell(grid, 'early', 'a2', '2027-01-13')).toEqual({ kind: 'leave', leaveType: null });
+    expect(cell(grid, 'early', 'a2', '2027-01-13')).toEqual({ kind: 'leave', leaveType: 'designated' });
   });
 
   it('shows every kind of leave to the manager', () => {

@@ -1,5 +1,6 @@
 import type { GridCell, GridRow, PeriodGrid } from '../../src/app/getPeriodGrid';
 import { monthParity } from '../../src/domain/appearance';
+import { OFF_NAME } from '../../src/domain/shiftOff';
 import { shiftTitle } from './shiftTitle';
 import { aliasOf, cellLook, countLabel, isOvertimeWork, isShiftClosed, legendItems, specialMark, wearsAnnual, wearsClosed, CLOSED_NAME, FULL_TAG, ROLE_NAME, LEAVE_HATCH, LEAVE_NAME, SPECIAL_TITLE, TBD_MARK, type LegendItem } from './rosterCell';
 
@@ -44,7 +45,8 @@ function cellHtml(c: GridCell, row: GridRow, shift: 'early' | 'late', colClass: 
     return `<td class="${colClass} on ${shift}${overtime ? ' ot-work' : ''}${ring}${sel}" title="${esc(notes.join('；'))}"${attrs}>${esc(look.text)}</td>`;
   }
   if (look.kind === 'leave') return `<td class="${colClass} leave lv-${look.leave} hatch-${LEAVE_HATCH[look.leave]}${sel}" title="${LEAVE_NAME[look.leave]}${closed ? `；${CLOSED_NAME}` : ''}"${attrs}></td>`;
-  if (look.kind === 'unavailable') return `<td class="${colClass} unavailable${sel}" title="不排此班${closed ? `；${CLOSED_NAME}` : ''}"${attrs}></td>`;
+  if (look.kind === 'form') return `<td class="${colClass} leave lv-form${sel}" title="${esc(`${row.name}；${look.name}`)}"${attrs}>${look.text}</td>`;
+  if (look.kind === 'unavailable') return `<td class="${colClass} unavailable${sel}" title="不排此班（${OFF_NAME[shift]}）${closed ? `；${CLOSED_NAME}` : ''}"${attrs}></td>`;
   if (tbd) return `<td class="${colClass} off${closed ? '' : ' tbd'}" title="${closed ? CLOSED_NAME : '班表未公佈'}"${attrs}>${closed ? '' : TBD_MARK}</td>`;
   return `<td class="${colClass} off${sel}"${attrs}${c.kind === 'off' && c.pending ? ' title="尚未儲存：原本的班已移走"' : closed ? ` title="${CLOSED_NAME}"` : ''}></td>`;
 }
