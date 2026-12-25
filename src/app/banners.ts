@@ -81,7 +81,7 @@ export function getBanners(deps: Deps, viewer: Viewer): Banner[] {
   if (co.toAnswer) out.push({ kind: 'pending', text: `有 ${co.toAnswer} 筆協調需求等你回覆`, opens: 'leave' });
   for (const text of co.results) out.push({ kind: 'coordination', text, opens: 'leave' });
 
-  // 出勤異常申請: the 店長 (and the 主管, for the 店長本人's own) reviews; colleagues fix returned ones.
+  // 出勤異常申請: the 店長 and the 主管 both review (the 店長本人's own: only the 主管); colleagues fix returned ones.
   const waiting = countWaiting(deps, viewer);
   if (waiting) out.push({ kind: 'pending', text: `有 ${waiting} 張出勤異常申請待審核`, opens: 'adminAttendance' });
   const returned = countReturned(deps, viewer);

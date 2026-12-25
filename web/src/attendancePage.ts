@@ -2,7 +2,7 @@ import type { AttendanceAdminView, AttendanceView, DayShift } from '../../src/ap
 import type { AttendanceForm, AttendanceReason } from '../../src/domain/types';
 
 import { pageToolsHtml } from './rosterTools';
-import { attendancePrint, batchTool, bindFormPrint, byDateThenName, printButton } from './formPrint';
+import { attendancePrint, batchTool, bindFormPrint, byDateThenName, printButton, proofSeenBy } from './formPrint';
 import { MAX_PROOFS, bindProofs, pickerHtml, proofsHtml, uploadAll, type PendingPhoto, type ProofApi } from './proofPhotos';
 import { keepTyped, type PageHandle } from './refreshPage';
 import { NO_MEMORY, firstLoad, monthOf, type PageMemory } from './routeMemory';
@@ -54,10 +54,11 @@ export interface AttendanceApi {
 export interface AdminAttendanceApi {
   day(date: string, staffId: string): Promise<DayShift>;
   list(month?: string): Promise<AttendanceAdminView>;
-  review(formId: string, decision: 'approve' | 'return' | 'reject', note: string, proofSeen?: boolean): Promise<AttendanceForm>;
+  /** seenUpdate (review / edit / void) = the form's `updatedAt` as shown: refused when somebody was faster. */
+  review(formId: string, decision: 'approve' | 'return' | 'reject', note: string, proofSeen: boolean, seenUpdate: string): Promise<AttendanceForm>;
   fileFor(staffId: string, fields: AttendanceFields): Promise<AttendanceForm>;
-  edit(formId: string, fields: AttendanceFields): Promise<AttendanceForm>;
-  void(formId: string, note: string): Promise<AttendanceForm>;
+  edit(formId: string, fields: AttendanceFields, seenUpdate: string): Promise<AttendanceForm>;
+  void(formId: string, note: string, seenUpdate: string): Promise<AttendanceForm>;
 }
 
 // ---- the form editor (shared) ----
@@ -170,7 +171,7 @@ function editorHtml(d: Draft, day: DayShift | null, extra = '', room: number | n
     <h3>事由</h3>
     <div class="chips">${REASONS.map(([k, label]) => `<button class="chip${d.reasonKind === k ? ' on' : ''}" data-reason="${k}">${label}</button>`).join('')}</div>
     <textarea data-f="reason" rows="2" maxlength="500" placeholder="${d.reasonKind === 'other' ? '請說明原因（必填）' : '補充說明（可不填）'}">${esc(d.reason)}</textarea>
-    ${room === null ? '' : pickerHtml(d.photos, room)}
+    ${room === null ? '' : pickerHtml('attendance', d.photos, room)}
   </div>`;
 }
 
@@ -239,7 +240,7 @@ function formLine(f: AttendanceView, showName: boolean, controls: string, busy =
   return `<div class="att-line">
     <div><strong>${showName ? `${esc(f.name)}　` : ''}${mmdd(f.date)}（${weekday(f.date)}）</strong> ${marks} ${printButton(f.id)}</div>
     <div>${parts.join('・')}</div>
-    <div class="fine">${shift}・事由：${reason}${f.reason ? `，${esc(f.reason)}` : ''}・送出 ${taipei(f.submittedAt)}${f.proofSeen ? '・店長已看過證明' : ''}</div>
+    <div class="fine">${shift}・事由：${reason}${f.reason ? `，${esc(f.reason)}` : ''}・送出 ${taipei(f.submittedAt)}${f.proofSeen ? `・${proofSeenBy(f)}已看過證明` : ''}</div>
     ${proofsHtml('attendance', f, busy)}
     ${f.note ? `<div class="fine">${f.status === 'returned' ? '退回原因' : f.status === 'voided' ? '作廢原因' : '原因'}：${esc(f.note)}</div>` : ''}
     ${controls}
@@ -256,7 +257,7 @@ export function showAttendancePage(
   /** The 店長 filing their own: forms go straight to the 主管. */
   selfIsManager = false,
 ): PageHandle {
-  const reviewer = selfIsManager ? '主管' : '店長';
+  const reviewer = selfIsManager ? '主管' : '店長或主管';
   let forms: AttendanceView[] = [];
   let draft = emptyDraft();
   let day: DayShift | null = null;
@@ -297,7 +298,7 @@ export function showAttendancePage(
       : '<p class="fine">還沒有申請。</p>';
     const room = MAX_PROOFS - (fixing?.proofs.filter((p) => !p.expired).length ?? 0);
     const head = fixing
-      ? `<p class="notice">修改 ${mmdd(fixing.date)} 被退回的申請（原因：${esc(fixing.note)}），送出後回到${fixing.authority === 'owner' ? '主管' : '店長'}。</p>`
+      ? `<p class="notice">修改 ${mmdd(fixing.date)} 被退回的申請（原因：${esc(fixing.note)}），送出後回到${fixing.authority === 'owner' ? '主管' : '店長或主管'}。</p>`
       : '';
     app.innerHTML = `
       <header><button class="nav" data-back aria-label="返回">✕</button>
@@ -382,7 +383,7 @@ export function showAttendancePage(
       } else
       {
         // The 店長本人's own form skips the 店長 and goes straight to the 主管.
-        let waitsFor = '店長';
+        let waitsFor = '店長或主管';
         void act(
           async () => {
             const form = await api.submit(f);
@@ -457,7 +458,7 @@ export function showAdminAttendancePage(
   /** Form whose return / reject / void reason box is open. */
   let noting: { id: string; kind: 'return' | 'reject' | 'void' } | null = null;
   /** The editor: 代填 for a colleague, or editing an approved form. */
-  let editing: { mode: 'proxy' | 'edit'; formId?: string; staffId: string; draft: Draft; day: DayShift | null } | null = null;
+  let editing: { mode: 'proxy' | 'edit'; formId?: string; seenUpdate?: string; staffId: string; draft: Draft; day: DayShift | null } | null = null;
   let dayReq = 0;
 
   const loadDay = async (date: string) => {
@@ -475,8 +476,12 @@ export function showAdminAttendancePage(
     if (req === dayReq) render();
   };
 
+  /** `updatedAt` of a form as it is on screen. */
+  const seenUpdate = (id: string) => [...(view?.pending ?? []), ...(view?.forms ?? [])].find((f) => f.id === id)?.updatedAt ?? '';
+
   const noteBox = (f: AttendanceView) => {
     if (noting?.id !== f.id) return '';
+    if (!(noting.kind === 'void' ? f.can.void : f.can.decide)) return ''; // somebody else handled it meanwhile
     const label = { return: '退回原因（必填，同事會看到）', reject: '駁回原因（可不填）', void: '作廢原因（必填）' }[noting.kind];
     const verb = { return: '退回', reject: '駁回', void: '作廢' }[noting.kind];
     return `<div class="att-note"><textarea data-note rows="2" maxlength="500" placeholder="${label}"></textarea>
@@ -532,7 +537,7 @@ export function showAdminAttendancePage(
           isOwner && batchTool(approvedInMonth(v).length),
         ])}
         ${userBadge()}</header>
-      ${isOwner ? '<section class="panel"><p class="fine">主管：審核店長本人的申請；其他同事的申請由店長審核，主管可以代填。</p></section>' : ''}
+      ${isOwner ? '<section class="panel"><p class="fine">同事的申請，店長或主管任一人處理就算完成；店長本人的申請只有主管能審核。</p></section>' : ''}
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
       ${editor}
       <section class="panel"><h2>待審核（${v.pending.length}）</h2>${pending}</section>
@@ -611,7 +616,7 @@ export function showAdminAttendancePage(
     if (t.dataset.approve) {
       const id = t.dataset.approve;
       const seen = !!app.querySelector<HTMLInputElement>(`[data-proof-seen="${CSS.escape(id)}"]`)?.checked;
-      void act(() => api.review(id, 'approve', '', seen), '已核准');
+      void act(() => api.review(id, 'approve', '', seen, seenUpdate(id)), '已核准');
     } else if (t.dataset.openNote) {
       noting = { id: t.dataset.id!, kind: t.dataset.openNote as 'return' | 'reject' | 'void' };
       render();
@@ -622,8 +627,8 @@ export function showAdminAttendancePage(
     } else if (t.hasAttribute('data-note-ok') && noting) {
       const { id, kind } = noting;
       const note = app.querySelector<HTMLTextAreaElement>('[data-note]')?.value ?? '';
-      if (kind === 'void') void act(() => api.void(id, note), '已作廢');
-      else void act(() => api.review(id, kind, note), kind === 'return' ? '已退回，等同事修改' : '已駁回');
+      if (kind === 'void') void act(() => api.void(id, note, seenUpdate(id)), '已作廢');
+      else void act(() => api.review(id, kind, note, false, seenUpdate(id)), kind === 'return' ? '已退回，等同事修改' : '已駁回');
     } else if (t.dataset.month) {
       month = shiftMonth(view.month, Number(t.dataset.month));
       void reload().catch((err) => {
@@ -637,7 +642,7 @@ export function showAdminAttendancePage(
     } else if (t.dataset.edit) {
       const f = view.forms.find((x) => x.id === t.dataset.edit) ?? view.pending.find((x) => x.id === t.dataset.edit);
       if (!f) return;
-      editing = { mode: 'edit', formId: f.id, staffId: f.staffId, draft: draftOf(f), day: null };
+      editing = { mode: 'edit', formId: f.id, seenUpdate: f.updatedAt, staffId: f.staffId, draft: draftOf(f), day: null };
       void loadDay(f.date);
       toTop();
     } else if (t.hasAttribute('data-edit-cancel')) {
@@ -648,7 +653,7 @@ export function showAdminAttendancePage(
       const fields = fieldsOf(e.draft);
       const photos = [...e.draft.photos];
       if (e.mode === 'proxy') void act(async () => uploadAll(proofApi, 'attendance', (await api.fileFor(e.staffId, fields)).id, photos), '已代填');
-      else void act(() => api.edit(e.formId!, fields), '已修改');
+      else void act(() => api.edit(e.formId!, fields, e.seenUpdate ?? ''), '已修改');
     }
   }, { signal });
 

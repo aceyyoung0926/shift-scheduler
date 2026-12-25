@@ -538,3 +538,11 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - One switch: `AUTO_PUBLISH_EFFECT.shiftUnavailable = 'block'`. Trigger, home banner and 排班 page all call `autoPublishCheck`; the page has no rule of its own. `AutoPublishCheck.shiftOff` is gone.
 - Marks set by the 店長 / 主管 on 預排休 (只上早班 / 只上晚班) and imported ones are the same Unavailable rows, so they stop it too. A signed-up 加班 shift ignores the mark, 補班 is not checked (both as before).
 - A day with whole-day leave AND a mark gives one line, the leave.
+
+## 2026-12-25 — 出勤異常: the 店長 or the 主管 decides; 匯入班表 only the 主管
+- Owner: a colleague's form is decided, edited or voided by the 店長 or the 主管, whoever is first. The 店長本人's own: only the 主管. Nobody their own. One rule for buttons and server: `refuseAttendanceReview` (src/app/forms.ts).
+- No data change: the Sheet keeps 待店長核准 / `managerPending`; 出勤異常 shows it through `ATTENDANCE_STATUS_LABEL` as 待店長或主管核准. 請假單 keeps its own wording and levels. 退回者 = the level it goes back to; who acted is 處理人 + AuditLog + the printed box.
+- Two people at once: the write lock re-reads the form, the second gets `ALREADY` 「已處理」. `seenUpdate` (= updatedAt as shown) also refuses an edit / void / decision on content changed since; `updatedAt` always moves on by at least a second. Older pages do not send it and keep working.
+- 出勤異常 never touches 預存時數 (that account is computed from punches and manual changes), so nothing can be booked twice there.
+- The daily digest says 「昨天核准的」, no longer 「店長核准的」. No mail was added: the 主管 already got the "waiting" mail.
+- 匯入班表: `adminImportPeriod` is in `ownerActions`; the ☰ entry and the restored route follow `isOwner`. 變身 as the 店長 has the 店長's rights.

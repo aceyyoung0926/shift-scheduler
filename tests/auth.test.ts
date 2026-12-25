@@ -222,12 +222,12 @@ describe('店長 and 主管 accounts', () => {
     }
   });
 
-  it('refuses the 店長 auto-schedule and publish, and writes nothing', () => {
+  it('refuses the 店長 auto-schedule, publish and 匯入班表, and writes nothing', () => {
     const { login, call, sessionOf, repo } = setup(both);
     const token = sessionOf(login('store@example.com'));
     const before = JSON.stringify(repo);
-    for (const action of ['adminAutoSchedule', 'adminPublishRoster']) {
-      expect([action, errorCode(call({ action, token }))]).toEqual([action, 'FORBIDDEN']);
+    for (const action of ['adminAutoSchedule', 'adminPublishRoster', 'adminImportPeriod']) {
+      for (const dryRun of ['true', 'false']) expect([action, errorCode(call({ action, token, payload: '{}', dryRun }))]).toEqual([action, 'FORBIDDEN']);
     }
     expect(JSON.stringify(repo)).toBe(before);
   });

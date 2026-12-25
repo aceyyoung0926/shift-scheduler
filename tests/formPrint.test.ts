@@ -149,6 +149,19 @@ describe('出勤異常 print data', () => {
     expect(lines(mine.trail)).toEqual(lines(attendanceAs('boss', f.id).trail));
   });
 
+  it('a colleague form the 主管 approved is signed in the 主管 box', async () => {
+    const { attendanceFormPage } = await import('../web/src/formPrint');
+    const { call, attendanceAs } = setup();
+    const f = data<AttendanceForm>(call('a1', 'submitAttendance', late));
+    expect(attendanceFormPage(attendanceAs('boss', f.id))).toContain('狀態：待店長或主管核准');
+    data(call('owner', 'reviewAttendance', { formId: f.id, decision: 'approve', proofSeen: 'yes' }));
+    const view = attendanceAs('boss', f.id);
+    expect(lines(view.trail)).toEqual(['applicant 申請人 A1 送出申請', 'owner 主管 王主管 核准']);
+    const page = attendanceFormPage(view);
+    expect(page).toContain('—（由主管審核）');
+    expect(page).toContain('（主管已看過證明）');
+  });
+
   it('the 店長本人 form is decided in the 主管 box', () => {
     const { call, attendanceAs } = setup();
     const f = data<AttendanceForm>(call('a3', 'submitAttendance', { ...late, late: '07:40' }));

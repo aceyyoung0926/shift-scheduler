@@ -171,7 +171,7 @@ function editorHtml(d: Draft, days: Days, extra = '', room = MAX_PROOFS): string
       <p class="fine">請部分時數不換人，班表不變。</p>` : ''}
     <h3>事由</h3>
     <textarea data-f="reason" rows="2" maxlength="500" placeholder="${d.kind === 'other' ? '請說明原因（必填）' : '事由（可不填）'}">${esc(d.reason)}</textarea>
-    ${pickerHtml(d.photos, room)}
+    ${pickerHtml('leave', d.photos, room)}
   </div>`;
 }
 

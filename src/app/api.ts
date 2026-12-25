@@ -214,17 +214,18 @@ const adminViewActions: Record<string, Handler> = {
 };
 
 /**
- * Form reviews, open to the 店長 and the 主管: each form names its own reviewer
- * (the 主管 only for the 店長本人's forms), and the service checks it.
+ * Form reviews, open to the 店長 and the 主管: the service checks who may decide each
+ * form (only the 主管 for the 店長本人's; for 請假單 also by level).
  */
 const reviewActions: Record<string, Handler> = {
-  // decision: approve | return | reject; note: reason (needed to return); proofSeen: "yes" = 已看過證明.
+  // decision: approve | return | reject; note: reason (needed to return); proofSeen: "yes" = 已看過證明;
+  // seenUpdate (also edit / void) = updatedAt as the page showed it: refused when somebody was faster.
   reviewAttendance: (deps, viewer, req) => {
     const decision = parseDecision(req.decision);
-    return notifyAttendanceDecided(deps, viewer, decideAttendance(deps, viewer, req.formId, decision, req.note, req.proofSeen === 'yes'), decision);
+    return notifyAttendanceDecided(deps, viewer, decideAttendance(deps, viewer, req.formId, decision, req.note, req.proofSeen === 'yes', req.seenUpdate), decision);
   },
-  editAttendance: (deps, viewer, req) => editAttendance(deps, viewer, req.formId, attendanceInput(req)),
-  voidAttendance: (deps, viewer, req) => voidAttendance(deps, viewer, req.formId, req.note),
+  editAttendance: (deps, viewer, req) => editAttendance(deps, viewer, req.formId, attendanceInput(req), req.seenUpdate),
+  voidAttendance: (deps, viewer, req) => voidAttendance(deps, viewer, req.formId, req.note, req.seenUpdate),
   // 請假單: the level it waits for (店長's: 店長 or 主管; 主管's: 主管 only, no reject).
   // 主管's approve also takes kind (change the type), pay (full | half | none), deduct (yes | no); blank = Rules default.
   reviewLeaveForm: (deps, viewer, req) => {
@@ -279,9 +280,6 @@ const adminActions: Record<string, Handler> = {
   },
   // Staged batch (drag-and-drop moves saved with 儲存): ops = JSON array of {date, shift, from?, to?}, all or nothing.
   adminApplyRosterChanges: (deps, viewer, req) => applyRosterChanges(deps, viewer, { periodId: req.periodId, ops: parseOps(req.ops) }),
-  // payload: JSON-encoded ImportPayload; dryRun: "false" to write, anything else previews.
-  adminImportPeriod: (deps, _viewer, req) =>
-    importPeriod(deps, parsePayload<ImportPayload>(req.payload), req.dryRun !== 'false'),
   // 代填: approved at once (the 店長本人's own goes to the 主管).
   adminFileAttendance: (deps, viewer, req) => notifyAttendanceSent(deps, viewer, fileAttendanceFor(deps, viewer, req.staffId, attendanceInput(req))),
   // 預存時數 manual change. minutes: signed integer; reason required; date defaults to today.
@@ -294,6 +292,10 @@ const adminActions: Record<string, Handler> = {
 
 /** The 主管's own pages (refused to everyone else, the 店長 included). */
 const ownerActions: Record<string, Handler> = {
+  // 匯入班表 (owner 2026-12-25: no longer the 店長). payload: JSON-encoded ImportPayload; dryRun: "false" to write,
+  // anything else previews.
+  adminImportPeriod: (deps, _viewer, req) =>
+    importPeriod(deps, parsePayload<ImportPayload>(req.payload), req.dryRun !== 'false'),
   ownerAway: (deps) => getOwnerAway(deps),
   // id: blank = add; date: YYYY-MM-DD; from / to: HH:MM, both blank = the whole day; note: optional.
   saveOwnerAway: (deps, viewer, req) => saveOwnerAway(deps, viewer, { id: req.id, date: req.date, from: req.from, to: req.to, note: req.note }),

@@ -17,6 +17,9 @@ describe('where a browser reload comes back to', () => {
     expect(routeToRestore(saved('admin-roster'), { ...now, viewer: staff })).toBeNull();
     expect(routeToRestore(saved('appearance'), { ...now, viewer: { ...owner, isOwner: false } })).toBeNull();
     expect(routeToRestore(saved('leave'), { ...now, viewer: staff })).not.toBeNull();
+    // 匯入班表 is the 主管's only (2026-12-25).
+    expect(routeToRestore(saved('import'), { ...now, viewer: { ...owner, isOwner: false } })).toBeNull();
+    expect(routeToRestore(saved('import'), now)).not.toBeNull();
   });
 
   it('home for another person, and when acting starts or ends', () => {

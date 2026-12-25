@@ -263,7 +263,7 @@ describe('the 主管 daily digest', () => {
     const body = mailer.sent.at(-1)!.body;
     expect(body).toContain('・A1 12/9 病假');
     expect(body).toContain('店長已核准');
-    expect(body).toContain('昨天（12/8）店長核准的出勤異常：1 張');
+    expect(body).toContain('昨天（12/8）核准的出勤異常：1 張');
     expect(body).toContain('・A1 12/8 遲到 15 分');
   });
 

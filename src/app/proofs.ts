@@ -53,6 +53,8 @@ export function canAttachProof(viewer: Viewer, type: ProofFormType, form: AnyFor
   return reviewer && form.proxy && Date.parse(form.submittedAt) + PROXY_WINDOW_MS > nowMs;
 }
 
+const lockedText = (type: ProofFormType) => `${type === 'leave' ? '店長' : ''}核准後照片就鎖住了，不能再補傳或刪除`;
+
 const live = (p: ProofPhoto) => !p.deletedAt;
 
 /** Photos by form id (removed ones left out, expired ones kept as such), oldest first. */
@@ -141,7 +143,7 @@ export function addProof(deps: Deps, viewer: Viewer, input: ProofInput): ProofIn
     const nowMs = deps.clock.now();
     if (!canAttachProof(viewer, type, form, nowMs)) {
       if (viewer.staffId !== form.staffId && !reviewerOf(viewer)) throw new AppError('FORBIDDEN', '只能替自己的單附照片');
-      throw new AppError('INVALID_INPUT', '店長核准後照片就鎖住了，不能再補傳或刪除');
+      throw new AppError('INVALID_INPUT', lockedText(type));
     }
     const rows = deps.repo.listProofs().filter((p) => p.formId === form.id);
     if (rows.filter(live).length >= MAX_PROOFS) throw new AppError('INVALID_INPUT', `每張單最多 ${MAX_PROOFS} 張照片`);
@@ -166,7 +168,7 @@ export function removeProof(deps: Deps, viewer: Viewer, proofId: string | undefi
     const nowMs = deps.clock.now();
     if (!canAttachProof(viewer, row.formType, form, nowMs)) {
       if (viewer.staffId !== form.staffId && !reviewerOf(viewer)) throw new AppError('FORBIDDEN', '只能刪除自己單上的照片');
-      throw new AppError('INVALID_INPUT', '店長核准後照片就鎖住了，不能再補傳或刪除');
+      throw new AppError('INVALID_INPUT', lockedText(row.formType));
     }
     const now = isoSeconds(nowMs);
     photos.remove(row.fileId);

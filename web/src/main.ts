@@ -583,7 +583,7 @@ async function loadGrid(periodId: string | undefined): Promise<void> {
     }
     if (err instanceof ApiError && err.code === 'NOT_FOUND') {
       if (periodId) return loadGrid(undefined); // that period is gone (e.g. remembered from before a reload)
-      // No published period yet: the title-bar menu (no bottom row any more) still offers 匯入班表.
+      // No published period yet: the title-bar menu (no bottom row any more) still offers 匯入班表 to the 主管.
       app.innerHTML = `${bannersHtml()}<div class="center"><p>目前還沒有公佈的班表。</p></div>`;
       return;
     }

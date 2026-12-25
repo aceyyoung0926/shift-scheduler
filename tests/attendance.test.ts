@@ -216,7 +216,7 @@ describe('reviewing', () => {
     const f = submit('a1', { late: '08:00' });
     const approved = data<AttendanceForm>(call('boss', 'reviewAttendance', { formId: f.id, decision: 'approve' }));
     expect(approved).toMatchObject({ status: 'approved', decidedBy: 'boss@example.com' });
-    expect(error(call('boss', 'reviewAttendance', { formId: f.id, decision: 'reject' }))).toBe('INVALID_INPUT');
+    expect(error(call('boss', 'reviewAttendance', { formId: f.id, decision: 'reject' }))).toBe('ALREADY');
     expect(error(call('a1', 'withdrawAttendance', { formId: f.id }))).toBe('INVALID_INPUT');
     expect(audits()).toEqual(['出勤異常送出', '出勤異常核准']);
   });
@@ -242,11 +242,84 @@ describe('reviewing', () => {
     expect(data<AttendanceForm>(call('boss', 'reviewAttendance', { formId: f.id, decision: 'reject' })).status).toBe('rejected');
   });
 
-  it('colleagues cannot review; the 主管 cannot review a colleague\'s form', () => {
+  it('colleagues cannot review, not even their own', () => {
     const { call, submit } = setup();
     const f = submit('a1', { late: '08:00' });
-    expect(error(call('a2', 'reviewAttendance', { formId: f.id, decision: 'approve' }))).toBe('FORBIDDEN');
-    expect(error(call('owner', 'reviewAttendance', { formId: f.id, decision: 'approve' }))).toBe('FORBIDDEN');
+    for (const who of ['a1', 'a2']) expect(error(call(who, 'reviewAttendance', { formId: f.id, decision: 'approve' }))).toBe('FORBIDDEN');
+  });
+
+  it('the 主管 approves, edits and voids a colleague\'s form, recorded as the 主管', () => {
+    const { call, submit, repo } = setup();
+    const f = submit('a1', { late: '08:00' });
+    expect(data<AttendanceForm>(call('owner', 'reviewAttendance', { formId: f.id, decision: 'approve' }))).toMatchObject({ status: 'approved', decidedBy: 'owner@example.com' });
+    const view = data<AttendanceAdminView>(call('boss', 'adminAttendance')).forms[0];
+    expect(view.trail.at(-1)).toMatchObject({ level: 'owner', role: '主管', action: '核准' });
+    expect(view.can).toMatchObject({ decide: false, edit: true, void: true }); // the 店長 may still change it
+    data(call('owner', 'editAttendance', { formId: f.id, date: TUE, late: '08:10', reasonKind: 'traffic' }));
+    expect(data<AttendanceForm>(call('owner', 'voidAttendance', { formId: f.id, note: '重複' })).status).toBe('voided');
+    expect(repo.listAudit().map((a) => `${a.actor} ${a.action}`)).toEqual([
+      'a1@example.com 出勤異常送出', 'owner@example.com 出勤異常核准', 'owner@example.com 出勤異常修改', 'owner@example.com 出勤異常作廢',
+    ]);
+  });
+
+  it('the 主管 rejects, or returns: resent, it waits for either of them again', () => {
+    const { call, submit } = setup();
+    const f = submit('a1', { late: '08:00' });
+    data(call('owner', 'reviewAttendance', { formId: f.id, decision: 'return', note: '時間不對' }));
+    const again = data<AttendanceForm>(call('a1', 'resubmitAttendance', { formId: f.id, date: TUE, late: '08:20', reasonKind: 'traffic' }));
+    expect(again.status).toBe('managerPending');
+    for (const who of ['boss', 'owner']) expect(data<AttendanceAdminView>(call(who, 'adminAttendance')).pending.map((x) => x.id)).toEqual([f.id]);
+    expect(data<AttendanceForm>(call('owner', 'reviewAttendance', { formId: f.id, decision: 'reject' })).status).toBe('rejected');
+  });
+
+  it('whoever comes second reads that it was handled and by whom; nothing is written twice', () => {
+    const { call, submit, audits, repo } = setup();
+    const message = (res: ApiResponse) => (res.ok ? '' : `${res.error.code} ${res.error.message}`);
+    const f = submit('a1', { late: '08:00', makeupFrom: '16:30', makeupTo: '17:00' });
+    data(call('owner', 'reviewAttendance', { formId: f.id, decision: 'approve', seenUpdate: f.updatedAt }));
+    const second = call('boss', 'reviewAttendance', { formId: f.id, decision: 'reject', seenUpdate: f.updatedAt });
+    expect(message(second)).toBe('ALREADY 這張申請單已處理（主管・已核准），請看最新內容');
+    expect(audits()).toEqual(['出勤異常送出', '出勤異常核准']);
+    expect(repo.listTimeBankAdjustments()).toEqual([]); // a form never touches the 預存時數 account
+
+    // Both opened the approved form: the second change is refused, also within the same second.
+    const seen = data<AttendanceAdminView>(call('boss', 'adminAttendance')).forms[0].updatedAt;
+    const edit = { formId: f.id, date: TUE, reasonKind: 'traffic', seenUpdate: seen };
+    data(call('boss', 'editAttendance', { ...edit, late: '08:10' }));
+    expect(message(call('owner', 'editAttendance', { ...edit, late: '08:20' }))).toContain('ALREADY 這張申請單已處理過');
+    expect(message(call('owner', 'voidAttendance', { formId: f.id, note: 'x', seenUpdate: seen }))).toContain('ALREADY 這張申請單已處理過');
+    data(call('boss', 'voidAttendance', { formId: f.id, note: 'x' }));
+    expect(message(call('owner', 'voidAttendance', { formId: f.id, note: 'x' }))).toBe('ALREADY 這張申請單已處理（店長・已作廢），請看最新內容');
+  });
+
+  it('nobody decides on content they have not seen: fixed and resent meanwhile, or withdrawn', () => {
+    const { call, submit } = setup();
+    const f = submit('a1', { late: '08:00' });
+    data(call('boss', 'reviewAttendance', { formId: f.id, decision: 'return', note: 'x' }));
+    data(call('a1', 'resubmitAttendance', { formId: f.id, date: TUE, late: '08:20', reasonKind: 'traffic' }));
+    expect(error(call('owner', 'reviewAttendance', { formId: f.id, decision: 'approve', seenUpdate: f.updatedAt }))).toBe('ALREADY');
+    data(call('a1', 'withdrawAttendance', { formId: f.id }));
+    expect(error(call('owner', 'reviewAttendance', { formId: f.id, decision: 'approve' }))).toBe('ALREADY');
+  });
+
+  it('the 店長 never decides their own, even one filed before Rules named them', () => {
+    const { repo, call, submit } = setup();
+    const rules = (repo as unknown as { data: { rules: Record<string, string> } }).data.rules;
+    delete rules['店長本人（Staff id）'];
+    const f = submit('a3', { late: '08:00' });
+    expect(f.status).toBe('managerPending');
+    rules['店長本人（Staff id）'] = 'a3';
+    expect(error(call('boss', 'reviewAttendance', { formId: f.id, decision: 'approve' }))).toBe('FORBIDDEN');
+    expect(data<AttendanceAdminView>(call('boss', 'adminAttendance')).pending).toEqual([]);
+    expect(data<AttendanceForm>(call('owner', 'reviewAttendance', { formId: f.id, decision: 'approve' })).status).toBe('approved');
+  });
+
+  it('says who a form waits for', () => {
+    const { call, submit } = setup();
+    submit('a1', { late: '08:00' });
+    submit('a3', { late: '08:00' });
+    expect(data<AttendanceView[]>(call('a1', 'myAttendance'))[0].statusLabel).toBe('待店長或主管核准');
+    expect(data<AttendanceView[]>(call('a3', 'myAttendance'))[0].statusLabel).toBe('待主管核准');
   });
 
   it('the 店長本人\'s own form goes to the 主管, who may approve, return or reject', () => {
@@ -274,14 +347,15 @@ describe('reviewing', () => {
     expect(boss.forms).toHaveLength(2);
     expect(boss.staff.map((s) => s.staffId)).toEqual(['a1', 'a2', 'a3']);
     const owner = data<AttendanceAdminView>(call('owner', 'adminAttendance', { month: '2026-12' }));
-    expect(owner.pending.map((f) => f.staffId)).toEqual(['a3']);
+    expect(owner.pending.map((f) => f.staffId).sort()).toEqual(['a1', 'a3']);
+    expect(owner.pending.every((f) => f.can.decide)).toBe(true);
     expect(owner.staff.map((s) => s.staffId)).toEqual(['a1', 'a2', 'a3']);
     expect(data<AttendanceAdminView>(call('boss', 'adminAttendance', { month: '2026-11' })).forms).toEqual([]);
     expect(error(call('a1', 'adminAttendance'))).toBe('FORBIDDEN');
 
     const bannerText = (who: string) => data<Banner[]>(call(who, 'banners')).map((b) => b.text);
     expect(bannerText('boss')).toContain('有 1 張出勤異常申請待審核');
-    expect(bannerText('owner')).toContain('有 1 張出勤異常申請待審核');
+    expect(bannerText('owner')).toContain('有 2 張出勤異常申請待審核');
   });
 
   it('tells a colleague when a form came back', () => {
@@ -312,7 +386,6 @@ describe('withdrawing, editing and voiding', () => {
     data(call('boss', 'reviewAttendance', { formId: f.id, decision: 'approve' }));
     const edited = data<AttendanceForm>(call('boss', 'editAttendance', { formId: f.id, date: TUE, late: '08:10', reasonKind: 'traffic', proof: 'no' }));
     expect(edited).toMatchObject({ status: 'approved', lateMinutes: 40 });
-    expect(error(call('owner', 'editAttendance', { formId: f.id, date: TUE, late: '08:10', reasonKind: 'traffic', proof: 'no' }))).toBe('FORBIDDEN');
     expect(error(call('boss', 'voidAttendance', { formId: f.id }))).toBe('INVALID_INPUT'); // needs a reason
     expect(data<AttendanceForm>(call('boss', 'voidAttendance', { formId: f.id, note: '填錯人' })).status).toBe('voided');
     expect(audits()).toEqual(['出勤異常送出', '出勤異常核准', '出勤異常修改', '出勤異常作廢']);
