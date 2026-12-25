@@ -116,6 +116,7 @@ button { font: inherit; cursor: pointer; }
 .label.rest { background: #6b7580; }
 .label.half { width: auto; padding: 0 6px; font-size: 0.8rem; }
 .person small.kind { margin-left: 4px; font-weight: 400; font-size: 0.8em; }
+.kind[class*='lv-'] { padding: 1px 5px; border-radius: 4px; }
 .tag-tbd, .tag-sp { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; vertical-align: middle; }
 .tag-tbd { border: 1px dashed var(--muted); color: var(--muted); }
 .tag-sp { color: var(--text); background: rgb(127 127 127 / 0.2); }

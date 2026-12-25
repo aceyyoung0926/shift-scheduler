@@ -347,7 +347,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
         ? `<ol class="queue">${list
             .map(
               (e) => `<li class="${e.isMe ? 'me' : ''}">${esc(e.name)}${e.role === 'pharmacist' ? '（藥師）' : ''}
-                <span class="fine">${taipeiTime(e.submittedAt, true)}${e.type ? '・' + TYPE_LABEL[e.type] : ''}${e.status === 'pending' ? '・待核准' : ''}</span></li>`,
+                <span class="fine">${taipeiTime(e.submittedAt, true)}${e.status === 'pending' ? '・待核准' : ''}</span>${e.type ? ` <small class="kind lv-${e.type}">${TYPE_LABEL[e.type]}</small>` : ''}</li>`,
             )
             .join('')}</ol>`
         : '<p class="fine">還沒有人登記。</p>';
@@ -360,11 +360,15 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
         action = '<p class="fine">這天你的職務已額滿，需要請店長處理。</p>';
       }
       const sp = d.special ? `<p class="fine">${SPECIAL_LABEL[d.special.kind]}${d.special.note ? `：${esc(d.special.note)}` : ''}${d.special.kind === 'earlyOnly' ? '，晚班不排' : '，只排最少人數'}</p>` : '';
-      // Counts only: who chose 休早班 / 休晚班 is not shown to colleagues.
-      const offs =
+      const offNames = (s: ShiftCode) => {
+        const who = d.shiftOff?.who?.[s] ?? [];
+        return who.length ? `<p class="off-names"><b class="tag-off off-${s}">${OFF_NAME[s]}</b> ${who.map((p) => `<span class="${p.isMe ? 'me' : ''}">${esc(p.name)}${p.role === 'pharmacist' ? '（藥師）' : ''}</span>`).join('、')}</p>` : '';
+      };
+      const offCounts =
         view!.shiftOff?.options.length && d.shiftOff && d.special?.kind !== 'earlyOnly'
           ? `<p class="fine">同職務休早班 ${d.shiftOff.taken.early} / ${d.shiftOff.cap}、休晚班 ${d.shiftOff.taken.late} / ${d.shiftOff.cap}</p>`
           : '';
+      const offs = `${offNames('early')}${offNames('late')}${offCounts}`;
       detail = `<h2>${mmdd(date)}（${WEEKDAYS[d.weekday]}）　全天休 ${d.taken} / ${d.cap}</h2>${sp}${rows}${offs}${action}`;
     } catch (err) {
       detail = `<p class="error">${esc((err as Error).message)}</p>`;

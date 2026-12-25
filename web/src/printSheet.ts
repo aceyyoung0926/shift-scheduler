@@ -200,7 +200,7 @@ export function sectionTitleRows(title: string, span: number, bodyFont: number):
 /**
  * The roster picture: early table on top, late table below, then the legend.
  * No statistics (see buildStatsSheet). A working cell is the person's one-character
- * name; leave is only a background colour (kind of leave, same as on screen).
+ * name; leave is a background colour, 請假單 leave one colour and a character (same as on screen).
  */
 export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintSheet {
   const dates = grid.dates;
@@ -219,6 +219,7 @@ export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintShe
     if (closed) base.fill = CLOSED_SHIFT.fill;
     if (look.kind === 'on') return { ...base, text: look.text, color: isOvertimeWork(dates[i], c) ? overtimeInk() : annual ? leaveInk('annual') : closed ? closedInk() : SHIFT_INK[shift], bold: true, ring: look.ring === 'makeup' ? MAKEUP_RING : undefined };
     if (look.kind === 'leave') return { ...base, fill: LEAVE_FILL[look.leave], hatch: LEAVE_HATCH[look.leave] };
+    if (look.kind === 'form') return { ...base, text: look.text, fill: LEAVE_FILL.unknown, color: leaveInk('unknown'), bold: true };
     if (look.kind === 'unavailable') return { ...base, fill: annual || closed ? base.fill : UNAVAILABLE.fill, hatch: UNAVAILABLE.hatch };
     return base;
   };

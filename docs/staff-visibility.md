@@ -46,7 +46,7 @@ offline cache until they refresh (see PROGRESS).
 ## Periods whose roster is not published (2026-12-24)
 
 With `upcoming=1` (sent by the PWA since 2026-12-24) `periodGrid` and `weekRoster` also answer colleagues for
-unpublished periods: the calendar, special days, registered leave (kind only to its owner) and 不排 marks. Without the
+unpublished periods: the calendar, special days, registered leave with its kind and 不排 marks. Without the
 parameter the answer is the old one, so an old cached app keeps working. The 店長 / 主管 get the old answer either way.
 
 The roster of such a period is never read (`src/app/upcoming.ts`): `counts` and `stats` are empty, people are listed from
@@ -55,4 +55,18 @@ chosen from the draft. `tests/upcoming.test.ts` compares whole answers with and 
 
 Since 2026-12-25 each such day from the leave cutoff on also says whether the 藥師 and the 助理 leave places are taken
 (`full`: yes / no per role). Leave waiting for approval counts, so a day can be full with nobody shown; the count, the
-people and the kind are not sent. 年假 placed by 補排年假 is not counted.
+people and the kind are not sent with it. 年假 placed by 補排年假 is not counted.
+
+## Kinds of leave (2026-12-25)
+
+Colleagues see the kind of everybody's leave, 請假單 kinds included. The one place that decides is
+`HIDDEN_FROM_COLLEAGUES` in `src/app/shownLeave.ts` (empty now): a kind listed there is sent as `null` = 「休」 only.
+
+- `periodGrid` with `forms=1`: whole shifts off by a 請假單 that already changed the published roster are leave cells with
+  that kind. Without the parameter (an app from before 2026-12-25) the cell stays empty as before.
+- `weekRoster` with `upcoming=1`: published days carry `away` (leave + 休早班 / 休晚班).
+- `dayRegistrations` / `registration`: the kind of each entry, and who chose 休早班 / 休晚班. 年假 placed by 補排年假 is not
+  listed to others before the roster is out.
+- Never sent: reason, note, proof, pay, reviewer, form id or state. Forms on unpublished days are not read at all.
+  `tests/shownLeave.test.ts` compares whole answers.
+- 額滿協調 is unchanged: the asked colleagues are not told the applicant's kind.

@@ -27,7 +27,7 @@ import {
 
 export type { Hatch } from '../../src/domain/appearance';
 
-/** `unknown` = leave whose kind the viewer may not see (colleagues see only "休"). */
+/** `unknown` = leave outside the three kinds of 休假登記: 請假單 (`lv-form`, plain, with a character) or a kind the viewer may not see (with lines). */
 export type LeaveKey = LeaveType | 'unknown';
 
 export interface LeaveStyle {
@@ -45,7 +45,7 @@ export const LEAVE_DEFAULTS: Appearance = {
     designated: { fill: '#d6dade', darkFill: null, hatch: 'none', alpha: 100 }, // soft light grey (was mid-grey #b3b8bd, too loud)
     special: { fill: '#fff176', darkFill: null, hatch: 'none', alpha: 100 }, // yellow
     annual: { fill: '#a5d6a7', darkFill: null, hatch: 'none', alpha: 100 }, // green
-    unknown: { fill: '#f48fb1', darkFill: null, hatch: 'horizontal', alpha: 100 }, // pink: a kind the viewer may not see
+    unknown: { fill: '#f48fb1', darkFill: null, hatch: 'horizontal', alpha: 100 }, // pink: 請假單 leave; with the lines, a kind the viewer may not see
     unavailable: { fill: '#f4f5f7', darkFill: '#252a2f', hatch: 'vertical', alpha: 100 }, // 不排此班: very light + vertical lines
   },
   // Date headers, as in the owner's Excel: odd months blue, even months orange (dark twins are muted).
@@ -239,8 +239,10 @@ function themeCss(a: Appearance, theme: 'light' | 'dark', scope: string, rootSel
     const ink = inkOver(kindFill(a, k, theme), a.kinds[k].alpha, theme);
     vars.push(`--leave-${k}:${fill};--leave-ink-${k}:${ink};`);
     rules.push(`${scope}.grid td.leave.lv-${k},${scope}.sw.lv-${k}{background-color:var(--leave-${k});background-image:${hatchImage(a.kinds[k].hatch, ink)}}`);
+    rules.push(`${scope}.kind.lv-${k}{background-color:var(--leave-${k});color:var(--leave-ink-${k})}`);
     rules.push(`${scope}.pl-cell.pl-${k},${scope}.pl-key.pl-${k}{color:var(--leave-ink-${k})}`);
   }
+  rules.push(`${scope}.grid td.leave.lv-form,${scope}.sw.lv-form,${scope}.kind.lv-form{background-color:var(--leave-unknown);color:var(--leave-ink-unknown);font-weight:700}`);
   for (const m of MONTH_KEYS) {
     const f = withAlpha(monthFill(a, m, theme), a.months[m].alpha);
     vars.push(`--mo-${m}:${f};--mo-ink-${m}:${inkOver(monthFill(a, m, theme), a.months[m].alpha, theme)};`);
