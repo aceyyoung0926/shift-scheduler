@@ -12,10 +12,10 @@
 import { navItems, type NavKey, type NavViewer } from './navMenu';
 
 /**
- * Every page that can be open. 'act-as' (模擬使用者's picker) is the only one without a 前往 entry; 'faq' is a document
- * of its own (web/public/faq/index.html), not a page of the app.
+ * Every page that can be open. 'act-as' (模擬使用者's picker) is the only one without a 前往 entry; 'faq' and
+ * 'faq-manager' are documents of their own (web/public/faq/), not pages of the app.
  */
-export type PageKey = Exclude<NavKey, 'logout' | 'faq'> | 'act-as';
+export type PageKey = Exclude<NavKey, 'logout' | 'faq' | 'faq-manager'> | 'act-as';
 
 /** What a page wants back after a reload: its period, tab, month, … */
 export type ViewState = Record<string, string | undefined>;
@@ -36,7 +36,7 @@ export const ownerKey = (email: string, actingId: string | null | undefined): st
 export function parseRoute(raw: string | null): SavedRoute | null {
   try {
     const r = JSON.parse(raw ?? 'null') as Partial<SavedRoute> | null;
-    if (!r || typeof r.owner !== 'string' || typeof r.page !== 'string' || ['logout', 'faq'].includes(r.page)) return null;
+    if (!r || typeof r.owner !== 'string' || typeof r.page !== 'string' || ['logout', 'faq', 'faq-manager'].includes(r.page)) return null;
     const view: ViewState = {};
     for (const [k, v] of Object.entries(r.view ?? {})) if (typeof v === 'string') view[k] = v;
     return { owner: r.owner, page: r.page, view };
@@ -53,10 +53,10 @@ export function canOpen(page: PageKey, viewer: NavViewer, wide: boolean, canActA
 
 /**
  * True when this page load is the same tab coming back (F5, the phone's pull-down, a tab the browser had put to
- * sleep) or returning from 常見問題 (`referrer`), as opposed to opening a link or returning from the Google sign-in.
+ * sleep) or returning from 常見問題 / 店長、主管說明 (`referrer`), as opposed to opening a link or returning from the Google sign-in.
  */
 export const isComingBack = (navigationType: string | undefined, wasDiscarded = false, referrer = ''): boolean =>
-  wasDiscarded || navigationType === 'reload' || navigationType === 'back_forward' || /\/faq\/(index\.html)?([?#]|$)/.test(referrer);
+  wasDiscarded || navigationType === 'reload' || navigationType === 'back_forward' || /\/faq\/(manager\/)?(index\.html)?([?#]|$)/.test(referrer);
 
 /** The place to open at start-up, or null = home. */
 export function routeToRestore(

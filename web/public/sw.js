@@ -6,12 +6,14 @@
 // - install: caches the page and every built asset it references, so the
 //   very first visit is enough to open the app later in airplane mode.
 // - assets/ (content-hashed file names): cache first, they never change.
-// - faq/ (常見問題, one file that is replaced as a whole): always asks the server
-//   whether it changed (no-cache), cached copy after 4 s or offline.
+// - faq/ (常見問題) and faq/manager/ (店長、主管說明), each one file that is replaced as
+//   a whole: always asks the server whether it changed (no-cache), cached copy after
+//   4 s or offline.
 // - everything else same-origin: network first, cache after 4 s or offline.
 const CACHE = 'shell-v2';
 const NETWORK_WAIT_MS = 4000;
 const FAQ = './faq/index.html';
+const MANAGER_FAQ = './faq/manager/index.html';
 
 async function precache() {
   const cache = await caches.open(CACHE);
@@ -22,7 +24,7 @@ async function precache() {
     .map((m) => m[1])
     .filter((u) => !/^(https?:|data:|#)/.test(u));
   await cache.addAll([...new Set(['./manifest.webmanifest', ...assets])]);
-  await cache.add(new Request(FAQ, { cache: 'no-cache' }));
+  await cache.addAll([FAQ, MANAGER_FAQ].map((u) => new Request(u, { cache: 'no-cache' })));
 }
 
 self.addEventListener('install', (event) => {
@@ -77,9 +79,10 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
-  if (/\/faq\/(index\.html)?$/.test(url.pathname)) {
-    // One cache entry whatever the address looks like (faq/, ?query).
-    event.respondWith(networkFirst(new Request(FAQ, { cache: 'no-cache' })));
+  const faq = /\/faq\/(manager\/)?(index\.html)?$/.exec(url.pathname);
+  if (faq) {
+    // One cache entry per document whatever the address looks like (faq/, ?query).
+    event.respondWith(networkFirst(new Request(faq[1] ? MANAGER_FAQ : FAQ, { cache: 'no-cache' })));
     return;
   }
   event.respondWith(url.pathname.includes('/assets/') ? cacheFirst(req) : networkFirst(req));

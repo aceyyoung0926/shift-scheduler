@@ -29,7 +29,7 @@ describe('前往 entries per role (same labels, order and gating as the old bott
     expect(labels(manager)).toEqual([
       '首頁', '休假登記', '請假單', '出勤異常申請',
       '排班', '休假管理', '預排休', '請假單審核', '出勤異常審核', '問題回報處理', '預存時數', '年度統計',
-      '匯入班表', '問題回報', '常見問題', '登出',
+      '匯入班表', '問題回報', '常見問題', '店長、主管說明', '登出',
     ]);
     const groups = navItems(manager, true).map((i) => i.group);
     expect(groups).toContain('我的申請');
@@ -39,7 +39,7 @@ describe('前往 entries per role (same labels, order and gating as the old bott
   it('主管 (no Staff row): management pages only, plus 主管不在 / 顏色與格線設定 / 手機核准', () => {
     expect(labels(owner)).toEqual([
       '首頁', '排班', '休假管理', '預排休', '請假單審核', '出勤異常審核', '問題回報處理', '預存時數', '手機核准', '主管不在', '顏色與格線設定', '年度統計',
-      '匯入班表', '問題回報', '常見問題', '登出',
+      '匯入班表', '問題回報', '常見問題', '店長、主管說明', '登出',
     ]);
     expect(navItems(owner, true).every((i) => i.group === '')).toBe(true); // one group: no sub-headings
   });
