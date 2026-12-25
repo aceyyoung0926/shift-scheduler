@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   FakeIdentityVerifier,
   FixedClock,
@@ -62,7 +62,7 @@ function setup(ownerName = '王主管') {
     data<LeaveFormAdminView>(call(who, 'adminLeaveForms', { month: '2026-12' })).forms.find((f) => f.id === id)!;
   const attendanceAs = (who: string, id: string) =>
     data<AttendanceAdminView>(call(who, 'adminAttendance', { month: '2026-12' })).forms.find((f) => f.id === id)!;
-  return { clock, call, leaveAs, attendanceAs };
+  return { clock, call, leaveAs, attendanceAs, repo };
 }
 
 function data<T>(res: ApiResponse): T {
@@ -239,5 +239,47 @@ describe('printed pages (web)', () => {
     const html = photoPage('A1 請假單', ['data:image/jpeg;base64,AAA', new Error('照片已刪除')]);
     expect(html).toContain('<img src="data:image/jpeg;base64,AAA"');
     expect(html).toContain('證明照片 2：照片已刪除');
+  });
+});
+
+describe('代填: who filled it in', () => {
+  it('請假單: 主管 and 店長 each under their own title, also after 取消請假 and 拆單', () => {
+    const { clock, call, leaveAs } = setup();
+    const file = (who: string, dates: string) => data<LeaveForm>(call(who, 'adminFileLeaveForm', { staffId: 'a1', kind: 'personal', dates }));
+    const byOwner = file('owner', `${WED},${THU}`);
+    expect(leaveAs('boss', byOwner.id).proxyBy).toBe('owner');
+    expect(lines(leaveAs('boss', byOwner.id).print.trail)).toEqual(['applicant 申請人 A1 由主管代填', 'manager 主管 王主管 代填・核准']);
+    const out = data<{ split: LeaveForm }>(call('boss', 'adminCancelLeaveForm', { formId: byOwner.id, dates: WED }));
+    expect(leaveAs('boss', out.split.id).proxyBy).toBe('owner');
+    clock.at(`${TUE}T10:00:00+08:00`);
+    const byBoss = file('boss', WED);
+    expect(leaveAs('owner', byBoss.id).proxyBy).toBe('manager');
+    data(call('owner', 'adminCancelLeaveForm', { formId: byBoss.id }));
+    expect(leaveAs('owner', byBoss.id).proxyBy).toBe('manager');
+  });
+
+  it("the 店長本人's form (approved later) is read from the AuditLog; without a row it stays 由店長代填", async () => {
+    const { leaveFormPage } = await import('../web/src/formPrint');
+    const { clock, call, leaveAs, repo } = setup();
+    const f = data<LeaveForm>(call('owner', 'adminFileLeaveForm', { staffId: 'a3', kind: 'personal', dates: WED }));
+    expect(leaveAs('owner', f.id).proxyBy).toBe('owner');
+    clock.at(`${TUE}T10:00:00+08:00`);
+    data(call('owner', 'reviewLeaveForm', { formId: f.id, decision: 'approve' }));
+    expect(leaveFormPage(leaveAs('owner', f.id))).toContain('<span>由主管代填</span>');
+    repo.listAuditsOf = () => [];
+    expect(leaveAs('owner', f.id).proxyBy).toBeUndefined();
+    expect(leaveFormPage(leaveAs('owner', f.id))).toContain('<span>由店長代填</span>');
+  });
+
+  it('出勤異常: the same, also once voided by someone else', () => {
+    const { clock, call, attendanceAs, repo } = setup();
+    const f = data<AttendanceForm>(call('owner', 'adminFileAttendance', { staffId: 'a1', date: WED, late: '08:10', reasonKind: 'traffic' }));
+    const reads = vi.spyOn(repo, 'listAuditsOf');
+    expect(attendanceAs('boss', f.id).proxyBy).toBe('owner');
+    expect(reads).not.toHaveBeenCalled(); // the form itself tells: no AuditLog read
+    clock.at(`${TUE}T10:00:00+08:00`);
+    data(call('boss', 'voidAttendance', { formId: f.id, note: '填錯日期' }));
+    expect(attendanceAs('boss', f.id).proxyBy).toBe('owner');
+    expect(lines(attendanceAs('boss', f.id).trail)[0]).toBe('applicant 申請人 A1 由主管代填');
   });
 });

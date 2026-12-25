@@ -3,6 +3,7 @@ import type { AttendanceForm, LeaveForm, ShiftCode, Staff } from '../domain/type
 import { summarize as summarizeAttendance } from './attendance';
 import { accountEmails, type Viewer } from './auth';
 import type { Decision } from './forms';
+import { proxyFiler, signOffNames } from './formPrint';
 import { summarize as summarizeLeave, type CancelResult } from './leaveForms';
 import { deliver, isDryRun, taipeiDate, when, type Outgoing } from './notify';
 import type { Deps, Mailer, QueuedMail } from './ports';
@@ -260,6 +261,7 @@ export function ownerDigest(deps: Deps, appUrl: string): Outgoing[] {
     .sort((a, b) => a.date.localeCompare(b.date));
   if (!leave.length && !attPending.length && !approved.length) return [];
 
+  const signOff = signOffNames(deps, rules);
   const kind = (f: LeaveForm) => (f.managerApprovedAt ? '店長已核准' : '店長本人');
   const body = [
     '主管你好：',
@@ -271,7 +273,7 @@ export function ownerDigest(deps: Deps, appUrl: string): Outgoing[] {
       : []),
     '',
     `昨天（${md(yesterday)}）核准的出勤異常：${approved.length} 張`,
-    ...approved.map((f) => `・${name(f.staffId)} ${summarizeAttendance(f)}${f.proxy ? '（店長代填）' : ''}`),
+    ...approved.map((f) => `・${name(f.staffId)} ${summarizeAttendance(f)}${f.proxy ? `（${proxyFiler(signOff, f) === 'owner' ? '主管' : '店長'}代填）` : ''}`),
     '',
     `到 App 查看：${appUrl}`,
   ];

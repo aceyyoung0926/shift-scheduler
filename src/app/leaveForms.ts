@@ -37,7 +37,7 @@ import {
 } from './forms';
 import { taipeiInstant } from './leave';
 import { requireVisibleDate, visibleTo } from './visibility';
-import { leaveSpan, leaveTrail, signOffNames, type SignOff } from './formPrint';
+import { leaveSpan, leaveTrail, proxyFiler, signOffNames, type SignOff } from './formPrint';
 import type { AuditEntry, Deps } from './ports';
 import { canAttachProof, proofsByForm, type ProofInfo } from './proofs';
 import { buildSchedulerInput } from './rosterAdmin';
@@ -391,6 +391,8 @@ const changesText = (changes: RosterChange[], nameOf: (id: string) => string) =>
 /** A form plus the names and rights the pages need. */
 export interface LeaveFormView extends LeaveForm {
   name: string;
+  /** Who filled in a 代填 form; absent when it is not one, or when that is not known (shown as 由店長代填). */
+  proxyBy?: Reviewer;
   kindLabel: string;
   statusLabel: string;
   /** Who it waits for, or who decides it (the 主管 for the 店長本人's own). */
@@ -412,12 +414,15 @@ export interface LeaveFormView extends LeaveForm {
   print: { trail: SignOff[]; from: string; to: string };
 }
 
-/** Builds the printed-form part of each view (names and shift times read once). */
-function printer(deps: Deps, rules: Rules): (f: LeaveForm) => LeaveFormView['print'] {
+/** Builds the printed-form part of each view, and who filled in a 代填 (names and shift times read once). */
+function printer(deps: Deps, rules: Rules): (f: LeaveForm) => Pick<LeaveFormView, 'print' | 'proxyBy'> {
   const names = signOffNames(deps, rules);
   const rows = deps.repo.listShiftTimes();
   const groups = new Map(deps.repo.listStaff().map((s) => [s.id, s.timeGroup]));
-  return (f) => ({ trail: leaveTrail(f, names, rules), ...leaveSpan(f, shiftTimesFor(rows, groups.get(f.staffId))) });
+  return (f) => ({
+    print: { trail: leaveTrail(f, names, rules), ...leaveSpan(f, shiftTimesFor(rows, groups.get(f.staffId))) },
+    proxyBy: proxyFiler(names, f),
+  });
 }
 
 function viewOf(
@@ -427,7 +432,7 @@ function viewOf(
   f: LeaveForm,
   names: Map<string, string>,
   proofs: Map<string, ProofInfo[]>,
-  print: (f: LeaveForm) => LeaveFormView['print'],
+  print: ReturnType<typeof printer>,
 ): LeaveFormView {
   const authority = waitingFor(f.status) ?? authorityFor(rules, f.staffId);
   const me = reviewerOf(viewer);
@@ -456,7 +461,7 @@ function viewOf(
     },
     cancellable,
     defaults: owner ? payDefaults(rules, f.kind) : null,
-    print: print(f),
+    ...print(f),
   };
 }
 

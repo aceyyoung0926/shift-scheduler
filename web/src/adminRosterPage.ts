@@ -14,7 +14,7 @@ import { assignmentsOf, pendingWarnings, settle, withPending } from './rosterPen
 import { testRoster, type RosterTest } from '../../src/scheduler/testRoster';
 import { GROUP_NAME, findingAt, findingWhere, rosterTestHtml, testToolHtml } from './rosterTest';
 import { fitRosterGrid, onViewportChange } from './fitGrid';
-import { AUTO_CONFIRM, annualFillDialogHtml, clampFillDays, type ScheduleActions, gridSource, undoPointText, pendingToolHtml, rosterToolClick, preLeaveToolHtml, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, setPageCtrlPrint } from './rosterTools';
+import { AUTO_CONFIRM, annualFillDialogHtml, clampFillDays, type ScheduleActions, gridSource, undoPointText, pendingToolHtml, publishResultNote, rosterToolClick, preLeaveToolHtml, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, setPageCtrlPrint } from './rosterTools';
 import { type PageHandle } from './refreshPage';
 import { NO_MEMORY, firstLoad, type PageMemory } from './routeMemory';
 import { statsTableHtml } from './stats';
@@ -250,7 +250,7 @@ export function showAdminRosterPage(
     for (const sh of view.grid.shifts) for (const r of sh.rows) if (r.cells.some((c) => c.kind === 'on' && !c.makeup)) { const role = roleOfId.get(r.staffId); if (role) roleHas[role] = true; }
     const actionState: ScheduleActions = {
       canSchedule, published, hasRoster, busy: !!busy, confirming, gaps: view.gaps.length, violations: hardViolations,
-      undo: view.undo ?? null, pending: pendingCount(), roleHas, manualCells: manualCount(view),
+      undo: view.undo ?? null, pending: pendingCount(), roleHas, manualCells: manualCount(view), publishMails: view.publishMails,
     };
     const confirmNote = scheduleConfirmNote(actionState);
 
@@ -743,10 +743,7 @@ export function showAdminRosterPage(
       void run('發佈中…', async () => {
         const res = await api.publish(pid);
         setBase(await api.draft(pid));
-        const mail = res.dryRun
-          ? `試跑模式（規則「寄送 Email 通知」不是「是」）：沒有寄信，原本會寄 ${res.sent.length} 封。`
-          : `已寄出 ${res.sent.length} 封通知${res.deferred.length ? `，${res.deferred.length} 封因今日額度用完沒寄` : ''}。`;
-        return `<p class="ok">已發佈，同事現在看得到這一期班表。</p><p class="fine">${mail}</p>`;
+        return `<p class="ok">已發佈這一期班表。</p><p class="fine">${publishResultNote(res)}</p>`;
       });
     } else if (t.hasAttribute('data-undo-move')) {
       undoLast();

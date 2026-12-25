@@ -355,6 +355,8 @@ describe('publish', () => {
   it('emails everyone with an email once, records it, and marks the period published', () => {
     const { deps, repo, mailer } = setup();
     autoSchedule(deps, manager, undefined, FAST);
+    expect(getDraft(deps, manager, NEXT).publishMails).toBe(6); // what the button's text says beforehand
+    expect(mailer.sent).toEqual([]);
     const res = publishRoster(deps, manager);
     expect(mailer.sent.map((m) => m.to).sort()).toEqual(STAFF.filter((s) => s.email).map((s) => s.email).sort());
     expect(mailer.sent[0].subject).toBe('【藥局排班】1/11–2/21 班表已公佈');
@@ -369,6 +371,7 @@ describe('publish', () => {
   it('sends nothing in a dry run (寄送 Email 通知 ≠ 是) but still publishes', () => {
     const { deps, repo, mailer } = setup({ rules: { '寄送 Email 通知': '否' } });
     autoSchedule(deps, manager, undefined, FAST);
+    expect(getDraft(deps, manager, NEXT).publishMails).toBe(0);
     const res = publishRoster(deps, manager);
     expect(res.dryRun).toBe(true);
     expect(res.sent).toHaveLength(6);

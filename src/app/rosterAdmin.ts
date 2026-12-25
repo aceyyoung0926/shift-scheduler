@@ -78,6 +78,8 @@ export interface DraftView {
   undo: UndoInfo | null;
   /** 預定公佈 by itself (absent from an older server). */
   autoPublish?: AutoPublishState;
+  /** People who would be emailed if this were published now (0 = 寄送 Email 通知 is off, or nobody to tell). Absent from an older server. */
+  publishMails?: number;
   /** 自動排班 only: 年假 that could not be placed in full, or manual 年假 over the person's remaining days. */
 }
 
@@ -240,7 +242,15 @@ function draftOf(deps: Deps, viewer: Viewer, t: Target): DraftView {
     showWeekNotes: showWeekNotes(loadRules(deps.repo)),
     undo: undoInfo(deps, t.period),
     autoPublish: autoPublishState(deps, t.period, t.window),
+    publishMails: publishMailCount(deps, t.period),
   };
+}
+
+/** How many emails 發佈 would really send now: what the button's text says. Reads only; the setting itself is not touched. */
+function publishMailCount(deps: Deps, period: Period): number {
+  if (period.status === 'published' || isDryRun(deps)) return 0;
+  const sent = new Set(deps.repo.listNoticeKeys());
+  return publishNotices(deps, period, deps.appUrl ?? '').filter((o) => o.keys.some((k) => !sent.has(k))).length;
 }
 
 /** What the 主管's pages say about 自動公佈 and 截止後重新排班. The AuditLog is read only between 截止 and publishing. */

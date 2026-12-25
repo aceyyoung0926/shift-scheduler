@@ -1,8 +1,8 @@
 import type { AttendanceView } from '../../src/app/attendance';
-import type { SignOff, SignOffLevel } from '../../src/app/formPrint';
+import { proxyLabel, type SignOff, type SignOffLevel } from '../../src/app/formPrint';
 import type { LeaveFormView } from '../../src/app/leaveForms';
 import type { ProofInfo } from '../../src/app/proofs';
-import type { LeaveKind } from '../../src/domain/types';
+import type { LeaveKind, Reviewer } from '../../src/domain/types';
 import type { ProofApi } from './proofPhotos';
 import type { ToolButton } from './rosterTools';
 import { personalize } from '../../src/app/titleNames';
@@ -67,11 +67,11 @@ function signBox(trail: SignOff[], level: SignOffLevel, empty = '—'): string {
 }
 
 /** Small marks printed under the title (逾期、代填、拆單、不是最終狀態). */
-function marks(f: { overdue: boolean; proxy: boolean; status: string; statusLabel: string; splitFrom?: string | null }): string {
+function marks(f: { overdue: boolean; proxy: boolean; proxyBy?: Reviewer; status: string; statusLabel: string; splitFrom?: string | null }): string {
   const m = [
     f.status !== 'approved' ? `<span class="pf-status">狀態：${esc(f.statusLabel)}</span>` : '',
     f.overdue ? '<span>逾期申請</span>' : '',
-    f.proxy ? '<span>由店長代填</span>' : '',
+    f.proxy ? `<span>${proxyLabel(f.proxyBy)}</span>` : '',
     f.splitFrom ? `<span>拆自 ${esc(f.splitFrom)}</span>` : '',
   ].filter(Boolean);
   return m.length ? `<div class="pf-marks">${m.join('')}</div>` : '';

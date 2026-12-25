@@ -5,7 +5,7 @@ import { LEAVE_FILL, LEAVE_HATCH, UNAVAILABLE } from '../web/src/leavePalette';
 import { COUNT_ALERT } from '../web/src/rosterCell';
 import { buildPreLeaveSheet, preLeaveRows } from '../web/src/preLeaveSheet';
 import { rowHeightFor } from '../web/src/printSheet';
-import { annualFillDialogHtml, clampFillDays, defaultFillDays, gridForMode, gridSource, preLeaveSource, preLeaveToolHtml, preLeaveToolsHtml, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, taipeiStamp, type ScheduleActions } from '../web/src/rosterTools';
+import { annualFillDialogHtml, clampFillDays, defaultFillDays, gridForMode, gridSource, preLeaveSource, preLeaveToolHtml, preLeaveToolsHtml, publishResultNote, rosterToolsHtml, scheduleActionsHtml, scheduleConfirmNote, taipeiStamp, type ScheduleActions } from '../web/src/rosterTools';
 
 const dates = ['2027-01-11', '2027-01-12', '2027-01-13', '2027-01-14', '2027-01-15', '2027-01-16', '2027-01-17'].map((date, i) => ({
   date,
@@ -216,8 +216,20 @@ describe('主管 scheduling buttons in the title bar', () => {
     expect(scheduleConfirmNote({ confirming: 'autoPharmacist', gaps: 0, violations: 0 })).toBe('確定重排藥師？只重排藥師中自動排的格子（手動調整過的保留），助理的格子完全不動。');
     expect(scheduleConfirmNote({ confirming: 'autoAssistant', gaps: 0, violations: 0 })).toContain('藥師的格子完全不動');
     expect(scheduleConfirmNote({ confirming: 'publish', gaps: 2, violations: 1 })).toContain('仍有 2 個缺口、1 個違規');
-    expect(scheduleConfirmNote({ confirming: 'publish', gaps: 0, violations: 0 })).toContain('會寄信給全體');
     expect(scheduleConfirmNote({ confirming: null, gaps: 0, violations: 0 })).toBe('');
+  });
+  it('publishing says whether anybody is emailed, as the setting stands', () => {
+    const note = (publishMails: number | undefined, gaps = 0) => scheduleConfirmNote({ confirming: 'publish', gaps, violations: 0, publishMails });
+    expect(note(12)).toBe('確定發佈？會寄信給全體同事（12 封）。');
+    expect(note(0)).toBe('確定發佈？不會寄信，同事在首頁看得到班表。');
+    expect(note(12, 2)).toBe('確定發佈？仍有 2 個缺口、0 個違規。會寄信給全體同事（12 封）。');
+    expect(note(undefined)).not.toContain('寄信'); // an older server does not say
+    expect(scheduleConfirmNote({ confirming: 'publishAgain', gaps: 0, violations: 3, publishMails: 0 })).toContain('再按一次就發佈。不會寄信');
+    expect(bar({ publishMails: 0 })).toContain('title="發佈：不會寄信，同事在首頁看得到班表。"');
+    expect(publishResultNote({ dryRun: true, sent: ['a', 'b'], deferred: [] })).toBe('沒有寄信，同事在首頁看得到班表。');
+    expect(publishResultNote({ dryRun: false, sent: ['a', 'b'], deferred: [] })).toBe('已寄信給同事（2 封）。');
+    expect(publishResultNote({ dryRun: false, sent: ['a'], deferred: ['b'] })).toBe('已寄信給同事（1 封）；1 封因今日額度用完沒有寄出，這些同事在首頁也看得到班表。');
+    expect(publishResultNote({ dryRun: false, sent: [], deferred: [] })).toContain('沒有寄信');
   });
   it('publishing with 違反規則 left takes one more tap (warns, never blocks)', () => {
     const html = bar({ confirming: 'publishAgain', violations: 3 });
