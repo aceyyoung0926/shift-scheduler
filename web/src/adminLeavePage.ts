@@ -6,6 +6,7 @@ import type { LeaveStatus, LeaveType } from '../../src/domain/types';
 import { LEAVE_NAME } from './leavePalette';
 import { pageToolsHtml, type ToolButton } from './rosterTools';
 import { type PageHandle } from './refreshPage';
+import { escalatedHtml } from './coordinationHtml';
 import { toTop, userBadge } from './ui';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
@@ -24,6 +25,7 @@ export interface AdminLeaveApi {
   reject(ids: string[]): Promise<BatchResult[]>;
   registerFor(staffId: string, dates: string[], type: LeaveType): Promise<BatchResult[]>;
   cancelFor(ids: string[]): Promise<BatchResult[]>;
+  decideCoordination(id: string, decision: 'approve' | 'decline'): Promise<unknown>;
 }
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -79,6 +81,8 @@ export function showAdminLeavePage(
   let notice = '';
   let busy = false;
   let viewing: string | null = null;
+  /** 協調不成: the decision tapped once, as "approve:<id>". */
+  let confirming = '';
   const pendingPicked = new Set<string>();
   const cancelPicked = new Set<string>();
   /** Register-on-behalf mode: chosen colleague, kind, and picked dates. */
@@ -157,6 +161,7 @@ export function showAdminLeavePage(
         ${userBadge()}</header>
       <section class="panel"><p class="notice">${state}</p>${readOnly ? '<p class="fine">主管檢視模式：只能查看，不能修改。</p>' : ''}</section>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
+      ${readOnly ? '' : escalatedHtml(view.coordination, confirming, busy)}
       <section class="panel"><h2>待核准（${view.pending.length}）</h2>${pending}</section>
       <section class="panel"><h2>尚未登記（${view.notRegistered.length}）</h2>
         <p>${view.notRegistered.map((p) => `<span class="tag">${esc(p.name)}</span>`).join(' ') || '<span class="fine">大家都登記了。</span>'}</p></section>
@@ -182,13 +187,16 @@ export function showAdminLeavePage(
     }`;
   };
 
-  const act = async (verb: string, fn: () => Promise<BatchResult[]>) => {
+  const act = (verb: string, fn: () => Promise<BatchResult[]>) => run(async () => summarize(verb, await fn()));
+
+  const run = async (fn: () => Promise<string>) => {
     if (busy) return;
     busy = true;
+    confirming = '';
     notice = '';
     render();
     try {
-      notice = summarize(verb, await fn());
+      notice = await fn();
     } catch (err) {
       notice = `<p class="error">${esc((err as Error).message)}</p>`;
     } finally {
@@ -228,6 +236,16 @@ export function showAdminLeavePage(
     if (t.hasAttribute('data-open-pre-leave') && onOpenPreLeave) {
       app.removeEventListener('click', onClick);
       onOpenPreLeave();
+    } else if (t.dataset.coConfirm) {
+      confirming = t.dataset.coConfirm;
+      render();
+    } else if (t.dataset.coApprove || t.dataset.coDecline) {
+      const id = (t.dataset.coApprove ?? t.dataset.coDecline)!;
+      const decision = t.dataset.coApprove ? 'approve' : 'decline';
+      void run(async () => {
+        await api.decideCoordination(id, decision);
+        return `<p class="ok">${decision === 'approve' ? '已同意，休假已登記' : '已回覆不同意'}</p>`;
+      });
     } else if (t.dataset.day) {
       const date = t.dataset.day;
       if (proxyStaff) {

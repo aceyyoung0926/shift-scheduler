@@ -17,6 +17,7 @@ import type {
 } from '../../app/ports';
 import type {
   AttendanceForm,
+  Coordination,
   IsoDate,
   LeaveForm,
   LeavePayrollRow,
@@ -45,6 +46,7 @@ export interface MemoryData {
   periods: Period[];
   roster: RosterEntry[];
   leaves?: LeaveRequest[];
+  coordinations?: Coordination[];
   unavailability?: ShiftUnavailability[];
   rules?: Record<string, string>;
   requirements?: RequirementRow[];
@@ -255,6 +257,19 @@ export class InMemoryRepository implements Repository {
   updateAttendance(forms: AttendanceForm[]): void {
     const byId = new Map(forms.map((f) => [f.id, f]));
     this.data.attendance = (this.data.attendance ?? []).map((f) => (byId.has(f.id) ? { ...byId.get(f.id)! } : f));
+  }
+
+  listCoordinations(): Coordination[] {
+    return (this.data.coordinations ?? []).map((c) => structuredClone(c));
+  }
+
+  addCoordination(item: Coordination): void {
+    this.data.coordinations = [...(this.data.coordinations ?? []), structuredClone(item)];
+  }
+
+  updateCoordinations(items: Coordination[]): void {
+    const byId = new Map(items.map((c) => [c.id, c]));
+    this.data.coordinations = (this.data.coordinations ?? []).map((c) => structuredClone(byId.get(c.id) ?? c));
   }
 
   addOvertime(signups: OvertimeSignup[]): void {

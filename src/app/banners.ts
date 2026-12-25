@@ -5,6 +5,7 @@ import { countReturnedLeaveForms, countWaitingLeaveForms } from './leaveForms';
 import { checkForAutoPublish } from './autoPublish';
 import { currentWindow, managedWindow, type RegistrationWindow } from './leave';
 import { autoPublishState } from './rosterAdmin';
+import { coordinationNotices } from './coordination';
 import { getLeaveOverview } from './leaveAdmin';
 import { publishDueText, taipeiDate, when } from './notify';
 import type { Period } from '../domain/types';
@@ -13,7 +14,7 @@ import { loadRules } from './rules';
 import { balanceText, lowAccounts } from './timeBank';
 
 export interface Banner {
-  kind: 'registering' | 'confirming' | 'upcoming' | 'pending' | 'returned' | 'timeBank' | 'approval';
+  kind: 'registering' | 'confirming' | 'upcoming' | 'pending' | 'returned' | 'timeBank' | 'approval' | 'coordination';
   text: string;
   /** Page the banner opens when tapped. */
   opens: 'leave' | 'adminLeave' | 'adminRoster' | 'attendance' | 'adminAttendance' | 'timeBank' | 'adminTimeBank' | 'leaveForms' | 'adminLeaveForms' | 'bindingApproval' | null;
@@ -73,6 +74,12 @@ export function getBanners(deps: Deps, viewer: Viewer): Banner[] {
     const pending = getLeaveOverview(deps, mw.periodId).pending.length;
     if (pending) out.push({ kind: 'pending', text: `有 ${pending} 筆休假待核准`, opens: 'adminLeave' });
   }
+  // 協調需求 of full days: to answer (asked colleagues), to decide (店長 / 主管), and the applicant's results.
+  const co = coordinationNotices(deps, viewer);
+  if (co.toDecide) out.push({ kind: 'pending', text: `有 ${co.toDecide} 筆協調不成待處理`, opens: 'adminLeave' });
+  if (co.toAnswer) out.push({ kind: 'pending', text: `有 ${co.toAnswer} 筆協調需求等你回覆`, opens: 'leave' });
+  for (const text of co.results) out.push({ kind: 'coordination', text, opens: 'leave' });
+
   // 出勤異常申請: the 店長 (and the 主管, for the 店長本人's own) reviews; colleagues fix returned ones.
   const waiting = countWaiting(deps, viewer);
   if (waiting) out.push({ kind: 'pending', text: `有 ${waiting} 張出勤異常申請待審核`, opens: 'adminAttendance' });

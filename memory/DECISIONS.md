@@ -472,3 +472,14 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - 預排休: `leaveLevelOn` (preLeave.ts) from the same `leaveCountOn` as the red warning, so unsaved changes count at once; 額滿 = at the cap (neutral chip), 超額 = past it (red chip + the old red count). `auto` counts here.
 - The two rows are only under the dates of the UPPER table of the colleagues' grid: in both tables it no longer fits one screen at 1536x864. 預排休 has them in both, because 早班 / 晚班 can be shown alone.
 - Not on printed sheets / downloaded images.
+
+## 2026-12-25 — 額滿協調 (colleagues first, the 店長 / 主管 only when nobody agrees)
+- Owner: on a full day people must first ask the colleagues already off that day; only if all refuse does it reach the 店長 / 主管. Rules of the flow, and which of them are our defaults: docs/leave-coordination.md. Code: src/app/coordination.ts, web/src/coordinationHtml.ts.
+- State is WORKED OUT on every read (`Board.settle`: time, registration end, publishing, other people's leave). The existing leave / roster / publish code has no hook for it. The 10-minute trigger (`settleCoordinations`, after auto-publish) and every write only store the result + AuditLog. So a missed trigger, or a hand edit in LeaveRequests, never leaves a wrong answer. Do not add hooks to `LeaveTx`; keep each condition monotonic (e.g. asks are tied to a leave ID, not to person + day).
+- Agreeing is a swap (`LeaveTx.exchange`): one leave out, one in, same transaction, so the head count cannot grow, also on a day past its cap. If a place is free by then the swap is refused, else someone would lose their day for nothing.
+- Asked are the holders when the request is sent. Somebody who takes a freed place later is not asked.
+- A colleague cannot normally cancel an approved leave; agreeing to 協調 does cancel it.
+- The applicant sees counts, not who refused; the asked never see the kind of leave (the server does not send it).
+- The 店長本人's own request is decided by the 主管, as with 請假單.
+- LeaveCoordination tab: missing = no requests, first request creates it. One row per request, 詢問對象 = JSON; an unreadable row is skipped.
+- The message is typed by staff and lands in the Sheet: a leading `=` is stripped (setValues would make it a formula).

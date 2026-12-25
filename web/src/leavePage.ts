@@ -6,7 +6,9 @@ import type { LeaveStatus, LeaveType, ShiftCode, SpecialDayKind } from '../../sr
 import { pageToolsHtml, type ToolButton } from './rosterTools';
 import { LEAVE_NAME } from './leavePalette';
 import { type PageHandle } from './refreshPage';
-import { toTop, userBadge } from './ui';
+import type { CoordinationResult } from '../../src/app/coordination';
+import { askedHtml, mineHtml, ongoingOn, requestHtml } from './coordinationHtml';
+import { taipeiTime, toTop, userBadge } from './ui';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 const TYPE_LABEL: Record<LeaveType, string> = LEAVE_NAME;
@@ -33,6 +35,9 @@ export interface LeaveApi {
   overtimeList(date: string): Promise<OvertimeEntry[]>;
   signupOvertime(date: string, shift: ShiftCode): Promise<unknown>;
   cancelOvertime(signupId: string): Promise<unknown>;
+  requestCoordination(date: string, type: LeaveType, message: string): Promise<CoordinationResult>;
+  answerCoordination(id: string, answer: 'agree' | 'refuse'): Promise<CoordinationResult>;
+  withdrawCoordination(id: string): Promise<CoordinationResult>;
 }
 
 /** The shifts the viewer signed up for on an overtime day (none, one or both). */
@@ -46,22 +51,6 @@ function esc(s: string): string {
 }
 
 const mmdd = (iso: string) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
-
-/** "M/D HH:MM" (or with seconds) in Taipei time. */
-function taipeiTime(ms: number | string, seconds = false): string {
-  const d = new Date(ms);
-  const parts = new Intl.DateTimeFormat('zh-TW', {
-    timeZone: 'Asia/Taipei',
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: seconds ? '2-digit' : undefined,
-    hour12: false,
-  }).formatToParts(d);
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
-  return `${get('month')}/${get('day')} ${get('hour')}:${get('minute')}${seconds ? ':' + get('second') : ''}`;
-}
 
 /** Why the day cannot be chosen for 休早班 / 休晚班 ('' = it can): the server's own rule on what the page knows. */
 export function shiftOffRefusal(view: RegistrationView, d: DayStatus, off: ShiftCode, alreadyPicked = 0): string {
@@ -118,7 +107,7 @@ export function myDaysHtml(view: RegistrationView): string {
  * `picked`: chosen to register; `over`: chosen but past the designated-leave
  * quota; `cancelling`: own day chosen to cancel.
  */
-function cellHtml(d: DayStatus, viewing: boolean, picked: boolean, over: boolean, cancelling: boolean, off?: ShiftCode): string {
+function cellHtml(d: DayStatus, viewing: boolean, picked: boolean, over: boolean, cancelling: boolean, off?: ShiftCode, asking = false): string {
   let label: string;
   let cls = d.special ? ` sp-${d.special.kind}` : '';
   // Holidays and early-only days keep normal leave registration, with a tag.
@@ -145,7 +134,7 @@ function cellHtml(d: DayStatus, viewing: boolean, picked: boolean, over: boolean
   } else if (off && d.special?.kind === 'earlyOnly') {
     label = '不能選';
   } else if (off ? d.shiftOff && d.shiftOff.taken[off] >= d.shiftOff.cap : d.full) {
-    label = '已額滿';
+    label = asking && !off ? '協調中' : '已額滿';
     cls += ' full';
   } else if (picked && over) {
     label = '超過預排天數';
@@ -191,6 +180,9 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
   let hint = '';
   let detail = '';
   let busy = false;
+  /** 協調: the action tapped once (see coordinationHtml.ts), and the words being typed for the day shown. */
+  let confirming = '';
+  let message = '';
 
   const open = () => view?.window.state === 'open';
   const off = () => OFF_OF[choice];
@@ -221,6 +213,13 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
       }
     }
     return gone;
+  };
+
+  /** 發協調需求, under the list of a full day. Drawn on every render: it follows the 假別 chosen above. */
+  const coordinationForm = (): string => {
+    const d = view!.days.find((x) => x.date === viewing);
+    if (!d || !view!.coordination || !open() || !d.full || d.mine || d.overtime || !view!.shiftOff) return '';
+    return requestHtml(d, view!.coordination, off() ? null : (choice as LeaveType), message, busy);
   };
 
   const render = () => {
@@ -263,7 +262,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
     const cells =
       '<span></span>'.repeat(firstPad) +
       view.days
-        .map((d) => cellHtml(d, d.date === viewing, picked.has(d.date), overDays.has(d.date), toCancel.has(d.date), shift))
+        .map((d) => cellHtml(d, d.date === viewing, picked.has(d.date), overDays.has(d.date), toCancel.has(d.date), shift, !!ongoingOn(view!.coordination, d.date)))
         .join('');
     const over = overDays.size > 0;
     const lines = [
@@ -281,12 +280,14 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
         <div class="title"><h1>休假登記</h1><small>${mmdd(w.startDate)} – ${mmdd(w.endDate)}</small></div>
         ${pageToolsHtml('休假登記', leaveTools({ picked: picked.size, toCancel: toCancel.size, busy }))}
         ${userBadge()}</header>
+      ${askedHtml(view.coordination, confirming, busy)}
       <section class="panel status-row"><div>${status}</div>${typeChips}</section>
       ${notice ? `<section class="panel result">${notice}</section>` : ''}
+      ${mineHtml(view.coordination, busy)}
       <section class="panel pick-${choice}">
         <div class="cal">${WEEKDAYS.map((x) => `<span class="cal-head">${x}</span>`).join('')}${cells}</div>
       </section>
-      <section class="panel" data-detail>${detail || '<p class="fine">點一天查看誰已登記。</p>'}</section>
+      <section class="panel" data-detail>${detail || '<p class="fine">點一天查看誰已登記。</p>'}${detail ? coordinationForm() : ''}</section>
       ${bar}`;
   };
 
@@ -354,7 +355,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
         action = '<p class="fine">已核准的休假要取消，請找店長。</p>';
       } else if (open && d.shiftOff?.mine && !d.shiftOff.mine.own) {
         action = `<p class="fine">店長已設定這天${offLabel(d.shiftOff.mine.off)}，要取消請找店長。你仍可登記全天休，登記後會取代它。</p>`;
-      } else if (open && d.full) {
+      } else if (open && d.full && !view!.coordination) {
         action = '<p class="fine">這天你的職務已額滿，需要請店長處理。</p>';
       }
       const sp = d.special ? `<p class="fine">${SPECIAL_LABEL[d.special.kind]}${d.special.note ? `：${esc(d.special.note)}` : ''}${d.special.kind === 'earlyOnly' ? '，晚班不排' : '，只排最少人數'}</p>` : '';
@@ -392,6 +393,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
   const act = async (fn: () => Promise<string>) => {
     if (busy) return;
     busy = true;
+    confirming = '';
     notice = '';
     hint = '';
     render();
@@ -455,6 +457,17 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
       }`;
     });
 
+  app.addEventListener('input', (e) => {
+    const t = e.target as HTMLInputElement;
+    if (t.hasAttribute('data-co-message')) message = t.value;
+  });
+
+  const answer = (id: string, value: 'agree' | 'refuse') =>
+    act(async () => {
+      await api.answerCoordination(id, value);
+      return `<p class="ok">${value === 'agree' ? '已同意，你那天的休假已取消' : '已回覆不同意'}</p>`;
+    });
+
   app.addEventListener('click', function onClick(e) {
     const t = (e.target as HTMLElement).closest<HTMLElement>('button');
     if (!t) return;
@@ -467,6 +480,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
     if (!view) return;
     if (t.dataset.day) {
       const d = view.days.find((x) => x.date === t.dataset.day)!;
+      if (d.date !== viewing) message = '';
       hint = '';
       const cancel = cancelOf(d);
       const shift = off();
@@ -491,7 +505,28 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
       render();
     } else if (t.hasAttribute('data-submit')) void submit();
     else if (t.hasAttribute('data-cancel-many')) void cancelMany();
-    else if (t.dataset.otSignup) {
+    else if (t.dataset.coConfirm) {
+      confirming = t.dataset.coConfirm;
+      render();
+    } else if (t.hasAttribute('data-co-back')) {
+      confirming = '';
+      render();
+    } else if (t.dataset.coAgree) void answer(t.dataset.coAgree, 'agree');
+    else if (t.dataset.coRefuse) void answer(t.dataset.coRefuse, 'refuse');
+    else if (t.dataset.coWithdraw) {
+      const id = t.dataset.coWithdraw;
+      void act(async () => {
+        await api.withdrawCoordination(id);
+        return '<p class="ok">已撤回協調需求</p>';
+      });
+    } else if (t.dataset.coRequest) {
+      const date = t.dataset.coRequest;
+      void act(async () => {
+        const sent = await api.requestCoordination(date, choice as LeaveType, message);
+        message = '';
+        return `<p class="ok">${mmdd(date)} 協調需求已送出${sent.asked ? `，詢問 ${sent.asked} 位同事` : '；這天沒有可以詢問的同事，已轉給店長／主管'}</p>`;
+      });
+    } else if (t.dataset.otSignup) {
       const shift = t.dataset.otSignup as ShiftCode;
       const date = t.dataset.date!;
       void act(async () => {

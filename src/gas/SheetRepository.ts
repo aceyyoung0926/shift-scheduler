@@ -4,6 +4,8 @@ import { AUTO_ANNUAL_SOURCE } from '../domain/types';
 import { decodeSnapshot, encodeSnapshot } from '../app/rosterSnapshot';
 import type {
   AttendanceForm,
+  Coordination,
+  CoordinationAsk,
   IsoDate,
   LeaveForm,
   LeaveFormDay,
@@ -28,6 +30,8 @@ import type {
   TimeBankAdjustment,
 } from '../domain/types';
 import {
+  COORDINATION_REASON,
+  COORDINATION_STATUS,
   DAY_TYPE,
   FORM_STATUS,
   LEAVE_KIND,
@@ -62,6 +66,19 @@ export function parseLeaveDays(cell: string): LeaveFormDay[] {
     shifts: (['early', 'late'] as const).filter((s) => m[2].includes(SHIFT.label(s))),
     substitute: m[3] ?? null,
   }));
+}
+
+const ANSWERS: readonly string[] = ['waiting', 'agreed', 'refused', 'gone', 'expired', 'closed'];
+
+/** 詢問對象 cell; null when it cannot be read (the row is then skipped, never guessed). */
+function parseAsks(cell: string): CoordinationAsk[] | null {
+  try {
+    const value: unknown = JSON.parse(cell || '[]');
+    const ok = (a: Partial<CoordinationAsk> | null) => !!a && typeof a.staffId === 'string' && typeof a.leaveId === 'string' && ANSWERS.includes(a.answer ?? '');
+    return Array.isArray(value) && value.every(ok) ? (value as CoordinationAsk[]).map((a) => ({ ...a, at: a.at ?? null })) : null;
+  } catch {
+    return null;
+  }
 }
 
 type SheetDef = { name: string; headers: readonly string[] };
@@ -173,6 +190,62 @@ export class SheetRepository implements Repository {
         },
       ];
     });
+  }
+
+  listCoordinations(): Coordination[] {
+    return this.rows(SHEETS.coordinations.name).flatMap((r) => {
+      const id = this.text(r['id']);
+      const staffId = this.text(r['人員']);
+      const date = this.date(r['日期']);
+      const type = LEAVE_TYPE.parse(this.text(r['假別']));
+      const status = COORDINATION_STATUS.parse(this.text(r['狀態']));
+      const asks = parseAsks(this.text(r['詢問對象']));
+      const expiresAt = this.isoStamp(r['回覆期限']);
+      if (!id || !staffId || !date || !type || !status || !asks || !Number.isFinite(Date.parse(expiresAt))) return [];
+      return [
+        {
+          id,
+          periodId: this.text(r['期別']),
+          staffId,
+          date,
+          type,
+          message: this.text(r['留言']),
+          status,
+          reason: COORDINATION_REASON.parse(this.text(r['原因'])) ?? null,
+          submittedAt: this.isoStamp(r['送出時間']),
+          expiresAt,
+          asks,
+          decidedBy: this.text(r['處理人']) || null,
+          decidedAt: this.isoStamp(r['處理時間']) || null,
+        },
+      ];
+    });
+  }
+
+  addCoordination(item: Coordination): void {
+    this.appendRows(SHEETS.coordinations, [this.coordinationRow(item)]);
+  }
+
+  updateCoordinations(items: Coordination[]): void {
+    this.updateById(SHEETS.coordinations, items.map((c) => ({ id: c.id, row: this.coordinationRow(c) })));
+  }
+
+  private coordinationRow(c: Coordination): Row {
+    return {
+      id: c.id,
+      期別: c.periodId,
+      人員: c.staffId,
+      日期: c.date,
+      假別: LEAVE_TYPE.label(c.type),
+      留言: c.message,
+      狀態: COORDINATION_STATUS.label(c.status),
+      原因: c.reason ? COORDINATION_REASON.label(c.reason) : '',
+      送出時間: c.submittedAt,
+      回覆期限: c.expiresAt,
+      詢問對象: JSON.stringify(c.asks),
+      處理人: c.decidedBy ?? '',
+      處理時間: c.decidedAt ?? '',
+    };
   }
 
   listRosterNotes(periodId: string): RosterWeekNote[] {

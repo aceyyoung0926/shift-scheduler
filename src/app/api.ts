@@ -15,6 +15,7 @@ import {
   registerLeave,
   registerLeaves,
 } from './leave';
+import { answerCoordination, decideCoordination, getCoordinations, getEscalated, requestCoordination, withdrawCoordination } from './coordination';
 import { getPreLeave, setPreLeave } from './preLeave';
 import { cancelShiftOffs, registerShiftOffs } from './shiftOff';
 import { cancelOvertime, getDayOvertime, signupOvertime } from './overtime';
@@ -108,7 +109,7 @@ const staffActions: Record<string, Handler> = {
   // year: YYYY, default this year; month: 1–12, blank = whole year.
   // Colleagues get their own rows, the 店長 everyone without pay / 全勤, the 主管 everything.
   yearStats: (deps, viewer, req) => getYearStats(deps, viewer, { year: req.year || undefined, month: req.month || undefined }),
-  registration: (deps, viewer) => getRegistration(deps, viewer),
+  registration: (deps, viewer) => ({ ...getRegistration(deps, viewer), coordination: getCoordinations(deps, viewer) }),
   dayRegistrations: (deps, viewer, req) => getDayRegistrations(deps, viewer, req.date),
   registerLeave: (deps, viewer, req) => registerLeave(deps, viewer, req.date, parseLeaveType(req.type)),
   // dates: comma-separated YYYY-MM-DD list; type: designated | special | annual.
@@ -116,6 +117,11 @@ const staffActions: Record<string, Handler> = {
   cancelLeave: (deps, viewer, req) => cancelLeave(deps, viewer, req.leaveId),
   // leaveIds: comma-separated leave ids.
   cancelLeaves: (deps, viewer, req) => cancelLeaves(deps, viewer, list(req.leaveIds)),
+  // 協調需求 on a full day (docs/leave-coordination.md). The service checks who may: anyone for themself,
+  // only an asked colleague answers (answer: agree | refuse), only the applicant withdraws.
+  requestCoordination: (deps, viewer, req) => requestCoordination(deps, viewer, { date: req.date, type: parseLeaveType(req.type), message: req.message }),
+  answerCoordination: (deps, viewer, req) => answerCoordination(deps, viewer, req.coordinationId, req.answer),
+  withdrawCoordination: (deps, viewer, req) => withdrawCoordination(deps, viewer, req.coordinationId),
   // 單班休 (own only, effective at once). dates: comma-separated; off: the shift NOT worked, early = 休早班, late = 休晚班.
   registerShiftOffs: (deps, viewer, req) => registerShiftOffs(deps, viewer, list(req.dates), req.off),
   // marks: comma-separated "YYYY-MM-DD:early|late".
@@ -174,7 +180,7 @@ const ownerChoice = (req: ApiRequest): OwnerChoiceInput => ({ kind: req.kind, pa
 const adminViewActions: Record<string, Handler> = {
   // Full staff list including emails.
   adminListStaff: (deps) => deps.repo.listStaff(),
-  adminLeaveOverview: (deps, _viewer, req) => getLeaveOverview(deps, req.periodId || undefined),
+  adminLeaveOverview: (deps, viewer, req) => ({ ...getLeaveOverview(deps, req.periodId || undefined), coordination: getEscalated(deps, viewer) }),
   // 預排休 grid of one period (default: the one being registered for). The 店長 and the 主管 both fill it.
   adminPreLeave: (deps, _viewer, req) => getPreLeave(deps, req.periodId || undefined),
   // 預排休 one cell: the 店長 AND the 主管 may set it (the audit actor is whoever is signed in).
@@ -247,6 +253,8 @@ const adminActions: Record<string, Handler> = {
   adminRegisterLeaves: (deps, viewer, req) =>
     registerFor(deps, viewer, req.staffId, list(req.dates), parseLeaveType(req.type), req.periodId || undefined),
   adminCancelLeaves: (deps, viewer, req) => cancelFor(deps, viewer, list(req.leaveIds), req.periodId || undefined),
+  // 協調不成: decision = approve (registered past the cap, like 代登記) | decline.
+  adminDecideCoordination: (deps, viewer, req) => decideCoordination(deps, viewer, req.coordinationId, req.decision),
   // Roster flow. periodId defaults to the period being registered for / scheduled.
   // from / to: staff ids; replace (both), add (to only) or remove (from only). makeup: "yes" = add as 補班.
   // lite: "yes" = answer with the touched cells only (the page patches its own copy) instead of the whole draft.

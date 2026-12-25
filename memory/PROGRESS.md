@@ -18,6 +18,9 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-25 (額滿協調)
+- Branch `aceyyoung0926/leave-coordination`: 協調需求 on full days, see DECISIONS + docs/leave-coordination.md. NOT authorised to merge or deploy yet. To go live: merge (Pages; without the new GAS nothing changes on screen) → `npm run deploy:gas`. setupSheets optional (adds the Rules row 協調回覆時限（小時） and the LeaveCoordination tab; default 24 and tab-on-first-request without it). Not tested: real phones, a real Google login, the real Sheet.
+
 ## 2026-12-24 (公告 button)
 - Branch `aceyyoung0926/announcement-button`: home banners are shown in full once, then fold into the 「公告」 button of every title bar. Web only, no GAS deploy, no setupSheets. NOT authorised to merge yet. See DECISIONS. Not tested: real phones, a real Google login.
 

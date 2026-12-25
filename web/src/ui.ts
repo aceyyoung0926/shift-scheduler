@@ -58,3 +58,19 @@ export function toTop(): void {
   go();
   requestAnimationFrame(go);
 }
+
+/** "M/D HH:MM" (or with seconds) in Taipei time. */
+export function taipeiTime(ms: number | string, seconds = false): string {
+  const d = new Date(ms);
+  const parts = new Intl.DateTimeFormat('zh-TW', {
+    timeZone: 'Asia/Taipei',
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: seconds ? '2-digit' : undefined,
+    hour12: false,
+  }).formatToParts(d);
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
+  return `${get('month')}/${get('day')} ${get('hour')}:${get('minute')}${seconds ? ':' + get('second') : ''}`;
+}

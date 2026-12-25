@@ -20,6 +20,7 @@ export const RULE_DEFAULTS = {
   '每日休假上限：藥師': 1,
   '每日休假上限：助理平日': 2,
   '每日休假上限：助理週末': 3,
+  '協調回覆時限（小時）': 24,
   '每期單班休上限': 3,
   '單班休每日每班上限：藥師': 1,
   '單班休每日每班上限：助理': 2,
@@ -82,6 +83,7 @@ export const RULE_NOTES: Record<RuleName, string> = {
   '每日休假上限：藥師': '同一天最多幾位藥師休假（含特休、年假）',
   '每日休假上限：助理平日': '平日同一天最多幾位助理休假',
   '每日休假上限：助理週末': '週六日同一天最多幾位助理休假',
+  '協調回覆時限（小時）': '額滿那天的「協調需求」，同事最多幾小時內要回覆；時間到或登記截止（先到者）還沒有人同意，就轉給店長／主管。正數，預設 24。改了只影響之後送出的需求',
   '每期單班休上限': '每人每期自己選「休早班」「休晚班」合計最多幾次（店長／主管在預排休頁設定的也算在內）。只擋同事自己新增，不擋店長／主管，也不影響已登記的。非負整數，0 = 不開放，預設 3',
   '單班休每日每班上限：藥師': '同一天同一班最多幾位藥師選擇不上（休早班、休晚班分開算，全天休假另外算）。只擋同事自己新增。非負整數，預設 1',
   '單班休每日每班上限：助理': '同一天同一班最多幾位助理選擇不上，算法同上一列。非負整數，預設 2',
@@ -142,6 +144,12 @@ export function loadRules(repo: Repository): Rules {
       return (raw[name] ?? '').trim() || String(RULE_DEFAULTS[name]);
     },
   };
+}
+
+/** 協調回覆時限: a positive number of hours, otherwise the default. */
+export function coordinationHours(rules: Rules): number {
+  const v = rules.num('協調回覆時限（小時）');
+  return v > 0 ? v : RULE_DEFAULTS['協調回覆時限（小時）'];
 }
 
 /** Caps on a colleague's own 休早班 / 休晚班: non-negative whole numbers, otherwise the default. */
