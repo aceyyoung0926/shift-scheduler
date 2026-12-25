@@ -440,3 +440,6 @@
 
 ## 2026-12-25 (額滿 per role)
 - Branch `feat/day-full-by-role`: 額滿 per role on the colleagues' unpublished calendar (grid + week) and on 預排休 (+ 超額). See DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (the colleagues' part needs the GAS field; either order is safe). No setupSheets, no Rules or Sheet change. Not tested: real phones, a real Google login.
+
+## 2026-12-25 (常見問題)
+- Branch `aceyyoung0926/faq-page` (PR open, NOT merged or deployed): 常見問題 in ☰ for every role and on both signed-out screens; the page is `web/public/faq/index.html`. Web only: Pages deploy after merge, no GAS / Sheet / setupSheets. Tests: tests/faqPage.test.ts (also runs sw.js with fake globals). Not tested: real phones (iOS / Android installed app).

@@ -5,7 +5,7 @@
 export type NavKey =
   | 'home' | 'leave' | 'leave-forms' | 'attendance' | 'time-bank' | 'admin-roster' | 'admin-leave' | 'pre-leave'
   | 'admin-leave-forms' | 'admin-attendance' | 'binding-approval' | 'owner-away' | 'appearance'
-  | 'stats' | 'year-stats' | 'import' | 'logout';
+  | 'stats' | 'year-stats' | 'import' | 'faq' | 'logout';
 
 export interface NavViewer {
   staffId?: string | null;
@@ -25,7 +25,7 @@ export interface NavItem {
 /**
  * Same entries, labels, order and role gating as the old footer row:
  * 我的申請 (colleagues, and the 店長 as a Staff row) → 管理功能 (店長 / 主管) → 統計 (narrow screens) / 年度統計
- * → 匯入班表 (店長 / 主管) → 登出. 首頁 comes first.
+ * → 匯入班表 (店長 / 主管) → 常見問題 (everyone) → 登出. 首頁 comes first.
  */
 export function navItems(v: NavViewer, wide: boolean): NavItem[] {
   const own: [NavKey, string][] = v.staffId
@@ -53,6 +53,7 @@ export function navItems(v: NavViewer, wide: boolean): NavItem[] {
     ...mk(own, both ? '我的申請' : ''),
     ...mk(manage, both ? '管理功能' : ''),
     ...(v.isAdmin ? [{ key: 'import' as NavKey, label: '匯入班表', group: '' }] : []),
+    { key: 'faq', label: '常見問題', group: '' },
     { key: 'logout', label: '登出', group: '' },
   ];
 }
