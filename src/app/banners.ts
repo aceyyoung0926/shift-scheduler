@@ -1,5 +1,6 @@
 import { countReturned, countWaiting } from './attendance';
 import { countApprovable } from './bindingApproval';
+import { issueNotices } from './issues';
 import type { Viewer } from './auth';
 import { countReturnedLeaveForms, countWaitingLeaveForms } from './leaveForms';
 import { checkForAutoPublish } from './autoPublish';
@@ -16,7 +17,7 @@ export interface Banner {
   kind: 'registering' | 'confirming' | 'upcoming' | 'pending' | 'returned' | 'timeBank' | 'approval';
   text: string;
   /** Page the banner opens when tapped. */
-  opens: 'leave' | 'adminLeave' | 'adminRoster' | 'attendance' | 'adminAttendance' | 'timeBank' | 'adminTimeBank' | 'leaveForms' | 'adminLeaveForms' | 'bindingApproval' | null;
+  opens: 'leave' | 'adminLeave' | 'adminRoster' | 'attendance' | 'adminAttendance' | 'timeBank' | 'adminTimeBank' | 'leaveForms' | 'adminLeaveForms' | 'bindingApproval' | 'issues' | 'adminIssues' | null;
 }
 
 const md = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
@@ -88,6 +89,11 @@ export function getBanners(deps: Deps, viewer: Viewer): Banner[] {
   // 手機核准: an approver is reminded while phones wait for them (pinned at the top by the PWA).
   const phones = countApprovable(deps, viewer);
   if (phones) out.push({ kind: 'approval', text: `有 ${phones} 筆打卡手機待核准`, opens: 'bindingApproval' });
+
+  // 問題回報: new ones for the 店長 / 主管; an answer or progress for the reporter ('upcoming' = just news, nothing to do).
+  const issues = issueNotices(deps, viewer);
+  if (issues.toHandle) out.push({ kind: 'pending', text: `有 ${issues.toHandle} 筆問題回報未處理`, opens: 'adminIssues' });
+  if (issues.answered) out.push({ kind: 'upcoming', text: `有 ${issues.answered} 筆問題回報有新回覆或新進度`, opens: 'issues' });
 
   // 預存時數 below the Rules threshold: the person and the 店長 / 主管 (who schedule 補班).
   // Only the people concerned pay for the ledger (it reads the Punches tab, which is never cached).

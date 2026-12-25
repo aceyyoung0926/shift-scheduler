@@ -73,6 +73,31 @@ function store(deps: Deps): PhotoStore {
   return deps.photos;
 }
 
+/** The checked bytes of an uploaded photo. */
+export function checkPhoto(input: { mimeType?: string; data?: string }): StoredPhoto {
+  const mimeType = (input.mimeType ?? '').trim();
+  const base64 = (input.data ?? '').trim();
+  if (!TYPES.includes(mimeType)) throw new AppError('INVALID_INPUT', '只能上傳照片（JPEG、PNG、WebP）');
+  if (!base64 || !/^[A-Za-z0-9+/]+=*$/.test(base64)) throw new AppError('INVALID_INPUT', '照片內容不對');
+  if (base64.length > MAX_BASE64) throw new AppError('INVALID_INPUT', '照片太大，請重新選擇');
+  return { mimeType, base64 };
+}
+
+/** Saves the file in the private folder and adds its ProofPhotos row. */
+export function storePhoto(deps: Deps, viewer: Viewer, of: Pick<ProofPhoto, 'id' | 'formType' | 'formId' | 'staffId'>, photo: StoredPhoto): ProofPhoto {
+  const ext = photo.mimeType === 'image/png' ? 'png' : photo.mimeType === 'image/webp' ? 'webp' : 'jpg';
+  const row: ProofPhoto = {
+    ...of,
+    fileId: store(deps).save(`${of.id}.${ext}`, photo),
+    uploadedAt: isoSeconds(deps.clock.now()),
+    uploadedBy: viewer.email,
+    deletedAt: null,
+    deletedReason: null,
+  };
+  deps.repo.addProofs([row]);
+  return row;
+}
+
 function findForm(deps: Deps, type: ProofFormType, id: string | undefined): AnyForm {
   if (type !== 'attendance' && type !== 'leave') throw new AppError('INVALID_INPUT', '表單類型不對');
   if (!id) throw new AppError('INVALID_INPUT', '缺少表單 id');
@@ -90,7 +115,7 @@ function markForm(deps: Deps, type: ProofFormType, form: AnyForm, hasProof: bool
   else deps.repo.updateLeaveForms([{ ...(form as LeaveForm), hasProof, updatedAt: now }]);
 }
 
-const LABEL: Record<ProofFormType, string> = { attendance: '出勤異常', leave: '請假單' };
+const LABEL: Record<ProofPhoto['formType'], string> = { attendance: '出勤異常', leave: '請假單', issue: '問題回報' };
 
 function audit(at: string, actor: string, action: string, p: ProofPhoto): AuditEntry {
   return { at, actor, action, target: p.formId, detail: `${p.staffId} ${LABEL[p.formType]} 照片 ${p.id}` };
@@ -108,12 +133,8 @@ export interface ProofInput {
 /** Attaches one photo to a form. */
 export function addProof(deps: Deps, viewer: Viewer, input: ProofInput): ProofInfo {
   const type = input.formType as ProofFormType;
-  const mimeType = (input.mimeType ?? '').trim();
-  const base64 = (input.data ?? '').trim();
-  if (!TYPES.includes(mimeType)) throw new AppError('INVALID_INPUT', '只能上傳照片（JPEG、PNG、WebP）');
-  if (!base64 || !/^[A-Za-z0-9+/]+=*$/.test(base64)) throw new AppError('INVALID_INPUT', '照片內容不對');
-  if (base64.length > MAX_BASE64) throw new AppError('INVALID_INPUT', '照片太大，請重新選擇');
-  const photos = store(deps);
+  const photo = checkPhoto(input);
+  store(deps);
   return deps.repo.runExclusive(() => {
     const form = findForm(deps, type, input.formId);
     if (!visibleTo(deps, viewer, form.date)) throw new AppError('NOT_FOUND', '找不到這張單');
@@ -127,20 +148,7 @@ export function addProof(deps: Deps, viewer: Viewer, input: ProofInput): ProofIn
     const now = isoSeconds(nowMs);
     // Sequence number among this form's photos (removed ones included): unique even within one millisecond.
     const id = `pf-${form.id}-${nowMs}-${rows.length + 1}`;
-    const ext = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg';
-    const fileId = photos.save(`${id}.${ext}`, { mimeType, base64 });
-    const row: ProofPhoto = {
-      id,
-      formType: type,
-      formId: form.id,
-      staffId: form.staffId,
-      fileId,
-      uploadedAt: now,
-      uploadedBy: viewer.email,
-      deletedAt: null,
-      deletedReason: null,
-    };
-    deps.repo.addProofs([row]);
+    const row = storePhoto(deps, viewer, { id, formType: type, formId: form.id, staffId: form.staffId }, photo);
     markForm(deps, type, form, true, now);
     deps.repo.appendAudits([audit(now, viewer.email, '證明照片上傳', row)]);
     return { id, uploadedAt: now, expired: false };
@@ -152,7 +160,7 @@ export function removeProof(deps: Deps, viewer: Viewer, proofId: string | undefi
   const photos = store(deps);
   deps.repo.runExclusive(() => {
     const row = deps.repo.listProofs().find((p) => p.id === proofId && live(p));
-    if (!row) throw new AppError('NOT_FOUND', '找不到這張照片');
+    if (!row || row.formType === 'issue') throw new AppError('NOT_FOUND', '找不到這張照片');
     const form = findForm(deps, row.formType, row.formId);
     if (!visibleTo(deps, viewer, form.date)) throw new AppError('NOT_FOUND', '找不到這張照片');
     const nowMs = deps.clock.now();
@@ -173,7 +181,8 @@ export function removeProof(deps: Deps, viewer: Viewer, proofId: string | undefi
 /** The photo itself, for the applicant, the 店長 and the 主管 only. */
 export function getProof(deps: Deps, viewer: Viewer, proofId: string | undefined): StoredPhoto {
   const row = deps.repo.listProofs().find((p) => p.id === proofId);
-  if (!row) throw new AppError('NOT_FOUND', '找不到這張照片');
+  // Photos of a 問題回報 have their own reader (issues.ts).
+  if (!row || row.formType === 'issue') throw new AppError('NOT_FOUND', '找不到這張照片');
   // A colleague gets nothing about a form dated before the Rules cutoffs, not even that it exists.
   if (!viewer.isAdmin && !visibleTo(deps, viewer, findForm(deps, row.formType, row.formId).date)) throw new AppError('NOT_FOUND', '找不到這張照片');
   if (viewer.staffId !== row.staffId && !viewer.isAdmin) throw new AppError('FORBIDDEN', '只有申請人、店長、主管可以看證明照片');

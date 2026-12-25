@@ -29,7 +29,7 @@ describe('home banners', () => {
   it('every banner target is a page the 前往 menu knows', () => {
     const owner = { staffId: 's1', isAdmin: true, isOwner: true, approverId: 'a', timeBank: true };
     const keys = new Set(navItems(owner, true).map((i) => i.key));
-    const opens: NonNullable<Banner['opens']>[] = ['leave', 'adminLeave', 'adminRoster', 'attendance', 'adminAttendance', 'timeBank', 'adminTimeBank', 'leaveForms', 'adminLeaveForms', 'bindingApproval'];
+    const opens: NonNullable<Banner['opens']>[] = ['leave', 'adminLeave', 'adminRoster', 'attendance', 'adminAttendance', 'timeBank', 'adminTimeBank', 'leaveForms', 'adminLeaveForms', 'bindingApproval', 'issues', 'adminIssues'];
     for (const o of opens) expect(keys.has(bannerNavKey(o)!)).toBe(true);
   });
 });
