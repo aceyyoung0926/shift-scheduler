@@ -19,7 +19,7 @@
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
 ## 2026-12-25 (協調詢問顯示假別)
-- Branch `aceyyoung0926/coordination-kind`: colleagues asked by a 協調需求 see the applicant's kind of leave, in the app and in the mail; see DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (either order works). No setupSheets, no Rules, no new scope. Left for the owner: the FAQ still says the kind is not shown. Not tested: real phones, a real Google login, the real Sheet, a real mail.
+- Branch `aceyyoung0926/coordination-kind`: colleagues asked by a 協調需求 see the applicant's kind of leave, in the app and in the mail; see DECISIONS. Owner authorised merge + Pages + `npm run deploy:gas` (either order works). No setupSheets, no Rules, no new scope. Live since 2026-12-25 (PR #147, GAS @102); the FAQ was updated to match right after (web only). Not tested: real phones, a real Google login, the real Sheet, a real mail.
 
 ## 2026-12-25 (主管通知收進公告)
 - Branch `aceyyoung0926/manager-notices`: the messages at the top of the 排班 page are shown once, can be closed (✕), then live behind 「公告」. Web only: Pages on merge, no GAS deploy, no setupSheets. Owner authorised merge + Pages. See DECISIONS. Not tested: real phones, a real Google login.
