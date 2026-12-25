@@ -4,7 +4,7 @@ import { handleRequest, type ApiResponse } from '../src/app/api';
 import { MANAGER_EMAIL_RULE, OWNER_EMAIL_RULE, type LoginResult } from '../src/app/auth';
 import type { Banner } from '../src/app/banners';
 import type { Deps } from '../src/app/ports';
-import type { LeaveForm, LeaveRequest, PersonalNotice, RosterEntry, Staff } from '../src/domain/types';
+import type { AttendanceForm, LeaveForm, LeaveRequest, PersonalNotice, RosterEntry, Staff } from '../src/domain/types';
 import { announcementOf } from '../web/src/announcements';
 
 // What the 店長 / the 主管 did to one person's leave, forms and published shifts shows on that person's home page:
@@ -203,6 +203,67 @@ describe('請假單', () => {
     s.does('boss', 'reviewLeaveForm', { formId: f.id, decision: 'approve' });
     expect(s.texts('a1')).toEqual([]);
     expect(s.texts('a4')).toHaveLength(1);
+  });
+});
+
+describe('出勤異常申請', () => {
+  const late = (s: ReturnType<typeof setup>, who: string, date: string, time = '07:40') => s.does<AttendanceForm>(who, 'submitAttendance', { date, late: time, reasonKind: 'traffic' });
+
+  it('駁回 is told to the applicant only, with the reason when there is one, and opens the page', () => {
+    const s = setup();
+    s.at('20:00', FRI);
+    const [f, g] = [late(s, 'a1', TUE), late(s, 'a1', FRI, '07:50')];
+    s.does('boss', 'reviewAttendance', { formId: f.id, decision: 'reject', note: '沒有遲到' });
+    expect(s.texts('a1')).toEqual(['店長 1/15 駁回你的出勤異常申請：1/12 遲到 10 分，原因：沒有遲到']);
+    expect(s.told('a1')[0].opens).toBe('attendance');
+    s.does('owner', 'reviewAttendance', { formId: g.id, decision: 'reject' });
+    expect(s.texts('a1')).toContain('主管 1/15 駁回你的出勤異常申請：1/15 遲到 20 分');
+    expect(['a2', 'boss', 'owner'].flatMap(s.texts)).toEqual([]);
+    expect(JSON.stringify(s.repo.listPersonalNotices('a1'))).not.toContain('沒有遲到');
+    expect(s.mailer.sent).toEqual([]);
+    s.at('20:01', '2027-01-29');
+    expect(s.texts('a1')).toEqual([]);
+  });
+
+  it('作廢 is told; 核准, 代填 and edits are not', () => {
+    const s = setup();
+    s.at('20:00', FRI);
+    const f = late(s, 'a1', TUE);
+    s.does('boss', 'reviewAttendance', { formId: f.id, decision: 'approve' });
+    const g = s.does<AttendanceForm>('boss', 'adminFileAttendance', { staffId: 'a1', date: FRI, late: '07:40', reasonKind: 'other', reason: '補登' });
+    s.does('boss', 'editAttendance', { formId: g.id, date: FRI, late: '07:45', reasonKind: 'other', reason: '補登' });
+    expect(s.texts('a1')).toEqual([]);
+    s.does('owner', 'voidAttendance', { formId: f.id, note: '重複' });
+    s.does('owner', 'voidAttendance', { formId: g.id, note: '填錯人' });
+    expect(s.texts('a1')).toEqual(['主管 1/15 作廢你的出勤異常申請：1/12 遲到 10 分，原因：重複；1/15 遲到 15 分，原因：填錯人']);
+  });
+
+  it('退回修改 keeps its one reminder', () => {
+    const s = setup();
+    s.at('20:00', FRI);
+    const f = late(s, 'a1', TUE);
+    s.does('boss', 'reviewAttendance', { formId: f.id, decision: 'return', note: '時間不對' });
+    expect(s.texts('a1')).toEqual([]);
+    expect(s.does<Banner[]>('a1', 'banners').filter((b) => b.opens === 'attendance').map((b) => b.kind)).toEqual(['returned']);
+  });
+
+  it("the 店長's own is told when the 主管 handles it; nobody hears of what they did to their own", () => {
+    const s = setup();
+    s.at('20:00', FRI);
+    const f = late(s, 'boss', WED);
+    s.does('owner', 'reviewAttendance', { formId: f.id, decision: 'reject', note: '有準時' });
+    expect(s.texts('boss')).toEqual(['主管 1/15 駁回你的出勤異常申請：1/13 遲到 10 分，原因：有準時']);
+    const g = late(s, 'a1', TUE);
+    s.does('a1', 'withdrawAttendance', { formId: g.id });
+    expect(s.texts('a1')).toEqual([]);
+  });
+
+  it('a form handled before this existed says nothing', () => {
+    const s = setup();
+    s.at('20:00', FRI);
+    const f = late(s, 'a1', TUE);
+    s.repo.updateAttendance([{ ...f, status: 'rejected', note: '舊的' }]);
+    expect(s.texts('a1')).toEqual([]);
   });
 });
 

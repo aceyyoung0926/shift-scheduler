@@ -81,14 +81,14 @@ export interface RosterSnapshot {
 
 /**
  * Something the 店長 / the 主管 did that one person must hear about (PersonalNotices tab). `from` / `to` are the words
- * shown (休假 or 班別; '' = nothing that day). The reason of a 請假單 is not copied here: it stays on the form (`formId`).
+ * shown (休假 or 班別; '' = nothing that day). The reason of a form is not copied here: it stays on the form (`formId`).
  */
 export interface PersonalNotice {
   /** ISO 8601 with milliseconds. */
   at: string;
   staffId: string;
-  /** leave: 代登記 / 代取消 / 改假別; leaveRejected: 退回休假; shift: published roster; form…: 請假單. */
-  kind: 'leave' | 'leaveRejected' | 'shift' | 'formFiled' | 'formRejected' | 'formCancelled';
+  /** leave: 代登記 / 代取消 / 改假別; leaveRejected: 退回休假; shift: published roster; form…: 請假單; attendance…: 出勤異常申請. */
+  kind: 'leave' | 'leaveRejected' | 'shift' | 'formFiled' | 'formRejected' | 'formCancelled' | 'attendanceRejected' | 'attendanceVoided';
   /** The day concerned (a form: its first day). */
   date: IsoDate;
   from: string;

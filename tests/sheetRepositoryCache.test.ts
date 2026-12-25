@@ -215,6 +215,9 @@ describe('SheetRepository shared cache (between requests)', () => {
     expect(ss.sheets.get(SHEETS.personalNotices.name)!.data[0]).toEqual([...SHEETS.personalNotices.headers]);
     expect(request().listPersonalNotices('s01')).toEqual([item]);
     expect(request().listPersonalNotices('s02')).toEqual([{ ...item, staffId: 's02', kind: 'formRejected', by: 'manager', formId: 'F1' }]);
+    const att = (['attendanceRejected', 'attendanceVoided'] as const).map((kind) => ({ ...item, staffId: 's03', kind, from: '', to: '', formId: 'A1' }));
+    request().addPersonalNotices(att);
+    expect(request().listPersonalNotices('s03')).toEqual(att);
   });
 
   it('a later request reads the tab from the cache, not the Sheet', () => {
