@@ -27,6 +27,7 @@ import type {
   Punch,
   RosterEntry,
   ShiftUnavailability,
+  PaidHoliday,
   SpecialDay,
   Staff,
   TimeBankAdjustment,
@@ -53,6 +54,7 @@ import {
   ROLE,
   SHEETS,
   SHIFT,
+  PAID_HOLIDAY_LABEL,
   SPECIAL_KIND,
   parseAllowedShifts,
 } from './schema';
@@ -370,6 +372,14 @@ export class SheetRepository implements Repository {
       const staffId = this.text(r['人員']);
       if (!date || date < from || date > to || !shift || !staffId) return [];
       return [{ periodId: this.text(r['期別']), staffId, date, shift }];
+    });
+  }
+
+  listPaidHolidays(from: IsoDate, to: IsoDate): PaidHoliday[] {
+    return this.rows(SHEETS.specialDays.name).flatMap((r) => {
+      const date = this.date(r['日期']);
+      if (!date || date < from || date > to || this.text(r['類型']) !== PAID_HOLIDAY_LABEL) return [];
+      return [{ date, note: this.text(r['說明']) }];
     });
   }
 

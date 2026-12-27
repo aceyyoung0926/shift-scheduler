@@ -1,3 +1,4 @@
+import { paidHolidayNames } from './paidHolidays';
 import { addDays, datesFrom, isIsoDate, mondayOf, weekdayIndex } from '../domain/dates';
 import { isRegular, isRostered, type IsoDate, type Period, type Role, type ShiftCode, type SpecialDayKind, type Staff } from '../domain/types';
 import { managedWindow } from './leave';
@@ -36,6 +37,8 @@ export interface DayAway {
 /** A day whose roster is not published: the registered leave, never anything of the draft. */
 export interface UnpublishedDay extends DayAway {
   special: { kind: SpecialDayKind; note: string } | null;
+  /** 計薪假日: its name (說明, may be blank). Pay and the holiday note only; the day is otherwise ordinary. */
+  paidHoliday?: string;
   /** From the leave cutoff on, in a known period: no leave place left (absent from an older server). */
   full?: RoleFull;
 }
@@ -229,6 +232,7 @@ function unpublishedDays(
   const rules = loadRules(deps.repo);
   const marks = deps.repo.listUnavailability(from, to).filter((u) => u.date >= who.from);
   const specials = new Map(deps.repo.listSpecialDays(from, to).map((d) => [d.date, d]));
+  const paid = paidHolidayNames(deps.repo, from, to, specials);
   const person = (s: Staff) => personOf(who, s);
 
   const describe = (date: IsoDate): UnpublishedDay => {
@@ -241,6 +245,7 @@ function unpublishedDays(
         .map(person);
     return {
       special: sp ? { kind: sp.kind, note: sp.note } : null,
+      ...(paid.has(date) ? { paidHoliday: paid.get(date) } : {}),
       leave: who.staff.filter((s) => onLeave.has(s.id)).map((s) => ({ ...person(s), leaveType: shownKind(onLeave.get(s.id)!, s.id === who.me) })),
       shiftOff: { early: off('early'), late: off('late') },
       ...(periodId && date >= who.from ? { full: roleFullOn(rules, who.staff, allLeaves.filter((l) => l.periodId === periodId), date, sp) } : {}),

@@ -71,7 +71,7 @@ function workLegend(stats: YearStats): string {
   const through = stats.through
     ? `統計到 ${mmdd(stats.through)}，只算已公佈的班表（跨年、跨月的期別依日期拆開算）。`
     : '這段期間還沒有公佈的班表。';
-  return `${through}週末不含國定假日與加班日；總天數含加班日。`;
+  return `${through}週末不含國定假日與加班日（只計薪、照常排班的假日仍算週末）；總天數含加班日。`;
 }
 
 // ---- 請假 ----

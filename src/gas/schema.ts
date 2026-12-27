@@ -186,6 +186,8 @@ export const COORDINATION_REASON = codec<CoordinationReason>({
 });
 
 export const SPECIAL_KIND = codec<SpecialDayKind>({ holiday: '國定假日', earlyOnly: '只開早班', overtime: '加班日' });
+/** The fourth 類型 of SpecialDays: pay only. Not a SpecialDayKind, so no scheduling rule can see it. */
+export const PAID_HOLIDAY_LABEL = '計薪假日';
 export const OVERTIME_STATUS = codec<OvertimeStatus>({ active: '有效', cancelled: '已取消' });
 export const FORM_STATUS = codec<FormStatus>({
   managerPending: '待店長核准',

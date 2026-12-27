@@ -22,14 +22,17 @@ function periodOf(cache: RosterCache, date: string): string | undefined {
 
 /** The week's days with their special day, from what this device has. */
 export function weekNoteDays(week: WeekRoster, cache: RosterCache): NoteDay[] {
-  const known = new Map<string, NoteDay['special']>();
+  const known = new Map<string, NoteDay>();
   for (const date of missing(week)) {
     if (known.has(date)) continue;
     const id = periodOf(cache, date);
     const grid = id && cache.load<PeriodGrid>(gridKey(id))?.data;
-    if (grid) for (const d of grid.dates) known.set(d.date, d.special);
+    if (grid) for (const d of grid.dates) known.set(d.date, d);
   }
-  return week.days.map((d) => ({ date: d.date, special: d.unpublished ? d.unpublished.special : (known.get(d.date) ?? null) }));
+  return week.days.map((d) => {
+    const from = d.unpublished ?? known.get(d.date);
+    return { date: d.date, special: from?.special ?? null, ...(from?.paidHoliday === undefined ? {} : { paidHoliday: from.paidHoliday }) };
+  });
 }
 
 /**

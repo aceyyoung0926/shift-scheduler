@@ -185,6 +185,12 @@ export interface SpecialDay {
   overtimeQuota: number;
 }
 
+/** A SpecialDays row of type 計薪假日: a 國定假日 for pay (payroll-calculator), an ordinary day for scheduling. */
+export interface PaidHoliday {
+  date: IsoDate;
+  note: string;
+}
+
 /** 有效 / 已取消. */
 export type OvertimeStatus = 'active' | 'cancelled';
 

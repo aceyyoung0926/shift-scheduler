@@ -361,7 +361,7 @@ export function buildStatsSheet(grid: PeriodGrid, opts: Pick<SheetOptions, 'draf
       { label: '正規／目標：本期正規班天數對每期上班天數扣本期休假與國定假日（初一、初二）天數（紅＝少、橘＝多）' },
       { label: '預排休＝指定休假天數（特休、年假另列，三欄不重複；預排休＋特休超過 6 天，兩格標紅；事假、病假等請假單不在此表）' },
       { label: '每週天數含加班日' },
-      { label: '週末不含國定假日與加班日' },
+      { label: '週末不含國定假日與加班日（只計薪、照常排班的假日仍算週末）' },
     ],
     tableW,
     smallFont,

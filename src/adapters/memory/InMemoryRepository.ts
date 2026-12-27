@@ -38,6 +38,7 @@ import type {
   Punch,
   RosterEntry,
   ShiftUnavailability,
+  PaidHoliday,
   SpecialDay,
   Staff,
   TimeBankAdjustment,
@@ -53,6 +54,8 @@ export interface MemoryData {
   rules?: Record<string, string>;
   requirements?: RequirementRow[];
   specialDays?: SpecialDay[];
+  /** SpecialDays rows of type 計薪假日. */
+  paidHolidays?: PaidHoliday[];
   overtime?: OvertimeSignup[];
   shiftTimes?: ShiftTime[];
   attendance?: AttendanceForm[];
@@ -170,6 +173,10 @@ export class InMemoryRepository implements Repository {
 
   listSpecialDays(from: IsoDate, to: IsoDate): SpecialDay[] {
     return (this.data.specialDays ?? []).filter((d) => d.date >= from && d.date <= to);
+  }
+
+  listPaidHolidays(from: IsoDate, to: IsoDate): PaidHoliday[] {
+    return (this.data.paidHolidays ?? []).filter((d) => d.date >= from && d.date <= to);
   }
 
   listOvertime(from: IsoDate, to: IsoDate): OvertimeSignup[] {
