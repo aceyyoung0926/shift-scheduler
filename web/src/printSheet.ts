@@ -15,6 +15,7 @@ import {
   type Hatch, type LegendItem,
 } from './rosterCell';
 import type { SpecialDayKind } from '../../src/domain/types';
+import { holidayLegend, type NoteDay } from './holidayNote';
 
 export interface SheetCell {
   /** Lines are separated by "\n". */
@@ -129,6 +130,12 @@ export function wrapLegend(items: LegendItem[], maxWidth: number, size: number):
     w += iw;
   }
   return lines;
+}
+
+/** 國定假日 of the sheet, on lines of their own under the legend. */
+export function holidayLines(dates: readonly NoteDay[], maxWidth: number, size: number): LegendItem[][] {
+  const items = holidayLegend(dates);
+  return items.length ? wrapLegend(items, maxWidth, size) : [];
 }
 
 export const fonts = (rowH: number) => {
@@ -262,7 +269,7 @@ export function buildRosterSheet(grid: PeriodGrid, opts: SheetOptions): PrintShe
   const width = PAD * 2 + gridWidth;
   // The paper is posted for everyone: no 手動調整 ring, no 缺口 red text.
   const noteItems: LegendItem[] = opts.notes?.length ? [{ label: '每人每週天數偏離目標的說明：' }, ...opts.notes.map((label) => ({ label }))] : [];
-  const legend = [...wrapLegend(legendItems(grid, { showManual: false }), gridWidth, smallFont), ...noteItems.map((i) => [i])];
+  const legend = [...wrapLegend(legendItems(grid, { showManual: false }), gridWidth, smallFont), ...holidayLines(dates, gridWidth, smallFont), ...noteItems.map((i) => [i])];
   const tablesHeight = tables.reduce((h, t) => h + sum(t.rows.map((r) => r.height)), 0) + GAP * tables.length;
   return {
     width,

@@ -4,6 +4,7 @@ import { OFF_NAME } from '../../src/domain/shiftOff';
 import { shiftTitle } from './shiftTitle';
 import { aliasOf, cellLook, countLabel, isOvertimeWork, isShiftClosed, legendItems, specialMark, wearsAnnual, wearsClosed, CLOSED_NAME, FULL_TAG, ROLE_NAME, LEAVE_HATCH, LEAVE_NAME, SPECIAL_TITLE, TBD_MARK, type LegendItem } from './rosterCell';
 
+import { holidayNoteHtml } from './holidayNote';
 import { ownerAwayRowHtml, ownerAwayTodayHtml } from './ownerAwayTag';
 import { userBadge } from './ui';
 
@@ -158,5 +159,6 @@ export function gridHtml(grid: PeriodGrid, tools = '', today = ''): string {
     ${grid.unpublished ? `<p class="week-notice">${esc(grid.unpublished.text)}。目前只看得到已登記的預排休。</p>` : ''}
     ${ownerAwayTodayHtml(grid, today)}
     ${gridTableHtml(grid)}
+    ${holidayNoteHtml(grid.dates)}
     ${legendHtml([...(grid.dates.some((d) => d.full) ? [FULL_LEGEND] : []), ...legendItems(grid, { showManual: false })])}`;
 }

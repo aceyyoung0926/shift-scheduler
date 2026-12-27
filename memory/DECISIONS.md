@@ -571,3 +571,9 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - Read in the `banners` request (one more cached tab, colleagues only), own rows only, 14 days, visibility cutoffs applied, shifts only while the period is published. One message per subject, doer and day with the end result of each day; changed and changed back within 10 minutes is dropped. The reason of a 請假單 / 出勤異常 is read from the form, not copied to the tab.
 - 年假 placed by 補排年假 (來源 = 自動分配年假) belongs to the draft: while its period is not published, 代取消 or another mark put in its place tells nobody (LeaveTx.draftDays) and writes no row. 年假 a person registered, or 代登記, is told as usual; so is all of it once published.
 - Never mailed. While 變身 the change is real, so the notice is too: the red bar now says 模擬中不會寄信.
+
+## 2026-12-27 — 國定假日 note under every calendar (web/src/holidayNote.ts)
+- Owner: 「有國定假日請在下方註釋出顯示出是什麼假日」. One function (`holidayNotes`) for screen, print and images. Dates come only from SpecialDays: the note never names a day the calendar treats as ordinary, even when the government calendar has it.
+- 除夕 (只開早班) and 初一／初二 (加班日) count as holidays; those two kinds on another day (盤點) do not. Consecutive 初一, 初二 … or the same name = one range.
+- The name is the 說明. Only a blank 說明 or a bare 「補假」 is looked up in a small table from 人事行政總處's 115 / 116 calendars (data.gov.tw/dataset/14718); it ends 2027-12-31, after that such a row reads 國定假日 / 補假. Extend it, or write 「元旦補假」 in 說明.
+- `weekRoster` has the special day on unpublished days only. To stay web-only the phone week borrows it from `periodGrid` (weekHolidays.ts): the stored copy, else one background request, at most once a day; 重新整理 asks again. If the backend ever sends `special` on published days, drop that file.

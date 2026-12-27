@@ -226,6 +226,12 @@ body.wide #app { max-width: none; padding-bottom: 24px; }
 .nav:disabled { opacity: 0.3; }
 .legend { margin: 0 12px; font-size: 0.8rem; color: var(--muted); }
 .roster-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin-top: 6px; margin-bottom: 8px; }
+/* 國定假日 under every calendar: wraps between holidays, never sideways */
+.holiday-note { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 8px 12px; font-size: 0.85rem; line-height: 1.6; color: var(--text); }
+.holiday-note b { color: #c0392b; }
+.holiday-note span { overflow-wrap: anywhere; min-width: 0; }
+.panel .holiday-note { margin: 10px 0 0; }
+@media not print { :root:not([data-ui-theme="light"]) .holiday-note b { color: #ff8a7a; } }
 .roster-legend .lg { display: inline-flex; align-items: center; gap: 5px; }
 .roster-legend .sw { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 16px; border: 1px solid rgb(127 127 127 / 0.45); border-radius: 3px; font-style: normal; font-size: 0.7rem; font-weight: 700; color: var(--text); }
 .roster-legend .sw.ring { outline: 2px solid; outline-offset: -3px; }

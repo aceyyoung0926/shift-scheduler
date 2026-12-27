@@ -41,6 +41,8 @@ import {
 } from './api';
 import { consumeRedirect, startGoogleLogin } from './googleLogin';
 import { gridHtml } from './grid';
+import { holidayNoteHtml } from './holidayNote';
+import { loadWeekHolidays, weekNoteDays } from './weekHolidays';
 import { gridSource, preLeaveToolHtml, preLeaveToolsHtml, rosterToolClick, rosterToolsHtml, setPageCtrlPrint } from './rosterTools';
 import { fitRosterGrid, onViewportChange } from './fitGrid';
 import { statsTableHtml } from './stats';
@@ -240,6 +242,19 @@ function people(list: RosterPerson[]): string {
     .join('');
 }
 
+/** Completes the 國定假日 note under the week in the background; without a connection it stays as it is. */
+async function updateWeekHolidays(s: Session, week: WeekRoster, force = false): Promise<void> {
+  const cache = rosterCache(s);
+  const alive = () => session?.token === s.token && session.viewer.email === s.viewer.email; // not signed out, not 變身
+  try {
+    await loadWeekHolidays(week, cache, (id) => fetchPeriodGrid(s, id), Date.now, alive, force);
+  } catch {
+    return;
+  }
+  const slot = app.querySelector<HTMLElement>('[data-week-holidays]');
+  if (slot && alive() && current === week) slot.innerHTML = holidayNoteHtml(weekNoteDays(week, cache));
+}
+
 function renderRoster(week: WeekRoster, keepScroll = false): void {
   const summary = weekSummaryHtml(week);
 
@@ -277,7 +292,8 @@ function renderRoster(week: WeekRoster, keepScroll = false): void {
     ${bannersHtml()}
     ${week.notice ? `<p class="week-notice">${esc(week.notice)}</p>` : ''}
     ${summary}
-    <main>${days}</main>`;
+    <main>${days}</main>
+    <div data-week-holidays>${session ? holidayNoteHtml(weekNoteDays(week, rosterCache(session))) : ''}</div>`;
 
   if (keepScroll) {
     // Background refresh of what is already on screen: leave the scroll alone.
@@ -458,6 +474,7 @@ async function refreshHome(): Promise<void> {
       current = week;
       shownSavedAt = Date.now();
       renderRoster(week, true);
+      void updateWeekHolidays(s, week, true);
     }
   } catch (err) {
     if (!importing && handleAuthError(err)) return;
@@ -634,6 +651,7 @@ async function loadWeek(week: string | undefined): Promise<void> {
     shownSavedAt = now;
     if (same) patchSync();
     else renderRoster(result, !!hit);
+    void updateWeekHolidays(session, result);
   } catch (err) {
     if (handleAuthError(err)) return;
     if (isNetworkError(err) && hit) {

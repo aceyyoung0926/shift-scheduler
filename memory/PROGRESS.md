@@ -18,6 +18,10 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-27 (國定假日註釋)
+- Branch `aceyyoung0926/holiday-notes`: every calendar that marks 國定假日 lists date + name under it (home week and six-week grid, 休假登記, 預排休, 排班, print / image); see DECISIONS. Web only: Pages on merge, no GAS deploy, no Sheet change. Not tested: real phones, a real Google login. 休假管理's own calendar has no special days in its answer, so it has no note.
+- For the owner: SpecialDays has 12/25, 1/1, 2/5, 2/6, 2/7 only. The official 2027 calendar also has 2/4 小年夜, 2/8 初三, 2/9–2/10 補假, 2/28, 3/1 補假 and later days. Not added (it would change rosters and pay).
+
 ## 2026-12-25 (出勤異常 駁回 / 作廢 通知當事人)
 - Branch `aceyyoung0926/attendance-notices`: two more kinds in PersonalNotices (出勤異常駁回, 出勤異常作廢); the message opens 出勤異常申請. Only actions after the deploy. Both 說明頁 say so.
 
