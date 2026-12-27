@@ -1,6 +1,7 @@
 // The 「國定假日」 note under every calendar: "1/1 元旦", "2/6–2/7 春節初一、初二" (owner 2026-12-27).
-// Dates come only from the SpecialDays tab, so the note never names a day the calendar treats as an ordinary one.
-// Display only: no roster or pay rule reads this file.
+// Two sources: the SpecialDays tab (its name wins) and, for days it does not have, the government calendar below.
+// The latter are words in this note and nothing else (owner 2026-12-27: 「只寫在下方註釋，不影響排班」): no 假 tag, no
+// colour, no `special` on the day. Nothing under src/ (roster, statistics, pay, 自動公佈) may import this file.
 
 import type { SpecialDayKind } from '../../src/domain/types';
 import type { LegendItem } from './rosterCell';
@@ -11,11 +12,32 @@ export interface NoteDay {
 }
 
 /**
- * Names for rows whose 說明 is blank or only says 補假. Source: 行政院人事行政總處, 115 / 116 年政府行政機關辦公日曆表
+ * Every holiday and 補假 of 2026 and 2027. Source: 行政院人事行政總處, 115 / 116 年政府行政機關辦公日曆表
  * (https://data.gov.tw/dataset/14718), read 2026-12-27. The calendar says only 補假; which holiday it is for is
- * filled in here. Never used to add a day.
+ * filled in here (Saturday → the workday before, Sunday → the workday after). Add 2028 when it is announced.
  */
-const OFFICIAL: Record<string, string> = {
+export const OFFICIAL: Readonly<Record<string, string>> = {
+  '2026-01-01': '元旦',
+  '2026-02-15': '小年夜',
+  '2026-02-16': '除夕',
+  '2026-02-17': '春節初一',
+  '2026-02-18': '春節初二',
+  '2026-02-19': '春節初三',
+  '2026-02-20': '小年夜補假',
+  '2026-02-27': '和平紀念日補假',
+  '2026-02-28': '和平紀念日',
+  '2026-04-03': '兒童節補假',
+  '2026-04-04': '兒童節',
+  '2026-04-05': '清明節',
+  '2026-04-06': '清明節補假',
+  '2026-05-01': '勞動節',
+  '2026-06-19': '端午節',
+  '2026-09-25': '中秋節',
+  '2026-09-28': '教師節',
+  '2026-10-09': '國慶日補假',
+  '2026-10-10': '國慶日',
+  '2026-10-25': '臺灣光復節',
+  '2026-10-26': '臺灣光復節補假',
   '2026-12-25': '行憲紀念日',
   '2027-01-01': '元旦',
   '2027-02-04': '小年夜',
@@ -48,11 +70,13 @@ const HOLIDAY_WORD = /除夕|小年夜|春節|元旦|國慶|清明|端午|中秋
 
 /** The holiday this day is; '' when it is none (只開早班 / 加班日 may also be set on an ordinary day). */
 function holidayName(d: NoteDay): string {
+  const official = OFFICIAL[d.date] ?? '';
   const sp = d.special;
-  if (!sp) return '';
+  if (!sp) return official;
   const note = sp.note.trim();
-  const name = !note || note === '補假' ? (OFFICIAL[d.date] ?? note) : note;
-  if (sp.kind !== 'holiday' && !OFFICIAL[d.date] && !LUNAR.test(name) && !HOLIDAY_WORD.test(name)) return '';
+  const name = !note || note === '補假' ? official || note : note;
+  // 盤點 on a 只開早班 day is no holiday name: the day is one only if the government calendar says so.
+  if (sp.kind !== 'holiday' && !LUNAR.test(name) && !HOLIDAY_WORD.test(name)) return official;
   return name.replace(LUNAR, '春節$1') || '國定假日';
 }
 

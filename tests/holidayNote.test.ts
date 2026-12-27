@@ -1,13 +1,22 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { FakeIdentityVerifier, FixedClock, InMemoryRepository, MemoryTokenService } from '../src/adapters/memory/InMemoryRepository';
+import { getPeriodGrid } from '../src/app/getPeriodGrid';
+import { addDays, datesFrom } from '../src/domain/dates';
+import { autoPublishCheck } from '../src/scheduler/autoPublishCheck';
+import { reviewRoster } from '../src/scheduler/review';
+import { schedule } from '../src/scheduler/schedule';
+import { input, MONDAY, TEAM } from './scheduler/fixtures';
 import type { PeriodGrid } from '../src/app/getPeriodGrid';
 import type { WeekRoster } from '../src/app/getWeekRoster';
 import type { SpecialDayKind } from '../src/domain/types';
 import { sampleGrid, samplePreLeave } from '../web/src/appearanceSample';
-import { gridHtml } from '../web/src/grid';
-import { holidayLegend, holidayNoteHtml, holidayNotes, type NoteDay } from '../web/src/holidayNote';
+import { gridHtml, gridTableHtml } from '../web/src/grid';
+import { OFFICIAL, holidayLegend, holidayNoteHtml, holidayNotes, type NoteDay } from '../web/src/holidayNote';
 import { RosterCache, type KeyValueStore } from '../web/src/offline';
 import { buildPreLeaveSheet } from '../web/src/preLeaveSheet';
 import { buildRosterSheet } from '../web/src/printSheet';
+import { legendItems } from '../web/src/rosterCell';
 import { loadWeekHolidays, weekNoteDays } from '../web/src/weekHolidays';
 
 // Owner 2026-12-27: 「有國定假日請在下方註釋出顯示出是什麼假日」.
@@ -32,6 +41,7 @@ describe('holidayNotes', () => {
 
   it('a 只開早班 or 加班日 set on an ordinary day is not called a holiday', () => {
     expect(holidayNotes([day('2027-01-20', '盤點', 'earlyOnly'), day('2027-01-21', '', 'overtime')])).toEqual([]);
+    expect(holidayNotes([day('2027-02-04', '盤點', 'earlyOnly')])).toEqual(['2/4 小年夜']); // but the day itself is one
   });
 
   it('補假 says which holiday it is for; days in a row are one range', () => {
@@ -46,6 +56,70 @@ describe('holidayNotes', () => {
 
   it('escapes what the sheet says', () => {
     expect(holidayNoteHtml([day('2027-01-01', '<b>元旦')])).not.toContain('<b>元旦');
+  });
+});
+
+const plain = (start: string, n: number): NoteDay[] => datesFrom(start, n).map((date) => ({ date, special: null }));
+
+describe('holidays of the government calendar that SpecialDays does not have', () => {
+  it('are listed too, one line per day; the name in SpecialDays wins', () => {
+    const own: Record<string, NoteDay> = Object.fromEntries(
+      [day('2027-02-05', '除夕', 'earlyOnly'), day('2027-02-06', '春節初一', 'overtime'), day('2027-02-07', '春節初二', 'overtime')].map((d) => [d.date, d]),
+    );
+    expect(holidayNotes(plain('2027-01-11', 42).map((d) => own[d.date] ?? d))).toEqual(['2/4 小年夜', '2/5 除夕', '2/6–2/8 春節初一～初三', '2/9–2/10 春節補假']);
+    expect(holidayNotes([day('2027-02-28', '二二八紀念日')])).toEqual(['2/28 二二八紀念日']);
+    expect(holidayNotes(plain('2027-02-22', 42))).toEqual(['2/28 和平紀念日', '3/1 和平紀念日補假', '4/4 兒童節']);
+  });
+
+  it('every 補假 says which holiday it is for', () => {
+    expect(Object.values(OFFICIAL).filter((n) => n.includes('補假') && !/^.{2,}補假$/.test(n))).toEqual([]);
+  });
+
+  it('are words in the note only: no 假 tag, no colour, no 特殊日 row, counts and statistics as before', () => {
+    const start = '2027-02-22';
+    const repo = new InMemoryRepository({
+      staff: TEAM, periods: [{ id: 'P', startDate: start, endDate: addDays(start, 41), status: 'published' }], specialDays: [],
+      roster: datesFrom(start, 42).map((date) => ({ periodId: 'P', date, shift: 'early' as const, staffId: TEAM[0].id, source: 'auto' as const })),
+    });
+    const deps = { repo, clock: new FixedClock(start), identity: new FakeIdentityVerifier(), tokens: new MemoryTokenService() };
+    const viewer = { email: 'boss@example.com', staffId: null, name: '店長', isAdmin: true, isOwner: false };
+    const grid = getPeriodGrid(deps, viewer, { periodId: 'P' });
+    const before = structuredClone(grid);
+
+    const html = gridHtml(grid);
+    expect(html).toContain('<span>2/28 和平紀念日</span>');
+    const sheet = buildRosterSheet(grid, { draft: false, printedAt: '' });
+    expect(sheet.legend.flat().map((i) => i.label)).toContain('國定假日：2/28 和平紀念日');
+    expect(gridTableHtml(grid)).not.toMatch(/特殊日|class="sp |ot-day|shift-closed/);
+    expect(legendItems(grid, { showManual: true }).map((i) => i.label).join()).not.toContain('國定假日');
+
+    expect(grid).toEqual(before); // drawing changes nothing
+    expect(grid.dates.every((d) => d.special === null)).toBe(true);
+    expect(grid.stats.rows.every((r) => r.holidayDays === 0 && r.overtimeDays === 0)).toBe(true);
+    expect(repo.listSpecialDays('2026-01-01', '2027-12-31')).toEqual([]);
+  });
+
+  it('自動排班, 規則檢查 and 自動公佈 give the same answer with and without the note', () => {
+    const make = () => input({ days: 7 }); // starts 2027-03-01, a 補假 SpecialDays does not have
+    const quick = { maxIterations: 5_000, patience: 1_000 };
+    const run = () => {
+      const i = make();
+      const res = schedule(i, quick);
+      return { res, review: reviewRoster(i, res.assignments), publish: autoPublishCheck(i, res.assignments) };
+    };
+    const before = run();
+    expect(holidayNotes(plain(MONDAY, 7))).toEqual(['3/1 和平紀念日補假']);
+    expect(run()).toEqual(before);
+    // An ordinary Monday to the scheduler: a registered holiday would be held to the minimum headcount instead.
+    const asHoliday = schedule(input({ days: 7, specialDays: [{ date: MONDAY, kind: 'holiday', note: '補假', overtimeQuota: 0 }] }), quick);
+    const on = (r: typeof asHoliday) => r.assignments.filter((a) => a.date === MONDAY).length;
+    expect(on(before.res)).toBeGreaterThan(on(asHoliday));
+  });
+
+  it('no file of the server side (roster, statistics, pay export, 自動公佈) can reach them', () => {
+    const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts'));
+    expect(files.length).toBeGreaterThan(50);
+    expect(files.filter((f) => /from '[^']*(holidayNote|web\/src)/.test(readFileSync(`src/${f}`, 'utf8')))).toEqual([]);
   });
 });
 
