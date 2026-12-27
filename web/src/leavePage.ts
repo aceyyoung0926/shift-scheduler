@@ -2,6 +2,7 @@ import type { BatchResult, DayEntry, DayStatus, RegistrationView } from '../../s
 import type { OvertimeEntry } from '../../src/app/overtime';
 import { OFF_NAME, offLabel, refuseShiftOff } from '../../src/domain/shiftOff';
 import type { LeaveStatus, LeaveType, ShiftCode, SpecialDayKind } from '../../src/domain/types';
+import { holidayNoteHtml } from './holidayNote';
 
 import { pageToolsHtml, type ToolButton } from './rosterTools';
 import { LEAVE_NAME } from './leavePalette';
@@ -287,6 +288,7 @@ export function showLeavePage(app: HTMLElement, api: LeaveApi, onDone: () => voi
       ${mineHtml(view.coordination, busy)}
       <section class="panel pick-${choice}">
         <div class="cal">${WEEKDAYS.map((x) => `<span class="cal-head">${x}</span>`).join('')}${cells}</div>
+        ${holidayNoteHtml(view.days)}
       </section>
       <section class="panel" data-detail>${detail || '<p class="fine">點一天查看誰已登記。</p>'}${detail ? coordinationForm() : ''}</section>
       ${bar}`;

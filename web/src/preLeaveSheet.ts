@@ -7,7 +7,7 @@ import type { ShiftCode } from '../../src/domain/types';
 import { LEAVE_FILL, LEAVE_HATCH, LEAVE_NAME, LEAVE_ORDER, LEAVE_SHORT, UNAVAILABLE, leaveInk, overtimeInk } from './leavePalette';
 import {
   DAY_W, DEFAULT_ROW_H, HEAD_FILL, INK, MUTED, NAME_W, GAP, LEGEND_H, PAD, TITLE_H, WEEKEND_FILL,
-  dateHeaderRows, sectionTitleRows, fonts, sum, wrapLegend, ymd,
+  dateHeaderRows, sectionTitleRows, fonts, sum, holidayLines, wrapLegend, ymd,
   type PrintSheet, type SheetCell, type SheetOptions, type SheetRow, type SheetTable,
 } from './printSheet';
 import type { GridMode } from './preLeaveFace';
@@ -97,7 +97,7 @@ export function buildPreLeaveSheet(view: PreLeaveView, mode: GridMode, opts: Pic
       .filter((k) => dates.some((d) => d.special?.kind === k))
       .map((k): LegendItem => ({ label: `${SPECIAL_TAG[k]}＝${SPECIAL_TITLE[k]}` })),
   ];
-  const legend = wrapLegend(items, gridWidth, smallFont);
+  const legend = [...wrapLegend(items, gridWidth, smallFont), ...holidayLines(dates, gridWidth, smallFont)];
   const tablesHeight = tables.reduce((h, t) => h + sum(t.rows.map((r) => r.height)), 0) + GAP * tables.length;
   const w = view.window;
   return {

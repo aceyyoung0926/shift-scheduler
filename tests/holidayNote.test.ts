@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import type { PeriodGrid } from '../src/app/getPeriodGrid';
+import type { WeekRoster } from '../src/app/getWeekRoster';
+import type { SpecialDayKind } from '../src/domain/types';
+import { sampleGrid, samplePreLeave } from '../web/src/appearanceSample';
+import { gridHtml } from '../web/src/grid';
+import { holidayLegend, holidayNoteHtml, holidayNotes, type NoteDay } from '../web/src/holidayNote';
+import { RosterCache, type KeyValueStore } from '../web/src/offline';
+import { buildPreLeaveSheet } from '../web/src/preLeaveSheet';
+import { buildRosterSheet } from '../web/src/printSheet';
+import { loadWeekHolidays, weekNoteDays } from '../web/src/weekHolidays';
+
+// Owner 2026-12-27: 「有國定假日請在下方註釋出顯示出是什麼假日」.
+
+const day = (date: string, note: string, kind: SpecialDayKind = 'holiday'): NoteDay => ({ date, special: { kind, note } });
+
+describe('holidayNotes', () => {
+  it('lists the date and the name from the SpecialDays tab', () => {
+    expect(holidayNotes([day('2026-12-25', '行憲紀念日'), { date: '2026-12-26', special: null }, day('2027-01-01', '元旦')])).toEqual(['12/25 行憲紀念日', '1/1 元旦']);
+  });
+
+  it('shows nothing without a holiday', () => {
+    expect(holidayNotes([{ date: '2027-01-02', special: null }, { date: '2027-01-03' }])).toEqual([]);
+    expect(holidayNoteHtml([{ date: '2027-01-02', special: null }])).toBe('');
+    expect(holidayLegend([])).toEqual([]);
+  });
+
+  it('除夕 (只開早班) and 初一／初二 (加班日) are holidays too; 春節 is one range', () => {
+    expect(holidayNotes([day('2027-02-05', '除夕', 'earlyOnly'), day('2027-02-06', '春節初一', 'overtime'), day('2027-02-07', '初二', 'overtime')])).toEqual(['2/5 除夕', '2/6–2/7 春節初一、初二']);
+    expect(holidayNotes([day('2027-02-06', '初一'), day('2027-02-07', '初二'), day('2027-02-08', '初三')])).toEqual(['2/6–2/8 春節初一～初三']);
+  });
+
+  it('a 只開早班 or 加班日 set on an ordinary day is not called a holiday', () => {
+    expect(holidayNotes([day('2027-01-20', '盤點', 'earlyOnly'), day('2027-01-21', '', 'overtime')])).toEqual([]);
+  });
+
+  it('補假 says which holiday it is for; days in a row are one range', () => {
+    expect(holidayNotes([day('2027-02-09', '補假'), day('2027-02-10', '')])).toEqual(['2/9–2/10 春節補假']);
+    expect(holidayNotes([day('2027-12-31', '補假'), day('2028-01-01', '元旦')])).toEqual(['12/31 元旦補假', '1/1 元旦']);
+    expect(holidayNotes([day('2027-03-01', '228補假')])).toEqual(['3/1 228補假']); // the manager's own words win
+  });
+
+  it('a gap splits a range; a name nobody gave reads 國定假日', () => {
+    expect(holidayNotes([day('2030-05-01', ''), day('2030-05-03', '')])).toEqual(['5/1 國定假日', '5/3 國定假日']);
+  });
+
+  it('escapes what the sheet says', () => {
+    expect(holidayNoteHtml([day('2027-01-01', '<b>元旦')])).not.toContain('<b>元旦');
+  });
+});
+
+describe('every calendar carries the note', () => {
+  const special = { kind: 'holiday' as const, note: '元旦' };
+  it('six-week grid, its printed sheet and the 預排休 sheet', () => {
+    const g = sampleGrid();
+    const grid = { ...g, dates: g.dates.map((d, i) => (i === 2 ? { ...d, date: '2027-01-01', special } : { ...d, special: null })) };
+    expect(gridHtml(grid)).toContain('<span>1/1 元旦</span>');
+    const text = (s: { legend: { label: string }[][] }) => s.legend.flat().map((i) => i.label);
+    expect(text(buildRosterSheet(grid, { draft: false, printedAt: '' }))).toContain('國定假日：1/1 元旦');
+    const p = samplePreLeave();
+    const view = { ...p, dates: p.dates.map((d, i) => (i === 2 ? { ...d, date: '2027-01-01', special } : { ...d, special: null })) };
+    expect(text(buildPreLeaveSheet(view, 'all', { printedAt: '' }))).toContain('國定假日：1/1 元旦');
+  });
+});
+
+describe('the phone week borrows the special days from the six-week grid', () => {
+  const store = (): KeyValueStore => {
+    const m = new Map<string, string>();
+    return { get length() { return m.size; }, key: (i) => [...m.keys()][i] ?? null, getItem: (k) => m.get(k) ?? null, setItem: (k, v) => void m.set(k, v), removeItem: (k) => void m.delete(k) };
+  };
+  const periods = [{ id: 'A', startDate: '2026-11-30', endDate: '2027-01-10' }, { id: 'B', startDate: '2027-01-11', endDate: '2027-02-21' }];
+  const gridOf = (id: string | undefined): PeriodGrid =>
+    ({ period: periods[id === 'B' ? 1 : 0], periods, dates: id === 'B' ? [day('2027-02-05', '除夕', 'earlyOnly')] : [day('2027-01-01', '元旦')] }) as unknown as PeriodGrid;
+  const week = (...days: [string, NoteDay['special']?][]): WeekRoster =>
+    ({ days: days.map(([date, special]) => ({ date, ...(special !== undefined ? { unpublished: { special } } : {}) })) }) as unknown as WeekRoster;
+  const run = async (w: WeekRoster, cache = new RosterCache(store(), 'x'), force = false, now = 1000, alive = () => true) => {
+    const asked: (string | undefined)[] = [];
+    await loadWeekHolidays(w, cache, async (id) => (asked.push(id), gridOf(id)), () => now, alive, force);
+    return { asked, cache, notes: holidayNotes(weekNoteDays(w, cache)) };
+  };
+
+  it('current period: one request, then the stored copy', async () => {
+    const first = await run(week(['2026-12-31'], ['2027-01-01']));
+    expect(first).toMatchObject({ asked: [undefined], notes: ['1/1 元旦'] });
+    expect((await run(week(['2027-01-01']), first.cache)).asked).toEqual([]);
+    expect((await run(week(['2027-01-01']), first.cache, true, 2000)).asked).toEqual([undefined]); // 重新整理
+    expect((await run(week(['2027-01-01']), first.cache, false, 1000 + 25 * 3_600_000)).asked).toEqual([undefined]);
+  });
+
+  it('another published period is asked for by its id', async () => {
+    expect(await run(week(['2027-02-05']))).toMatchObject({ asked: [undefined, 'B'], notes: ['2/5 除夕'] });
+  });
+
+  it('unpublished days bring their own; nothing is asked', async () => {
+    expect(await run(week(['2027-02-05', { kind: 'earlyOnly', note: '除夕' }]))).toMatchObject({ asked: [], notes: ['2/5 除夕'] });
+  });
+
+  it('stores nothing once the person has signed out', async () => {
+    const cache = new RosterCache(store(), 'x');
+    await run(week(['2027-01-01']), cache, false, 1000, () => false);
+    expect(cache.load('grid:current')).toBeNull();
+  });
+});

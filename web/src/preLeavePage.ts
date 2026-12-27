@@ -3,6 +3,7 @@ import { monthParity } from '../../src/domain/appearance';
 import type { ShiftCode } from '../../src/domain/types';
 import { cellFace, clearOvertimeMark, closedReason, markOf, markRefusal, optimistic, optimisticOvertime, overtimeMark, overtimeRefusal, overtimeTaken, parseGridMode, SHIFT_NAME, specialLabel, colLit, rowLit, toggleHighlight, highlightAfterCellUse, type GridMode, type Highlight } from './preLeaveFace';
 import { LEAVE_NAME, LEAVE_SHORT } from './leavePalette';
+import { holidayNoteHtml } from './holidayNote';
 import { FULL_TAG, OVER_TAG, ROLE_NAME, holidayNames, wearsAnnual } from './rosterCell';
 import { annualQuotaWarningHtml, preLeaveSource, rosterToolClick, rosterToolsHtml, setPageCtrlPrint } from './rosterTools';
 import { type PageHandle } from './refreshPage';
@@ -281,6 +282,7 @@ export function showPreLeavePage(app: HTMLElement, api: PreLeaveApi, onDone: () 
         ${mode !== 'late' ? gridHtml(v, 'early') : ''}
         ${mode !== 'early' ? gridHtml(v, 'late') : ''}
       </div>
+      ${holidayNoteHtml(v.dates)}
       ${warningsHtml(v)}
       ${menuHtml()}`;
     // The page redraws after every change: keep the reader where they were.

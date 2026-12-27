@@ -6,6 +6,7 @@ import type { PeriodStatus, Role, ShiftCode } from '../../src/domain/types';
 import type { Flag, Violation } from '../../src/scheduler/types';
 
 import { gridTableHtml, legendHtml } from './grid';
+import { holidayNoteHtml } from './holidayNote';
 import { CLOSED_NAME, legendItems } from './rosterCell';
 import { attachRosterDrag } from './rosterDrag';
 import { moveText, type MoveSpec, cellLocked, slotClosed } from './rosterMove';
@@ -289,6 +290,7 @@ export function showAdminRosterPage(
       ${hasRoster ? `
         ${pendingCount() ? `<div class="pending-pill"><span>${pendingCount()} 項變更尚未儲存</span><button type="button" data-undo-move ${busy ? 'disabled' : ''}>復原</button><button type="button" data-save-pending ${busy ? 'disabled' : ''}>儲存</button><button type="button" data-discard-pending ${busy ? 'disabled' : ''}>放棄</button></div>` : ''}
         ${gridTableHtml(view.grid, { editable: true, selected })}
+        ${holidayNoteHtml(view.grid.dates)}
         <p class="legend">點格子可排上、移除或換人。${canDrag ? '拖曳（手機：長按再拖）上班的格子到同一個人的空白日可以換班；可以連拖好幾個，確認沒問題再按「儲存」才會送出。' : ''}</p>
         ${legendHtml(legendItems(view.grid, { showManual: true }))}
         ${view.showWeekNotes ? `<section class="panel week-notes"><h2>每人每週天數偏離目標的說明（${view.weekNotes.length}）</h2>${
