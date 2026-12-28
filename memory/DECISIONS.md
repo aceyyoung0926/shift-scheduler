@@ -586,3 +586,8 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - 國定假日上班 (period and year) counts it: display only, no scheduler input. The year table is ordered by that number, so its order can move. 週末 still counts it on a Saturday / Sunday, because the scheduler does.
 - One row per date: payroll keeps one kind per date. With a second row the scheduling kind stands here.
 - A backend from before this skips the row (`SPECIAL_KIND.parse` = undefined): an ordinary day, no error, not in 國定假日上班. The code sets no data validation on the 類型 column; a dropdown made by hand in the Sheet needs the new value added.
+
+## 2026-12-28 — 國定假日 note: no 補假, one line for 春節
+- Owner: 「補假日不在我們清單中顯示」. Any name with 補假 is left out, from the government table or from 說明; the SpecialDays row keeps its effect. The table keeps its 補假 days, so a row without 說明 on one is not called 國定假日.
+- Owner's line `NEW_YEAR_RULE`, to the letter, in the same block when the calendar has a day from 小年夜 to 初三, 2027 on. It is text only: nothing in rosters or pay follows from it.
+- 初一 comes from a table to 2036 (`NEW_YEAR_DAYS`), not from Intl: ICU's lunar calendar is a day off in 2027 and 2030 (new moon minutes from midnight).

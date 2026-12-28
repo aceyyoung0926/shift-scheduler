@@ -18,6 +18,9 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-28 (註釋不列補假，加春節一行)
+- Branch `aceyyoung0926/holiday-note-wording`: see DECISIONS. Web only: Pages on merge, no GAS deploy, no Sheet change.
+
 ## 2026-12-27 (計薪假日)
 - Branch `aceyyoung0926/paid-holiday`, PR open, NOT merged or deployed on purpose: the 1/11 period publishes itself 12/29 13:00, release is planned after that. Order: payroll-calculator first or together, then this repo's backend (`npm run deploy:gas`) and the merge (Pages), and only then the 計薪假日 rows in SpecialDays. No setupSheets, no new column. See DECISIONS.
 

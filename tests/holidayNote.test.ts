@@ -12,7 +12,7 @@ import type { WeekRoster } from '../src/app/getWeekRoster';
 import type { SpecialDayKind } from '../src/domain/types';
 import { sampleGrid, samplePreLeave } from '../web/src/appearanceSample';
 import { gridHtml, gridTableHtml } from '../web/src/grid';
-import { OFFICIAL, holidayLegend, holidayNoteHtml, holidayNotes, type NoteDay } from '../web/src/holidayNote';
+import { NEW_YEAR_DAYS, OFFICIAL, holidayLegend, holidayNoteHtml, holidayNotes, newYearRule, type NoteDay } from '../web/src/holidayNote';
 import { RosterCache, type KeyValueStore } from '../web/src/offline';
 import { buildPreLeaveSheet } from '../web/src/preLeaveSheet';
 import { buildRosterSheet } from '../web/src/printSheet';
@@ -44,10 +44,12 @@ describe('holidayNotes', () => {
     expect(holidayNotes([day('2027-02-04', '盤點', 'earlyOnly')])).toEqual(['2/4 小年夜']); // but the day itself is one
   });
 
-  it('補假 says which holiday it is for; days in a row are one range', () => {
-    expect(holidayNotes([day('2027-02-09', '補假'), day('2027-02-10', '')])).toEqual(['2/9–2/10 春節補假']);
-    expect(holidayNotes([day('2027-12-31', '補假'), day('2028-01-01', '元旦')])).toEqual(['12/31 元旦補假', '1/1 元旦']);
-    expect(holidayNotes([day('2027-03-01', '228補假')])).toEqual(['3/1 228補假']); // the manager's own words win
+  it('補假 is never listed, in whatever words the sheet has it (owner 2026-12-28); the holiday itself is', () => {
+    expect(holidayNotes([day('2027-02-09', '補假'), day('2027-02-10', '')])).toEqual([]);
+    expect(holidayNotes([day('2027-12-31', '補假'), day('2028-01-01', '元旦')])).toEqual(['1/1 元旦']);
+    expect(holidayNotes([day('2027-02-28', '和平紀念日'), day('2027-03-01', '228補假')])).toEqual(['2/28 和平紀念日']);
+    expect(holidayNotes([day('2030-05-02', '補假'), day('2027-02-09', '盤點', 'earlyOnly')])).toEqual([]);
+    expect(holidayNoteHtml([day('2027-03-01', '補假')])).toBe('');
   });
 
   it('a gap splits a range; a name nobody gave reads 國定假日', () => {
@@ -66,13 +68,17 @@ describe('holidays of the government calendar that SpecialDays does not have', (
     const own: Record<string, NoteDay> = Object.fromEntries(
       [day('2027-02-05', '除夕', 'earlyOnly'), day('2027-02-06', '春節初一', 'overtime'), day('2027-02-07', '春節初二', 'overtime')].map((d) => [d.date, d]),
     );
-    expect(holidayNotes(plain('2027-01-11', 42).map((d) => own[d.date] ?? d))).toEqual(['2/4 小年夜', '2/5 除夕', '2/6–2/8 春節初一～初三', '2/9–2/10 春節補假']);
+    expect(holidayNotes(plain('2027-01-11', 42).map((d) => own[d.date] ?? d))).toEqual(['2/4 小年夜', '2/5 除夕', '2/6–2/8 春節初一～初三']);
     expect(holidayNotes([day('2027-02-28', '二二八紀念日')])).toEqual(['2/28 二二八紀念日']);
-    expect(holidayNotes(plain('2027-02-22', 42))).toEqual(['2/28 和平紀念日', '3/1 和平紀念日補假', '4/4 兒童節']);
+    expect(holidayNotes(plain('2027-02-22', 42))).toEqual(['2/28 和平紀念日', '4/4 兒童節']);
   });
 
-  it('every 補假 says which holiday it is for', () => {
-    expect(Object.values(OFFICIAL).filter((n) => n.includes('補假') && !/^.{2,}補假$/.test(n))).toEqual([]);
+  it('all of 2026 and 2027: every holiday, no 補假', () => {
+    const listed = holidayNotes(plain('2026-01-01', 730));
+    expect(listed.join()).not.toContain('補假');
+    const holidays = Object.values(OFFICIAL).filter((n) => !n.includes('補假'));
+    expect(holidays).toHaveLength(32);
+    expect(listed).toHaveLength(32 - 4); // 初一～初三 is one line, twice
   });
 
   it('are words in the note only: no 假 tag, no colour, no 特殊日 row, counts and statistics as before', () => {
@@ -108,7 +114,7 @@ describe('holidays of the government calendar that SpecialDays does not have', (
       return { res, review: reviewRoster(i, res.assignments), publish: autoPublishCheck(i, res.assignments) };
     };
     const before = run();
-    expect(holidayNotes(plain(MONDAY, 7))).toEqual(['3/1 和平紀念日補假']);
+    expect(holidayNotes(plain(addDays(MONDAY, -1), 8))).toEqual(['2/28 和平紀念日']);
     expect(run()).toEqual(before);
     // An ordinary Monday to the scheduler: a registered holiday would be held to the minimum headcount instead.
     const asHoliday = schedule(input({ days: 7, specialDays: [{ date: MONDAY, kind: 'holiday', note: '補假', overtimeQuota: 0 }] }), quick);
@@ -120,6 +126,44 @@ describe('holidays of the government calendar that SpecialDays does not have', (
     const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.ts'));
     expect(files.length).toBeGreaterThan(50);
     expect(files.filter((f) => /from '[^']*(holidayNote|web\/src)/.test(readFileSync(`src/${f}`, 'utf8')))).toEqual([]);
+  });
+});
+
+describe('the 春節 line (owner 2026-12-28)', () => {
+  const RULE = '小年夜、初一初二初三為年假，除夕上班者計加班、休假者計補休';
+  const on = (date: string) => newYearRule([{ date }]);
+
+  it('is shown when the calendar has any day of 小年夜 to 初三, from 2027 on', () => {
+    for (const d of ['2027-02-04', '2027-02-05', '2027-02-06', '2027-02-07', '2027-02-08', '2028-01-24', '2028-01-28']) expect(on(d), d).toBe(RULE);
+    for (const d of ['2027-02-03', '2027-02-09', '2028-01-23', '2028-01-29', '2027-01-01', ...datesFrom('2026-01-01', 365)]) expect(on(d), d).toBe('');
+    expect(newYearRule(plain('2027-01-11', 42))).toBe(RULE); // the 1/11 period
+    expect(newYearRule(plain('2027-02-22', 42))).toBe('');
+    expect(newYearRule([])).toBe('');
+  });
+
+  it('is in the same block, once, also in a year the holiday table does not have yet', () => {
+    const html = holidayNoteHtml(plain('2027-01-11', 42));
+    expect(html.match(/<p /g)).toHaveLength(1);
+    expect(html.split(RULE)).toHaveLength(2);
+    expect(holidayNoteHtml(plain('2028-01-24', 7))).toContain(RULE);
+    expect(holidayNoteHtml(plain('2026-02-15', 7))).not.toContain('年假');
+  });
+
+  it('初一 of each year is right (Intl is at most a day off, see NEW_YEAR_DAYS)', () => {
+    const lunar = new Intl.DateTimeFormat('en-u-ca-chinese', { month: 'numeric', day: 'numeric', timeZone: 'UTC' });
+    expect(NEW_YEAR_DAYS.map((d) => d.slice(0, 4))).toEqual(Array.from({ length: 10 }, (_, i) => String(2027 + i)));
+    for (const d of NEW_YEAR_DAYS) expect([-1, 0, 1].map((n) => lunar.format(Date.parse(addDays(d, n)))), d).toContain('1/1');
+  });
+
+  it('is on the printed sheets and images as a line of its own', () => {
+    const g = sampleGrid();
+    const p = samplePreLeave();
+    const dates = <T extends { date: string }>(all: T[], start: string) => all.map((d, i) => ({ ...d, date: addDays(start, i), special: null }));
+    const lines = (start: string) =>
+      [buildRosterSheet({ ...g, dates: dates(g.dates, start) }, { draft: false, printedAt: '' }), buildPreLeaveSheet({ ...p, dates: dates(p.dates, start) }, 'all', { printedAt: '' })]
+        .map((s) => s.legend.filter((l) => l.some((i) => i.label === RULE)).map((l) => l.length));
+    expect(lines('2027-02-04')).toEqual([[1], [1]]);
+    expect(lines('2027-03-04')).toEqual([[], []]);
   });
 });
 

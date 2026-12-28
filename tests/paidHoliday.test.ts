@@ -21,7 +21,7 @@ import { SHEETS } from '../src/gas/schema';
 import { SheetRepository } from '../src/gas/SheetRepository';
 import { autoPublishCheck } from '../src/scheduler/autoPublishCheck';
 import { gridHtml } from '../web/src/grid';
-import { holidayNotes } from '../web/src/holidayNote';
+import { holidayNoteHtml, holidayNotes } from '../web/src/holidayNote';
 import { buildRosterSheet } from '../web/src/printSheet';
 import { gridKey, RosterCache } from '../web/src/offline';
 import { recompute } from '../web/src/rosterPending';
@@ -231,7 +231,9 @@ describe('國定假日上班 (display only)', () => {
 
 describe('the note under the calendars', () => {
   it('shows date and name once, with or without a government holiday that day', () => {
-    expect(holidayNotes([{ date: '2027-02-28', special: null, paidHoliday: '和平紀念日' }, { date: '2027-03-01', special: null, paidHoliday: '補假' }])).toEqual(['2/28 和平紀念日', '3/1 和平紀念日補假']);
+    expect(holidayNotes([{ date: '2027-02-28', special: null, paidHoliday: '和平紀念日' }, { date: '2027-03-02', special: null, paidHoliday: '公司日' }])).toEqual(['2/28 和平紀念日', '3/2 公司日']);
+    // 補假 is paid like any other row but never listed (owner 2026-12-28), with or without a name.
+    expect(holidayNotes(['補假', '和平紀念日補假', ''].map((paidHoliday) => ({ date: '2027-03-01', special: null, paidHoliday })))).toEqual([]);
     expect(holidayNotes([{ date: '2027-02-28', special: null, paidHoliday: '' }])).toEqual(['2/28 和平紀念日']);
     expect(holidayNotes([{ date: '2027-03-10', special: null, paidHoliday: '' }, { date: '2027-03-12', special: null, paidHoliday: '公司日' }])).toEqual(['3/10 國定假日', '3/12 公司日']);
   });
@@ -258,5 +260,10 @@ describe('the note under the calendars', () => {
     const notes = (week: string) => holidayNotes(weekNoteDays(getWeekRoster(deps, { week, leaveFrom: CUR }), cache));
     expect(notes('2027-01-04')).toEqual(['1/6 測試節三']);
     expect(notes('2027-01-18')).toEqual(['1/20 測試節二']);
+  });
+
+  it('the 春節 line stays when those days are 計薪假日', () => {
+    const html = holidayNoteHtml([{ date: '2027-02-04', special: null, paidHoliday: '小年夜' }, { date: '2027-02-08', special: null, paidHoliday: '春節初三' }, { date: '2027-02-09', special: null, paidHoliday: '補假' }]);
+    expect(html).toContain('<span>2/4 小年夜</span><span>2/8 春節初三</span><span class="new-year-rule">小年夜、初一初二初三為年假，除夕上班者計加班、休假者計補休</span></p>');
   });
 });
