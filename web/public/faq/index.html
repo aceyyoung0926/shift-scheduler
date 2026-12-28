@@ -273,7 +273,7 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
 <script type="application/json" id="content">
 {
   "title": "打卡排班常見問題",
-  "updated": "2026-12-25",
+  "updated": "2026-12-28",
   "schedule": { "firstPeriod": "2027-01-11", "periodDays": 42, "opensBefore": 28, "closesBefore": 14, "publishesBefore": 13, "hour": 13 },
   "groups": [
     { "id": "punch", "name": "打卡" },
@@ -457,8 +457,8 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
       "more": ["leave", "roster"]
     },
     {
-      "id": "roster", "name": "看班表", "sub": "這週和下一期", "icon": "list", "updated": "2026-12-25",
-      "words": "班表 這週 下週 公佈 發佈 尚未公佈 額滿 日曆 紅字 假別 顏色 底色 粉紅 主管不在 老闆 在不在",
+      "id": "roster", "name": "看班表", "sub": "這週和下一期", "icon": "list", "updated": "2026-12-28",
+      "words": "班表 這週 下週 公佈 發佈 尚未公佈 額滿 日曆 紅字 假別 顏色 底色 粉紅 主管不在 老闆 在不在 國定假日 補假 春節 過年 年假 除夕 小年夜 補休",
       "scene": "roster",
       "steps": [
         { "t": "打開首頁就是這週的班表", "n": "你的名字有底色。日期下面寫「主管不在」，就是主管那段時間不在藥局。", "a": "next" },
@@ -476,7 +476,8 @@ mark { background:var(--me); color:inherit; border-radius:3px; }
         "看得到自己和同事的假別，包含請假單的病假、生理假等。原因、備註和證明，只有本人、店長和主管看得到。",
         "**整期班表的顏色：**灰白是指定休假，黃色是特休，綠色是年假。粉紅底加一個字，是請假單的假，例如「病」是病假。",
         "請假單的假，要店長核准、班表改好後才會出現。以小時請的假不會標示。",
-        "這段期間有國定假日時，日曆最下面會寫日期和名稱，例如 1/1 元旦。",
+        "這段期間有國定假日時，日曆最下面會寫日期和名稱，例如 1/1 元旦。補假日不會列在這裡。",
+        "有春節的那一期（2027 年起），日曆最下面會多一行：「小年夜、初一初二初三為年假，除夕上班者計加班、休假者計補休」。",
         "整期班表上，春節初一、初二的底色和年假一樣，不代表大家都請年假。"
       ],
       "more": ["leave", "form", "app"]
