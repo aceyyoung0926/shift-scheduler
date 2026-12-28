@@ -2,6 +2,7 @@
 // Two sources: the SpecialDays tab (its name wins) and, for days it does not have, the government calendar below.
 // The latter are words in this note and nothing else (owner 2026-12-27: 「只寫在下方註釋，不影響排班」): no 假 tag, no
 // colour, no `special` on the day. Nothing under src/ (roster, statistics, pay, 自動公佈) may import this file.
+// 補假 days are never listed, whichever source has them; around 春節 the note has one more line (owner 2026-12-28).
 
 import type { SpecialDayKind } from '../../src/domain/types';
 import type { LegendItem } from './rosterCell';
@@ -14,7 +15,8 @@ export interface NoteDay {
 /**
  * Every holiday and 補假 of 2026 and 2027. Source: 行政院人事行政總處, 115 / 116 年政府行政機關辦公日曆表
  * (https://data.gov.tw/dataset/14718), read 2026-12-27. The calendar says only 補假; which holiday it is for is
- * filled in here (Saturday → the workday before, Sunday → the workday after). Add 2028 when it is announced.
+ * filled in here (Saturday → the workday before, Sunday → the workday after). The note leaves 補假 out, but they stay in
+ * this table: a SpecialDays row without 說明 on such a day must not read 國定假日. Add 2028 when it is announced.
  */
 export const OFFICIAL: Readonly<Record<string, string>> = {
   '2026-01-01': '元旦',
@@ -68,13 +70,34 @@ export const OFFICIAL: Readonly<Record<string, string>> = {
 const LUNAR = /^(?:春節|農曆)?(初[一二三四五六七八九十])$/;
 const HOLIDAY_WORD = /除夕|小年夜|春節|元旦|國慶|清明|端午|中秋|補假|紀念日|節$/;
 
-/** The holiday this day is; '' when it is none (只開早班 / 加班日 may also be set on an ordinary day). */
+/**
+ * 春節初一 per year, from 2027 on (the owner's rule does not speak of 2026). Not computed: Intl's
+ * lunar calendar is a day off when the new moon is minutes from midnight (it says 2027-02-07 and 2030-02-02).
+ */
+export const NEW_YEAR_DAYS: readonly string[] = [
+  '2027-02-06', '2028-01-26', '2029-02-13', '2030-02-03', '2031-01-23', '2032-02-11', '2033-01-31', '2034-02-19', '2035-02-08', '2036-01-28',
+];
+/** The owner's own words (2026-12-28), to the letter. */
+export const NEW_YEAR_RULE = '小年夜、初一初二初三為年假，除夕上班者計加班、休假者計補休';
+
+/** NEW_YEAR_RULE when 小年夜 (初一 − 2 days) to 初三 (初一 + 2 days) touches `days`; otherwise ''. */
+export function newYearRule(days: readonly NoteDay[]): string {
+  const near = (date: string) => NEW_YEAR_DAYS.some((d) => Math.abs(Date.parse(date) - Date.parse(d)) <= 2 * DAY_MS);
+  return days.some((d) => near(d.date)) ? NEW_YEAR_RULE : '';
+}
+
+/** The holiday to list for this day; '' when it is none or a 補假 (只開早班 / 加班日 may also be set on an ordinary day). */
 function holidayName(d: NoteDay): string {
+  const name = nameOf(d);
+  return name.includes('補假') ? '' : name;
+}
+
+function nameOf(d: NoteDay): string {
   const official = OFFICIAL[d.date] ?? '';
   const sp = d.special;
   if (!sp) return official;
   const note = sp.note.trim();
-  const name = !note || note === '補假' ? official || note : note;
+  const name = note || official;
   // 盤點 on a 只開早班 day is no holiday name: the day is one only if the government calendar says so.
   if (sp.kind !== 'holiday' && !LUNAR.test(name) && !HOLIDAY_WORD.test(name)) return official;
   return name.replace(LUNAR, '春節$1') || '國定假日';
@@ -112,9 +135,11 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 /** The note under a calendar on screen; '' without a holiday. */
 export function holidayNoteHtml(days: readonly NoteDay[]): string {
   const notes = holidayNotes(days);
-  return notes.length ? `<p class="holiday-note"><b>國定假日</b>${notes.map((n) => `<span>${esc(n)}</span>`).join('')}</p>` : '';
+  const rule = newYearRule(days);
+  if (!notes.length && !rule) return '';
+  return `<p class="holiday-note"><b>國定假日</b>${notes.map((n) => `<span>${esc(n)}</span>`).join('')}${rule && `<span class="new-year-rule">${rule}</span>`}</p>`;
 }
 
-/** The same note for paper and images, as text-only legend items. */
+/** The same names for paper and images, as text-only legend items (holidayLines adds newYearRule on its own line). */
 export const holidayLegend = (days: readonly NoteDay[]): LegendItem[] =>
   holidayNotes(days).map((n, i) => ({ label: i ? n : `國定假日：${n}` }));

@@ -18,6 +18,9 @@
 - Not yet covered by the scheduler: special days (T10), Requirements tab (headcounts still plan constants in tests/scheduler/fixtures.ts).
 - Deploy: `npm run deploy:gas` (keeps the /exec URL); Pages deploys on push to main. Adding an oauthScope needs the owner to re-authorize in the Apps Script editor.
 
+## 2026-12-28 (註釋不列補假，加春節一行)
+- Branch `aceyyoung0926/holiday-note-wording`: see DECISIONS. Web only: Pages on merge, no GAS deploy, no Sheet change.
+
 ## 2026-12-27 (未登記的國定假日也寫在註釋)
 - Branch `aceyyoung0926/official-holiday-notes`: the note also lists the government calendar's holidays and 補假 that SpecialDays does not have (owner: note only, no effect on rosters); 常見問題 has one line about the note. Web only. Supersedes the "for the owner" line of the entry below. The table in web/src/holidayNote.ts ends 2027-12-31: add 2028 when it is announced (about mid 2027).
 

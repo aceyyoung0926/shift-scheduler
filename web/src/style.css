@@ -230,6 +230,7 @@ body.wide #app { max-width: none; padding-bottom: 24px; }
 .holiday-note { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 8px 12px; font-size: 0.85rem; line-height: 1.6; color: var(--text); }
 .holiday-note b { color: #c0392b; }
 .holiday-note span { overflow-wrap: anywhere; min-width: 0; }
+.holiday-note .new-year-rule { flex-basis: 100%; }
 .panel .holiday-note { margin: 10px 0 0; }
 @media not print { :root:not([data-ui-theme="light"]) .holiday-note b { color: #ff8a7a; } }
 .roster-legend .lg { display: inline-flex; align-items: center; gap: 5px; }
