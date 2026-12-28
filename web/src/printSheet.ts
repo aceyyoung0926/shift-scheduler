@@ -15,7 +15,7 @@ import {
   type Hatch, type LegendItem,
 } from './rosterCell';
 import type { SpecialDayKind } from '../../src/domain/types';
-import { holidayLegend, type NoteDay } from './holidayNote';
+import { holidayLegend, newYearRule, type NoteDay } from './holidayNote';
 
 export interface SheetCell {
   /** Lines are separated by "\n". */
@@ -135,7 +135,8 @@ export function wrapLegend(items: LegendItem[], maxWidth: number, size: number):
 /** 國定假日 of the sheet, on lines of their own under the legend. */
 export function holidayLines(dates: readonly NoteDay[], maxWidth: number, size: number): LegendItem[][] {
   const items = holidayLegend(dates);
-  return items.length ? wrapLegend(items, maxWidth, size) : [];
+  const rule = newYearRule(dates);
+  return [...(items.length ? wrapLegend(items, maxWidth, size) : []), ...(rule ? wrapLegend([{ label: rule }], maxWidth, size) : [])];
 }
 
 export const fonts = (rowH: number) => {

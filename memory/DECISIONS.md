@@ -578,3 +578,8 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - The name is the 說明. Only a blank 說明 or a bare 「補假」 is looked up in a small table from 人事行政總處's 115 / 116 calendars (data.gov.tw/dataset/14718); it ends 2027-12-31, after that such a row reads 國定假日 / 補假. Extend it, or write 「元旦補假」 in 說明.
 - `weekRoster` has the special day on unpublished days only. To stay web-only the phone week borrows it from `periodGrid` (weekHolidays.ts): the stored copy, else one background request, at most once a day; 重新整理 asks again. If the backend ever sends `special` on published days, drop that file.
 - (Same day, owner's follow-up, replaces "Dates come only from SpecialDays" above.) Holidays and 補假 of the government calendar that SpecialDays lacks are listed too: 「只寫在下方註釋，不影響排班」. They live in `OFFICIAL` (web/src/holidayNote.ts, 2026 + 2027) and never become a `special`: no 假 tag, colour, headcount, statistic or pay. Same day in both = one line, the name in SpecialDays wins. Nothing under src/ may import that file (a test checks it). To make such a day count for rosters, add it to SpecialDays.
+
+## 2026-12-28 — 國定假日 note: no 補假, one line for 春節
+- Owner: 「補假日不在我們清單中顯示」. Any name with 補假 is left out, from the government table or from 說明; the SpecialDays row keeps its effect. The table keeps its 補假 days, so a row without 說明 on one is not called 國定假日.
+- Owner's line `NEW_YEAR_RULE`, to the letter, in the same block when the calendar has a day from 小年夜 to 初三, 2027 on. It is text only: nothing in rosters or pay follows from it.
+- 初一 comes from a table to 2036 (`NEW_YEAR_DAYS`), not from Intl: ICU's lunar calendar is a day off in 2027 and 2030 (new moon minutes from midnight).
