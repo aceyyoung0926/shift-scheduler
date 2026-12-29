@@ -1,3 +1,4 @@
+import { paidHolidayNames } from './paidHolidays';
 import { offLabel } from '../domain/shiftOff';
 import { datesFrom, isIsoDate, weekdayIndex } from '../domain/dates';
 import {
@@ -105,7 +106,7 @@ export interface PreLeaveView {
   published: boolean;
   /** The periods the 店長 may fill in (around today), oldest first. */
   windows: { periodId: string; startDate: IsoDate; endDate: IsoDate; state: RegistrationWindow['state'] }[];
-  dates: { date: IsoDate; weekday: number; special: { kind: SpecialDayKind; note: string } | null; overtimeQuota: number }[];
+  dates: { date: IsoDate; weekday: number; special: { kind: SpecialDayKind; note: string } | null; paidHoliday?: string; overtimeQuota: number }[];
   /** People of the period in roster order (pharmacists first, then the Staff tab order). */
   people: PreLeavePerson[];
   /** Daily 休假 cap per role, per date (Rules). */
@@ -152,6 +153,7 @@ export function getPreLeave(deps: Deps, periodId?: string): PreLeaveView {
   const dates = datesFrom(window.startDate, lengthOf(window));
   const index = new Map(dates.map((d, i) => [d, i]));
   const specials = new Map(deps.repo.listSpecialDays(window.startDate, window.endDate).map((d) => [d.date, d]));
+  const paid = paidHolidayNames(deps.repo, window.startDate, window.endDate, specials);
 
   const leaves = deps.repo
     .listLeaves(window.startDate, window.endDate)
@@ -192,6 +194,7 @@ export function getPreLeave(deps: Deps, periodId?: string): PreLeaveView {
         date,
         weekday: weekdayIndex(date),
         special: sp ? { kind: sp.kind, note: sp.note } : null,
+        ...(paid.has(date) ? { paidHoliday: paid.get(date) } : {}),
         overtimeQuota: sp?.kind === 'overtime' ? sp.overtimeQuota : 0,
       };
     }),

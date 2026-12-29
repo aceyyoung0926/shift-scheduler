@@ -61,6 +61,8 @@ export interface StatsInput {
   /** Leave in effect (active / approved); only 特休／年假 lower a week's target. */
   leaves: LeaveRequest[];
   specials: Map<IsoDate, SpecialDay>;
+  /** 計薪假日 (dates without a scheduling kind): counted in 國定假日上班 only, ordinary days for everything else. */
+  paidHolidays?: ReadonlyMap<IsoDate, unknown>;
   targetDaysPerWeek: number;
   maxDaysPerWeek: number;
   /** 每週上班下限: a week below target − (targetDaysPerWeek − this) is red; absent = below the target. */
@@ -130,7 +132,7 @@ export function computePeriodStats(input: StatsInput): PeriodStats {
       leaveByKind,
       earlyShifts: entries.filter((e) => e.shift === 'early').length,
       weekendDays: worked.filter((d) => countsAsWeekend(specials.get(d), d)).length,
-      holidayDays: worked.filter((d) => specials.get(d)?.kind === 'holiday').length,
+      holidayDays: worked.filter((d) => specials.get(d)?.kind === 'holiday' || input.paidHolidays?.has(d)).length,
       overtimeDays: worked.filter(isOvertime).length,
     };
   });

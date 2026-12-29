@@ -21,6 +21,9 @@
 ## 2026-12-28 (註釋不列補假，加春節一行)
 - Branch `aceyyoung0926/holiday-note-wording`: see DECISIONS. Web only: Pages on merge, no GAS deploy, no Sheet change.
 
+## 2026-12-27 (計薪假日)
+- Branch `aceyyoung0926/paid-holiday`, PR open, NOT merged or deployed on purpose: the 1/11 period publishes itself 12/29 13:00, release is planned after that. Order: payroll-calculator first or together, then this repo's backend (`npm run deploy:gas`) and the merge (Pages), and only then the 計薪假日 rows in SpecialDays. No setupSheets, no new column. See DECISIONS.
+
 ## 2026-12-27 (未登記的國定假日也寫在註釋)
 - Branch `aceyyoung0926/official-holiday-notes`: the note also lists the government calendar's holidays and 補假 that SpecialDays does not have (owner: note only, no effect on rosters); 常見問題 has one line about the note. Web only. Supersedes the "for the owner" line of the entry below. The table in web/src/holidayNote.ts ends 2027-12-31: add 2028 when it is announced (about mid 2027).
 

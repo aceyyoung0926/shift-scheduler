@@ -79,6 +79,8 @@ export function recompute(view: DraftView): DraftView {
     roster: entries,
     leaves: input.leaves,
     specials: new Map((input.specialDays ?? []).map((d) => [d.date, d])),
+    // Not in checkInput, which the scheduler reads: the grid has them for the note.
+    paidHolidays: new Map(grid.dates.flatMap((d) => (d.paidHoliday === undefined ? [] : [[d.date, d.paidHoliday] as const]))),
     targetDaysPerWeek: input.rules.targetDaysPerWeek,
     maxDaysPerWeek: input.rules.maxDaysPerWeek,
     minDaysPerWeek: input.rules.minDaysPerWeek,

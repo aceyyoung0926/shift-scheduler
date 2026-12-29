@@ -1,3 +1,4 @@
+import { paidHolidayNames } from './paidHolidays';
 import { addDays, datesFrom, isIsoDate, weekdayIndex } from '../domain/dates';
 import { noShiftOffNote, offLabel, shiftOffOptions } from '../domain/shiftOff';
 import {
@@ -117,6 +118,8 @@ export interface DayStatus {
   mine: { id: string; type: LeaveType; status: LeaveStatus } | null;
   /** Holiday / early-only / overtime day, if it is one. */
   special: { kind: SpecialDayKind; note: string } | null;
+  /** 計薪假日: its name (說明, may be blank). Pay and the holiday note only; the day is otherwise ordinary. */
+  paidHoliday?: string;
   /** Overtime days only: sign-up places per shift. */
   overtime: OvertimeDay | null;
   /** 休早班 / 休晚班 that day (absent from an older server). */
@@ -191,6 +194,7 @@ export function getRegistration(deps: Deps, viewer: Viewer): RegistrationView {
     .listLeaves(window.startDate, window.endDate)
     .filter((l) => l.periodId === window.periodId && ACTIVE.includes(l.status));
   const specials = new Map(deps.repo.listSpecialDays(window.startDate, window.endDate).map((d) => [d.date, d]));
+  const paid = paidHolidayNames(deps.repo, window.startDate, window.endDate, specials);
   const signups = deps.repo
     .listOvertime(window.startDate, window.endDate)
     .filter((o) => o.periodId === window.periodId && o.status === 'active');
@@ -236,6 +240,7 @@ export function getRegistration(deps: Deps, viewer: Viewer): RegistrationView {
       full: taken >= cap,
       mine: mine ? { id: mine.id, type: mine.type, status: mine.status } : null,
       special: special ? { kind: special.kind, note: special.note } : null,
+      ...(paid.has(date) ? { paidHoliday: paid.get(date) } : {}),
       overtime: special?.kind === 'overtime' ? { early: slot('early'), late: slot('late') } : null,
       shiftOff: {
         mine: off.length ? { off, own: own.has(date) } : null,

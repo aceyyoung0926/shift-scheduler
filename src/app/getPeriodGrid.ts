@@ -1,3 +1,4 @@
+import { paidHolidayNames } from './paidHolidays';
 import { datesFrom, weekdayIndex } from '../domain/dates';
 import { isRegular, isRostered, type IsoDate, type LeaveStatus, type Period, type PeriodStatus, type Role, type ShiftCode, type SpecialDayKind, type Staff } from '../domain/types';
 import type { Viewer } from './auth';
@@ -64,6 +65,8 @@ export interface PeriodGrid {
     weekday: number;
     isToday: boolean;
     special: { kind: SpecialDayKind; note: string } | null;
+    /** 計薪假日: its name (說明, may be blank). Pay and the holiday note only; the day is otherwise ordinary. */
+    paidHoliday?: string;
     /** Only with `unpublished`, from the leave cutoff on: no leave place left (absent from an older server). */
     full?: RoleFull;
     /** When the 主管 is out that day (absent = not out). Home grid only, not the 排班 page. */
@@ -188,6 +191,7 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
   const weekendCaps = weekendShiftCaps(rulesForCaps);
   const totalCaps = { late: lateShiftCap(rulesForCaps), weekendEarly: weekendCaps.early, weekendLate: weekendCaps.late };
   const specials = new Map(deps.repo.listSpecialDays(period.startDate, period.endDate).map((d) => [d.date, d]));
+  const paid = paidHolidayNames(deps.repo, period.startDate, period.endDate, specials);
 
   const timeRows = deps.repo.listShiftTimes();
   const range = (group: string | undefined, shift: ShiftCode) => {
@@ -270,6 +274,7 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
     roster: roster.filter(isRegular),
     leaves,
     specials,
+    paidHolidays: paid,
     targetDaysPerWeek: rules.num('每週上班目標'),
     maxDaysPerWeek: rules.num('每週上班上限'),
     minDaysPerWeek: weekMinDays(rules),
@@ -287,6 +292,7 @@ export function buildPeriodGrid(deps: Deps, viewer: Viewer, period: Period, peri
         weekday: weekdayIndex(date),
         isToday: date === today,
         special: sp ? { kind: sp.kind, note: sp.note } : null,
+        ...(paid.has(date) ? { paidHoliday: paid.get(date) } : {}),
         ...(unpublished && (!cut || date >= cut.leave) ? { full: roleFullOn(rules, staff, periodLeaves, date, sp) } : {}),
       };
     }),

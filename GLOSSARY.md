@@ -37,6 +37,10 @@ _Avoid_: 遲到早退原因申請表, 遲到單
 A time the 主管 is out of the pharmacy, logged so staff (and later visitor bookings) can plan around it. Everybody sees the date and time, only the 主管 the note. Not leave: no approval, no payroll.
 _Avoid_: 主管休假, 主管請假
 
+**計薪假日** (paid holiday):
+A 國定假日 that counts for pay only (SpecialDays 類型 of that name): staffed and scheduled like any ordinary day.
+_Avoid_: 國定假日 for such a day in scheduling rules; there that word means minimum staffing.
+
 ### People
 
 **店長** (store manager):

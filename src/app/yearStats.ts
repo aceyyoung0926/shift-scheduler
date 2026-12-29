@@ -1,3 +1,4 @@
+import { paidHolidayNames } from './paidHolidays';
 import { cutoffsFor } from './visibility';
 import { isRegular, isRostered, type IsoDate, type LeaveStatus, type LeaveType, type Role, type Staff } from '../domain/types';
 import { countsAsWeekend } from '../scheduler/days';
@@ -25,7 +26,7 @@ export interface YearRow {
   name: string;
   role: Role;
   isMe: boolean;
-  /** Days worked on 國定假日. */
+  /** Days worked on 國定假日, 計薪假日 included (display only). */
   holidayDays: number;
   /** Days worked on 加班日. */
   overtimeDays: number;
@@ -113,6 +114,7 @@ export function getYearStats(deps: Deps, viewer: Viewer, input: { year?: string;
   const publishedIds = new Set(published.map((p) => p.id));
   const roster = deps.repo.listRoster(from, to).filter((e) => publishedIds.has(e.periodId) && isRegular(e) && (!cut || e.date >= cut.roster));
   const specials = new Map(deps.repo.listSpecialDays(from, to).map((d) => [d.date, d]));
+  const paid = paidHolidayNames(deps.repo, from, to, specials);
   /** Per person, one 休假登記 type per date. */
   const leaveDays = new Map<string, Map<IsoDate, LeaveType>>();
   for (const l of deps.repo.listLeaves(from, to)) {
@@ -142,7 +144,7 @@ export function getYearStats(deps: Deps, viewer: Viewer, input: { year?: string;
       name: s.name,
       role: s.role,
       isMe: s.id === viewer.staffId,
-      holidayDays: worked.filter((d) => specials.get(d)?.kind === 'holiday').length,
+      holidayDays: worked.filter((d) => specials.get(d)?.kind === 'holiday' || paid.has(d)).length,
       overtimeDays: worked.filter((d) => specials.get(d)?.kind === 'overtime').length,
       weekendDays: worked.filter((d) => countsAsWeekend(specials.get(d), d)).length,
       totalDays: worked.length,

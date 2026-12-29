@@ -23,6 +23,7 @@ import type {
   RosterSnapshot,
   ShiftCode,
   ShiftUnavailability,
+  PaidHoliday,
   SpecialDay,
   Staff,
   TimeBankAdjustment,
@@ -57,8 +58,10 @@ export interface Repository {
   setRule(name: string, value: string, note?: string): void;
   /** Requirements tab rows (headcount per day type × shift × role). */
   listRequirements(): RequirementRow[];
-  /** SpecialDays tab rows with from <= date <= to (inclusive). */
+  /** SpecialDays tab rows that change scheduling, with from <= date <= to (inclusive). Never a 計薪假日. */
   listSpecialDays(from: IsoDate, to: IsoDate): SpecialDay[];
+  /** SpecialDays tab rows of type 計薪假日 (pay only, no effect on scheduling), from <= date <= to (inclusive). */
+  listPaidHolidays(from: IsoDate, to: IsoDate): PaidHoliday[];
   /** Overtime sign-ups (any status) with from <= date <= to (inclusive). */
   listOvertime(from: IsoDate, to: IsoDate): OvertimeSignup[];
   /** Shifts tab: start / end time of each shift (missing shifts use the defaults). */

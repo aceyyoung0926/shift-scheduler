@@ -579,6 +579,14 @@ After the footer row became the 前往 menu, the old `data-leave` / `data-bindin
 - `weekRoster` has the special day on unpublished days only. To stay web-only the phone week borrows it from `periodGrid` (weekHolidays.ts): the stored copy, else one background request, at most once a day; 重新整理 asks again. If the backend ever sends `special` on published days, drop that file.
 - (Same day, owner's follow-up, replaces "Dates come only from SpecialDays" above.) Holidays and 補假 of the government calendar that SpecialDays lacks are listed too: 「只寫在下方註釋，不影響排班」. They live in `OFFICIAL` (web/src/holidayNote.ts, 2026 + 2027) and never become a `special`: no 假 tag, colour, headcount, statistic or pay. Same day in both = one line, the name in SpecialDays wins. Nothing under src/ may import that file (a test checks it). To make such a day count for rosters, add it to SpecialDays.
 
+## 2026-12-27 — SpecialDays 類型 計薪假日: a holiday for pay, an ordinary day for scheduling
+- Owner: 「國定假日不影響排班，但要計算加班費和補休」. Agreed with payroll-calculator, which reads the same tab: there it is 國定假日, here an ordinary day. The three older kinds are unchanged.
+- **It is not a `SpecialDayKind`.** `listSpecialDays` never returns it, so no scheduling rule, check, quota or 自動公佈 can see it, also not one written later. `listPaidHolidays` does; `paidHolidayNames` (src/app/paidHolidays.ts) is the only reader for the views. tests/paidHoliday.test.ts lists the files that may touch it and compares everything with and without the rows.
+- Answers keep `special: null` and add an optional `paidHoliday` (the 說明), so a cached older page meets no unknown kind.
+- 國定假日上班 (period and year) counts it: display only, no scheduler input. The year table is ordered by that number, so its order can move. 週末 still counts it on a Saturday / Sunday, because the scheduler does.
+- One row per date: payroll keeps one kind per date. With a second row the scheduling kind stands here.
+- A backend from before this skips the row (`SPECIAL_KIND.parse` = undefined): an ordinary day, no error, not in 國定假日上班. The code sets no data validation on the 類型 column; a dropdown made by hand in the Sheet needs the new value added.
+
 ## 2026-12-28 — 國定假日 note: no 補假, one line for 春節
 - Owner: 「補假日不在我們清單中顯示」. Any name with 補假 is left out, from the government table or from 說明; the SpecialDays row keeps its effect. The table keeps its 補假 days, so a row without 說明 on one is not called 國定假日.
 - Owner's line `NEW_YEAR_RULE`, to the letter, in the same block when the calendar has a day from 小年夜 to 初三, 2027 on. It is text only: nothing in rosters or pay follows from it.

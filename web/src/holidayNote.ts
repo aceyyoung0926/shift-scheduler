@@ -10,6 +10,8 @@ import type { LegendItem } from './rosterCell';
 export interface NoteDay {
   date: string;
   special?: { kind: SpecialDayKind; note: string } | null;
+  /** 說明 of a 計薪假日 row (SpecialDays): a holiday for pay, an ordinary day on the calendar. */
+  paidHoliday?: string;
 }
 
 /**
@@ -95,11 +97,11 @@ function holidayName(d: NoteDay): string {
 function nameOf(d: NoteDay): string {
   const official = OFFICIAL[d.date] ?? '';
   const sp = d.special;
-  if (!sp) return official;
-  const note = sp.note.trim();
+  if (!sp && d.paidHoliday === undefined) return official;
+  const note = (sp ? sp.note : d.paidHoliday!).trim();
   const name = note || official;
   // 盤點 on a 只開早班 day is no holiday name: the day is one only if the government calendar says so.
-  if (sp.kind !== 'holiday' && !LUNAR.test(name) && !HOLIDAY_WORD.test(name)) return official;
+  if (sp && sp.kind !== 'holiday' && !LUNAR.test(name) && !HOLIDAY_WORD.test(name)) return official;
   return name.replace(LUNAR, '春節$1') || '國定假日';
 }
 
